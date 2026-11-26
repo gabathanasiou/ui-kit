@@ -218,24 +218,29 @@ export const FormatToolbar: React.FC<FormatToolbarProps> = ({ editorRef, disable
       {(font || fontSizeSlot || showClearFormatting) && (
         <>
           {sep}
-          <div className={cluster}>
+          {/* Font picker + size/clear are one GROUP with two atomic sub-groups:
+              at extremely narrow surfaces the size/clear pair drops below the
+              font picker instead of overflowing the panel. */}
+          <div className="flex min-w-0 flex-wrap items-center gap-1">
             {font && <FontMenu value={font.value || 'Helvetica'} mixed={font.mixed} disabled={disabled} onChange={font.onChange} />}
-            {fontSizeSlot}
-            {showClearFormatting && (
-              <Tooltip content="Clear formatting">
-                <Button
-                  theme={mode}
-                  aria-label="Clear formatting"
-                  disabled={disabled}
-                  onMouseDown={e => e.preventDefault()}
-                  onClick={() => run('clearFormatting')}
-                  style={{ ...chrome.toggle, padding: 0 }}
-                  className="justify-center"
-                >
-                  <RemoveFormatting className="w-3 h-3" />
-                </Button>
-              </Tooltip>
-            )}
+            <div className="flex shrink-0 items-center gap-1">
+              {fontSizeSlot}
+              {showClearFormatting && (
+                <Tooltip content="Clear formatting">
+                  <Button
+                    theme={mode}
+                    aria-label="Clear formatting"
+                    disabled={disabled}
+                    onMouseDown={e => e.preventDefault()}
+                    onClick={() => run('clearFormatting')}
+                    style={{ ...chrome.toggle, padding: 0 }}
+                    className="justify-center"
+                  >
+                    <RemoveFormatting className="w-3 h-3" />
+                  </Button>
+                </Tooltip>
+              )}
+            </div>
           </div>
         </>
       )}

@@ -10873,22 +10873,24 @@ const Gf = ["Helvetica", "Arial", "Times New Roman", "Georgia", "Courier New"], 
     ) }),
     (o || s || l) && /* @__PURE__ */ R(ft, { children: [
       O,
-      /* @__PURE__ */ R("div", { className: x, children: [
+      /* @__PURE__ */ R("div", { className: "flex min-w-0 flex-wrap items-center gap-1", children: [
         o && /* @__PURE__ */ p(Zf, { value: o.value || "Helvetica", mixed: o.mixed, disabled: e, onChange: o.onChange }),
-        s,
-        l && /* @__PURE__ */ p(Pn, { content: "Clear formatting", children: /* @__PURE__ */ p(
-          Lt,
-          {
-            theme: m,
-            "aria-label": "Clear formatting",
-            disabled: e,
-            onMouseDown: (w) => w.preventDefault(),
-            onClick: () => d("clearFormatting"),
-            style: { ...f.toggle, padding: 0 },
-            className: "justify-center",
-            children: /* @__PURE__ */ p(oa, { className: "w-3 h-3" })
-          }
-        ) })
+        /* @__PURE__ */ R("div", { className: "flex shrink-0 items-center gap-1", children: [
+          s,
+          l && /* @__PURE__ */ p(Pn, { content: "Clear formatting", children: /* @__PURE__ */ p(
+            Lt,
+            {
+              theme: m,
+              "aria-label": "Clear formatting",
+              disabled: e,
+              onMouseDown: (w) => w.preventDefault(),
+              onClick: () => d("clearFormatting"),
+              style: { ...f.toggle, padding: 0 },
+              className: "justify-center",
+              children: /* @__PURE__ */ p(oa, { className: "w-3 h-3" })
+            }
+          ) })
+        ] })
       ] })
     ] }),
     i && /* @__PURE__ */ R(ft, { children: [

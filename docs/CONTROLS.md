@@ -123,6 +123,8 @@ const [i, setI] = useState(0);
   is not the identity `Button variant="primary"`; `tone="accent"` forces the
   accent fill explicitly.
 - An icon-only button MUST carry `aria-label` (tooltip via `title`).
+- Tooltips are mutually exclusive: showing one evicts the previous bubble
+  instantly, so the hide grace never leaves two tips overlapping.
 - `collapse`/`revealOnHover` are FACE props: they never change the action,
   routing or the value model. Navigation tabs stay `tab`/`tab-header` and
   `go()`-driven.
