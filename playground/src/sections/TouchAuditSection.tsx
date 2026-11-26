@@ -259,10 +259,15 @@ function OverlayCases() {
         </Button>
       </TouchCase>
 
-      <TouchCase id="tooltip" label="Tooltip" hint="Tap 1 reveals; a tap ANYWHERE ELSE clears it (never stuck)." state={`confirmed: ${confirmed}`}>
+      <TouchCase id="tooltip" label="Tooltip" hint="Tap 1 reveals; a tap ANYWHERE ELSE clears it (never stuck). Hovering a neighbour retires the old tip instantly." state={`confirmed: ${confirmed}`}>
         <Tooltip content="Revealed by tap 1">
           <button type="button" data-touch-trigger className="rounded border border-dashed border-zinc-500 px-2 py-1 text-xs text-zinc-300">
             Reveal tooltip
+          </button>
+        </Tooltip>
+        <Tooltip content="Second tip">
+          <button type="button" className="rounded border border-dashed border-zinc-500 px-2 py-1 text-xs text-zinc-300">
+            Second trigger
           </button>
         </Tooltip>
       </TouchCase>

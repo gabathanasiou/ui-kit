@@ -71,6 +71,9 @@ future apps). The kit ships a committed `dist/`; consumers pin a github tag.
   pointerdown (iOS may deliver it late, after a nested card replaced the row
   under the finger); reopens during a close morph end at the natural state.
   Detail: `docs/CONTROLS.md` §7.
+- **Only ONE tooltip bubble is visible at a time.** Showing a tip claims a
+  shared slot and evicts the previous owner instantly — the 100ms hide grace
+  must never leave two bubbles overlapping as the pointer crosses a row.
 
 ## Coarse scaling (touch sizing)
 

@@ -313,10 +313,11 @@ test('SearchMenu: the Clear action fires on tap 1', async ({ page }) => {
   await expect(field).toHaveValue('');
 });
 
-test('Tooltip: tap 1 reveals; a tap outside clears it; focus reveals and Escape dismisses', async ({ page }) => {
+test('Tooltip: tap 1 reveals; a tap outside clears it; focus reveals and Escape dismisses; neighbours never show two tips', async ({ page }) => {
   await open(page);
   const tile = caseOf(page, 'tooltip');
   const trigger = tile.getByRole('button', { name: 'Reveal tooltip' });
+  const second = tile.getByRole('button', { name: 'Second trigger' });
   const bubble = page.getByText('Revealed by tap 1', { exact: true });
   await expect(bubble).toBeHidden();
   /* The bubble is mounted (hidden) and referenced as the trigger's
@@ -334,6 +335,16 @@ test('Tooltip: tap 1 reveals; a tap outside clears it; focus reveals and Escape 
   await expect(bubble).toBeVisible();
   await tapBlank(page);
   await expect(bubble).toBeHidden();
+  /* ONE tip at a time: crossing a neighbour retires the old bubble
+     INSTANTLY (its 100ms grace must not leave two visible). Read
+     synchronously — a poll would forgive exactly that overlap. */
+  await trigger.hover();
+  await expect(bubble).toBeVisible();
+  await second.hover();
+  const tips = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('[role="tooltip"]')]
+    .filter(el => !el.hidden && getComputedStyle(el).display !== 'none')
+    .map(el => el.textContent?.trim() ?? ''));
+  expect(tips).toEqual(['Second tip']);
 });
 
 test('plain controls act on tap 1 (seg, checkbox, checklist, radio, toggle, tabs, selection)', async ({ page }) => {

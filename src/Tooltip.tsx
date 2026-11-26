@@ -11,6 +11,22 @@ import { useKitTheme } from './ThemeScope';
  *  swallow a click aimed at the surface under it. */
 const HIDE_DELAY_MS = 100;
 
+/* Only ONE bubble may be visible at a time. The hide grace above keeps the
+ * previous trigger's tip up while the pointer crosses to the next control, so
+ * without a shared claim two bubbles overlap mid-transition. Showing a bubble
+ * claims the slot and evicts the current owner immediately. */
+type HideTip = () => void;
+let claimedTip: HideTip | null = null;
+
+function claimTip(hide: HideTip) {
+  if (claimedTip && claimedTip !== hide) claimedTip();
+  claimedTip = hide;
+}
+
+function releaseTip(hide: HideTip) {
+  if (claimedTip === hide) claimedTip = null;
+}
+
 /** The accessible name a tooltip lends its trigger, or null when the trigger
  *  already has one (`aria-label`/`title`) or shows its own text — visible
  *  labels must stay part of the accessible name (WCAG label-in-name). Only
@@ -64,10 +80,26 @@ export const Tooltip: React.FC<{ content: string; children: React.ReactNode }> =
     if (closeTimer.current) { clearTimeout(closeTimer.current); closeTimer.current = null; }
   };
 
+  /* Stable per-instance identity: the shared claim evicts whichever tip is
+   * showing, so the callback must survive re-renders. It drops both interest
+   * flags — an evicted tip must not stay pinned when the pointer later leaves. */
+  const hideNowRef = useRef<HideTip | null>(null);
+  if (!hideNowRef.current) {
+    hideNowRef.current = () => {
+      clearCloseTimer();
+      hoveringRef.current = false;
+      focusedRef.current = false;
+      setShow(false);
+      releaseTip(hideNowRef.current!);
+    };
+  }
+  const hideNow = hideNowRef.current;
+
   const showTip = () => {
     clearCloseTimer();
     updatePos();
     setShow(true);
+    claimTip(hideNow);
   };
 
   /* Hide only once BOTH interest signals are gone. A mouse leave (or a blur)
@@ -76,11 +108,14 @@ export const Tooltip: React.FC<{ content: string; children: React.ReactNode }> =
     clearCloseTimer();
     closeTimer.current = setTimeout(() => {
       closeTimer.current = null;
-      if (!hoveringRef.current && !focusedRef.current) setShow(false);
+      if (!hoveringRef.current && !focusedRef.current) hideNow();
     }, HIDE_DELAY_MS);
   };
 
-  useEffect(() => () => { if (closeTimer.current) clearTimeout(closeTimer.current); }, []);
+  useEffect(() => () => {
+    if (closeTimer.current) clearTimeout(closeTimer.current);
+    releaseTip(hideNow);
+  }, [hideNow]);
 
   useEffect(() => {
     if (show && currentWindow) { updatePos(); currentWindow.addEventListener('scroll', updatePos, true); }
@@ -97,14 +132,11 @@ export const Tooltip: React.FC<{ content: string; children: React.ReactNode }> =
       const t = event.target as Node | null;
       if (!t) return;
       if (ref.current?.contains(t) || bubbleRef.current?.contains(t)) return;
-      hoveringRef.current = false;
-      focusedRef.current = false;
-      clearCloseTimer();
-      setShow(false);
+      hideNow();
     };
     doc.addEventListener('pointerdown', onPointerDown, true);
     return () => doc.removeEventListener('pointerdown', onPointerDown, true);
-  }, [show]);
+  }, [show, hideNow]);
 
   const labelProps = tooltipAriaLabel(children, content);
   const childProps = React.isValidElement(children) ? (children.props as Record<string, unknown>) : null;
@@ -143,9 +175,7 @@ export const Tooltip: React.FC<{ content: string; children: React.ReactNode }> =
          handled it wins). */
       onKeyDown={(e) => {
         if (e.key !== 'Escape' || e.defaultPrevented) return;
-        clearCloseTimer();
-        hoveringRef.current = false;
-        setShow(false);
+        hideNow();
       }}
     >
       {trigger}
