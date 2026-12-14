@@ -122,7 +122,7 @@ test('open and close morphs animate (transform frames mid-flight)', async ({ pag
   expect(closeSamples.some(s => s !== 'none'), 'close morph animates').toBe(true);
 });
 
-test('modal close morph settles before focus returns to the opener', async ({ page }) => {
+test('modal close morph completes and then focus returns to the opener', async ({ page }) => {
   await page.goto('/');
   const opener = page.getByTestId('modal-open');
   await opener.click();

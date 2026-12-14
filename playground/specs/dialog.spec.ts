@@ -24,10 +24,37 @@ test('confirm dialog: flat chrome, cancel/confirm resolve', async ({ page }) => 
   const coarse = await page.evaluate(() => matchMedia('(pointer: coarse)').matches);
   expect(closeBox.width).toBeGreaterThanOrEqual(coarse ? 40 : 30);
   expect(closeBox.height).toBeGreaterThanOrEqual(coarse ? 40 : 30);
+  const flatMetrics = await close.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    const icon = el.querySelector('svg')?.getBoundingClientRect();
+    const points = [
+      [r.left + 4, r.top + r.height / 2],
+      [r.right - 4, r.top + r.height / 2],
+      [r.left + r.width / 2, r.top + 4],
+      [r.left + r.width / 2, r.bottom - 4],
+    ];
+    return {
+      box: { width: r.width, height: r.height },
+      icon: icon ? { width: icon.width, height: icon.height } : null,
+      hits: points.map(([x, y]) => document.elementFromPoint(x, y)?.closest('[data-modal-close]') === el),
+      offIcon: { x: r.left + 4, y: r.top + r.height / 2 },
+    };
+  });
+  expect(flatMetrics.icon).not.toBeNull();
+  expect(flatMetrics.icon!.width).toBeLessThan(flatMetrics.box.width - 8);
+  expect(flatMetrics.hits.every(Boolean)).toBe(true);
 
   /* Enter = the primary function (the Modal's footer Enter-confirm). */
   await page.keyboard.press('Enter');
   await expect(trigger.locator('..')).toContainText('confirm → true');
+  await expect(trigger).toBeFocused();
+
+  /* Click/tap the flat Close off-icon hit area — it dismisses and restores. */
+  await trigger.click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  if (coarse) await page.touchscreen.tap(flatMetrics.offIcon.x, flatMetrics.offIcon.y);
+  else await page.mouse.click(flatMetrics.offIcon.x, flatMetrics.offIcon.y);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(trigger).toBeFocused();
 
   await trigger.click();
@@ -166,7 +193,7 @@ test('dialog over a modal: stack morph, exactly one dim layer', async ({ page })
   await expect(hostOpener).toBeFocused();
 });
 
-test('nested dialog: Back returns focus to the opener inside the parent, then the page', async ({ page }) => {
+test('nested dialog: Back returns to the parent, Save/Cancel close the whole stack to the page opener', async ({ page }) => {
   await page.goto('/');
   const pageOpener = page.getByTestId('dlg-spawn-open');
   await pageOpener.click();
@@ -185,4 +212,17 @@ test('nested dialog: Back returns focus to the opener inside the parent, then th
   await page.keyboard.press('Escape');
   await expect(dialogs).toHaveCount(0);
   await expect(pageOpener).toBeFocused();
+
+  /* Save/Cancel intentionally close BOTH stacked dialogs in one commit. The
+     host restores the page opener; the child restore must not clobber it. */
+  for (const actionTestId of ['dlg-nested-save', 'dlg-nested-cancel']) {
+    await pageOpener.click();
+    await expect(dialogs).toHaveCount(1);
+    await page.getByTestId('dlg-spawn-child').click();
+    await expect(dialogs).toHaveCount(2);
+    await page.getByTestId(actionTestId).click();
+    await expect(dialogs).toHaveCount(0);
+    await expect(pageOpener).toBeFocused();
+    expect(await page.evaluate(() => document.activeElement?.tagName)).not.toBe('MAIN');
+  }
 });

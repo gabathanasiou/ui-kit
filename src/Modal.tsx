@@ -5,6 +5,7 @@ import { IS_COARSE, useCoarseScale, coarsePx } from './device';
 import { usePortalTarget, useCurrentWindow } from './popout';
 import { useKitTheme, resolveKitTheme, ResolvedThemeProvider } from './ThemeScope';
 import { MORPH_MS, MORPH_EASE, rectMap, playRectMorph } from './overlayMorph';
+import { captureModalFocus, restoreModalFocus, isHtmlElementNode, type ModalFocusSession } from './modalFocus';
 
 const MAX_EDGE = 8;
 
@@ -33,163 +34,6 @@ const MAX_EDGE = 8;
    prefers-reduced-motion skips all of it. */
 const STACK_SELECTOR = '[data-modal-stack]';
 const ZOOM_FROM = 0.94;
-
-/* ── Focus restoration (roadmap 389) ──────────────────────────────────────
-   Radix restores focus on close only to a `Dialog.Trigger`; the kit renders
-   `<Root open onOpenChange>` with no Trigger, so Radix's modal Content
-   prevents FocusScope's fallback and focus lands on `document.body`. Capture
-   the invoker when a modal opens and return to it after Radix's close
-   cleanup; if it was removed, land on the next logical control instead. */
-const INVOKER_SELECTOR = 'a[href], button, input, select, textarea, [tabindex], [contenteditable="true"], [role="button"], [role="link"], [role="menuitem"], [role="option"], [role="checkbox"], [role="radio"], [role="switch"], [role="tab"]';
-const FOCUSABLE_SELECTOR = 'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"]), [contenteditable="true"]';
-
-type InvokerTracker = {
-  installed: boolean;
-  seq: number;
-  pointer: { el: HTMLElement; seq: number } | null;
-  focused: { el: HTMLElement; seq: number } | null;
-};
-const invokerTrackers = new WeakMap<Document, InvokerTracker>();
-
-function getInvokerTracker(doc: Document): InvokerTracker {
-  let tracker = invokerTrackers.get(doc);
-  if (!tracker) {
-    tracker = { installed: false, seq: 0, pointer: null, focused: null };
-    invokerTrackers.set(doc, tracker);
-  }
-  return tracker;
-}
-
-/** Track the last pointer/focus invoker per document so touch taps (which
- *  do not always focus a button on iOS) still have a real opener to return
- *  to when the dialog closes. Sequence numbers let a tap win over an older
- *  focused element, while a keyboard open still wins over an old click. */
-function trackInvokers(doc: Document): InvokerTracker {
-  const tracker = getInvokerTracker(doc);
-  if (typeof window === 'undefined' || !doc || tracker.installed) return tracker;
-  tracker.installed = true;
-  const invokerOf = (target: EventTarget | null): HTMLElement | null => {
-    if (!(target instanceof Element)) return null;
-    const hit = target.closest(INVOKER_SELECTOR);
-    if (hit instanceof HTMLElement) return hit;
-    return target instanceof HTMLElement ? target : null;
-  };
-  const recordPointer = (e: Event) => {
-    const el = invokerOf(e.target);
-    tracker.pointer = el ? { el, seq: ++tracker.seq } : null;
-  };
-  doc.addEventListener('pointerdown', recordPointer, true);
-  doc.addEventListener('click', recordPointer, true);
-  doc.addEventListener('focusin', (e) => {
-    if (e.target instanceof HTMLElement && e.target !== doc.body) {
-      tracker.focused = { el: e.target, seq: ++tracker.seq };
-    }
-  }, true);
-  return tracker;
-}
-if (typeof document !== 'undefined') trackInvokers(document);
-
-function isUsableFocusTarget(el: HTMLElement | null): el is HTMLElement {
-  if (!el || !el.isConnected) return false;
-  const doc = el.ownerDocument;
-  if (el === doc.body || el === doc.documentElement) return false;
-  if (el.matches(':disabled')) return false;
-  if (el.closest('[hidden], [inert], [aria-hidden="true"]')) return false;
-  if (typeof el.focus !== 'function') return false;
-  const cs = doc.defaultView?.getComputedStyle(el);
-  if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) return false;
-  return el.getClientRects().length > 0;
-}
-
-function tryFocus(el: HTMLElement | null, doc: Document): boolean {
-  if (!isUsableFocusTarget(el)) return false;
-  try { el.focus(); } catch { return false; }
-  return doc.activeElement === el;
-}
-
-/** Logical neighbours of the opener, captured before the dialog opens: the
- *  next/previous tabbable control in DOM order (so a deleted trigger lands on
- *  the next usable control, not the document body). */
-function collectFocusFallbacks(opener: HTMLElement | null): { next: HTMLElement | null; prev: HTMLElement | null } {
-  if (!opener) return { next: null, prev: null };
-  const doc = opener.ownerDocument;
-  const candidates = Array.from(doc.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR))
-    .filter(el => el !== opener && !opener.contains(el) && isUsableFocusTarget(el));
-  const next = candidates.find(el => (opener.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0) ?? null;
-  let prev: HTMLElement | null = null;
-  for (let i = candidates.length - 1; i >= 0; i--) {
-    if ((opener.compareDocumentPosition(candidates[i]) & Node.DOCUMENT_POSITION_PRECEDING) !== 0) {
-      prev = candidates[i];
-      break;
-    }
-  }
-  return { next, prev };
-}
-
-function captureModalInvoker(doc: Document, contentEl: HTMLElement | null): {
-  opener: HTMLElement | null;
-  next: HTMLElement | null;
-  prev: HTMLElement | null;
-} {
-  const tracker = trackInvokers(doc);
-  const insideOwnContent = (el: unknown) => el instanceof HTMLElement && !!contentEl && contentEl.contains(el);
-  const pick = (el: unknown): HTMLElement | null => {
-    if (!(el instanceof HTMLElement) || insideOwnContent(el)) return null;
-    return isUsableFocusTarget(el) ? el : null;
-  };
-  const active = pick(doc.activeElement);
-  const activeSeq = active
-    ? (tracker.focused?.el === active ? tracker.focused.seq : tracker.pointer?.el === active ? tracker.pointer.seq : 0)
-    : 0;
-  const latest = [tracker.pointer, tracker.focused]
-    .filter((v): v is { el: HTMLElement; seq: number } => !!v)
-    .sort((a, b) => b.seq - a.seq)[0];
-  const latestEl = pick(latest?.el);
-  /* A touch tap may not focus the button (so activeElement is still the
-     previous control): the newer pointer invoker wins. Keyboard opens have a
-     newer focusin/active element, so an old click never overrides them. */
-  const opener = latestEl && latest && latest.seq > activeSeq ? latestEl : (active ?? latestEl);
-  return { opener, ...collectFocusFallbacks(opener) };
-}
-
-/** Return focus to the opener; if it is gone/unusable, try the opener's
- *  neighbours, then the surviving stacked dialog, then the page's main
- *  landmark (programmatically focusable without joining the tab order). */
-function restoreModalFocus(
-  doc: Document,
-  opener: HTMLElement | null,
-  next: HTMLElement | null,
-  prev: HTMLElement | null,
-): void {
-  if (tryFocus(opener, doc) || tryFocus(next, doc) || tryFocus(prev, doc)) return;
-
-  const openDialogs = Array.from(doc.querySelectorAll<HTMLElement>(`${STACK_SELECTOR}[data-state="open"]`))
-    .filter(d => d.isConnected);
-  const survivor = openDialogs[openDialogs.length - 1];
-  if (survivor) {
-    const first = Array.from(survivor.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).find(isUsableFocusTarget) ?? null;
-    if (tryFocus(first, doc)) return;
-    if (survivor.hasAttribute('tabindex') || survivor.tabIndex >= 0) {
-      survivor.focus();
-      if (doc.activeElement === survivor) return;
-    }
-  }
-
-  const main = doc.querySelector<HTMLElement>('main, [role="main"]');
-  if (main) {
-    if (tryFocus(main, doc)) return;
-    const hadTabindex = main.hasAttribute('tabindex');
-    if (!hadTabindex) main.setAttribute('tabindex', '-1');
-    try { main.focus(); } catch { /* ignore */ }
-    if (doc.activeElement === main) {
-      if (!hadTabindex) main.addEventListener('blur', () => main.removeAttribute('tabindex'), { once: true });
-      return;
-    }
-  }
-
-  const firstControl = Array.from(doc.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).find(isUsableFocusTarget) ?? null;
-  tryFocus(firstControl, doc);
-}
 
 function ModalCloseButton({
   iconSize, boxSize, marginY, marginRight,
@@ -290,7 +134,7 @@ function stackParents(el: HTMLElement): HTMLElement[] {
   const parent = el.parentNode;
   if (!parent) return [];
   return Array.from(parent.children)
-    .filter((n): n is HTMLElement => n instanceof HTMLElement && n !== el && n.matches(STACK_SELECTOR) && (n.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0)
+    .filter((n): n is HTMLElement => isHtmlElementNode(n) && n !== el && n.matches(STACK_SELECTOR) && (n.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0)
     .filter(n => n.getAttribute('data-state') === 'open');
 }
 
@@ -300,7 +144,7 @@ function stackChildren(el: HTMLElement): HTMLElement[] {
   const parent = el.parentNode;
   if (!parent) return [];
   return Array.from(parent.children)
-    .filter((n): n is HTMLElement => n instanceof HTMLElement && n !== el && n.matches(STACK_SELECTOR) && (n.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_PRECEDING) !== 0)
+    .filter((n): n is HTMLElement => isHtmlElementNode(n) && n !== el && n.matches(STACK_SELECTOR) && (n.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_PRECEDING) !== 0)
     .filter(n => n.getAttribute('data-state') === 'open');
 }
 
@@ -421,12 +265,7 @@ export default function Modal({
   /* Focus restoration state (roadmap 389): captured when `open` flips true
      (or a conditional `<Modal open>` mounts), consumed by Radix's
      onCloseAutoFocus after the content has actually detached. */
-  const restoreTargetRef = useRef<{
-    opener: HTMLElement | null;
-    next: HTMLElement | null;
-    prev: HTMLElement | null;
-    doc: Document;
-  } | null>(null);
+  const restoreTargetRef = useRef<ModalFocusSession | null>(null);
   const wasOpenRef = useRef(false);
   const [dragPos, setDragPos] = useState<{ left: number; top: number } | null>(null);
   const dragRef = useRef<{ startX: number; startY: number; posX: number; posY: number } | null>(null);
@@ -479,8 +318,7 @@ export default function Modal({
       const doc = win?.document ?? (typeof document !== 'undefined' ? document : null);
       if (doc) {
         lastContentElRef.current = null;
-        const captured = captureModalInvoker(doc, contentRef.current);
-        restoreTargetRef.current = { ...captured, doc };
+        restoreTargetRef.current = captureModalFocus(doc, contentRef.current);
       }
     }
     wasOpenRef.current = open;
@@ -499,7 +337,7 @@ export default function Modal({
     if (!el) return;
     if (el.isConnected) return;
     restoreTargetRef.current = null;
-    restoreModalFocus(target.doc, target.opener, target.next, target.prev);
+    restoreModalFocus(target, el);
   }, []);
 
   useLayoutEffect(() => {

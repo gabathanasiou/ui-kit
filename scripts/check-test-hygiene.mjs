@@ -101,7 +101,8 @@ const SPEC_CAP = 21;
 //       (standard + flat), focus restoration (opener, removed-opener fallback,
 //       nested picker/parent, stacked/nested dialogs), Reset clearance, and
 //       the motion-on modal close focus case.
-const TEST_CAP = 155;
+// 156 = 155 + roadmap 389 review: opener removed/hidden during activation.
+const TEST_CAP = 156;
 
 const specFiles = readdirSync(SPECS_DIR).filter(f => f.endsWith('.spec.ts')).sort();
 

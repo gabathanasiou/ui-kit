@@ -70,6 +70,7 @@ const RULES = [
   { g: 'src/MorphActionField.tsx', s: [...SEARCH, ...TOUCH] },
   { g: 'src/useLongPressMenu.tsx', s: ['context-menu', 'modal-drag-dismiss'] },
   { g: 'src/Modal.tsx', s: ['modal-portal', 'modal-drag-dismiss', 'dialog', ...TOUCH] },
+  { g: 'src/modalFocus.ts', s: ['modal-portal', 'modal-drag-dismiss', 'dialog', ...TOUCH] },
   { g: 'src/ModalFooterButton.tsx', s: ['dialog', 'modal-portal'] },
   { g: 'src/Dialog.tsx', s: ['dialog', ...TOUCH] },
   { g: 'src/Button.tsx', s: [...MENUS, 'seg', 'header-tabs', ...TOUCH] },

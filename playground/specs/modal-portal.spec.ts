@@ -217,6 +217,26 @@ test('modal focus falls back to the next logical control when the opener is remo
   expect(await page.evaluate(() => document.activeElement === document.body)).toBe(false);
 });
 
+test('modal focus falls back when the opener is removed or hidden during activation', async ({ page }) => {
+  for (const mode of ['remove', 'hide'] as const) {
+    await page.goto('/');
+    await page.evaluate((how) => {
+      const btn = document.querySelector('[data-testid="modal-open"]') as HTMLElement;
+      btn.addEventListener('click', () => {
+        if (how === 'remove') btn.remove();
+        else btn.style.display = 'none';
+      }, { once: true });
+    }, mode);
+    await page.getByTestId('modal-open').click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByTestId('stacked-open')).toBeFocused();
+    expect(await page.evaluate(() => document.activeElement === document.body)).toBe(false);
+  }
+});
+
 test('dropdown inside a modal dismisses with a trigger click and reopens', async ({ page }) => {
   await page.goto('/');
   await page.getByTestId('menu-modal-open').click();
