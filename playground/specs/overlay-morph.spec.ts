@@ -121,3 +121,23 @@ test('open and close morphs animate (transform frames mid-flight)', async ({ pag
   expect(closeSamples.length).toBeGreaterThan(3);
   expect(closeSamples.some(s => s !== 'none'), 'close morph animates').toBe(true);
 });
+
+test('modal close morph completes and then focus returns to the opener', async ({ page }) => {
+  await page.goto('/');
+  const opener = page.getByTestId('modal-open');
+  await opener.click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await expect.poll(() => dialog.evaluate(el => getComputedStyle(el).transform)).toBe('none');
+
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0, { timeout: 3000 });
+  await expect(opener).toBeFocused();
+
+  // Action-button close: the unmount clone plays while focus returns too.
+  await opener.click();
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: 'OK' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(opener).toBeFocused();
+});

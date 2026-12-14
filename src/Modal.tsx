@@ -5,6 +5,7 @@ import { IS_COARSE, useCoarseScale, coarsePx } from './device';
 import { usePortalTarget, useCurrentWindow } from './popout';
 import { useKitTheme, resolveKitTheme, ResolvedThemeProvider } from './ThemeScope';
 import { MORPH_MS, MORPH_EASE, rectMap, playRectMorph } from './overlayMorph';
+import { captureModalFocus, restoreModalFocus, isHtmlElementNode, type ModalFocusSession } from './modalFocus';
 
 const MAX_EDGE = 8;
 
@@ -33,6 +34,27 @@ const MAX_EDGE = 8;
    prefers-reduced-motion skips all of it. */
 const STACK_SELECTOR = '[data-modal-stack]';
 const ZOOM_FROM = 0.94;
+
+function ModalCloseButton({
+  iconSize, boxSize, marginY, marginRight,
+}: {
+  iconSize: number;
+  boxSize: number;
+  marginY: number;
+  marginRight: number;
+}) {
+  return (
+    <RadixDialog.Close
+      data-modal-close
+      aria-label="Close"
+      title="Close"
+      style={{ width: boxSize, height: boxSize, marginTop: marginY, marginBottom: marginY, marginRight }}
+      className="cursor-pointer inline-flex items-center justify-center shrink-0 rounded-md text-[color:var(--ui-modal-muted)] hover:text-[color:var(--ui-modal-title)] transition-colors"
+    >
+      <X aria-hidden="true" style={{ width: iconSize, height: iconSize }} />
+    </RadixDialog.Close>
+  );
+}
 
 function reduceMotion(): boolean {
   return typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -112,7 +134,7 @@ function stackParents(el: HTMLElement): HTMLElement[] {
   const parent = el.parentNode;
   if (!parent) return [];
   return Array.from(parent.children)
-    .filter((n): n is HTMLElement => n instanceof HTMLElement && n !== el && n.matches(STACK_SELECTOR) && (n.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0)
+    .filter((n): n is HTMLElement => isHtmlElementNode(n) && n !== el && n.matches(STACK_SELECTOR) && (n.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0)
     .filter(n => n.getAttribute('data-state') === 'open');
 }
 
@@ -122,7 +144,7 @@ function stackChildren(el: HTMLElement): HTMLElement[] {
   const parent = el.parentNode;
   if (!parent) return [];
   return Array.from(parent.children)
-    .filter((n): n is HTMLElement => n instanceof HTMLElement && n !== el && n.matches(STACK_SELECTOR) && (n.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_PRECEDING) !== 0)
+    .filter((n): n is HTMLElement => isHtmlElementNode(n) && n !== el && n.matches(STACK_SELECTOR) && (n.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_PRECEDING) !== 0)
     .filter(n => n.getAttribute('data-state') === 'open');
 }
 
@@ -206,6 +228,15 @@ export default function Modal({
   const flatFs = coarsePx(14, 16, scale);
   const flatPadX = coarsePx(20, 24, scale), flatTopY = coarsePx(20, 24, scale), flatBottomY = coarsePx(20, 24, scale);
   const closeDim = coarsePx(14, 16, scale), flatCloseDim = coarsePx(16, 20, scale);
+  /* Close is an icon-only button: its glyph stays small, but the real hit
+     box grows to a 36px desktop / 44px full-coarse square (40px at the
+     default 0.5 coarse scale) via negative margins so the header band height
+     and the glyph's visual position do not move. */
+  const closeHit = coarsePx(36, 44, scale);
+  const standardCloseMarginY = -(closeHit - Math.round(headFs * 1.42)) / 2;
+  const flatCloseMarginY = -(closeHit - Math.round(flatFs * 1.42)) / 2;
+  const standardCloseMarginRight = -(closeHit - closeDim) / 2;
+  const flatCloseMarginRight = -(closeHit - flatCloseDim) / 2;
   const resetFs = coarsePx(10, 12, scale), resetDim = coarsePx(12, 14, scale);
   const resetPx = coarsePx(8, 10, scale), resetPy = coarsePx(4, 6, scale);
   const footerPadX = coarsePx(20, 24, scale), footerPadY = coarsePx(8, 12, scale);
@@ -221,14 +252,21 @@ export default function Modal({
      layout effects (ref is null + content absent when [open] effects run, and
      they never re-run since `open` doesn't change). A ref callback that flips
      contentReady makes every effect react to the content actually mounting. */
+  const lastContentElRef = useRef<HTMLDivElement | null>(null);
   const setContentRef = useCallback((node: HTMLDivElement | null) => {
     contentRef.current = node;
+    if (node) lastContentElRef.current = node;
     setContentReady(node !== null);
   }, []);
   const portalTarget = usePortalTarget();
   const currentWindow = useCurrentWindow();
   const currentWindowRef = useRef(currentWindow);
   currentWindowRef.current = currentWindow;
+  /* Focus restoration state (roadmap 389): captured when `open` flips true
+     (or a conditional `<Modal open>` mounts), consumed by Radix's
+     onCloseAutoFocus after the content has actually detached. */
+  const restoreTargetRef = useRef<ModalFocusSession | null>(null);
+  const wasOpenRef = useRef(false);
   const [dragPos, setDragPos] = useState<{ left: number; top: number } | null>(null);
   const dragRef = useRef<{ startX: number; startY: number; posX: number; posY: number } | null>(null);
   /* True once the user drags the modal — content-driven size changes then
@@ -269,6 +307,38 @@ export default function Modal({
   useEffect(() => {
     if (!open) { setDragPos(null); initRef.current = false; draggedRef.current = false; setKbOpen(false); }
   }, [open]);
+
+  /* Capture the invoker before Radix's FocusScope moves focus into the
+     dialog. Runs for conditional mounts (`<Modal open>` mounted on click) and
+     controlled open-flips alike; layout effects run before Radix's passive
+     autofocus effect. */
+  useLayoutEffect(() => {
+    if (open && !wasOpenRef.current) {
+      const win = currentWindowRef.current ?? (typeof window !== 'undefined' ? window : null);
+      const doc = win?.document ?? (typeof document !== 'undefined' ? document : null);
+      if (doc) {
+        lastContentElRef.current = null;
+        restoreTargetRef.current = captureModalFocus(doc, contentRef.current);
+      }
+    }
+    wasOpenRef.current = open;
+  }, [open]);
+
+  /* Radix's Dialog.ContentModal prevents FocusScope's default restore and
+     only focuses its own Trigger — which the kit never renders. Focus the
+     captured opener (or a logical fallback) once the content has actually
+     detached. Radix dispatches this from a setTimeout after unmount; ignore
+     StrictMode's double-invoked cleanup while the content is still mounted. */
+  const handleCloseAutoFocus = useCallback((event: Event) => {
+    event.preventDefault();
+    const target = restoreTargetRef.current;
+    if (!target) return;
+    const el = lastContentElRef.current;
+    if (!el) return;
+    if (el.isConnected) return;
+    restoreTargetRef.current = null;
+    restoreModalFocus(target, el);
+  }, []);
 
   useLayoutEffect(() => {
     if (!open || initRef.current || !contentReady || !contentRef.current) return;
@@ -782,6 +852,7 @@ export default function Modal({
         />
         <RadixDialog.Content
           ref={setContentRef}
+          onCloseAutoFocus={handleCloseAutoFocus}
           onKeyDown={onKeyDown}
           onInteractOutside={(e) => { if (!dismissOnBackdrop) e.preventDefault(); }}
           data-modal-stack
@@ -804,9 +875,12 @@ export default function Modal({
                 {title}
               </RadixDialog.Title>
               {closable && (
-                <RadixDialog.Close data-modal-close className="cursor-pointer text-[color:var(--ui-modal-muted)] hover:text-[color:var(--ui-modal-title)] transition-colors shrink-0">
-                  <X style={{ width: flatCloseDim, height: flatCloseDim }} />
-                </RadixDialog.Close>
+                <ModalCloseButton
+                  iconSize={flatCloseDim}
+                  boxSize={closeHit}
+                  marginY={flatCloseMarginY}
+                  marginRight={flatCloseMarginRight}
+                />
               )}
             </div>
           ) : (
@@ -832,9 +906,12 @@ export default function Modal({
                 </button>
               )}
               {closable && (
-                <RadixDialog.Close data-modal-close className="cursor-pointer text-[color:var(--ui-modal-muted)] hover:text-[color:var(--ui-modal-title)] transition-colors shrink-0">
-                  <X style={{ width: closeDim, height: closeDim }} />
-                </RadixDialog.Close>
+                <ModalCloseButton
+                  iconSize={closeDim}
+                  boxSize={closeHit}
+                  marginY={standardCloseMarginY}
+                  marginRight={standardCloseMarginRight}
+                />
               )}
             </div>
           </div>

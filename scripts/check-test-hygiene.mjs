@@ -101,7 +101,12 @@ const SPEC_CAP = 21;
 //       the Glide host-owned Tab hand-off (onTabExit) regression.
 // 155 = 152 + roadmap 388 review follow-ups: custom-trigger outside/Escape
 //       focus, SVG-sprite trigger fallback, and morph host/exit focus moves.
-const TEST_CAP = 155;
+// 161 = 155 + roadmap 389: modal Close accessible name + real hit geometry/test
+//       (standard + flat), focus restoration (opener, removed-opener fallback,
+//       nested picker/parent, stacked/nested dialogs), Reset clearance, the
+//       motion-on modal close focus case, opener removed/hidden during
+//       activation, whole-stack Save/Cancel, and flat Close perimeter tests.
+const TEST_CAP = 161;
 
 const specFiles = readdirSync(SPECS_DIR).filter(f => f.endsWith('.spec.ts')).sort();
 

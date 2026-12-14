@@ -120,7 +120,7 @@ it the kit's utilities are never generated) and raises `.ui-menu` to z-10001
   projects run every spec — engine-incompatible cases skip on the iPad project with
   a reason (wheel, coarse geometry).
 - New spec or source file → add it to `scripts/smart-test.mjs` RULES; an orphan spec
-  fails `npm run lint`. The suite is capped (21 specs / 145 tests) — extend, push down,
+  fails `npm run lint`. The suite is capped (21 specs / 156 tests) — extend, push down,
   or consciously raise the cap in `scripts/check-test-hygiene.mjs`.
 - **Visual-only changes get NO test** — end with a numbered manual check for the user.
 - Spec-map landmarks: dismissal/hidden-content in `dropdown-menu.spec.ts`; StrictMode
@@ -180,8 +180,8 @@ stays mounted while the close morph plays; `onClosed` drops persisted):
 - **Dialogs close by `open` flip, not unmount**: DialogProvider keeps `<Modal
   open>` mounted, so the open→closed transition clones + morphs (the same clone
   as unmount closes) — alerts fade like standalone modals. Never remove that
-  open-flip clone. **Alerts are `closable={false}`** — no X, no Escape, no
-  backdrop dismiss; only OK closes (alerts need attention).
+  open-flip clone. **Alerts are `closable={false}`** — no X/Escape/backdrop; only OK.
+  **Close is named "Close" (36/40/44px hit box desktop/default/full coarse); focus logic lives in `src/modalFocus.ts` and restores the opener or next control.**
 - **iPad keyboard**: detection is dual — the keyboard either shrinks the VISUAL
   viewport (`visualViewport.height << innerHeight`) or the LAYOUT viewport
   (innerHeight drops while innerWidth stays). A settle timer keeps the flag
