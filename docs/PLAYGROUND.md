@@ -109,7 +109,9 @@ Consequences (learned the hard way):
   (+ `morph-search-icon-status`).
 - Glide data grid (`#glide`, experimental): painted control cells
   (`kitPickerCell` / `kitGlyphCell` / `kitGlyphGroupCell`) live on the full page
-  `#glide-native-cells` — see Full pages. `glide-crew-demo` (the crew card —
+  `#glide-native-cells` — see Full pages. `glide-roles-demo` is the semantic
+  cell-role + live hover-mode demo (`glide-roles`, `glide-roles-hover`,
+  `glide-roles-hover-status`, `glide-roles-status`; painting is a manual check). `glide-crew-demo` (the crew card —
   `glide-crew-status` / `-commits` / `-undo` / `-include` / `-report-to` /
   `-precall` / `-add-role`; Person/Report-To are native picker cells with a
   passthrough DOM chevron (`glide-crew-person-open-<id>` /

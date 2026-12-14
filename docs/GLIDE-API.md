@@ -131,7 +131,7 @@ none → ascending → descending.
 
 | Factory | Fields | Notes |
 | --- | --- | --- |
-| `textCell(data, opts?)` | `readonly?`, `displayData?`, `allowOverlay?`, `align?`, `cursor?`, `themeOverride?`, `selectionRange?`, `role?` | The base text cell; `role` stamps an explicit semantic role (`calculated`, `structural`, …). |
+| `textCell(data, opts?)` | `readonly?`, `displayData?`, `allowOverlay?`, `align?`, `cursor?`, `themeOverride?`, `selectionRange?`, `span?`, `role?` | The base text cell; `span` merges a column range, `role` stamps an explicit semantic role (`calculated`, `structural`, …). |
 | `seededTextCell(editValue, opts?)` | same as `textCell` | Puts the value in `data` AND selects it; the editor seeds from `data`, never `displayData`. |
 | `staticCell(display, opts?)` | `textCell` options minus `allowOverlay` | Read-only, no editor, default cursor. |
 | `actionGlyphCell(opts?)` | `readonly?`, `hovered?`, `hoverBg?` | Blank read-only filler; NOT a row-action implementation. |

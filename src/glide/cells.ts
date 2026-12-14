@@ -20,6 +20,9 @@ export interface TextCellOptions {
   themeOverride?: { bgCell?: string; bgCellMedium?: string; textDark?: string };
   /** Selected range inside the editor's text when it opens. */
   selectionRange?: number | readonly [number, number];
+  /** Merge across this inclusive column range (every cell in a span reports
+   *  the same range — e.g. a structural band heading). */
+  span?: readonly [number, number];
   /** Explicit semantic role (calculated / structural / action…). Editable is
    *  still derived from the column + readonly rules by `resolveGlideCellRole`. */
   role?: GlideCellRole;
@@ -37,6 +40,7 @@ export function textCell(data: string, opts: TextCellOptions = {}): GridCell {
     cursor: opts.cursor,
     themeOverride: opts.themeOverride,
     selectionRange: opts.selectionRange,
+    ...(opts.span ? { span: opts.span } : {}),
     ...(opts.role ? { glideRole: opts.role } : {}),
   } as GridCell;
 }

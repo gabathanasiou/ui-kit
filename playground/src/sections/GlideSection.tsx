@@ -1,6 +1,7 @@
 import React from 'react';
 import { DemoCard } from '../shell/chrome';
 import { ButtonTypesDemo, CapabilityNotes, CellLayoutsDemo, CellGalleryDemo, CrewCardDemo } from '../glideDemo';
+import { RolesDemo } from '../glideRolesDemo';
 
 /* Glide data grid: the canvas spreadsheet primitives. The crew card is the
    Day Manager's real card rebuilt on the kit's GlideSheet; the gallery is the
@@ -24,6 +25,15 @@ export const GlideSection: React.FC = () => (
       testId="glide-gallery-demo"
     >
       <CellGalleryDemo />
+    </DemoCard>
+
+    <DemoCard
+      wide
+      label="Semantic roles & hover policy"
+      hint="Roadmap 400: editable, calculated, read-only, structural and action cells share one role model across the kit and app. Switch hover None / Cell / Row live — None removes decorative hover only; focus, clicks and glyph actions keep working."
+      testId="glide-roles-demo"
+    >
+      <RolesDemo />
     </DemoCard>
 
     <DemoCard
