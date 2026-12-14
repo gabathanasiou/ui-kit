@@ -3,6 +3,11 @@ import React from 'react';
  * RadioList — single-select sibling of Checklist: the same bordered word-list
  * with radio circles instead of square boxes. Picking a row selects it and
  * deselects the others (classic radio semantics — no select-all).
+ *
+ * Each row is a visually-hidden native `<input type="radio">` inside its
+ * label, sharing one group name: the accessibility tree announces the checked
+ * option, and native keyboard behavior gives a single tab stop plus arrow-key
+ * navigation, with no custom key handler to double-fire.
  */
 export interface RadioListItem {
     id: string | number;
@@ -18,6 +23,10 @@ export interface RadioListProps {
     onChange: (id: string | number) => void;
     /** Section header label (10px uppercase). */
     title?: React.ReactNode;
+    /** Accessible name for the group when no visible title names it. */
+    'aria-label'?: string;
+    /** Element id(s) naming the group (overrides title). */
+    'aria-labelledby'?: string;
     emptyHint?: string;
     /** Container height cap (px) — scrolls past it. */
     maxHeight?: number;
@@ -27,4 +36,4 @@ export interface RadioListProps {
     theme?: 'dark' | 'light' | 'blue';
     className?: string;
 }
-export default function RadioList({ items, value, onChange, title, emptyHint, maxHeight, compact, disabled, theme, className, }: RadioListProps): React.JSX.Element;
+export default function RadioList({ items, value, onChange, title, 'aria-label': ariaLabel, 'aria-labelledby': ariaLabelledBy, emptyHint, maxHeight, compact, disabled, theme, className, }: RadioListProps): React.JSX.Element;

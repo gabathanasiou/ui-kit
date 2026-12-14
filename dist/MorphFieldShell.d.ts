@@ -1,14 +1,13 @@
 import React from 'react';
-/**
- * The ONE button→text-box cross-fade shell. Layout only: it owns
- *  - the animated collapsed/expanded width,
- *  - the trigger layer that fades/scales out,
- *  - the absolutely-positioned field layer that fades/scales in.
- *
- * Behaviour (open/close state, focus, outside click, submit, actions) stays in
- * the component using it — `MorphSearchField`, `MorphActionField` and
- * `SearchMenu` compose this shell so a morph is never hand-rolled twice.
- */
+/** True when focus is still inside the shell or fell to the document/body
+ *  (a blur or an inert face dropping it). False when a host callback or a
+ *  pointer dismissal already moved focus to another control. */
+export declare function canRestoreCollapsedTriggerFocus(root: HTMLElement | null): boolean;
+/** Focus the visible collapsed trigger face. Callers with a direct trigger ref
+ *  get that element; custom `renderTrigger` faces fall back to their first
+ *  usable focusable descendant (skipping SVG href nodes, hidden/inert/disabled
+ *  candidates). The shell's first child is the trigger layer. */
+export declare function focusCollapsedTrigger(root: HTMLElement | null, trigger?: HTMLButtonElement | null): void;
 export interface MorphFieldShellProps extends Omit<React.HTMLAttributes<HTMLDivElement>, 'children'> {
     expanded: boolean;
     /** Collapsed width in px, or `'auto'` — the root hugs the trigger, so an

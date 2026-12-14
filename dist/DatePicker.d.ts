@@ -7,6 +7,11 @@ import React from 'react';
  * `dark` renders the zinc-900 modal look. Selected days fill with the
  * accent; selected-date chips below allow per-date removal.
  *
+ * Accessibility: day buttons carry full localized date names, `aria-pressed`
+ * for selection, `aria-current="date"` (plus a "today" suffix) for today,
+ * and a roving tab stop with arrow/Home/End/PageUp/PageDown movement across
+ * month boundaries. Chips name the full date they remove.
+ *
  * Quick jump: clicking the month–year header swaps the day grid for a
  * 3×4 MONTH GRID with a typable YEAR box (Enter/blur commits, Escape
  * reverts) — two clicks to any month in any year.
