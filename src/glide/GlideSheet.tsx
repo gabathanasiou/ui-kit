@@ -30,7 +30,17 @@ import {
 } from './gridModel';
 import { createGlideCellEditor, useGlideEscapeCancel, type GlideColumnEditor, type GlideEditorOptions } from './editors';
 import { KIT_GLIDE_RENDERERS } from './customCells';
-import { controlCellRenderers, isControlCell, isKitGlyphCell, isKitGlyphGroupCell, isKitPickerCell, pressControlCell } from './controlCells';
+import {
+  actionFieldCellText,
+  controlCellRenderers,
+  isControlCell,
+  isKitActionFieldCell,
+  isKitGlyphCell,
+  isKitGlyphGroupCell,
+  isKitPickerCell,
+  pressControlCell,
+  wrapActionFieldActivation,
+} from './controlCells';
 import type { GlideRange, GlideSheetColumn, GlideSheetEdit } from './types';
 import {
   DEFAULT_GLIDE_HOVER_MODE,
@@ -186,7 +196,7 @@ export interface GlideSheetProps {
   /** Drop the selection when focus leaves this sheet (another card/page
    *  control). The grid's selection is otherwise sticky on purpose. */
   deselectOnBlur?: boolean;
-  /** Decorative hover policy: `none` | `cell` | `row` (default `row`). Off
+  /** Decorative hover policy: `none` | `cell` | `row` (default `cell`). Off
    *  removes only hover paint — focus, clicks, tooltips and touch keep working. */
   hoverMode?: GlideHoverMode;
 }
@@ -572,10 +582,11 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
       row,
     );
     const ownOverride = (cell as { themeOverride?: Record<string, string> }).themeOverride ?? {};
-    const withBg = (bg: string): GridCell => ({
-      ...cell,
-      themeOverride: { ...ownOverride, bgCell: bg, bgCellMedium: bg },
+    const withBgOn = (target: GridCell, bg: string): GridCell => ({
+      ...target,
+      themeOverride: { ...((target as { themeOverride?: Record<string, string> }).themeOverride ?? ownOverride), bgCell: bg, bgCellMedium: bg },
     } as GridCell);
+    const withBg = (bg: string): GridCell => withBgOn(cell, bg);
     const editableBg = hovered ? cellColors.editableHoverBg : cellColors.editableBg;
     const calculatedBg = hovered ? cellColors.calculatedHoverBg : cellColors.calculatedBg;
     // Painted control cells keep their own faces; the picker is an editable
@@ -587,6 +598,16 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
       if (isKitGlyphCell(cell) || isKitGlyphGroupCell(cell)) {
         return hovered && role === 'action' ? withBg(cellColors.readonlyHoverBg) : cell;
       }
+      if (isKitActionFieldCell(cell)) {
+        // Select this cell (the span's first column for a merged heading)
+        // before the action opens (details modals, etc.).
+        const key = COLUMNS[cell.span ? cell.span[0] : col]?.key ?? colDef.key;
+        const selected = wrapActionFieldActivation(cell, () => selectCell(row, key));
+        if (role === 'editable') return withBgOn(selected, editableBg);
+        if (role === 'calculated') return withBgOn(selected, calculatedBg);
+        if (role === 'read-only' && hovered) return withBgOn(selected, cellColors.readonlyHoverBg);
+        return selected;
+      }
       // Other custom cells (field face, badge) paint their own surface.
       return cell;
     }
@@ -594,7 +615,7 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
     if (role === 'calculated') return withBg(calculatedBg);
     if (role === 'read-only' && hovered) return withBg(cellColors.readonlyHoverBg);
     return cell;
-  }, [COLUMNS, getCellContent, cellColors, editableKeys, effectiveHoverMode]);
+  }, [COLUMNS, getCellContent, cellColors, editableKeys, effectiveHoverMode, selectCell]);
 
   /** Glide draws header text left-aligned only; repaint centered/wrapped titles
    *  so they line up with their cells. */
@@ -666,7 +687,8 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
     const colDef = COLUMNS[col];
     const r = rowsRef.current[row];
     if (!colDef || !r) return;
-    if (!isControlCell(getCellContent(colDef, r, row))) return;
+    const content = getCellContent(colDef, r, row);
+    if (!isControlCell(content) && !isKitActionFieldCell(content)) return;
     // The renderer starts the press flash in its `onClick`, which runs AFTER
     // this callback: repaint once on the next frame so the ~90ms animation
     // plays even when the action itself changes no grid data.
@@ -681,12 +703,12 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
     const [col, row] = cell;
     const colDef = COLUMNS[col];
     const r = rowsRef.current[row];
-    const content = colDef && r ? getCellContent(colDef, r, row) : null;
-    const button = content && !readOnlyRef.current
-      ? isKitGlyphGroupCell(content)
-        ? content.data.buttons[0]
-        : isKitGlyphCell(content)
-          ? content.data
+    const raw = colDef && r ? getCellContent(colDef, r, row) : null;
+    const button = raw && !readOnlyRef.current
+      ? isKitGlyphGroupCell(raw)
+        ? raw.data.buttons[0]
+        : isKitGlyphCell(raw)
+          ? raw.data
           : undefined
       : undefined;
     if (button) {
@@ -696,10 +718,28 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
       onCellActivated?.(cell, event);
       return;
     }
+    if (raw && isKitActionFieldCell(raw)) {
+      const role = resolveGlideCellRole(raw as { glideRole?: any; readonly?: boolean; allowOverlay?: boolean }, {
+        columnEditable: editableKeys.has(colDef.key),
+        gridReadOnly: !!readOnlyRef.current,
+      });
+      // A non-editable action-field cell (structural heading / locked) opens
+      // its action on Enter/Space/double-click; an editable description keeps
+      // Enter/double-click for text editing (Alt+Enter / context menu opens
+      // details).
+      if (role !== 'editable' && raw.data.action) {
+        const selected = wrapActionFieldActivation(raw, () => selectCell(row, colDef.key));
+        pressControlCell(cell, raw.data.action.label);
+        selected.data.action?.onActivate?.();
+        gridRef.current?.updateCells([{ cell }]);
+        onCellActivated?.(cell, event);
+        return;
+      }
+    }
     // Only cells that can open an editor arm the Escape-cancel guard.
     escapeCancel.onCellActivated();
     onCellActivated?.(cell, event);
-  }, [COLUMNS, getCellContent, onCellActivated, escapeCancel]);
+  }, [COLUMNS, getCellContent, onCellActivated, escapeCancel, editableKeys, selectCell]);
 
   /** Applies a set of planned edits as ONE commit. Writes are gated by the
    *  same shared role rules as paint: only editable cells accept paste/fill/
@@ -729,13 +769,20 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
 
   const onCellsEdited = useCallback((edits: readonly { location: Item; value: EditableGridCell }[]) => {
     if (readOnlyRef.current) return false;
+    const editText = (value: EditableGridCell): string | null => {
+      if (value.kind === GridCellKind.Text) return value.data;
+      if (value.kind === GridCellKind.Boolean) return String(value.data);
+      const actionText = actionFieldCellText(value);
+      return actionText !== undefined ? actionText : null;
+    };
     // A single edit with a multi-cell selection active is a range FILL: write
     // the value across the selection as one commit. Pastes arrive as many
     // edits and are never expanded.
-    if (edits.length === 1 && edits[0].value.kind === GridCellKind.Text) {
+    const firstText = edits.length === 1 ? editText(edits[0].value) : null;
+    if (firstText !== null) {
       const range = getEffectiveRange();
       if (range && range.width * range.height > 1) {
-        const spread = expandRangeFill(range, COLUMNS, edits[0].value.data);
+        const spread = expandRangeFill(range, COLUMNS, firstText);
         if (spread.length > 1) {
           applyEdits(spread);
           return true;
@@ -745,11 +792,7 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
     applyEdits(edits.map(edit => ({
       row: edit.location[1],
       colKey: COLUMNS[edit.location[0]]?.key ?? '',
-      val: edit.value.kind === GridCellKind.Text
-        ? edit.value.data
-        : edit.value.kind === GridCellKind.Boolean
-          ? String(edit.value.data)
-          : '',
+      val: editText(edit.value) ?? '',
     })));
     return true;
   }, [COLUMNS, applyEdits, getEffectiveRange]);
@@ -909,6 +952,19 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
         const next = e.relatedTarget as Node | null;
         if (next && (wrapperRef.current?.contains(next) || gridPortalRef.current?.contains(next))) return;
         clearSelection();
+      }}
+      onKeyDownCapture={e => {
+        // Alt+Enter on an editable action-field cell opens its action (details)
+        // without stealing plain Enter/double-click/type-to-edit from text.
+        if (e.key !== 'Enter' || !e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return;
+        const selection = gridSelectionRef.current?.current?.cell;
+        if (!selection) return;
+        const content = getCell(selection);
+        if (!isKitActionFieldCell(content) || !content.data.action) return;
+        e.preventDefault();
+        e.stopPropagation();
+        content.data.action.onActivate?.();
+        requestAnimationFrame(() => gridRef.current?.updateCells([{ cell: selection }]));
       }}
       onPointerLeave={() => {
         const prev = hoveredCellRef.current;

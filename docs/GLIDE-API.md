@@ -45,7 +45,7 @@ per-column hint on the trailing add row.
 | `addRowSticky` | `false` | Pins the trailing add row to the viewport bottom (see Bottom space). |
 | `smoothScroll` | `false` | Glide's `smoothScrollX/Y` (pixel, not cell-snap). |
 | `deselectOnBlur` | `false` | Drop the selection when focus leaves the sheet; the overlay editor counts as inside. |
-| `hoverMode` | `row` | Decorative hover policy: `none` \| `cell` \| `row`. Off removes hover paint only — focus, click, tooltips and touch keep working. |
+| `hoverMode` | `cell` | Decorative hover policy: `none` \| `cell` \| `row` (`DEFAULT_GLIDE_HOVER_MODE = 'cell'`; `row`/`none` are opt-ins). Off removes hover paint only — focus, click, tooltips and touch keep working. |
 
 `GlideSheetApi` (via `apiRef`): `openCellEditor(row, colKey)` (the double-click
 path), `getCellBounds(row, colKey)` (viewport rect for lane clicks/anchors),
@@ -146,14 +146,20 @@ none → ascending → descending.
 | `kitPickerCell({ value, label?, placeholder?, seedValue?, hoverBg?, onOpen?, align? })` | `KitPickerCellData` | Value + 24px chevron lane (`CONTROL_LANE`). Lane click calls `onOpen`; body click only selects. |
 | `kitGlyphCell({ icon, label, tone?, hoverBg?, onActivate?, lane? })` | `KitGlyphCellData` | One painted glyph button. `icon` = `trash \| plus \| chevron \| check`; `tone` = `neutral \| danger \| accent`; `lane` = px from the right edge (factory default `GLYPH_LANE = 28`) or `'full'`. |
 | `kitGlyphGroupCell({ buttons, lane? })` | `KitGlyphGroupCellData` | 2+ `KitGlyphButton`s split into equal lanes; the first is primary. |
+| `kitActionFieldCell({ value, displayValue?, placeholder?, align?, readonly?, allowOverlay?, role?, span?, cursor?, themeOverride?, action?, lane? })` | `KitActionFieldCellData` | Text/value + ONE trailing action glyph lane (`ACTION_LANE = 24`; `action: KitGlyphButton`). Glyph always painted; lane click calls `action.onActivate` (body click selects/edits). `copyData` = value only. Supports `span`/`role`; report the same cell for every column of a span (fork click bounds expand to the span); readonly defaults `allowOverlay` false. |
 
-`KitGlyphButton` = `{ icon, label, tone?, hoverBg?, onActivate? }`. `label` is
-the accessible name and the press-flash key — keep it unique per row.
+`KitGlyphButton` = `{ icon, label, tone?, hoverBg?, onActivate? }`; `icon` =
+`trash | plus | chevron | check | info`. `label` is the accessible name and
+the press-flash key — keep it unique per row.
 `GlideSheet` registers `controlCellRenderers`; `isControlCell` /
-`isKitPickerCell` / `isKitGlyphCell` / `isKitGlyphGroupCell` are the guards.
-Pure lane geometry: `CONTROL_LANE = 24`, `GLYPH_LANE = 28`, `PRESS_MS = 90`,
-`isControlHit(localX, width, lane)`. `pressControlCell(cell, label)` starts the
-painted press flash (for a host that implements its own keyboard activation).
+`isKitPickerCell` / `isKitGlyphCell` / `isKitGlyphGroupCell` /
+`isKitActionFieldCell` are the guards. `wrapActionFieldActivation(cell, before)`
+wraps the action to select the cell first; `actionFieldCellText(cell)` reads a
+committed action-field custom cell's text (editors keep the custom kind while
+typing). Pure lane geometry: `CONTROL_LANE = 24`, `ACTION_LANE = 24`,
+`GLYPH_LANE = 28`, `PRESS_MS = 90`, `isControlHit(localX, width, lane)`.
+`pressControlCell(cell, label)` starts the painted press flash (for a host
+that implements its own keyboard activation).
 
 ### Badge / morph-face cells
 
@@ -218,10 +224,11 @@ Three separate things live below the last data row; do not confuse them:
 
 | Export | Use |
 | --- | --- |
-| `kitPickerCell`, `kitGlyphCell`, `kitGlyphGroupCell` | the three painted control-cell factories |
+| `kitPickerCell`, `kitGlyphCell`, `kitGlyphGroupCell`, `kitActionFieldCell` | the four painted control-cell factories |
+| `wrapActionFieldActivation`, `actionFieldCellText` | select-before-act wrapper + committed-text extractor for the in-cell action lane |
 | `controlCellRenderers` | register on the host's `DataEditor` (`customRenderers`) |
-| `isControlCell`, `isKitPickerCell`, `isKitGlyphCell`, `isKitGlyphGroupCell` | guards for host hit-testing/press-repaint |
-| `CONTROL_LANE` (24), `GLYPH_LANE` (28), `PRESS_MS` (90), `isControlHit` | pure lane geometry (`localX` → in-lane?) |
+| `isControlCell`, `isKitPickerCell`, `isKitGlyphCell`, `isKitGlyphGroupCell`, `isKitActionFieldCell` | guards for host hit-testing/press-repaint |
+| `CONTROL_LANE` (24), `ACTION_LANE` (24), `GLYPH_LANE` (28), `PRESS_MS` (90), `isControlHit` | pure lane geometry (`localX` → in-lane?) |
 | `pressControlCell(cell, label)` | starts the ~90ms press flash (a host that implements its own keyboard activation calls it) |
 | `GlideCellRole`, `GlideHoverMode`, `GLIDE_HOVER_MODES`, `DEFAULT_GLIDE_HOVER_MODE`, `normalizeGlideHoverMode`, `glideHoverIsActive`, `isGlideCellHovered` | semantic roles + hover policy types/helpers |
 | `resolveGlideCellRole`, `isGlideCellEditable`, `withGlideCellRole`, `glideCellRoleOf`, `glideRoleAcceptsWrites`, `glideRoleShowsDataFocus`, `glideRoleAllowsFill`, `glideRoleDescription` | role derivation/stamping shared with hosts |
@@ -238,6 +245,7 @@ subpath):
 | `buildCopyText`, `buildCutPlan` | TSV copy / cut plans |
 | `effectiveGridRange`, `expandRangeFill`, `planGridPaste`, `planGridClear`, `parseClipboardGrid`, `remapGlideSelectionAfterRows` | pure selection/fill/paste/clear math |
 | role + hover helpers (`GLIDE_CELL_ROLES`, `DEFAULT_GLIDE_HOVER_MODE`, `resolveGlideCellRole`, `isGlideCellHovered`, `withGlideCellRole`, `withGlideHoverMode`, …) | the same semantic role/hover API as `glide-controls` |
+| `kitActionFieldCell` + `isKitActionFieldCell` / `wrapActionFieldActivation` / `actionFieldCellText` / `ACTION_LANE` | the in-cell action lane (also published via `glide-controls`) |
 | `kitBadgeCell`, `kitFieldCell`, `kitCellRenderers` (`KIT_GLIDE_RENDERERS`) | the badge + morph-face cells |
 | `createGlideCellEditor`, `useGlideEscapeCancel` + `GlideColumnEditor` / `GlideTextEditor` / `GlideSelectEditor` / `GlideEditorOptions` | the overlay editor factory |
 | `PickerChevron`, `pickerDomCell` | the legacy passthrough chevron |

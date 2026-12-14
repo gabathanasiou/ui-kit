@@ -1,4 +1,6 @@
+import React from 'react';
 import { type CustomCell, type CustomRenderer, type Item } from '@glideapps/glide-data-grid';
+import type { GlideCellRole } from './roles';
 import { type ControlLane } from './controlGeometry';
 /**
  * Canvas-native CONTROL cells — affordances painted, hit-tested and focused
@@ -45,7 +47,7 @@ export type KitPickerCell = CustomCell<KitPickerCellData>;
 export declare function kitPickerCell(data: Omit<KitPickerCellData, 'kind'> & {
     align?: 'left' | 'center' | 'right';
 }): KitPickerCell;
-export type KitGlyphIcon = 'trash' | 'plus' | 'chevron' | 'check';
+export type KitGlyphIcon = 'trash' | 'plus' | 'chevron' | 'check' | 'info';
 export type KitGlyphTone = 'neutral' | 'danger' | 'accent';
 export interface KitGlyphButton {
     icon: KitGlyphIcon;
@@ -78,6 +80,56 @@ export declare function kitGlyphGroupCell(data: {
     buttons: KitGlyphButton[];
     lane?: ControlLane;
 }): KitGlyphGroupCell;
+export interface KitActionFieldCellData {
+    kind: 'kit-action-field';
+    /** Stored value (edited/copied; never includes the action lane). */
+    value: string;
+    /** Painted text when it differs from the stored value. */
+    displayValue?: string;
+    placeholder?: string;
+    /** The ONE trailing action (info/details, …); absent = plain text cell. */
+    action?: KitGlyphButton;
+    /** Lane width at the right edge (default `ACTION_LANE`). */
+    lane?: ControlLane;
+}
+export type KitActionFieldCell = CustomCell<KitActionFieldCellData>;
+export interface KitActionFieldCellOptions {
+    value: string;
+    displayValue?: string;
+    placeholder?: string;
+    align?: 'left' | 'center' | 'right';
+    readonly?: boolean;
+    allowOverlay?: boolean;
+    /** Explicit semantic role (structural band heading, calculated, …). */
+    role?: GlideCellRole;
+    span?: readonly [number, number];
+    cursor?: React.CSSProperties['cursor'];
+    themeOverride?: {
+        bgCell?: string;
+        bgCellMedium?: string;
+        textDark?: string;
+        textMedium?: string;
+        textLight?: string;
+    };
+    action?: KitGlyphButton;
+    lane?: ControlLane;
+}
+/**
+ * A text/value cell with ONE painted action glyph in a trailing lane (the
+ * info/details pattern — roadmap 416). The lane is a hover hit-test, never a
+ * second column and never clipboard data: `copyData`/`value` hold only the
+ * text. The glyph is ALWAYS painted (quiet at rest, emphasised on hover /
+ * selection) so the action stays discoverable on touch and never vanishes
+ * under keyboard focus or span repaint. An editable host pairs this custom
+ * cell with its text editor (typing/double-click/Enter keep editing the text).
+ */
+export declare function kitActionFieldCell(opts: KitActionFieldCellOptions): KitActionFieldCell;
+export declare function isKitActionFieldCell(cell: unknown): cell is KitActionFieldCell;
+/** Wrap an action-field cell's action so the host can select its cell before
+ *  opening the details modal (the shared "select then act" contract). */
+export declare function wrapActionFieldActivation<T extends KitActionFieldCell>(cell: T, beforeActivate: () => void): T;
+/** The edited text of an action-field cell (for grid-host commit extraction). */
+export declare function actionFieldCellText(cell: unknown): string | undefined;
 export declare function isKitPickerCell(cell: unknown): cell is KitPickerCell;
 export declare function isKitGlyphCell(cell: unknown): cell is KitGlyphCell;
 export declare function isKitGlyphGroupCell(cell: unknown): cell is KitGlyphGroupCell;

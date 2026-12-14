@@ -10,11 +10,15 @@ export {
   kitPickerCell,
   kitGlyphCell,
   kitGlyphGroupCell,
+  kitActionFieldCell,
   controlCellRenderers,
   isControlCell,
   isKitGlyphCell,
   isKitGlyphGroupCell,
   isKitPickerCell,
+  isKitActionFieldCell,
+  wrapActionFieldActivation,
+  actionFieldCellText,
   pressControlCell,
 } from './controlCells';
 export type {
@@ -27,8 +31,11 @@ export type {
   KitGlyphTone,
   KitPickerCell,
   KitPickerCellData,
+  KitActionFieldCell,
+  KitActionFieldCellData,
+  KitActionFieldCellOptions,
 } from './controlCells';
-export { CONTROL_LANE, GLYPH_LANE, PRESS_MS, isControlHit } from './controlGeometry';
+export { ACTION_LANE, CONTROL_LANE, GLYPH_LANE, PRESS_MS, isControlHit } from './controlGeometry';
 export type { ControlLane } from './controlGeometry';
 export {
   GLIDE_CELL_ROLES,

@@ -8,6 +8,9 @@
  */
 /** The picker chevron lane (px at the cell's right edge). */
 export declare const CONTROL_LANE = 24;
+/** The in-cell action lane (px at the cell's right edge) — a value/text cell
+ *  with one painted action glyph (roadmap 416). */
+export declare const ACTION_LANE = 24;
 /** The default glyph lane (px at the cell's right edge). */
 export declare const GLYPH_LANE = 28;
 /** The painted press flash length (ms). */

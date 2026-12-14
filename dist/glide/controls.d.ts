@@ -6,9 +6,9 @@
  * kit chrome: `@glideapps/glide-data-grid` stays EXTERNAL, so the host's
  * (single) grid runtime is the one the renderers paint into.
  */
-export { kitPickerCell, kitGlyphCell, kitGlyphGroupCell, controlCellRenderers, isControlCell, isKitGlyphCell, isKitGlyphGroupCell, isKitPickerCell, pressControlCell, } from './controlCells';
-export type { KitGlyphButton, KitGlyphCell, KitGlyphCellData, KitGlyphGroupCell, KitGlyphGroupCellData, KitGlyphIcon, KitGlyphTone, KitPickerCell, KitPickerCellData, } from './controlCells';
-export { CONTROL_LANE, GLYPH_LANE, PRESS_MS, isControlHit } from './controlGeometry';
+export { kitPickerCell, kitGlyphCell, kitGlyphGroupCell, kitActionFieldCell, controlCellRenderers, isControlCell, isKitGlyphCell, isKitGlyphGroupCell, isKitPickerCell, isKitActionFieldCell, wrapActionFieldActivation, actionFieldCellText, pressControlCell, } from './controlCells';
+export type { KitGlyphButton, KitGlyphCell, KitGlyphCellData, KitGlyphGroupCell, KitGlyphGroupCellData, KitGlyphIcon, KitGlyphTone, KitPickerCell, KitPickerCellData, KitActionFieldCell, KitActionFieldCellData, KitActionFieldCellOptions, } from './controlCells';
+export { ACTION_LANE, CONTROL_LANE, GLYPH_LANE, PRESS_MS, isControlHit } from './controlGeometry';
 export type { ControlLane } from './controlGeometry';
 export { GLIDE_CELL_ROLES, GLIDE_HOVER_MODES, DEFAULT_GLIDE_HOVER_MODE, normalizeGlideHoverMode, glideHoverIsActive, isGlideCellHovered, resolveGlideCellRole, isGlideCellEditable, glideRoleAcceptsWrites, glideRoleShowsDataFocus, glideRoleAllowsFill, glideRoleDescription, withGlideCellRole, glideCellRoleOf, withGlideHoverMode, } from './roles';
 export type { GlideCellRole, GlideHoverMode, GlideRoleCarrier, GlideCellRoleContext, } from './roles';

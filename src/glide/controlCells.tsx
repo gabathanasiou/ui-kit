@@ -9,7 +9,7 @@ import {
 } from '@glideapps/glide-data-grid';
 import { drawIcon, isDark } from './paint';
 import type { GlideCellRole } from './roles';
-import { CONTROL_LANE, GLYPH_LANE, PRESS_MS, isControlHit, type ControlLane } from './controlGeometry';
+import { ACTION_LANE, CONTROL_LANE, GLYPH_LANE, PRESS_MS, isControlHit, type ControlLane } from './controlGeometry';
 
 /**
  * Canvas-native CONTROL cells — affordances painted, hit-tested and focused
@@ -73,7 +73,7 @@ export function kitPickerCell(data: Omit<KitPickerCellData, 'kind'> & { align?: 
 
 /* ── Glyph buttons ──────────────────────────────────────────────────────── */
 
-export type KitGlyphIcon = 'trash' | 'plus' | 'chevron' | 'check';
+export type KitGlyphIcon = 'trash' | 'plus' | 'chevron' | 'check' | 'info';
 export type KitGlyphTone = 'neutral' | 'danger' | 'accent';
 
 export interface KitGlyphButton {
@@ -127,6 +127,94 @@ export function kitGlyphGroupCell(data: { buttons: KitGlyphButton[]; lane?: Cont
     copyData: data.buttons.map(b => b.label).join(' / '),
     data: { kind: 'kit-glyph-group', lane: GLYPH_LANE, ...data },
   } as KitGlyphGroupCell;
+}
+
+/* ── Value/text + in-cell action lane (roadmap 416) ─────────────────────── */
+
+export interface KitActionFieldCellData {
+  kind: 'kit-action-field';
+  /** Stored value (edited/copied; never includes the action lane). */
+  value: string;
+  /** Painted text when it differs from the stored value. */
+  displayValue?: string;
+  placeholder?: string;
+  /** The ONE trailing action (info/details, …); absent = plain text cell. */
+  action?: KitGlyphButton;
+  /** Lane width at the right edge (default `ACTION_LANE`). */
+  lane?: ControlLane;
+}
+
+export type KitActionFieldCell = CustomCell<KitActionFieldCellData>;
+
+export interface KitActionFieldCellOptions {
+  value: string;
+  displayValue?: string;
+  placeholder?: string;
+  align?: 'left' | 'center' | 'right';
+  readonly?: boolean;
+  allowOverlay?: boolean;
+  /** Explicit semantic role (structural band heading, calculated, …). */
+  role?: GlideCellRole;
+  span?: readonly [number, number];
+  cursor?: React.CSSProperties['cursor'];
+  themeOverride?: { bgCell?: string; bgCellMedium?: string; textDark?: string; textMedium?: string; textLight?: string };
+  action?: KitGlyphButton;
+  lane?: ControlLane;
+}
+
+/**
+ * A text/value cell with ONE painted action glyph in a trailing lane (the
+ * info/details pattern — roadmap 416). The lane is a hover hit-test, never a
+ * second column and never clipboard data: `copyData`/`value` hold only the
+ * text. The glyph is ALWAYS painted (quiet at rest, emphasised on hover /
+ * selection) so the action stays discoverable on touch and never vanishes
+ * under keyboard focus or span repaint. An editable host pairs this custom
+ * cell with its text editor (typing/double-click/Enter keep editing the text).
+ */
+export function kitActionFieldCell(opts: KitActionFieldCellOptions): KitActionFieldCell {
+  const { align, readonly = false, allowOverlay, role, span, cursor, themeOverride, action, lane, ...payload } = opts;
+  return {
+    kind: GridCellKind.Custom,
+    allowOverlay: allowOverlay ?? !readonly,
+    readonly,
+    copyData: payload.value,
+    contentAlign: align,
+    cursor,
+    themeOverride,
+    ...(span ? { span } : {}),
+    ...(role ? { glideRole: role } : {}),
+    ...(action ? { glideActionLabel: action.label } as object : {}),
+    data: { kind: 'kit-action-field', value: payload.value, ...(payload.displayValue !== undefined ? { displayValue: payload.displayValue } : {}), ...(payload.placeholder !== undefined ? { placeholder: payload.placeholder } : {}), ...(action ? { action } : {}), lane: lane ?? ACTION_LANE },
+  } as KitActionFieldCell;
+}
+
+export function isKitActionFieldCell(cell: unknown): cell is KitActionFieldCell {
+  return (cell as { data?: { kind?: string } } | null | undefined)?.data?.kind === 'kit-action-field';
+}
+
+/** Wrap an action-field cell's action so the host can select its cell before
+ *  opening the details modal (the shared "select then act" contract). */
+export function wrapActionFieldActivation<T extends KitActionFieldCell>(cell: T, beforeActivate: () => void): T {
+  const action = cell.data.action;
+  if (!action) return cell;
+  return {
+    ...cell,
+    data: {
+      ...cell.data,
+      action: {
+        ...action,
+        onActivate: () => {
+          beforeActivate();
+          action.onActivate?.();
+        },
+      },
+    },
+  } as T;
+}
+
+/** The edited text of an action-field cell (for grid-host commit extraction). */
+export function actionFieldCellText(cell: unknown): string | undefined {
+  return isKitActionFieldCell(cell) ? cell.data.value : undefined;
 }
 
 /* ── Cell guards (the host resolves a cell by kind) ─────────────────────── */
@@ -370,6 +458,88 @@ const kitGlyphRenderer: CustomRenderer<KitGlyphCell> = {
   },
 };
 
+const kitActionFieldRenderer: CustomRenderer<KitActionFieldCell> = {
+  kind: GridCellKind.Custom,
+  isMatch: isKitActionFieldCell,
+  needsHover: true,
+  needsHoverPosition: true,
+  draw: (args, cell) => {
+    const { ctx, rect, theme, hoverX } = args;
+    const data = cell.data;
+    const dark = isDark(theme);
+    const action = data.action;
+    const laneSpec = data.lane ?? ACTION_LANE;
+    const lane = action ? controlRect(rect, laneSpec) : { x: rect.x + rect.width, y: rect.y, width: 0, height: rect.height };
+    const bodyWidth = action ? Math.max(0, rect.width - lane.width) : rect.width;
+    const inLane = !!action && hoverX !== undefined && isControlHit(hoverX, rect.width, laneSpec);
+    const hoverActive = (theme as { glideHoverMode?: string }).glideHoverMode !== 'none';
+    const flash = action ? pressAmount(args.row, action.label, args.frameTime, args.requestAnimationFrame) : 0;
+
+    // The value keeps the same metrics/padding/alignment as the plain text
+    // cell, clipped before the action lane so long text never sits under it.
+    if (bodyWidth > 0) {
+      const painted = data.displayValue !== undefined ? data.displayValue : data.value;
+      const text = painted || data.placeholder || '';
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(rect.x, rect.y, bodyWidth, rect.height);
+      ctx.clip();
+      drawTextCell(
+        {
+          ...args,
+          rect: { ...rect, width: bodyWidth },
+          theme: painted ? theme : { ...theme, textDark: theme.textLight },
+        },
+        text,
+        cell.contentAlign,
+      );
+      ctx.restore();
+    }
+
+    if (!action) return;
+
+    const lit = (inLane && hoverActive) || (args.highlighted && hoverActive);
+    if (lit) paintFill(ctx, lane, action.hoverBg ?? toneHoverBg(action.tone, theme, dark));
+    paintPress(ctx, lane, dark, flash);
+
+    // ALWAYS paint the glyph (quiet at rest, stronger when hovered/selected):
+    // an essential action is never hover-only and cannot vanish on keyboard
+    // focus, selection or span repaint.
+    const iconSize = Math.max(10, Math.min(14, rect.height - 14));
+    const cx = lane.x + lane.width / 2;
+    const cy = rect.y + rect.height / 2;
+    ctx.save();
+    ctx.translate(cx, cy);
+    // drawIcon's chevron points right; a lane chevron points down. Other
+    // icons (info ring, plus, trash, check) stay upright.
+    if (action.icon === 'chevron') ctx.rotate(Math.PI / 2);
+    drawIcon(
+      ctx,
+      action.icon,
+      -iconSize / 2,
+      -iconSize / 2,
+      iconSize,
+      glyphColor(action.tone, theme, dark, lit),
+    );
+    ctx.restore();
+
+    if (hoverX !== undefined) args.overrideCursor?.(inLane ? 'pointer' : 'default');
+  },
+  onClick: ({ cell, posX, bounds, preventDefault, location }) => {
+    const data = cell.data;
+    const action = data.action;
+    if (!action) return undefined;
+    const laneSpec = data.lane ?? ACTION_LANE;
+    if (!isControlHit(posX, bounds.width, laneSpec)) return undefined;
+    PRESSED.set(pressKey(location[1], action.label), performance.now());
+    action.onActivate?.();
+    // Only the lane owns this click; a body click keeps normal cell selection
+    // and editing (double-click/Enter/type-to-edit).
+    preventDefault();
+    return undefined;
+  },
+};
+
 const kitGlyphGroupRenderer: CustomRenderer<KitGlyphGroupCell> = {
   kind: GridCellKind.Custom,
   isMatch: isKitGlyphGroupCell,
@@ -430,4 +600,5 @@ export const controlCellRenderers: readonly CustomRenderer<any>[] = [
   kitPickerRenderer as CustomRenderer<any>,
   kitGlyphRenderer as CustomRenderer<any>,
   kitGlyphGroupRenderer as CustomRenderer<any>,
+  kitActionFieldRenderer as CustomRenderer<any>,
 ];

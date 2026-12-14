@@ -16,7 +16,8 @@ export declare const GLIDE_CELL_ROLES: readonly GlideCellRole[];
  *  click/activation, tooltips and touch all keep working. */
 export declare const GLIDE_HOVER_MODES: readonly ["none", "cell", "row"];
 export type GlideHoverMode = (typeof GLIDE_HOVER_MODES)[number];
-/** The explicit default every surface uses when `hoverMode` is omitted. */
+/** The explicit default every surface uses when `hoverMode` is omitted.
+ *  Roadmap 416: cell hover is the default; `row` and `none` are opt-ins. */
 export declare const DEFAULT_GLIDE_HOVER_MODE: GlideHoverMode;
 /** Accept only a known hover policy; anything else falls back to the default. */
 export declare function normalizeGlideHoverMode(mode: GlideHoverMode | undefined | null): GlideHoverMode;
@@ -38,11 +39,14 @@ export interface GlideCellRoleContext {
     gridReadOnly?: boolean;
 }
 /**
- * Derive the semantic role from editability first (so paint, keyboard, paste
- * and fill always agree), then the cell's explicit role. An explicit
- * `calculated` / `read-only` cell in an editable column stays non-editable;
- * an editable cell in a locked grid becomes read-only; a linked cell with an
- * allowed override stays `editable`.
+ * Derive the semantic role. Explicit non-editable roles ALWAYS win before any
+ * writable check (a formula/override/read-only cell in an editable column
+ * must stay read-only even when the column/grid is writable, and explicit
+ * structural/action/calculated cells keep their role in a locked view too).
+ * Only an explicit `editable` or an unstamped cell defers to the shared
+ * column + grid-readonly + cell-readonly rules. Glide's editability rule is
+ * `columnEditable` + not `readonly`; the cell's overlay flag is independent
+ * (boolean checkboxes, type-to-edit, glyphs).
  */
 export declare function resolveGlideCellRole(cell: GlideRoleCarrier | null | undefined, ctx: GlideCellRoleContext): GlideCellRole;
 /** True when the cell accepts a direct edit/paste/fill under the shared rules. */

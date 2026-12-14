@@ -146,7 +146,7 @@ export interface GlideSheetProps {
     /** Drop the selection when focus leaves this sheet (another card/page
      *  control). The grid's selection is otherwise sticky on purpose. */
     deselectOnBlur?: boolean;
-    /** Decorative hover policy: `none` | `cell` | `row` (default `row`). Off
+    /** Decorative hover policy: `none` | `cell` | `row` (default `cell`). Off
      *  removes only hover paint — focus, clicks, tooltips and touch keep working. */
     hoverMode?: GlideHoverMode;
 }

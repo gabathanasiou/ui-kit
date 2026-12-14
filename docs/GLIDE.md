@@ -57,8 +57,8 @@ imports its own fork's CSS.
 | `cells.ts` | `textCell`, `seededTextCell`, `staticCell`, `actionGlyphCell`, `isSeededNoop`, `buildCopyText`, `buildCutPlan` |
 | `gridModel.ts` | pure geometry: selection → rect, range fill, paste, clear, clipboard parsing (`effectiveGridRange`, `expandRangeFill`, `planGridPaste`, `planGridClear`, `parseClipboardGrid`) + `remapGlideSelectionAfterRows` |
 | `customCells.tsx` | `kitBadgeCell`, `kitFieldCell` + renderers + the morph editor; the shared `drawIcon`/`roundRect`/`isDark` paint helpers. There is deliberately **no** `kitButtonCell` |
-| `controlCells.tsx` | `kitPickerCell`, `kitGlyphCell`, `kitGlyphGroupCell` + renderers and guards: painted affordances (no DOM) |
-| `controlGeometry.ts` | pure lane hit-test (`CONTROL_LANE`, `GLYPH_LANE`, `PRESS_MS`, `isControlHit`) |
+| `controlCells.tsx` | `kitPickerCell`, `kitGlyphCell`, `kitGlyphGroupCell`, `kitActionFieldCell` (+ `wrapActionFieldActivation`, `actionFieldCellText`) + renderers and guards: painted affordances (no DOM) |
+| `controlGeometry.ts` | pure lane hit-test (`CONTROL_LANE`, `ACTION_LANE`, `GLYPH_LANE`, `PRESS_MS`, `isControlHit`) |
 | `editors.tsx` | `createGlideCellEditor`, `useGlideEscapeCancel` (text + kit `PickerField` select; seeds painted picker cells) |
 | `pickerCell.tsx` | the legacy `PickerChevron` / `pickerDomCell` passthrough affordance for native picker cells |
 | `theme.ts` | canvas `Theme` from the kit mode/accent + cell colours (`createGlideTheme`, `useGlideTheme`, `glideCellColors`, `readGlideAccent`) |
@@ -104,6 +104,26 @@ The behavior sections below assume those shapes.
   ONE cell: row actions need one column, not one per button. Buttons render
   left-to-right; the FIRST is primary (Enter/Space fires it, and it lights when
   the cell is selected). Each button has its own hover, flash and hit-test.
+- **`kitActionFieldCell`** — a text/value cell with ONE painted action glyph in a
+  trailing lane (`ACTION_LANE = 24`): the roadmap 416 in-cell info/details lane.
+  The value keeps the plain text cell's metrics/alignment, clipped before the
+  lane; the glyph is **always painted** (quiet at rest, emphasised on hover /
+  selection) so the action is discoverable on touch and never vanishes under
+  keyboard focus or span repaint. Only a click in the lane calls `action.onActivate`
+  (body clicks still select; and body/keyboard editing stays the host's text
+  editor). `copyData`/`value` hold the text only — the lane is never clipboard
+  data. Supports `role`, `span`, `readonly` (`allowOverlay` defaults to
+  `!readonly`) and emulates `textCell`'s editable/read-only rules; hosts wrap its
+  action with `wrapActionFieldActivation(cell, selectCell)` so a lane click
+  selects that row/cell BEFORE opening details, and read the committed text via
+  `actionFieldCellText(editedCell)` when the overlay editor keeps the custom cell
+  kind while typing. Keyboard: **Alt+Enter** on an editable action-field cell
+  opens its action; Enter/Space/double-click on a non-editable (structural /
+  locked) one does. On a merged `span`, report the SAME action-field cell for
+  every column in the span; the fork expands renderer click bounds/localX to
+  the whole span so the lane hit-tests where it is painted, and the host's
+  select-before-act selects the span's first column. The hidden ARIA mirror
+  announces `Action: <label>` from `glideActionLabel`.
 - **Buttons** — there is deliberately **no `kitButtonCell`**: an interactive
   button with a text label is either a real kit `Button` mounted with
   `domCells` (native focus/tab order) or a painted `kitGlyphCell` /
@@ -124,15 +144,17 @@ The behavior sections below assume those shapes.
 One semantic model drives paint, keyboard, paste and fill. `GlideCellRole` =
 `editable | calculated | read-only | structural | action`, derived from the
 SAME rules as the write paths (`resolveGlideCellRole(cell, { columnEditable,
-gridReadOnly })`: a cell is `editable` only when the column is writable, the
-grid/view is not locked, and the cell is not `readonly`). A cell may carry an
-explicit `role` (`textCell({ role })`, `staticCell`, `kitGlyphCell`, …);
-structural/action preserve their role even when locked, explicit `calculated`
-stays calculated, and a linked cell with an allowed override remains
-`editable`. `withGlideCellRole` stamps the resolved `glideRole` field the
-vendored fork paints from; `isGlideCellEditable` gates writes in `applyEdits`
-(edit, range fill, paste, cut, clear) so bulk actions never write through
-structural, action, calculated or read-only cells.
+gridReadOnly })`). **Explicit non-editable roles win before any writable
+check**: `structural`, `action`, `calculated` and `read-only` are returned as-is
+even in a writable column or locked view; only an explicit `editable` or an
+unstamped cell defers to the column-writable + grid-readonly + `readonly` rules
+(a cell is `editable` only when the column is writable, the grid/view is not
+locked, and the cell is not `readonly`). A cell may carry an explicit `role`
+(`textCell({ role })`, `staticCell`, `kitGlyphCell`, …); a linked cell with an
+allowed override remains `editable`. `withGlideCellRole` stamps the resolved
+`glideRole` field the vendored fork paints from; `isGlideCellEditable` gates
+writes in `applyEdits` (edit, range fill, paste, cut, clear) so bulk actions
+never write through structural, action, calculated or read-only cells.
 
 | Role | Paint |
 | --- | --- |
@@ -140,17 +162,18 @@ structural, action, calculated or read-only cells.
 | `calculated` | Quiet persistent surface even idle/unfocused (`glideCellColors.calculatedBg`, hover `calculatedHoverBg`) + a header `ƒ` cue on a `role: 'calculated'` column and an ARIA description (`Calculated value`). |
 | `read-only` | Muted neutral surface; focused outline uses the muted focus colour (`textMedium` / `glideMutedFocusColor`) — still navigable, selectable and copyable; no fill handle. Locked viewers turn editable cells into read-only. |
 | `structural` | Band surfaces preserved; never takes the range/selection tint; a directly focused merged heading gets ONE outline around its full span (no inner 1×1 ring), no fill handle. |
-| `action` | Painted controls (disclosure, info, trash, glyphs): press feedback only, no persistent data rectangle/tint/fill handle; `onSelect` prevents pointer selection (keyboard still reaches them). |
+| `action` | Painted controls (disclosure, info, trash, glyphs): press feedback only, no persistent data rectangle/tint/fill handle; `onSelect` prevents pointer selection (keyboard still reaches them). A keyboard-focused action cell paints ONE muted focus outline (never an accent data fill) so focus stays visible without a fill handle. |
 
 **Hover policy.** Every wrapper takes `hoverMode?: 'none' | 'cell' | 'row'`
-(default `DEFAULT_GLIDE_HOVER_MODE = 'row'`; `normalizeGlideHoverMode` guards
-unknown values). `row` washes the hovered row, `cell` only the hovered cell,
-`none` removes decorative hover paint only — focus, clicks/activation,
-tooltips (`InlineGlideTable.rowTooltip`), host `onRowHover` and touch keep
-working. `withGlideHoverMode` puts the policy on the canvas theme; the fork
-suppresses renderer/header hover when it is `none`, and kit control renderers
-honour it too. `InLineGlideTable`/`GlideSheet` repaint only the cells/rows the
-policy affects.
+(default `DEFAULT_GLIDE_HOVER_MODE = 'cell'`, roadmap 416; `row` and `none` are
+explicit per-grid opt-ins; `normalizeGlideHoverMode` guards unknown values).
+`row` washes the hovered row, `cell` only the hovered cell, `none` removes
+decorative hover paint only — focus, clicks/activation, tooltips
+(`InlineGlideTable.rowTooltip`), host `onRowHover` and touch keep working.
+`withGlideHoverMode` puts the policy on the canvas theme; the fork suppresses
+renderer/header hover when it is `none`, and kit control renderers honour it
+too. `InLineGlideTable`/`GlideSheet` repaint only the cells/rows the policy
+affects.
 
 **Headers & selection.** A selected column uses the quiet header-focus surface
 (`bgHeaderHasFocus`) with `textDark` (high contrast in light AND dark — no
@@ -165,8 +188,11 @@ an expanded account, collapse it) lands on the merged heading with one muted
 outline, no blue slab and no fill handle.
 
 The fork patch (patch 10) paints from `cell.glideRole`/column `glideRole` and
-theme `glideHoverMode`; `glide-controls` publishes the pure role/hover helpers
-and `remapGlideSelectionAfterRows` so Lemon's adapters share the exact rules.
+theme `glideHoverMode`; action cells keep a muted keyboard focus outline (no
+data fill/fill handle) and cells with `glideActionLabel` announce
+`Action: <label>` in the hidden ARIA mirror. `glide-controls` publishes the
+pure role/hover helpers and `remapGlideSelectionAfterRows` so Lemon's adapters
+share the exact rules.
 
 ## Real DOM headers (`headerCells`)
 
@@ -434,8 +460,9 @@ caveats: **`GLIDE-API.md` §Single-cell shape**.
 ## Exports
 
 Published `@gabriel/ui-kit/glide-controls` vs the kit source barrel, with the
-full list: **`GLIDE-API.md` §Exports**. In short: the package ships the three
-control-cell factories, `controlCellRenderers`, the guards, lane geometry and
+full list: **`GLIDE-API.md` §Exports**. In short: the package ships the control-
+cell factories (`kitPickerCell`, `kitGlyphCell`, `kitGlyphGroupCell`,
+`kitActionFieldCell`), `controlCellRenderers`, the guards, lane geometry and
 `pressControlCell`; everything else (`GlideSheet`, text/badge/field cells,
 editors, theme, pure helpers) is source-only.
 

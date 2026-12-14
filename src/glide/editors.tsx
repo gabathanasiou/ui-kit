@@ -100,9 +100,24 @@ export function createGlideCellEditor(getOpts: () => GlideEditorOptions | null) 
         const latestRef = useRef(cellValue);
         const committedRef = useRef(false);
         const inputRef = useRef<HTMLInputElement>(null);
+        const customData = cellValue?.kind === GridCellKind.Custom
+          ? (cellValue.data as { kind?: string; value?: string } | undefined)
+          : undefined;
+        const isActionField = customData?.kind === 'kit-action-field';
+        const fieldText = isActionField ? String(customData?.value ?? '') : String(cellValue?.data ?? '');
 
         const push = (next: string) => {
-          const cell = { kind: GridCellKind.Text, data: next, displayData: next, allowOverlay: true };
+          // An action-field cell stays CUSTOM while typing (flipping kinds
+          // mid-edit remounts the overlay); its payload carries the edited
+          // value, and the host extracts it on commit.
+          const base = latestRef.current?.kind === GridCellKind.Custom && (latestRef.current.data as { kind?: string } | undefined)?.kind === 'kit-action-field'
+            ? latestRef.current
+            : cellValue?.kind === GridCellKind.Custom && (cellValue.data as { kind?: string } | undefined)?.kind === 'kit-action-field'
+              ? cellValue
+              : null;
+          const cell = base
+            ? { ...base, copyData: next, data: { ...(base.data as Record<string, unknown>), value: next, displayValue: next } }
+            : { kind: GridCellKind.Text, data: next, displayData: next, allowOverlay: true };
           latestRef.current = cell;
           onChange(cell);
         };
@@ -112,6 +127,7 @@ export function createGlideCellEditor(getOpts: () => GlideEditorOptions | null) 
 
         useEffect(() => {
           if (activation < 0) return;
+          if (isActionField && initialValue !== undefined) push(initialValue);
           const el = inputRef.current;
           if (!el) return;
           el.focus();
@@ -130,7 +146,7 @@ export function createGlideCellEditor(getOpts: () => GlideEditorOptions | null) 
               autoFocus={cellValue?.readonly !== true}
               disabled={cellValue?.readonly === true}
               altNewline
-              value={cellValue?.data ?? ''}
+              value={fieldText}
               validatedSelection={validatedSelection}
               onChange={e => push(e.target.value)}
             />
@@ -143,7 +159,7 @@ export function createGlideCellEditor(getOpts: () => GlideEditorOptions | null) 
             <input
               ref={inputRef}
               className="ui-input"
-              value={cellValue?.data ?? ''}
+              value={fieldText}
               style={{
                 width: '100%',
                 height: '100%',
@@ -229,9 +245,12 @@ export function createGlideCellEditor(getOpts: () => GlideEditorOptions | null) 
     const loc = cellData?.location as Item | undefined;
     // A painted picker cell opens the SAME column `select` editor as a text
     // picker: the cell is only the closed face (see controlCells.tsx).
-    const isKitPicker = cellData?.kind === GridCellKind.Custom
-      && (cellData.data as { kind?: string } | undefined)?.kind === 'kit-picker';
-    if (!loc || (cellData.kind !== GridCellKind.Text && !isKitPicker) || cellData.readonly === true) return undefined;
+    const customKind = cellData?.kind === GridCellKind.Custom
+      ? (cellData.data as { kind?: string } | undefined)?.kind
+      : undefined;
+    const isKitPicker = customKind === 'kit-picker';
+    const isKitActionField = customKind === 'kit-action-field';
+    if (!loc || (cellData.kind !== GridCellKind.Text && !isKitPicker && !isKitActionField) || cellData.readonly === true) return undefined;
     const [col, row] = loc;
     const colDef = columns[col - columnOffset];
     if (!colDef) return undefined;
@@ -239,7 +258,7 @@ export function createGlideCellEditor(getOpts: () => GlideEditorOptions | null) 
     let cfg = getEditor ? getEditor(row, colKey) : editors?.[colKey];
     if (cfg?.kind === 'text' && cfg.align === undefined && colDef.align) cfg = { ...cfg, align: colDef.align };
     const alignedStock = !cfg && (colDef.align === 'center' || colDef.align === 'right');
-    if (!cfg && !alignedStock) return undefined;
+    if (!cfg && !alignedStock && !isKitActionField) return undefined;
 
     const stored = String(getValue(row, colKey) ?? '');
     const pickerSeed = isKitPicker
