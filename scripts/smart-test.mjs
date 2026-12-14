@@ -95,6 +95,8 @@ const RULES = [
   // control cells also drive the native-cells page.
   { g: 'src/glide/control*', s: ['glide', 'glide-native-cells'] },
   { g: 'src/glide/**', s: GRID },
+  // Vendored Glide fork runtime/types/CSS — every grid surface can regress.
+  { g: 'vendor/glide-data-grid/**', s: GRID },
   { g: 'src/DatePicker.tsx', s: ['datepicker'] },
   { g: 'src/datePickerModel.ts', s: ['datepicker'] },
   // rich text
@@ -134,6 +136,7 @@ function gitOut(args) {
 function isRelevant(f) {
   return (
     f.startsWith('src/') || f.startsWith('playground/') || f.startsWith('scripts/') ||
+    f.startsWith('vendor/glide-data-grid/') ||
     /^(package(?:-lock)?\.json|vite\.config\.[cm]?[jt]s?|vitest\.config\.[cm]?[jt]s?|tsconfig[\w-]*\.json)$/.test(f)
   );
 }

@@ -41,8 +41,9 @@
     "test:unit:watch": "vitest",
     "test:smart": "node scripts/smart-test.mjs",
     "test:baseline": "node scripts/test-baseline.mjs",
-    "lint": "tsc -p tsconfig.build.json --noEmit && tsc --noEmit && node scripts/check-test-hygiene.mjs",
-    "lint:tests": "node scripts/check-test-hygiene.mjs"
+    "lint": "tsc -p tsconfig.build.json --noEmit && tsc --noEmit && node scripts/check-test-hygiene.mjs && node scripts/glide-fork-drift.mjs --check",
+    "lint:tests": "node scripts/check-test-hygiene.mjs",
+    "lint:glide": "node scripts/glide-fork-drift.mjs --check"
   },
   "peerDependencies": {
     "@floating-ui/react-dom": "^2.1.8",

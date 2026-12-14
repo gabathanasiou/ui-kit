@@ -353,22 +353,20 @@ caveats: **`GLIDE-API.md` §Single-cell shape**.
 
 ## The fork (we own the code now)
 
-- **Upstream fork:** https://github.com/gabathanasiou/glide-data-grid (real
-  source + build config; use it for structural changes and to pull upstream
-  fixes).
-- **What the kit runs:** `vendor/glide-data-grid/dist` — the published build's
-  readable ESM + types + CSS, vendored at `6.0.4-alpha24`.
-  `@glideapps/glide-data-grid` **is** a peer/dev dependency (`6.0.4-alpha24`,
-  the host-owned runtime), but nothing in the kit/playground resolves to the
-  npm build: `scripts/glide-fork.mjs` aliases the specifier to the vendored
-  build in every config (kit build, playground, Vitest). Types come from
-  `tsconfig.json` `paths`.
-- **Quick patches** edit `vendor/glide-data-grid/dist/esm/**` directly (plain
-  ESM, names intact) with a `// fork:` comment. **Structural changes** are made
-  in the GitHub fork, built, and re-vendored (steps in the vendor README). The
-  full patch list is `vendor/glide-data-grid/README.md` §Local patches — patch 8
-  is the imperative `openCellEditor` row-marker column offset (painted picker
-  lanes open editors through that API).
+- **Authoritative baseline:** `vendor/glide-data-grid` — pinned
+  `6.0.4-alpha24` (readable ESM + types + CSS + 9 local patches; manifest
+  `FORK-MANIFEST.json`). `../glide-data-grid` is stock upstream alpha25, NOT
+  rebuild-equivalent; never overwrite the vendored baseline with its build.
+- **Wiring:** `scripts/glide-fork.mjs` aliases the specifier to the vendored
+  build in every config (kit build, playground, Vitest); `tsconfig.json` maps
+  types to `dist/dts`. The npm package stays a peer/dev dependency only.
+- **Tooling** (`vendor/glide-data-grid/README.md` §Local patches + §Commands is
+  the manual; patch 9 is the dev-only `glide-cell-*` StrictMode fix): drift
+  `node scripts/glide-fork-drift.mjs --check` (= `npm run lint:glide`, wired into
+  `npm run lint`), verify Lemon `--verify ../lemon_schedule`, distribute
+  `--sync ../lemon_schedule`, manifest refresh `--update-hashes`. Quick patches
+  edit `dist/esm/**` with a `// fork:` marker; structural changes go through
+  the upstream fork source and are re-vendored only after parity is proven.
 - Glide's runtime deps (`lodash`, `marked`, `@linaria/react`,
   `canvas-hypertxt`, `react-number-format`, `react-responsive-carousel`) are
   kit devDependencies and get bundled into the kit's `dist` on build.
