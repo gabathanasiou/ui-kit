@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown, Plus, Search, X } from 'lucide-react';
-import { getDropdownClasses, useItemSize, useMenuGroupSize, type DropdownTheme } from './DropdownMenu';
+import { getDropdownClasses, useAccordionItemIndent, useItemSize, useMenuGroupSize, type DropdownTheme } from './DropdownMenu';
 import { useDropdownPosition } from './useDropdownPosition';
 import { useCurrentDocument, usePortalTarget } from './popout';
 import { useOverlayMorph, MORPH_MS } from './overlayMorph';
@@ -73,9 +73,12 @@ export interface SearchMenuProps {
   triggerLabel?: string;
   /** Expandable mode: the collapsed button's leading icon (default a
    *  magnifier). Pass the domain icon — MapPin for locations, UserPlus/Plus
-   *  for adders — so the trigger says WHAT it opens; the expanded field keeps
-   *  the magnifier. */
+   *  for adders — so the trigger says WHAT it opens. */
   triggerIcon?: React.ReactNode;
+  /** Leading icon inside the search box (inline and expanded fields).
+   *  Defaults to the trigger icon (a magnifier); pass `null` for a plain box
+   *  or a custom node for a different glyph. */
+  leadingIcon?: React.ReactNode | null;
   /** Expandable mode: the collapsed trigger's Button variant (default
    *  `primary`). Use `subtle` for an adder ("Add location", "Add role") and
    *  `outline` for a value field ("Report to") that must read as a field. */
@@ -186,6 +189,7 @@ export function SearchMenu({
   mode = 'expandable',
   triggerLabel = 'Search',
   triggerIcon,
+  leadingIcon,
   triggerVariant = 'primary',
   triggerClassName,
   placeholder = 'Search…',
@@ -252,6 +256,10 @@ export function SearchMenu({
   const groupKeySig = useMemo(() => groups.map(g => g.key).join('\u0000'), [groups]);
   const allGroups = useMemo(() => new Set(groupKeySig ? groupKeySig.split('\u0000') : []), [groupKeySig]);
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(() => (browseExpanded ? allGroups : new Set()));
+  /* One-shot: the open-on-value auto-expansion must land at full height in
+     the SAME pre-paint commit as the reveal — the slide animation would leave
+     the scroller at zero height for the first layout pass. */
+  const [skipGroupAnim, setSkipGroupAnim] = useState(false);
   const [highlighted, setHighlightedState] = useState(0);
   /** What moved the highlight: a mouse hover must NOT scroll the panel out
    *  from under the cursor, while keyboard/programmatic moves must bring the
@@ -284,6 +292,7 @@ export function SearchMenu({
   const popoutPortalTarget = usePortalTarget();
   const d = getDropdownClasses(theme);
   const itemSize = useItemSize();
+  const accordionIndent = useAccordionItemIndent();
   const groupSize = useMenuGroupSize();
   const iconBtn = useIconButtonSize();
   const fieldActionCount = (fieldActions?.length || 0) + (query ? 1 : 0);
@@ -466,16 +475,23 @@ export function SearchMenu({
      holding the current selection so the reveal has a row to land on, then put
      the keyboard highlight on the current row (single). Without this an
      accordion always opened collapsed and the current value was invisible.
-     Runs once per open — a later query or a manual toggle is left alone. */
+     Runs once per open — a later query or a manual toggle is left alone.
+     LAYOUT effect: expansion must be committed before the first paint (a
+     passive effect painted the collapsed list at the top for a frame). */
   const openedOnValueRef = useRef(false);
   /* The open-edge reveal ran before the selected group expanded (its row was
      not in the DOM yet). Scroll it in on the first layout pass that HAS the
      row — the per-crew Report-to cell opens straight under the pointer, so the
      arrow-key reveal is gated and cannot do this pass. */
   const revealAfterExpandRef = useRef(false);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open) {
       openedOnValueRef.current = false;
+      revealAfterExpandRef.current = false;
+      setSkipGroupAnim(false);
+      /* Controlled openers (PickerField) can close via their own `open` prop
+         without going through `close()` — start the next open collapsed. */
+      if (!browseExpanded) setExpandedGroups(prev => (prev.size ? new Set() : prev));
       return;
     }
     if (openedOnValueRef.current || !expandableGroups || query.trim()) return;
@@ -493,6 +509,7 @@ export function SearchMenu({
     const expand = groupExpandMode === 'single' ? groupKeys.slice(0, 1) : groupKeys;
     if (!expand.every(key => expandedGroups.has(key))) {
       revealAfterExpandRef.current = true;
+      setSkipGroupAnim(true);
       setExpandedGroups(new Set(expand));
       return;
     }
@@ -501,7 +518,7 @@ export function SearchMenu({
       if (index >= 0) setHighlighted(index);
     }
     openedOnValueRef.current = true;
-  }, [open, expandableGroups, query, groups, items, selectedId, multiple?.selectedIds, groupExpandMode, expandedGroups, allRows, highlightOnOpen, setHighlighted]);
+  }, [open, expandableGroups, query, groups, items, selectedId, multiple?.selectedIds, groupExpandMode, expandedGroups, allRows, highlightOnOpen, setHighlighted, browseExpanded]);
 
   const toggleGroup = useCallback((key: string) => {
     setExpandedGroups(prev => {
@@ -888,9 +905,24 @@ export function SearchMenu({
     </span>
   );
 
+  /* `undefined` = the built-in magnifier; `null` = deliberately no icon.
+     `leadingIcon` defaults to the trigger icon (matching MorphSearchField), so
+     an implementation can theme both with one prop or opt out per field. */
+  const triggerIconNode = triggerIcon === undefined ? <Search className="w-3.5 h-3.5" /> : triggerIcon;
+  const fieldIconNode = leadingIcon === undefined ? triggerIconNode : leadingIcon;
+  const fieldIcon = fieldIconNode ? (
+    <span
+      data-search-field-icon
+      className="ui-icon absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none flex items-center justify-center [&>svg]:w-full [&>svg]:h-full"
+      style={{ width: iconBtn.icon, height: iconBtn.icon }}
+    >
+      {fieldIconNode}
+    </span>
+  ) : null;
+
   const inlineInput = (
     <div className="relative w-full">
-      <Search size={iconBtn.icon} className="ui-icon absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+      {fieldIcon}
       <input
         ref={inputRef}
         value={query}
@@ -906,7 +938,7 @@ export function SearchMenu({
         onKeyDown={onKeyDown}
         placeholder={placeholder}
         style={{ paddingRight: fieldRightPad }}
-        className={`${inputCls('sm')} w-full pl-8`}
+        className={`${inputCls('sm')} w-full ${fieldIcon ? 'pl-8' : ''}`}
       />
       {fieldActionButtons(() => { setQuery(''); if (!open) openPanel(); })}
     </div>
@@ -916,7 +948,7 @@ export function SearchMenu({
      kit button (and its icon) never move during the morph. */
   const overlayInput = (
     <div className="absolute inset-0">
-      <Search size={iconBtn.icon} className="ui-icon absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+      {fieldIcon}
       <input
         ref={inputRef}
         value={query}
@@ -933,7 +965,7 @@ export function SearchMenu({
         placeholder={placeholder}
         tabIndex={expanded ? 0 : -1}
         style={{ paddingRight: fieldRightPad }}
-        className={`${inputCls('sm')} h-full w-full pl-8`}
+        className={`${inputCls('sm')} h-full w-full ${fieldIcon ? 'pl-8' : ''}`}
       />
       {fieldActionButtons(() => { setQuery(''); if (!open && expanded) openPanel(); })}
     </div>
@@ -963,20 +995,31 @@ export function SearchMenu({
   const selectedIdsRef = useRef(multiple?.selectedIds);
   selectedIdsRef.current = multiple?.selectedIds;
   /* Expand-then-scroll: one centered reveal for the current value once the
-     accordion section holding it has rendered. */
+     accordion section holding it has rendered. Covers single AND multi — for
+     multi the first selected row in catalogue order (the visible band of the
+     auto-expanded group). Waits for `skipGroupAnim` so the first commit (row
+     not in `rows` yet) never consumes the flag. */
   useLayoutEffect(() => {
-    if (!open || !revealAfterExpandRef.current) return;
+    if (!open || !revealAfterExpandRef.current || !skipGroupAnim) return;
     const panel = panelRef.current;
     if (!panel) return;
-    const single = selectedId;
-    if (!single) { revealAfterExpandRef.current = false; return; }
-    const index = rows.findIndex(row => row.kind === 'item' && row.hit.item.id === single);
+    const chosen = selectedId ? [selectedId] : [...(multiple?.selectedIds ?? [])];
+    if (!chosen.length) { revealAfterExpandRef.current = false; return; }
+    const wanted = new Set(chosen);
+    const index = rows.findIndex(row => row.kind === 'item' && wanted.has(row.hit.item.id));
     if (index < 0) { revealAfterExpandRef.current = false; return; }
-    const row = panel.querySelector<HTMLElement>(`[data-search-row="${index}"]`);
-    if (!row) return; // not painted yet — keep the flag for the next pass
+    const row = panel.querySelector<HTMLElement>(`[data-search-row="${leadingOffset + index}"]`);
+    if (!row) return; // not laid out yet — keep the flag for the next pass
     revealRowInScroller(row, 'center', panel.querySelector<HTMLElement>('[data-search-scroller]') ?? null);
     revealAfterExpandRef.current = false;
-  }, [open, expandedGroups, rows, selectedId]);
+  }, [open, expandedGroups, rows, selectedId, multiple?.selectedIds, skipGroupAnim, leadingOffset]);
+
+  /* Re-enable the accordion slide transition after the instant reveal commit:
+     the grid track is already at 1fr, so flipping the transition back on does
+     not animate anything. */
+  useLayoutEffect(() => {
+    if (skipGroupAnim) setSkipGroupAnim(false);
+  }, [skipGroupAnim]);
 
   const reveal = useRevealRowOnOpen({
     open,
@@ -1000,7 +1043,7 @@ export function SearchMenu({
     },
   });
 
-  const renderItemRow = (row: Extract<SearchMenuRow, { kind: 'item' }>, rowIndex: number) => {
+  const renderItemRow = (row: Extract<SearchMenuRow, { kind: 'item' }>, rowIndex: number, indented = false) => {
     const active = highlighted === rowIndex;
     const singleSelected = !multipleActive && selectedId !== undefined && row.hit.item.id === selectedId;
     const checked = multipleActive ? selection.isSelected(row.hit.item.id) : singleSelected;
@@ -1028,7 +1071,7 @@ export function SearchMenu({
         onMouseDown={e => e.preventDefault()}
         onMouseEnter={() => setHighlighted(rowIndex, 'pointer')}
         onClick={() => activate(row)}
-        style={{ ...itemSize, ...row.hit.item.rowStyle, ...toneStyle }}
+        style={{ ...itemSize, ...(indented ? accordionIndent : null), ...row.hit.item.rowStyle, ...toneStyle }}
         className={`w-full text-left rounded flex items-center gap-2 outline-none cursor-pointer select-none ${d.itemDefault} ${row.hit.item.rowClassName ?? ''} ${singleSelected ? 'ui-item-selected' : ''} ${active ? 'ui-item-highlighted' : ''} ${rowDisabled ? 'opacity-30 pointer-events-none' : ''}`}
       >
         {multipleActive && row.hit.item.checkable !== false && (
@@ -1301,15 +1344,17 @@ export function SearchMenu({
                       display: 'grid',
                       gridTemplateRows: groupExpanded ? '1fr' : '0fr',
                       opacity: groupExpanded ? 1 : 0,
-                      transition: 'grid-template-rows 220ms cubic-bezier(0.32, 0.72, 0, 1), opacity 150ms ease',
+                      transition: skipGroupAnim
+                        ? 'none'
+                        : 'grid-template-rows 220ms cubic-bezier(0.32, 0.72, 0, 1), opacity 150ms ease',
                     }}
                   >
                     <div className="overflow-hidden flex flex-col">
-                      {items.map(item => renderItemRow(item.row, leadingOffset + item.index))}
+                      {items.map(item => renderItemRow(item.row, leadingOffset + item.index, true))}
                     </div>
                   </div>
                 )}
-                {!browseTree && items.map(item => renderItemRow(item.row, leadingOffset + item.index))}
+                {!browseTree && items.map(item => renderItemRow(item.row, leadingOffset + item.index, true))}
               </React.Fragment>
             );
           }
@@ -1379,7 +1424,7 @@ export function SearchMenu({
           variant={triggerVariant}
           size="minimal"
           theme={theme === 'dark' ? 'dark' : 'light'}
-          icon={triggerIcon === undefined ? <Search className="w-3.5 h-3.5" /> : triggerIcon}
+          icon={triggerIconNode}
           onClick={openPanel}
           className={`w-full justify-start ${expanded ? 'pointer-events-none' : ''} ${triggerClassName ?? ''}`}
           tabIndex={expanded ? -1 : 0}

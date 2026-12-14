@@ -49,9 +49,12 @@ export interface SearchMenuProps {
     triggerLabel?: string;
     /** Expandable mode: the collapsed button's leading icon (default a
      *  magnifier). Pass the domain icon — MapPin for locations, UserPlus/Plus
-     *  for adders — so the trigger says WHAT it opens; the expanded field keeps
-     *  the magnifier. */
+     *  for adders — so the trigger says WHAT it opens. */
     triggerIcon?: React.ReactNode;
+    /** Leading icon inside the search box (inline and expanded fields).
+     *  Defaults to the trigger icon (a magnifier); pass `null` for a plain box
+     *  or a custom node for a different glyph. */
+    leadingIcon?: React.ReactNode | null;
     /** Expandable mode: the collapsed trigger's Button variant (default
      *  `primary`). Use `subtle` for an adder ("Add location", "Add role") and
      *  `outline` for a value field ("Report to") that must read as a field. */
@@ -165,5 +168,5 @@ export interface SearchMenuProps {
     /** Imperative panel controls for a caller that owns the field. */
     ref?: React.Ref<SearchMenuHandle>;
 }
-export declare function SearchMenu({ items, groups, mode, triggerLabel, triggerIcon, triggerVariant, triggerClassName, placeholder, query: controlledQuery, onQueryChange, onSelect, onSelectGroup, onClose, closeOnSelect, openOnFocus, expandableGroups, browseExpanded, groupExpandMode, browseAll, selectedId, autoFocus, collapsedWidth, expandedWidth, panelWidth, panelMinWidth, keepAllRows, maxMenuHeight, theme, morph, emptyTitle, emptyHint, renderEmpty, emptyActions, leadingActions, hideLeadingOnEmpty, footerActions, fieldActions, multiple, open: controlledOpen, onOpenChange, hideTrigger, anchorRef, portalTarget: portalTargetProp, renderTrigger, renderItem: renderItemProp, highlightOnOpen, ref, }: SearchMenuProps): React.JSX.Element;
+export declare function SearchMenu({ items, groups, mode, triggerLabel, triggerIcon, leadingIcon, triggerVariant, triggerClassName, placeholder, query: controlledQuery, onQueryChange, onSelect, onSelectGroup, onClose, closeOnSelect, openOnFocus, expandableGroups, browseExpanded, groupExpandMode, browseAll, selectedId, autoFocus, collapsedWidth, expandedWidth, panelWidth, panelMinWidth, keepAllRows, maxMenuHeight, theme, morph, emptyTitle, emptyHint, renderEmpty, emptyActions, leadingActions, hideLeadingOnEmpty, footerActions, fieldActions, multiple, open: controlledOpen, onOpenChange, hideTrigger, anchorRef, portalTarget: portalTargetProp, renderTrigger, renderItem: renderItemProp, highlightOnOpen, ref, }: SearchMenuProps): React.JSX.Element;
 export default SearchMenu;

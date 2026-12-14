@@ -116,6 +116,38 @@ export const PICKER_LOCATION_GROUPS = ['Set', 'Unit base', 'Hospital'].map(group
   count: PICKER_LOCATIONS.filter(item => item.group === group).length,
 }));
 
+/** Accordion preview fixture: enough categories and rows that a deep selected
+ *  group forces the panel to scroll when it auto-expands on open. */
+const PREVIEW_LOCATION_GROUPS = ['Stage', 'Unit base', 'Hospital', 'Police', 'School'];
+export const ACCORDION_PREVIEW_LOCATIONS = PREVIEW_LOCATION_GROUPS.flatMap(group =>
+  Array.from({ length: 4 }, (_, i) => ({
+    id: `preview-loc-${group.toLowerCase().replace(/\s+/g, '-')}-${i + 1}`,
+    label: `${group} location ${i + 1}`,
+    group,
+  })),
+);
+
+export const ACCORDION_PREVIEW_LOCATION_GROUPS = PREVIEW_LOCATION_GROUPS.map(group => ({
+  key: group,
+  label: group,
+  count: 4,
+}));
+
+const PREVIEW_ROLE_GROUPS = ['Camera', 'Grip', 'Electric', 'Sound', 'Transport'];
+export const ACCORDION_PREVIEW_ROLES = PREVIEW_ROLE_GROUPS.flatMap(group =>
+  Array.from({ length: 4 }, (_, i) => ({
+    id: `preview-role-${group.toLowerCase()}-${i + 1}`,
+    label: `${group} role ${i + 1}`,
+    group,
+  })),
+);
+
+export const ACCORDION_PREVIEW_ROLE_GROUPS = PREVIEW_ROLE_GROUPS.map(group => ({
+  key: group,
+  label: group,
+  count: 4,
+}));
+
 /* ── Header tabs (roadmap 258) ────────────────────────────────────────────── */
 
 export const HEADER_TAB_IDS = ['breakdown', 'schedule', 'calendar', 'design', 'rules', 'production', 'reports'] as const;

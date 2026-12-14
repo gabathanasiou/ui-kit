@@ -39,6 +39,17 @@ export function useItemSize() {
   };
 }
 
+/** Accordion category items sit one small step right of their category
+ *  opener — absolute left padding (row padding + the indent step), coarse-
+ *  scaled. Spread after `useItemSize()` so the hover highlight stays full
+ *  width and only the row content moves. */
+export function useAccordionItemIndent() {
+  const scale = useCoarseScale();
+  return {
+    paddingLeft: `${coarsePx(12, 16, scale) + coarsePx(10, 14, scale)}px`,
+  };
+}
+
 /** Group-header sizing for grouped menus — same coarse knob as the rows, one
  *  step smaller and tighter so the category reads as a label, not a row. */
 export function useMenuGroupSize() {
@@ -504,6 +515,9 @@ export interface DropdownMenuProps {
    *  activates the highlighted row, falling back to the first visible one. */
   searchable?: boolean;
   searchPlaceholder?: string;
+  /** Leading icon in the in-panel search box (default a magnifier). Pass
+   *  `null` for a plain box or a custom node for a different glyph. */
+  searchIcon?: React.ReactNode | null;
   /** Custom label matcher for the search filter — defaults to a
    *  case-insensitive substring match against the row label OR its `group`.
    *  Receives the trimmed query, the item label, and the item group; return
@@ -538,6 +552,7 @@ export default function DropdownMenu({
   initialHighlightIndex,
   searchable = false,
   searchPlaceholder,
+  searchIcon,
   searchFilter,
   searchValue,
   onSearchValueChange,
@@ -1131,7 +1146,11 @@ export default function DropdownMenu({
                   {internalSearch && (
                     <div className="shrink-0 px-0 pt-1 pb-1" style={{ paddingRight: searchGutter }}>
                       <div data-menu-search className="ui-item ui-item-highlighted flex items-center gap-2 rounded" style={searchBoxStyle}>
-                        <Search className="w-3.5 h-3.5 shrink-0 ui-icon" />
+                        {searchIcon !== null && (
+                          <span data-menu-search-icon className="ui-icon w-3.5 h-3.5 shrink-0 flex items-center justify-center [&>svg]:w-full [&>svg]:h-full">
+                            {searchIcon === undefined ? <Search /> : searchIcon}
+                          </span>
+                        )}
                         <input
                           ref={searchInputRef}
                           value={query}

@@ -5,6 +5,7 @@ import {
 import type { SearchMenuItem, MorphFieldAction } from '../../../src/index';
 import { Filter, MapPin, Plus, Search } from 'lucide-react';
 import {
+  ACCORDION_PREVIEW_LOCATIONS, ACCORDION_PREVIEW_LOCATION_GROUPS, ACCORDION_PREVIEW_ROLES, ACCORDION_PREVIEW_ROLE_GROUPS,
   DEEP_CATEGORIES, DEEP_RECORDS, FLAT_ITEMS, LOCATIONS, MORPH_GROUPS, MORPH_ITEMS, MULTI_ROLES, TIMEZONES,
   PICKER_CAST, PICKER_LOCATIONS, PICKER_LOCATION_GROUPS, PICKER_PROPS, PICKER_PROP_GROUPS, PICKER_ROLE_GROUPS,
 } from '../demoData';
@@ -60,6 +61,12 @@ function DeepSearchDemo() {
     <div className="row" id="deep-search" data-testid="deep-search-demo">
       <div data-testid="search-menu-inline" className="w-72">
         <SearchMenu mode="inline" {...common} placeholder="Inline search — click to open…" />
+      </div>
+      <div data-testid="search-menu-inline-no-icon" className="w-72">
+        <SearchMenu mode="inline" {...common} leadingIcon={null} placeholder="Inline search — no icon…" />
+      </div>
+      <div data-testid="search-menu-inline-pin-icon" className="w-72">
+        <SearchMenu mode="inline" {...common} leadingIcon={<MapPin className="w-3.5 h-3.5" />} placeholder="Inline search — pin icon…" />
       </div>
       <div data-testid="search-menu-expandable">
         <SearchMenu
@@ -181,6 +188,8 @@ function SearchableMenuDemo() {
      dark (default) + light theme — the search box is theme-aware. */
   const [open, setOpen] = useState(false);
   const [lightOpen, setLightOpen] = useState(false);
+  const [plainOpen, setPlainOpen] = useState(false);
+  const [pinOpen, setPinOpen] = useState(false);
   const [pick, setPick] = useState<string | null>(null);
   return (
     <div className="row" data-testid="searchable-menu">
@@ -200,6 +209,26 @@ function SearchableMenuDemo() {
       >
         {TIMEZONES.map(tz => (
           <DropdownItem key={tz} selected={pick === tz} onClick={() => { setPick(tz); setLightOpen(false); }}>
+            {tz}
+          </DropdownItem>
+        ))}
+      </DropdownMenu>
+      <DropdownMenu open={plainOpen} onOpenChange={setPlainOpen} width="w-64"
+        searchable searchPlaceholder="Search — no icon…" searchIcon={null}
+        trigger={<Button data-testid="searchable-no-icon-trigger">Searchable menu (no icon) {pick ? `— ${pick}` : ''}</Button>}
+      >
+        {TIMEZONES.map(tz => (
+          <DropdownItem key={tz} selected={pick === tz} onClick={() => { setPick(tz); setPlainOpen(false); }}>
+            {tz}
+          </DropdownItem>
+        ))}
+      </DropdownMenu>
+      <DropdownMenu open={pinOpen} onOpenChange={setPinOpen} width="w-64"
+        searchable searchPlaceholder="Search — pin icon…" searchIcon={<MapPin className="w-3.5 h-3.5" />}
+        trigger={<Button data-testid="searchable-pin-trigger">Searchable menu (pin icon) {pick ? `— ${pick}` : ''}</Button>}
+      >
+        {TIMEZONES.map(tz => (
+          <DropdownItem key={tz} selected={pick === tz} onClick={() => { setPick(tz); setPinOpen(false); }}>
             {tz}
           </DropdownItem>
         ))}
@@ -643,6 +672,53 @@ function PickerFieldDemo() {
   );
 }
 
+/** Accordion preview: child rows sit slightly indented under their category
+ *  opener, and a picker holding a value opens on it — the category expanded
+ *  and the list already scrolled to the selected row. */
+function AccordionPreview() {
+  const [previewLoc, setPreviewLoc] = useState(['preview-loc-school-3']);
+  const [previewRoles, setPreviewRoles] = useState(['preview-role-transport-2', 'preview-role-transport-4']);
+  return (
+    <div className="row" data-testid="accordion-preview">
+      <div data-testid="accordion-preview-single">
+        <span className="label">Single — value deep in a category (opens it, scrolled to it)</span>
+        <PickerField
+          appearance="chip"
+          mode="single"
+          values={previewLoc}
+          onChange={setPreviewLoc}
+          items={ACCORDION_PREVIEW_LOCATIONS}
+          groups={ACCORDION_PREVIEW_LOCATION_GROUPS}
+          browse="accordion"
+          placeholder="Choose location…"
+          panelWidth={300}
+          maxMenuHeight={220}
+        />
+        <span className="label" data-testid="accordion-preview-single-status">selected: {previewLoc[0] || '—'}</span>
+      </div>
+      <div data-testid="accordion-preview-multi">
+        <span className="label">Multi — selected rows in the last category</span>
+        <PickerField
+          appearance="morph"
+          mode="multiple"
+          values={previewRoles}
+          onChange={setPreviewRoles}
+          items={ACCORDION_PREVIEW_ROLES}
+          groups={ACCORDION_PREVIEW_ROLE_GROUPS}
+          browse="accordion"
+          display="count"
+          collapsedWidth={170}
+          expandedWidth={280}
+          panelWidth={300}
+          maxMenuHeight={220}
+          placeholder="Add roles…"
+        />
+        <span className="label" data-testid="accordion-preview-multi-status">roles: {previewRoles.join(', ') || '—'}</span>
+      </div>
+    </div>
+  );
+}
+
 /* ── Morph fields ─────────────────────────────────────────────────────────── */
 
 /** Morph-anchor repro: the three app layouts that move the trigger's left
@@ -802,6 +878,13 @@ export function SearchSection() {
         hint="The EntityDropdown replacement: chip / inline / wrap / morph faces; cast ids → names, name-keyed props, grouped locations; typed create; async; names/chips/count triggers. Escape cancels, blur/Tab commits."
       >
         <PickerFieldDemo />
+      </DemoCard>
+      <DemoCard
+        wide
+        label="Accordion preview — indented items + open on value"
+        hint="Category items sit a small step right of their opener. Both pickers hold deep values: opening one expands the category holding the selection and scrolls straight to it (single and multi)."
+      >
+        <AccordionPreview />
       </DemoCard>
       <DemoCard label="Trigger-as-search" hint="The trigger field itself is the search box (combobox); focus stays in the field.">
         <SearchableTriggerDemo />

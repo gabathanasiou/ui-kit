@@ -18,6 +18,13 @@ export declare function useItemSize(): {
     fontSize: string;
     lineHeight: string;
 };
+/** Accordion category items sit one small step right of their category
+ *  opener — absolute left padding (row padding + the indent step), coarse-
+ *  scaled. Spread after `useItemSize()` so the hover highlight stays full
+ *  width and only the row content moves. */
+export declare function useAccordionItemIndent(): {
+    paddingLeft: string;
+};
 /** Group-header sizing for grouped menus — same coarse knob as the rows, one
  *  step smaller and tighter so the category reads as a label, not a row. */
 export declare function useMenuGroupSize(): {
@@ -187,6 +194,9 @@ export interface DropdownMenuProps {
      *  activates the highlighted row, falling back to the first visible one. */
     searchable?: boolean;
     searchPlaceholder?: string;
+    /** Leading icon in the in-panel search box (default a magnifier). Pass
+     *  `null` for a plain box or a custom node for a different glyph. */
+    searchIcon?: React.ReactNode | null;
     /** Custom label matcher for the search filter — defaults to a
      *  case-insensitive substring match against the row label OR its `group`.
      *  Receives the trimmed query, the item label, and the item group; return
@@ -205,7 +215,7 @@ export interface DropdownMenuProps {
      *  trigger click — cancels. Rows opt in with `DropdownItem itemId`. */
     multiple?: MultipleSelectionProps;
 }
-export default function DropdownMenu({ open, onClose, onOpenChange, trigger, align, width, theme: themeProp, children, morph, contentClassName, maxMenuHeight, initialHighlightIndex, searchable, searchPlaceholder, searchFilter, searchValue, onSearchValueChange, multiple, }: DropdownMenuProps): React.JSX.Element;
+export default function DropdownMenu({ open, onClose, onOpenChange, trigger, align, width, theme: themeProp, children, morph, contentClassName, maxMenuHeight, initialHighlightIndex, searchable, searchPlaceholder, searchIcon, searchFilter, searchValue, onSearchValueChange, multiple, }: DropdownMenuProps): React.JSX.Element;
 export interface ItemManagerDropdownProps {
     open: boolean;
     onClose: (open: boolean) => void;

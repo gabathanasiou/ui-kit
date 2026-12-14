@@ -108,6 +108,16 @@ Never add a second panel implementation or a `face` prop for the panel.
 `items[].group` + `groups` render category headers. `browse="open"` (plain
 headers, short catalogues) or `"accordion"` (long ones); no groups renders a
 flat list. During a query every category is a plain header (SearchMenu rule).
+Item rows under a section header — accordion categories, `browse="open"` plain
+headers and query result sections alike — sit one small step right of the
+header. A picker holding a value opens ON it: the category holding the selection
+expands (without the slide animation) before first paint and the list is already
+scrolled to the selected row — single and multi (accordion is single-open, so
+multi opens the first category holding a selection).
+
+`SearchMenu`'s search box takes an optional `leadingIcon`: it defaults to the
+trigger icon (a magnifier), `null` removes it, and any node swaps the glyph.
+(`DropdownMenu`'s `searchable` box mirrors this with `searchIcon`.)
 
 `loadItems(query)` is the async source: debounced 400 ms, sequence-guarded,
 with a `Searching…` empty state. The seed `items` stay available for the current

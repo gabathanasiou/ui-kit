@@ -84,13 +84,16 @@ Consequences (learned the hard way):
   `multi-menu-trigger` / `multi-capped-trigger` / `multi-light-trigger` /
   `multi-menu-status` (the Checkbox ↔ Check icon Seg switches the indicator).
 - Search: `search-menu-inline` / `-expandable` / `-browse-expanded` /
-  `-flat-picker`, `deep-search-status`, `morph-search-field`,
-  `morph-search-status`, `searchable-trigger`, `grouped-searchable-trigger`,
+  `-flat-picker`, `search-menu-inline-no-icon` / `-pin-icon`,
+  `deep-search-status`, `morph-search-field`,
+  `morph-search-status`, `searchable-trigger`, `searchable-no-icon-trigger`,
+  `searchable-pin-trigger`, `grouped-searchable-trigger`,
   `searchable-trigger-input`, morph anchor rows `morph-master-row` /
   `morph-dept-row` / `morph-add-row` (+ `morph-empty-toggle`, `morph-status`),
   `morph-action-role` / `morph-action-location` / `morph-action-plain`;
   multiple selection `multi-search-accordion` / `multi-search-browse` /
-  `multi-search-status`; PickerField `picker-field-demo` / `picker-commits`,
+  `multi-search-status`; accordion preview `accordion-preview-single` /
+  `accordion-preview-multi` (+ `-status`); PickerField `picker-field-demo` / `picker-commits`,
   `picker-cast` (+ `-status`), `picker-props`, `picker-location`, `picker-roles`,
   `picker-inline`, `picker-wrap`, `picker-async` (+ `-status`), and the dropdown
   BUTTON face `picker-dropdown-button` / `picker-dropdown-custom` /

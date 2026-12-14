@@ -36,6 +36,18 @@ test('opens with the search input focused and every item visible', async ({ page
   await expect(visibleItems(page)).toHaveCount(COUNT);
   // a row is lit by default so Enter/arrows have a target
   await expect(litRows(page)).toHaveCount(1);
+  // Search-box icon: magnifier by default — implementations can hide or swap it.
+  await expect(menu(page).locator('[data-menu-search-icon] svg.lucide-search')).toHaveCount(1);
+  await searchInput(page).press('Escape');
+  await expect(menu(page)).toHaveCount(0, { timeout: 5000 });
+  await page.getByTestId('searchable-no-icon-trigger').click();
+  await expect(menu(page)).toBeVisible();
+  await expect(menu(page).locator('[data-menu-search-icon]')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(menu(page)).toHaveCount(0, { timeout: 5000 });
+  await page.getByTestId('searchable-pin-trigger').click();
+  await expect(menu(page)).toBeVisible();
+  await expect(menu(page).locator('[data-menu-search-icon] svg.lucide-map-pin')).toHaveCount(1);
 });
 
 test('typing filters to matching rows and hides the rest', async ({ page }) => {
@@ -289,6 +301,11 @@ test('SearchMenu inline: click opens, category rows jump, empty action adds', as
   const input = inline.locator('[data-search-input]');
   const status = page.getByTestId('deep-search-status');
 
+  // Field icon: magnifier by default — optional (`null`) and custom-settable.
+  await expect(inline.locator('[data-search-field-icon] svg.lucide-search')).toHaveCount(1);
+  await expect(page.getByTestId('search-menu-inline-no-icon').locator('[data-search-field-icon]')).toHaveCount(0);
+  await expect(page.getByTestId('search-menu-inline-pin-icon').locator('[data-search-field-icon] svg.lucide-map-pin')).toHaveCount(1);
+
   // Click the textbox → the search panel opens (browse state with categories).
   await input.click();
   await expect(searchPanel(page)).toBeVisible();
@@ -356,6 +373,7 @@ test('SearchMenu expandable: button morphs into the field and back', async ({ pa
   const input = wrap.locator('[data-search-input]');
   await expect(input).toBeVisible();
   await expect(input).toBeFocused();
+  await expect(wrap.locator('[data-search-field-icon] svg.lucide-search')).toHaveCount(1);
   await input.pressSequentially('555');
   await expect(page.locator('[data-search-item="mat"]')).toContainText('555-0199');
   await expect(input).toBeFocused();
@@ -622,6 +640,39 @@ test('PickerField: single grouped commit, morph face and async source', async ({
   await expect(current).toHaveAttribute('aria-selected', 'true');
   const scrollTop = await panel.locator('[data-search-scroller]').evaluate(el => el.scrollTop);
   expect(scrollTop).toBeGreaterThan(0);
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+
+  // Accordion with a deep value: the category holding the selection expands
+  // and the list opens scrolled to the selected row — single AND multi.
+  const accPreview = page.getByTestId('accordion-preview-single');
+  await accPreview.locator('input').click();
+  await expect(panel).toBeVisible();
+  await expect(panel.locator('[data-search-item]')).toHaveCount(4);
+  const deepSingle = panel.locator('[data-search-item="preview-loc-school-3"]');
+  await expect(deepSingle).toBeVisible();
+  await expect(deepSingle).toHaveAttribute('aria-selected', 'true');
+  const singleTop = await panel.locator('[data-search-scroller]').evaluate(el => el.scrollTop);
+  expect(singleTop, 'accordion single opens scrolled to its selected row').toBeGreaterThan(0);
+  expect(await deepSingle.evaluate((el) => {
+    const scroller = document.querySelector('[data-search-scroller]')!;
+    const r = el.getBoundingClientRect();
+    const b = scroller.getBoundingClientRect();
+    return r.top >= b.top - 1 && r.bottom <= b.bottom + 1;
+  })).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+
+  const accMulti = page.getByTestId('accordion-preview-multi');
+  await accMulti.getByRole('button').first().click();
+  await expect(panel).toBeVisible();
+  await expect(panel.locator('[data-search-item]')).toHaveCount(4);
+  const deepMulti = panel.locator('[data-search-item="preview-role-transport-2"]');
+  await expect(deepMulti).toBeVisible();
+  await expect(deepMulti).toHaveAttribute('aria-selected', 'true');
+  await expect(panel.locator('[data-search-item="preview-role-transport-4"]')).toHaveAttribute('aria-selected', 'true');
+  const multiTop = await panel.locator('[data-search-scroller]').evaluate(el => el.scrollTop);
+  expect(multiTop, 'accordion multi opens scrolled to its selected group').toBeGreaterThan(0);
   await page.keyboard.press('Escape');
   await expect(panel).toHaveCount(0);
 
