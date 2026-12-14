@@ -1,21 +1,24 @@
 "use client";
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useCoarseScale, coarsePx } from './device';
 import { useKitTheme } from './ThemeScope';
+import {
+  MAX_YEAR,
+  MIN_YEAR,
+  daysInMonth,
+  formatDateKey,
+  formatDayAriaLabel,
+  formatFullDateKey,
+  formatMonthYear,
+  isDateNavKey,
+  moveDateKey,
+  parseDateKey,
+  shiftMonth,
+} from './datePickerModel';
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const MIN_YEAR = 1900;
-const MAX_YEAR = 2100;
-
-function daysInMonth(year: number, month: number) {
-  return new Date(year, month + 1, 0).getDate();
-}
-
-function formatKey(year: number, month: number, day: number) {
-  return `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-}
 
 /**
  * Multi-select month calendar (dates as ISO `YYYY-MM-DD` keys). Themeable for
@@ -24,6 +27,11 @@ function formatKey(year: number, month: number, day: number) {
  * Theming: `light` (default) renders a white card with zinc-200 borders;
  * `dark` renders the zinc-900 modal look. Selected days fill with the
  * accent; selected-date chips below allow per-date removal.
+ *
+ * Accessibility: day buttons carry full localized date names, `aria-pressed`
+ * for selection, `aria-current="date"` (plus a "today" suffix) for today,
+ * and a roving tab stop with arrow/Home/End/PageUp/PageDown movement across
+ * month boundaries. Chips name the full date they remove.
  *
  * Quick jump: clicking the month–year header swaps the day grid for a
  * 3×4 MONTH GRID with a typable YEAR box (Enter/blur commits, Escape
@@ -52,10 +60,19 @@ export default function DatePicker({ selected, onChange, theme: themeProp, showC
     const d = new Date(initialView + 'T00:00:00');
     return isNaN(d.getTime()) ? today : d;
   })();
+  const todayKey = formatDateKey(today.getFullYear(), today.getMonth(), today.getDate());
   const [viewYear, setViewYear] = useState(seed.getFullYear());
   const [viewMonth, setViewMonth] = useState(seed.getMonth());
   const [view, setView] = useState<'days' | 'months'>('days');
   const [yearDraft, setYearDraft] = useState<string | null>(null);
+  const [activeKey, setActiveKey] = useState(() => formatDateKey(seed.getFullYear(), seed.getMonth(), seed.getDate()));
+
+  const dayRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
+  const monthRefs = useRef<Map<number, HTMLButtonElement>>(new Map());
+  const chipRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
+  const pendingDayFocusRef = useRef<string | null>(null);
+  const pendingMonthFocusRef = useRef<number | null>(null);
+  const pendingChipFocusRef = useRef<{ index: number; removedKey: string } | null>(null);
 
   const selectedSet = useMemo(() => new Set(selected), [selected]);
 
@@ -67,20 +84,96 @@ export default function DatePicker({ selected, onChange, theme: themeProp, showC
     }
   };
 
+  const removeChip = (key: string) => {
+    const index = selected.indexOf(key);
+    pendingChipFocusRef.current = { index: Math.max(index, 0), removedKey: key };
+    toggle(key);
+  };
+
   const cells = useMemo(() => {
     const total = daysInMonth(viewYear, viewMonth);
     const startDay = new Date(viewYear, viewMonth, 1).getDay();
     const out: { key: string; day: number; empty: boolean }[] = [];
     for (let i = 0; i < startDay; i++) out.push({ key: `pad-${i}`, day: 0, empty: true });
-    for (let d = 1; d <= total; d++) out.push({ key: formatKey(viewYear, viewMonth, d), day: d, empty: false });
+    for (let d = 1; d <= total; d++) out.push({ key: formatDateKey(viewYear, viewMonth, d), day: d, empty: false });
     return out;
   }, [viewYear, viewMonth]);
 
+  const viewPrefix = `${viewYear}-${String(viewMonth + 1).padStart(2, '0')}-`;
+  const isInView = (key: string) => key.startsWith(viewPrefix);
+  const firstSelectedInView = selected.find(isInView);
+  const tabbableKey = isInView(activeKey)
+    ? activeKey
+    : isInView(todayKey)
+      ? todayKey
+      : (firstSelectedInView ?? formatDateKey(viewYear, viewMonth, 1));
+
+  const focusDay = (key: string) => {
+    const el = dayRefs.current.get(key);
+    if (el) {
+      el.focus();
+      return true;
+    }
+    return false;
+  };
+
+  /* Focus a day after a view change (month boundary arrow, month tile, Today). */
+  useEffect(() => {
+    if (view !== 'days') return;
+    const key = pendingDayFocusRef.current;
+    if (!key) return;
+    const el = dayRefs.current.get(key);
+    if (el) {
+      pendingDayFocusRef.current = null;
+      el.focus();
+    }
+  }, [view, viewYear, viewMonth, cells]);
+
+  /* Opening the month grid moves focus onto the selected month tile. */
+  useEffect(() => {
+    if (view !== 'months') return;
+    const month = pendingMonthFocusRef.current;
+    if (month == null) return;
+    const el = monthRefs.current.get(month);
+    if (el) {
+      pendingMonthFocusRef.current = null;
+      el.focus();
+    }
+  }, [view, viewYear, viewMonth]);
+
+  /* Removing a chip unmounts its button: keep focus on the next chip, or on
+     the removed day (or the month tile) when the last chip is gone. */
+  useEffect(() => {
+    const pending = pendingChipFocusRef.current;
+    if (!pending) return;
+    if (selected.includes(pending.removedKey)) return;
+    pendingChipFocusRef.current = null;
+    const nextKey = selected[Math.min(pending.index, selected.length - 1)];
+    const chip = nextKey != null ? chipRefs.current.get(nextKey) : undefined;
+    if (chip) {
+      chip.focus();
+      return;
+    }
+    if (view === 'days') {
+      const targetKey = isInView(pending.removedKey) ? pending.removedKey : tabbableKey;
+      if (targetKey !== activeKey) setActiveKey(targetKey);
+      const dayEl = dayRefs.current.get(targetKey);
+      if (dayEl) dayEl.focus();
+    } else {
+      const monthEl = monthRefs.current.get(viewMonth);
+      if (monthEl) monthEl.focus();
+    }
+  }, [selected, view, viewYear, viewMonth, activeKey, tabbableKey]);
+
   const stepYear = (delta: number) => setViewYear(y => Math.max(MIN_YEAR, Math.min(MAX_YEAR, y + delta)));
   const stepMonth = (delta: number) => {
-    if (viewMonth + delta < 0) { setViewYear(y => Math.max(MIN_YEAR, y - 1)); setViewMonth(11); }
-    else if (viewMonth + delta > 11) { setViewYear(y => Math.min(MAX_YEAR, y + 1)); setViewMonth(0); }
-    else setViewMonth(m => m + delta);
+    const next = shiftMonth(viewYear, viewMonth, delta);
+    if (next.year === viewYear && next.month === viewMonth) return;
+    const current = parseDateKey(tabbableKey);
+    const day = Math.min(current?.day ?? 1, daysInMonth(next.year, next.month));
+    setViewYear(next.year);
+    setViewMonth(next.month);
+    setActiveKey(formatDateKey(next.year, next.month, day));
   };
 
   const commitYear = () => {
@@ -88,6 +181,54 @@ export default function DatePicker({ selected, onChange, theme: themeProp, showC
     const y = parseInt(yearDraft, 10);
     if (!isNaN(y) && y >= MIN_YEAR && y <= MAX_YEAR) setViewYear(y);
     setYearDraft(null);
+  };
+
+  const openMonthsView = () => {
+    pendingMonthFocusRef.current = viewMonth;
+    setView('months');
+  };
+
+  const selectMonth = (m: number) => {
+    setViewMonth(m);
+    setView('days');
+    const prefix = `${viewYear}-${String(m + 1).padStart(2, '0')}-`;
+    const selectedInMonth = selected.find(d => d.startsWith(prefix));
+    let key = selectedInMonth
+      ?? (viewYear === today.getFullYear() && m === today.getMonth()
+        ? todayKey
+        : formatDateKey(viewYear, m, 1));
+    if (!parseDateKey(key)) key = formatDateKey(viewYear, m, 1);
+    setActiveKey(key);
+    pendingDayFocusRef.current = key;
+  };
+
+  const jumpToday = () => {
+    setViewYear(today.getFullYear());
+    setViewMonth(today.getMonth());
+    setView('days');
+    setActiveKey(todayKey);
+    pendingDayFocusRef.current = todayKey;
+  };
+
+  const goToDay = (key: string) => {
+    const parts = parseDateKey(key);
+    if (!parts) return;
+    setActiveKey(key);
+    if (parts.year !== viewYear || parts.month !== viewMonth) {
+      pendingDayFocusRef.current = key;
+      setViewYear(parts.year);
+      setViewMonth(parts.month);
+    } else {
+      focusDay(key);
+    }
+  };
+
+  const handleDayKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, key: string) => {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    if (!isDateNavKey(event.key)) return;
+    event.preventDefault();
+    const nextKey = moveDateKey(key, event.key, { shiftKey: event.shiftKey });
+    if (nextKey !== key) goToDay(nextKey);
   };
 
   /* A month of the visible year has at least one selected date — the dot
@@ -129,11 +270,11 @@ export default function DatePicker({ selected, onChange, theme: themeProp, showC
         {view === 'days' ? (
           <button
             type="button"
-            onClick={() => setView('months')}
-            aria-label="Select year and month"
+            onClick={openMonthsView}
+            aria-label={`${formatMonthYear(viewYear, viewMonth)} — select year and month`}
             className="text-sm font-semibold rounded px-2 py-0.5 transition-colors text-[color:var(--ui-date-header-text)] hover:bg-[var(--ui-date-header-hover)]"
           >
-            {new Date(viewYear, viewMonth).toLocaleString('default', { month: 'long', year: 'numeric' })}
+            {formatMonthYear(viewYear, viewMonth)}
           </button>
         ) : (
           <input
@@ -160,14 +301,20 @@ export default function DatePicker({ selected, onChange, theme: themeProp, showC
           <ChevronRight style={NAV_ICON_STYLE} />
         </button>
       </div>
+      <div role="status" aria-live="polite" aria-atomic="true" className="ui-visually-hidden">
+        {formatMonthYear(viewYear, viewMonth)}
+      </div>
       {view === 'months' ? (
         <div>
-          <div className="grid grid-cols-3 text-center">
+          <div role="group" aria-label="Months" className="grid grid-cols-3 text-center">
             {MONTHS.map((m, i) => (
               <button
                 key={m}
+                ref={el => { if (el) monthRefs.current.set(i, el); else monthRefs.current.delete(i); }}
                 type="button"
-                onClick={() => { setViewMonth(i); setView('days'); }}
+                onClick={() => selectMonth(i)}
+                aria-label={formatMonthYear(viewYear, i)}
+                aria-current={i === viewMonth ? 'true' : undefined}
                 style={MONTH_CELL_STYLE} className={`relative font-medium transition-colors border-b border-[color:var(--ui-border)] ${i === viewMonth ? selectedCls : plainCls}`}
               >
                 {m}
@@ -180,7 +327,7 @@ export default function DatePicker({ selected, onChange, theme: themeProp, showC
           <div className="text-center border-t border-[color:var(--ui-border)]">
             <button
               type="button"
-              onClick={() => { setViewYear(today.getFullYear()); setViewMonth(today.getMonth()); setView('days'); }}
+              onClick={jumpToday}
               style={{ paddingTop: cellPy, paddingBottom: cellPy, fontSize: cellFs }}
               className="px-3 font-semibold rounded transition-colors text-[color:var(--ui-text-muted)] hover:text-[color:var(--ui-text-strong)] hover:bg-[var(--ui-card-hover)]"
             >
@@ -189,9 +336,13 @@ export default function DatePicker({ selected, onChange, theme: themeProp, showC
           </div>
         </div>
       ) : (
-        <div className="grid grid-cols-7 text-center">
+        <div
+          role="group"
+          aria-label={formatMonthYear(viewYear, viewMonth)}
+          className="grid grid-cols-7 text-center"
+        >
           {DAYS.map(d => (
-            <div key={d} style={DAY_HEADER_STYLE} className="font-semibold uppercase tracking-wider border-b text-[color:var(--ui-text-faint)] border-[color:var(--ui-border)]">{d}</div>
+            <div key={d} aria-hidden="true" style={DAY_HEADER_STYLE} className="font-semibold uppercase tracking-wider border-b text-[color:var(--ui-text-faint)] border-[color:var(--ui-border)]">{d}</div>
           ))}
           {cells.map(cell => (
             cell.empty ? (
@@ -199,8 +350,15 @@ export default function DatePicker({ selected, onChange, theme: themeProp, showC
             ) : (
               <button
                 key={cell.key}
+                ref={el => { if (el) dayRefs.current.set(cell.key, el); else dayRefs.current.delete(cell.key); }}
                 type="button"
                 onClick={() => toggle(cell.key)}
+                onFocus={() => setActiveKey(cell.key)}
+                onKeyDown={e => handleDayKeyDown(e, cell.key)}
+                tabIndex={cell.key === tabbableKey ? 0 : -1}
+                aria-pressed={selectedSet.has(cell.key)}
+                aria-current={cell.key === todayKey ? 'date' : undefined}
+                aria-label={formatDayAriaLabel(viewYear, viewMonth, cell.day, { today: cell.key === todayKey })}
                 style={CELL_STYLE} className={`font-medium transition-colors border-b border-[color:var(--ui-border)] ${selectedSet.has(cell.key) ? selectedCls : plainCls}`}
               >
                 {cell.day}
@@ -224,9 +382,10 @@ export default function DatePicker({ selected, onChange, theme: themeProp, showC
               return (
                 <button
                   key={d}
+                  ref={el => { if (el) chipRefs.current.set(d, el); else chipRefs.current.delete(d); }}
                   type="button"
-                  onClick={() => toggle(d)}
-                  aria-label={`Remove ${label}`}
+                  onClick={() => removeChip(d)}
+                  aria-label={`Remove ${label} — ${formatFullDateKey(d)}`}
                   style={CHIP_STYLE} className="inline-flex items-center gap-1 rounded font-medium cursor-pointer transition-colors bg-[var(--ui-date-chip-bg)] text-[color:var(--ui-date-chip-text)] hover:bg-[var(--ui-date-chip-hover-bg)]"
                 >
                   {label}

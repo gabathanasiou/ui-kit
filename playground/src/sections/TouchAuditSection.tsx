@@ -175,7 +175,7 @@ function FormCases() {
           selected={list}
           onToggle={(id) => setList((prev) => prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id])}
         />
-        <RadioList items={[{ id: 'one', label: 'One' }, { id: 'two', label: 'Two' }]} value={radio} onChange={setRadio} />
+        <RadioList aria-label="Touch audit radio" items={[{ id: 'one', label: 'One' }, { id: 'two', label: 'Two' }]} value={radio} onChange={setRadio} />
       </TouchCase>
 
       <TouchCase id="number-input" label="NumberInput" hint="ONE TAP per chevron step (a pointerdown preventDefault used to eat it)." state={`value: ${n}`}>

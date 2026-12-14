@@ -1,11 +1,16 @@
 "use client";
-import React from 'react';
+import React, { useId } from 'react';
 import { useCoarseScale, coarsePx } from './device';
 
 /**
  * RadioList — single-select sibling of Checklist: the same bordered word-list
  * with radio circles instead of square boxes. Picking a row selects it and
  * deselects the others (classic radio semantics — no select-all).
+ *
+ * Each row is a visually-hidden native `<input type="radio">` inside its
+ * label, sharing one group name: the accessibility tree announces the checked
+ * option, and native keyboard behavior gives a single tab stop plus arrow-key
+ * navigation, with no custom key handler to double-fire.
  */
 export interface RadioListItem {
   id: string | number;
@@ -22,6 +27,10 @@ export interface RadioListProps {
   onChange: (id: string | number) => void;
   /** Section header label (10px uppercase). */
   title?: React.ReactNode;
+  /** Accessible name for the group when no visible title names it. */
+  'aria-label'?: string;
+  /** Element id(s) naming the group (overrides title). */
+  'aria-labelledby'?: string;
   emptyHint?: string;
   /** Container height cap (px) — scrolls past it. */
   maxHeight?: number;
@@ -37,6 +46,8 @@ export default function RadioList({
   value,
   onChange,
   title,
+  'aria-label': ariaLabel,
+  'aria-labelledby': ariaLabelledBy,
   emptyHint = 'Nothing here',
   maxHeight,
   compact = false,
@@ -47,35 +58,47 @@ export default function RadioList({
   const scale = useCoarseScale();
   const itemPadX = compact ? 10 : coarsePx(12, 16, scale), itemPadY = compact ? 6 : coarsePx(8, 12, scale), itemFs = compact ? 12 : coarsePx(12, 14, scale);
   const circleDim = compact ? 14 : coarsePx(16, 20, scale);
+  const groupName = useId();
+  const titleId = useId();
+  const labelledBy = ariaLabelledBy ?? (title != null ? titleId : undefined);
   return (
     <div className={className} {...(theme ? { 'data-theme': theme } : {})}>
       {title != null && (
         <div className="flex items-center justify-between ui-checklist-header">
-          <span className="ui-checklist-title">{title}</span>
+          <span id={titleId} className="ui-checklist-title">{title}</span>
         </div>
       )}
       <div
+        role="radiogroup"
+        aria-label={labelledBy ? undefined : ariaLabel}
+        aria-labelledby={labelledBy}
         className={`ui-checklist scrollbar-custom ${disabled ? 'ui-checklist-disabled' : ''}`}
         style={maxHeight ? { maxHeight, overflowY: 'auto' } : undefined}
       >
         {items.map(item => {
           const selected = value === item.id;
           return (
-            <button
+            <label
               key={item.id}
-              type="button"
-              disabled={disabled}
-              onClick={() => onChange(item.id)}
-              className={`ui-checklist-item ${selected ? 'ui-checklist-item-checked' : ''}`}
+              className={`ui-checklist-item ui-radio-item ${selected ? 'ui-checklist-item-checked' : ''}`}
               style={{ padding: `${itemPadY}px ${itemPadX}px`, fontSize: itemFs }}
             >
+              <input
+                type="radio"
+                className="ui-radio-input"
+                name={groupName}
+                value={String(item.id)}
+                checked={selected}
+                disabled={disabled}
+                onChange={() => onChange(item.id)}
+              />
               <span className="ui-radio-circle" style={{ width: circleDim, height: circleDim }} aria-hidden>
                 {selected && <span className="ui-radio-dot" />}
               </span>
               {item.leading != null && <span className="ui-checklist-leading">{item.leading}</span>}
               <span className="ui-checklist-label">{item.label}</span>
               {item.secondary != null && <span className="ui-checklist-secondary">{item.secondary}</span>}
-            </button>
+            </label>
           );
         })}
         {items.length === 0 && <div className="ui-checklist-empty">{emptyHint}</div>}

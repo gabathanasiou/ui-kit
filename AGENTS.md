@@ -120,7 +120,7 @@ it the kit's utilities are never generated) and raises `.ui-menu` to z-10001
   projects run every spec — engine-incompatible cases skip on the iPad project with
   a reason (wheel, coarse geometry).
 - New spec or source file → add it to `scripts/smart-test.mjs` RULES; an orphan spec
-  fails `npm run lint`. The suite is capped (21 specs / 156 tests) — extend, push down,
+  fails `npm run lint`. The suite is capped (21 specs / 165 tests) — extend, push down,
   or consciously raise the cap in `scripts/check-test-hygiene.mjs`.
 - **Visual-only changes get NO test** — end with a numbered manual check for the user.
 - Spec-map landmarks: dismissal/hidden-content in `dropdown-menu.spec.ts`; StrictMode

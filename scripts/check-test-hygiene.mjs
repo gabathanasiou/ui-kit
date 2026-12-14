@@ -106,7 +106,11 @@ const SPEC_CAP = 21;
 //       nested picker/parent, stacked/nested dialogs), Reset clearance, the
 //       motion-on modal close focus case, opener removed/hidden during
 //       activation, whole-stack Save/Cancel, and flat Close perimeter tests.
-const TEST_CAP = 161;
+// 165 = 161 + roadmap 390: RadioList radio-group semantics + arrow navigation
+//       (theme-lab) and DatePicker localized day names / today + selection
+//       state + day-grid and chip-removal keyboard focus (datepicker), plus
+//       month header/status names, localized month tiles and chip names.
+const TEST_CAP = 165;
 
 const specFiles = readdirSync(SPECS_DIR).filter(f => f.endsWith('.spec.ts')).sort();
 

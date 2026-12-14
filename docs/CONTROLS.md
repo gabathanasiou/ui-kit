@@ -300,3 +300,27 @@ Regressions: playground `iphone-touch.spec.ts` §"ghost clicks and reopen races
 | Foundations → Sizing audit | every control measured live (30px / 6px, drift red) + **In a line** rows |
 | Menus & pickers → Dropdown menus | icon trigger, submenus (theme inheritance), multiple, item manager |
 | Menus & pickers → Search & pickers | SearchMenu modes, PickerField faces, morph search buttons (icon / swap / reveal) |
+
+## 9. RadioList & DatePicker accessibility (roadmap 390)
+
+- **RadioList** is a labelled `role="radiogroup"` of visually-hidden native
+  radio inputs inside the existing row labels. `title` names it and takes
+  precedence over `aria-label`; `aria-labelledby` overrides both. The
+  accessibility tree announces the checked option; native radio behavior gives
+  one Tab stop, Arrow keys (all four directions) moving focus + selection,
+  Space, and disabled handling with no custom key handler to double-fire.
+  `.ui-radio-input` keeps the focus ring on the circle (`:focus-visible`).
+- **DatePicker** day buttons carry full localized date names
+  (`Intl`/`toLocaleDateString` weekday + month day + year), `aria-pressed` for
+  multi-selection and `aria-current="date"` plus a localized "today" suffix
+  when the day is today (both states coexist when today is selected). The day
+  grid has one roving tab stop: Arrow keys move days/weeks across month
+  boundaries, Home/End the week, PageUp/PageDown months (Shift = year);
+  Enter/Space toggle through the native button. The month–year header's
+  accessible name contains the visible localized month/year followed by
+  "select year and month", and a visually-hidden polite status announces the
+  viewed month/year on navigation. Month-grid tiles expose localized full
+  month + year names with `aria-current` on the viewed month. Chips are named
+  `Remove <visible label> — <full localized date>` (keeping the visible label
+  substring for voice control) and removing one moves focus to the next chip
+  (or back to the removed day / month tile when the last chip goes).

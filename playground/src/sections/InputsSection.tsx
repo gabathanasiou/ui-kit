@@ -25,6 +25,7 @@ function SelectionDemos() {
           onToggle={(id) => setList(prev => prev.includes(String(id)) ? prev.filter(x => x !== String(id)) : [...prev, String(id)])}
         />
         <RadioList
+          aria-label="Selection example"
           items={[{ id: 'one', label: 'One' }, { id: 'two', label: 'Two' }]}
           value={radio}
           onChange={(v) => setRadio(String(v))}
