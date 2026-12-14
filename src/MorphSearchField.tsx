@@ -1,5 +1,5 @@
 "use client";
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { Search, X } from 'lucide-react';
 import Button from './Button';
@@ -134,6 +134,14 @@ export function MorphSearchField({
     if (focusTrigger) requestAnimationFrame(() => triggerRef.current?.focus());
   }, [setOpen]);
 
+  const focusInput = useCallback(() => {
+    const input = inputRef.current;
+    if (!input) return;
+    input.focus({ preventScroll: true });
+    const end = input.value.length;
+    input.setSelectionRange(end, end);
+  }, []);
+
   const expand = useCallback(() => {
     /* The collapsed field face is inert in MorphFieldShell; commit the expanded
        state synchronously so the input is focusable again before focus() runs.
@@ -141,19 +149,18 @@ export function MorphSearchField({
        the keyboard when focus() happens synchronously), and the morph animation
        then plays around an already-focused input. */
     if (!expandedRef.current) flushSync(() => setOpen(true));
-    const input = inputRef.current;
-    if (input) {
-      input.focus({ preventScroll: true });
-      const end = input.value.length;
-      input.setSelectionRange(end, end);
-    }
-  }, [setOpen]);
+    focusInput();
+  }, [setOpen, focusInput]);
 
-  // Focus the field on mount when the caller wants it open (e.g. a keyboard
-  // shortcut / a restored session).
+  // Open + focus when the caller wants it open (e.g. a keyboard shortcut / a
+  // restored session). Never flushSync from this effect; focus follows the
+  // committed expanded state in the layout effect below.
   useEffect(() => {
-    if (autoFocus) expand();
-  }, [autoFocus, expand]);
+    if (autoFocus && !expandedRef.current) setOpen(true);
+  }, [autoFocus, setOpen]);
+  useLayoutEffect(() => {
+    if (autoFocus && expanded) focusInput();
+  }, [autoFocus, expanded, focusInput]);
 
   // Outside click / focus leaving the control collapses it (keeping the value
   // for the filter; cancelling for a create field).

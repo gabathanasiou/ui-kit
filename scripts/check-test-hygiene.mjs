@@ -99,7 +99,9 @@ const SPEC_CAP = 21;
 //       not swap the DOM and snap.
 // 152 = 150 + roadmap 388: PickerField morph keyboard focus/Tab regression and
 //       the Glide host-owned Tab hand-off (onTabExit) regression.
-const TEST_CAP = 152;
+// 155 = 152 + roadmap 388 review follow-ups: custom-trigger outside/Escape
+//       focus, SVG-sprite trigger fallback, and morph host/exit focus moves.
+const TEST_CAP = 155;
 
 const specFiles = readdirSync(SPECS_DIR).filter(f => f.endsWith('.spec.ts')).sort();
 

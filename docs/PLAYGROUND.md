@@ -97,7 +97,14 @@ Consequences (learned the hard way):
   `picker-cast` (+ `-status`), `picker-props`, `picker-location`, `picker-roles`,
   `picker-inline`, `picker-wrap`, `picker-async` (+ `-status`), and the dropdown
   BUTTON face `picker-dropdown-button` / `picker-dropdown-custom` /
-  `picker-dropdown-single` (+ `-status`); morph search faces
+  `picker-dropdown-single` (+ `-status`); morph focus faces
+  `picker-morph-single` (+ `-status`, `picker-morph-single-next`),
+  `picker-morph-host` (+ `-status`, `picker-host-target`),
+  `picker-morph-exit-focus` (+ `picker-exit-status`, `picker-exit-target`,
+  `picker-escape-target`); custom trigger search faces
+  `search-menu-custom-trigger` (+ `custom-search-trigger` / `-outside` /
+  `-status`) and `search-menu-svg-trigger` (+ `svg-search-trigger`,
+  `svg-search-status`); morph search faces
   `morph-search-icon` / `morph-search-swap` / `morph-search-reveal`
   (+ `morph-search-icon-status`).
 - Glide data grid (`#glide`, experimental): painted control cells

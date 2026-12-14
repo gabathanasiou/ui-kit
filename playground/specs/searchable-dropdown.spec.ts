@@ -766,6 +766,101 @@ test('PickerField morph: inactive face is unreachable, Escape returns focus, nat
   await expect.poll(fieldHidden).toBe(true);
 });
 
+test('SearchMenu custom renderTrigger: outside dismissal leaves focus on the clicked target; Escape returns to trigger', async ({ page }) => {
+  await page.goto('/');
+  const wrap = page.getByTestId('search-menu-custom-trigger');
+  const trigger = wrap.getByTestId('custom-search-trigger');
+  const outside = wrap.getByTestId('custom-search-outside');
+  const panel = page.locator('[data-search-panel]');
+
+  await trigger.click();
+  await expect(panel).toBeVisible();
+  await expect(wrap.locator('[data-search-input]')).toBeFocused();
+
+  // Outside pointer dismissal must not run the trigger-focus restoration.
+  await outside.click();
+  await expect(panel).toHaveCount(0);
+  await expect(outside).toBeFocused();
+  await expect(trigger).not.toBeFocused();
+
+  await trigger.click();
+  await expect(panel).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+});
+
+test('SearchMenu custom renderTrigger with an SVG sprite before the button returns Escape focus to the button', async ({ page }) => {
+  await page.goto('/');
+  const wrap = page.getByTestId('search-menu-svg-trigger');
+  const trigger = wrap.getByTestId('svg-search-trigger');
+  const panel = page.locator('[data-search-panel]');
+
+  await trigger.click();
+  await expect(panel).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+});
+
+test('PickerField morph: single native Tab completion, host onTabExit and onExit/onEscape focus moves are respected', async ({ page }) => {
+  await page.goto('/');
+  const panel = page.locator('[data-search-panel]');
+  const commits = page.getByTestId('picker-commits');
+
+  // Single morph, no host hand-off: Tab completes to the lit match and native
+  // traversal lands on the next control.
+  const single = page.getByTestId('picker-morph-single');
+  await single.getByRole('button').first().click();
+  const singleInput = single.locator('[data-picker-field] input');
+  await expect(singleInput).toBeFocused();
+  await singleInput.fill('gaf');
+  await expect(panel.locator('.ui-item-highlighted')).toContainText('Gaffer');
+  await page.keyboard.press('Tab');
+  await expect(panel).toHaveCount(0);
+  await expect(page.getByTestId('picker-morph-single-status')).toHaveText('single: electric-gaffer');
+  await expect(commits).toHaveText('commits: 1');
+  await expect(page.getByTestId('picker-morph-single-next')).toBeFocused();
+
+  // Morph single + host onTabExit: the host moves focus to its target; the
+  // closed picker must not pull it back to the trigger.
+  const host = page.getByTestId('picker-morph-host');
+  await host.getByRole('button').first().click();
+  const hostInput = host.locator('[data-picker-field] input');
+  await expect(hostInput).toBeFocused();
+  await hostInput.fill('gaf');
+  await expect(panel.locator('.ui-item-highlighted')).toContainText('Gaffer');
+  await page.keyboard.press('Tab');
+  await expect(panel).toHaveCount(0);
+  await expect(page.getByTestId('picker-morph-host-status')).toHaveText('host: electric-gaffer · tabs: 1');
+  await expect(commits).toHaveText('commits: 2');
+  await expect(page.getByTestId('picker-host-target')).toBeFocused();
+  await expect(host.getByRole('button').first()).not.toBeFocused();
+
+  // Morph onExit/onEscape focus targets are not overridden either; Escape still
+  // cancels with no commit and the value stays at what Enter committed.
+  const exitWrap = page.getByTestId('picker-morph-exit-focus');
+  const exitTrigger = exitWrap.getByRole('button').first();
+  await exitTrigger.click();
+  await expect(panel).toBeVisible();
+  await panel.locator('[data-search-item="electric-gaffer"]').click();
+  await page.keyboard.press('Enter');
+  await expect(panel).toHaveCount(0);
+  await expect(page.getByTestId('picker-exit-target')).toBeFocused();
+  await expect(commits).toHaveText('commits: 3');
+  await expect(page.getByTestId('picker-exit-status')).toHaveText('exit: 1 · escape: 0 · value: camera-op, electric-gaffer');
+
+  await exitTrigger.click();
+  await expect(panel).toBeVisible();
+  await panel.locator('[data-search-item="camera-op"]').click();
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+  await expect(page.getByTestId('picker-escape-target')).toBeFocused();
+  await expect(commits).toHaveText('commits: 3');
+  await expect(page.getByTestId('picker-exit-status')).toHaveText('exit: 1 · escape: 1 · value: camera-op, electric-gaffer');
+  await expect(exitTrigger).not.toBeFocused();
+});
+
 test('MorphSearchField: button morphs into a filter field and keeps the term', async ({ page }, testInfo) => {
   await page.goto('/');
   const wrap = page.getByTestId('morph-search-field');

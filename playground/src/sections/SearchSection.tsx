@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   Button, DropdownMenu, DropdownItem, SearchMenu, PickerField, MorphSearchField, MorphActionField, Seg, Checkbox, useInputSize,
 } from '../../../src/index';
@@ -30,6 +30,8 @@ function DeepSearchDemo() {
   const [iconFilter, setIconFilter] = useState('');
   const [swapFilter, setSwapFilter] = useState('');
   const [flatPick, setFlatPick] = useState(FLAT_ITEMS[40].id);
+  const [customPick, setCustomPick] = useState('Custom picker');
+  const [svgPick, setSvgPick] = useState('SVG picker');
   const groups = DEEP_CATEGORIES.map(c => ({ ...c, count: records.filter(r => r.group === c.key).length }));
   const common = {
     items: records,
@@ -174,6 +176,63 @@ function DeepSearchDemo() {
         />
       </div>
       <span className="label" data-testid="deep-search-status">active: {active || '—'} · pick: {pick || '—'}</span>
+      <div data-testid="search-menu-custom-trigger" className="flex flex-wrap items-center gap-2">
+        <SearchMenu
+          mode="expandable"
+          items={FLAT_ITEMS.slice(0, 5)}
+          placeholder="Search custom…"
+          collapsedWidth="auto"
+          expandedWidth={220}
+          panelWidth={260}
+          onSelect={item => setCustomPick(item.label)}
+          renderTrigger={({ toggle, open }) => (
+            <button
+              type="button"
+              data-testid="custom-search-trigger"
+              aria-haspopup="listbox"
+              aria-expanded={open}
+              onClick={toggle}
+              className="rounded border border-[color:var(--ui-border-strong)] bg-[var(--ui-panel-bg)] px-2 py-1 text-xs text-[color:var(--ui-text)]"
+            >
+              {customPick}
+            </button>
+          )}
+        />
+        <input data-testid="custom-search-outside" placeholder="Outside target" className="ui-input h-[30px] w-32" />
+        <span className="label" data-testid="custom-search-status">custom: {customPick}</span>
+      </div>
+      <div data-testid="search-menu-svg-trigger" className="flex items-center gap-2">
+        <svg width="0" height="0" className="absolute" aria-hidden="true">
+          <symbol id="pg-search-trigger-glyph" viewBox="0 0 12 12"><circle cx="6" cy="6" r="5" /></symbol>
+        </svg>
+        <SearchMenu
+          mode="expandable"
+          items={FLAT_ITEMS.slice(0, 5)}
+          placeholder="Search svg trigger…"
+          collapsedWidth="auto"
+          expandedWidth={220}
+          panelWidth={260}
+          onSelect={item => setSvgPick(item.label)}
+          renderTrigger={({ toggle, open }) => (
+            <>
+              <svg width="12" height="12" aria-hidden="true" className="shrink-0">
+                <use href="#pg-search-trigger-glyph" />
+              </svg>
+              <button
+                type="button"
+                data-testid="svg-search-trigger"
+                aria-haspopup="listbox"
+                aria-expanded={open}
+                onClick={toggle}
+                className="rounded border border-[color:var(--ui-border-strong)] bg-[var(--ui-panel-bg)] px-2 py-1 text-xs text-[color:var(--ui-text)]"
+              >
+                {svgPick}
+              </button>
+            </>
+          )}
+        />
+        <span className="label" data-testid="svg-search-status">svg: {svgPick}</span>
+      </div>
     </div>
   );
 }
@@ -392,6 +451,15 @@ function PickerFieldDemo() {
   const [dropdownSingle, setDropdownSingle] = useState<string[]>([]);
   const [asyncTz, setAsyncTz] = useState<string[]>([]);
   const [longTz, setLongTz] = useState<string[]>(['Pacific/Auckland']);
+  const [morphSingle, setMorphSingle] = useState<string[]>(['camera-op']);
+  const [hostPick, setHostPick] = useState<string[]>(['camera-op']);
+  const [hostTabs, setHostTabs] = useState(0);
+  const [exitPick, setExitPick] = useState<string[]>(['camera-op']);
+  const [exitMoves, setExitMoves] = useState(0);
+  const [escapeMoves, setEscapeMoves] = useState(0);
+  const hostTargetRef = useRef<HTMLButtonElement>(null);
+  const exitTargetRef = useRef<HTMLButtonElement>(null);
+  const escapeTargetRef = useRef<HTMLButtonElement>(null);
   const [display, setDisplay] = useState<'names' | 'chips' | 'count'>('names');
   const [indicator, setIndicator] = useState<'box' | 'check'>('box');
   const [commits, setCommits] = useState(0);
@@ -666,6 +734,64 @@ function PickerFieldDemo() {
             maxMenuHeight={220}
           />
           <span className="label" data-testid="picker-long-status">tz: {longTz[0] || '—'}</span>
+        </div>
+
+        <div data-testid="picker-morph-single">
+          <span className="label">Morph single — native Tab completes to the lit match and exits</span>
+          <div className="flex items-center gap-2">
+            <PickerField
+              appearance="morph"
+              mode="single"
+              values={morphSingle}
+              onChange={values => { setMorphSingle(values); bump(); }}
+              items={MULTI_ROLES}
+              collapsedWidth={150}
+              expandedWidth={260}
+              panelWidth={280}
+              placeholder="Choose role…"
+            />
+            <input data-testid="picker-morph-single-next" placeholder="After picker" className="ui-input h-[30px] w-24" />
+          </div>
+          <span className="label" data-testid="picker-morph-single-status">single: {morphSingle[0] || '—'}</span>
+        </div>
+
+        <div data-testid="picker-morph-host">
+          <span className="label">Morph + host onTabExit — Tab hands off to the host target</span>
+          <PickerField
+            appearance="morph"
+            mode="single"
+            values={hostPick}
+            onChange={values => { setHostPick(values); bump(); }}
+            items={MULTI_ROLES}
+            onTabExit={() => { setHostTabs(n => n + 1); hostTargetRef.current?.focus(); }}
+            collapsedWidth={150}
+            expandedWidth={260}
+            panelWidth={280}
+            placeholder="Choose role…"
+          />
+          <button type="button" ref={hostTargetRef} data-testid="picker-host-target" className="ml-2 rounded border border-zinc-600 px-2 py-1 text-xs">Host target</button>
+          <span className="label" data-testid="picker-morph-host-status">host: {hostPick[0] || '—'} · tabs: {hostTabs}</span>
+        </div>
+
+        <div data-testid="picker-morph-exit-focus">
+          <span className="label">Morph exit handlers — onExit/onEscape focus moves are not overridden</span>
+          <PickerField
+            appearance="morph"
+            mode="multiple"
+            display="count"
+            values={exitPick}
+            onChange={values => { setExitPick(values); bump(); }}
+            items={MULTI_ROLES}
+            onExit={() => { setExitMoves(n => n + 1); exitTargetRef.current?.focus(); }}
+            onEscape={() => { setEscapeMoves(n => n + 1); escapeTargetRef.current?.focus(); }}
+            collapsedWidth={150}
+            expandedWidth={260}
+            panelWidth={280}
+            placeholder="No roles"
+          />
+          <button type="button" ref={exitTargetRef} data-testid="picker-exit-target" className="ml-2 rounded border border-zinc-600 px-2 py-1 text-xs">Exit target</button>
+          <button type="button" ref={escapeTargetRef} data-testid="picker-escape-target" className="ml-2 rounded border border-zinc-600 px-2 py-1 text-xs">Escape target</button>
+          <span className="label" data-testid="picker-exit-status">exit: {exitMoves} · escape: {escapeMoves} · value: {exitPick.join(', ') || '—'}</span>
         </div>
       </div>
     </div>

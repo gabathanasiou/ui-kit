@@ -78,7 +78,9 @@ cell editors/modals.
   it, Tab/Shift+Tab use native browser traversal to the neighbouring control
   (one commit on exit, none on cancel).
 - **Escape cancels** — the draft is dropped and `onEscape` fires. On the morph
-  face focus returns to the visible trigger (the hidden field face is inert).
+  face focus returns to the visible trigger (the hidden field face is inert)
+  only when focus is still inside the picker; a host `onTabExit`/`onExit`/
+  `onEscape` that moves focus to another control keeps it there.
 - **Create from typed**: when the live query has no exact match (and
   `onCreateItem` is set), a synthetic `Add “…”…` row appears **pinned at the
   top** (emerald add-new face, **no checkbox** — it is an action, not a
@@ -132,9 +134,15 @@ value display.
 is lit; Tab commits once — native forward/backward traversal to the neighbour
 unless the host supplies `onTabExit` (then the key is prevented and handed to
 the host); Escape cancels with no commit and returns focus to the visible
-trigger on the morph face; ⌘A / Ctrl+A selects the visible set in multiple mode
-while the panel is open. The caret stays in the field. Inactive `MorphFieldShell`
-faces are `inert`, so hidden faces are never in the tab sequence.
+trigger on the morph face only if the close left focus inside the picker;
+⌘A / Ctrl+A selects the visible set in multiple mode while the panel is open.
+The caret stays in the field. Inactive `MorphFieldShell` faces are `inert`, so
+hidden faces are never in the tab sequence. Pointer dismissal of a custom
+`renderTrigger` SearchMenu leaves focus with the clicked target, while keyboard
+Escape/selection closes restore the visible trigger (skipping SVG href nodes and
+hidden/inert/disabled candidates). An open SearchMenu claims Escape at window
+capture while focus is in its field/panel, so inside a modal it closes only the
+panel and leaves the dialog open.
 
 ## 8. EntityDropdown parity (app adapter)
 

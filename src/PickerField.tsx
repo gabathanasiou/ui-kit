@@ -22,7 +22,10 @@ import {
 import type { DropdownTheme } from './DropdownMenu';
 import { useKitTheme } from './ThemeScope';
 import { coarsePx, useCoarseScale } from './device';
-import MorphFieldShell, { focusCollapsedTrigger } from './MorphFieldShell';
+import MorphFieldShell, {
+  canRestoreCollapsedTriggerFocus,
+  focusCollapsedTrigger,
+} from './MorphFieldShell';
 import { inputCls } from './input';
 
 /**
@@ -331,7 +334,9 @@ export function PickerField({
     }
     if (!restoreTriggerFocusRef.current) return;
     restoreTriggerFocusRef.current = false;
-    if (appearance === 'morph') focusCollapsedTrigger(rootRef.current, triggerRef.current);
+    if (appearance === 'morph' && canRestoreCollapsedTriggerFocus(rootRef.current)) {
+      focusCollapsedTrigger(rootRef.current, triggerRef.current);
+    }
   }, [open, appearance]);
 
   useEffect(() => {
@@ -556,7 +561,7 @@ export function PickerField({
             return;
           }
         }
-        if (open) commit(false);
+        if (open) commit(false, true);
         onTabExit(inputRef.current ?? undefined);
         return;
       }

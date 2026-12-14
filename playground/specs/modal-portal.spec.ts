@@ -78,6 +78,17 @@ test('dropdown inside a modal: Escape dismisses only the dropdown', async ({ pag
   await expect(modal.getByRole('button', { name: /City 4/ })).toBeVisible();
   await expect(modal).toBeVisible();
 
+  // Roadmap 388: Escape while the expandable SearchMenu panel is open closes
+  // ONLY the panel, keeps the enclosing modal open and returns focus to the
+  // visible trigger.
+  await searchTrigger.click();
+  await expect(panel).toBeVisible();
+  await expect(modal.locator('[data-search-input]')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0, { timeout: 5000 });
+  await expect(modal).toBeVisible();
+  await expect(modal.getByRole('button', { name: /City 4/ })).toBeFocused();
+
   // Escape (panel closed) closes the MODAL
   await page.keyboard.press('Escape');
   await expect(modal).toHaveCount(0, { timeout: 5000 });

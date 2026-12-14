@@ -12,17 +12,50 @@ import { MORPH_MS } from './overlayMorph';
  * the component using it — `MorphSearchField`, `MorphActionField` and
  * `SearchMenu` compose this shell so a morph is never hand-rolled twice.
  */
-const TRIGGER_FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+const TRIGGER_FOCUSABLE = 'a[href], area[href], button, input, select, textarea, [tabindex]';
+
+function isUsableTriggerCandidate(el: HTMLElement): boolean {
+  const view = el.ownerDocument.defaultView;
+  if (!view || !(el instanceof view.HTMLElement)) return false;
+  if (el.matches(':disabled') || el.getAttribute('aria-disabled') === 'true') return false;
+  if (el.closest('[inert]')) return false;
+  if (el.hidden) return false;
+  const tabIndex = el.getAttribute('tabindex');
+  if (tabIndex !== null && Number(tabIndex) < 0) return false;
+  const style = view.getComputedStyle(el);
+  if (style.display === 'none' || style.visibility === 'hidden') return false;
+  return el.getClientRects().length > 0;
+}
+
+/** True when focus is still inside the shell or fell to the document/body
+ *  (a blur or an inert face dropping it). False when a host callback or a
+ *  pointer dismissal already moved focus to another control. */
+export function canRestoreCollapsedTriggerFocus(root: HTMLElement | null): boolean {
+  if (!root) return true;
+  const doc = root.ownerDocument;
+  const active = doc.activeElement;
+  if (!active) return true;
+  if (active === doc.body || active === doc.documentElement) return true;
+  return root.contains(active);
+}
 
 /** Focus the visible collapsed trigger face. Callers with a direct trigger ref
  *  get that element; custom `renderTrigger` faces fall back to their first
- *  focusable descendant (the shell's first child is the trigger layer). */
+ *  usable focusable descendant (skipping SVG href nodes, hidden/inert/disabled
+ *  candidates). The shell's first child is the trigger layer. */
 export function focusCollapsedTrigger(root: HTMLElement | null, trigger?: HTMLButtonElement | null) {
-  if (trigger && !trigger.disabled) {
+  if (trigger && isUsableTriggerCandidate(trigger)) {
     trigger.focus();
     return;
   }
-  root?.firstElementChild?.querySelector<HTMLElement>(TRIGGER_FOCUSABLE)?.focus();
+  const face = root?.firstElementChild;
+  if (!face) return;
+  for (const candidate of face.querySelectorAll<HTMLElement>(TRIGGER_FOCUSABLE)) {
+    if (isUsableTriggerCandidate(candidate)) {
+      candidate.focus();
+      return;
+    }
+  }
 }
 
 export interface MorphFieldShellProps extends Omit<React.HTMLAttributes<HTMLDivElement>, 'children'> {

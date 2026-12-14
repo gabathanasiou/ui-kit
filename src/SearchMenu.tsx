@@ -7,7 +7,10 @@ import { useCurrentDocument, usePortalTarget } from './popout';
 import { useOverlayMorph, MORPH_MS } from './overlayMorph';
 import { inputCls } from './input';
 import Button from './Button';
-import MorphFieldShell, { focusCollapsedTrigger } from './MorphFieldShell';
+import MorphFieldShell, {
+  canRestoreCollapsedTriggerFocus,
+  focusCollapsedTrigger,
+} from './MorphFieldShell';
 import { useIconButtonSize } from './device';
 import { revealRowInScroller, useRevealRowOnOpen } from './revealInScroller';
 import type { MorphFieldAction } from './morphFieldTypes';
@@ -441,14 +444,20 @@ export function SearchMenu({
     ? multiple.commitLabel(selection.count)
     : multiple?.commitLabel ?? `Select ${selection.count}`;
 
-  const close = useCallback(() => {
+  const close = useCallback((restoreFocus = true) => {
     setOpen(false);
     if (mode === 'expandable') {
       // The collapsed field stays mounted (it cross-fades with the button);
       // never leave the keyboard in an invisible input.
       inputRef.current?.blur();
       setExpanded(false);
-      requestAnimationFrame(() => focusCollapsedTrigger(rootRef.current, triggerRef.current));
+      if (restoreFocus) {
+        requestAnimationFrame(() => {
+          if (canRestoreCollapsedTriggerFocus(rootRef.current)) {
+            focusCollapsedTrigger(rootRef.current, triggerRef.current);
+          }
+        });
+      }
     }
     /* A controlled-open caller (PickerField) owns the field text — never
        clear it on close. Uncontrolled surfaces keep the legacy clear. */
@@ -597,6 +606,36 @@ export function SearchMenu({
     inputRef.current?.focus({ preventScroll: true });
   }, [mode, expanded, open, autoFocus]);
 
+  /* Escape closes ONLY this open SearchMenu — never the enclosing modal/dialog.
+     Runs at WINDOW capture ahead of Radix's document-capture DismissableLayer
+     (same scoped pattern as PickerField). Hidden-trigger callers (PickerField)
+     own their field and their own Escape guard, so skip that mode; a collapsed
+     expandable trigger also leaves Escape to the surrounding surface. */
+  const closeRef = useRef(close);
+  closeRef.current = close;
+  const escapeActive = open && !hideTrigger && (mode === 'inline' || expanded);
+  useEffect(() => {
+    if (!escapeActive) return;
+    const doc = rootRef.current?.ownerDocument ?? document;
+    const win = doc.defaultView;
+    if (!win) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      /* Only claim Escape when the keyboard is in this menu's field or its
+         portaled panel — a nested surface above it handles its own Escape. */
+      const target = event.target as Node | null;
+      const active = doc.activeElement;
+      const owns = (node: Node | null) =>
+        !!node && (rootRef.current?.contains(node) || panelRef.current?.contains(node));
+      if (!owns(active) && !owns(target)) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      closeRef.current();
+    };
+    win.addEventListener('keydown', onKey, true);
+    return () => win.removeEventListener('keydown', onKey, true);
+  }, [escapeActive]);
+
   // Outside click closes the surface.
   useEffect(() => {
     if (!open) return;
@@ -610,7 +649,8 @@ export function SearchMenu({
       const target = (event.composedPath?.()[0] ?? event.target) as Node | null;
       if (!target || typeof (target as Node).nodeType !== 'number') return;
       if (rootRef.current?.contains(target) || panelRef.current?.contains(target) || anchorRef?.current?.contains(target)) return;
-      close();
+      // Pointer dismissal belongs to the clicked target, not the trigger.
+      close(false);
     };
     doc.addEventListener('pointerdown', onPointerDown, true);
     return () => doc.removeEventListener('pointerdown', onPointerDown, true);
