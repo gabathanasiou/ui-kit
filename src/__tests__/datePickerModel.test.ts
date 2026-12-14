@@ -44,6 +44,7 @@ describe('localized accessible labels', () => {
     expect(formatDayAriaLabel(2026, 11, 5, { locale: 'en-US' })).toBe('Saturday, December 5, 2026');
     expect(formatFullDateKey('2026-12-05', 'en-US')).toBe('Saturday, December 5, 2026');
     expect(formatMonthYear(2026, 11, 'en-US')).toBe('December 2026');
+    expect(formatMonthYear(2030, 0, 'en-US')).toBe('January 2030');
   });
 
   it('appends the localized today word only for today', () => {

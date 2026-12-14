@@ -22,19 +22,29 @@ async function todayWord(page: import('@playwright/test').Page) {
   return page.evaluate(() => new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' }).format(0, 'day'));
 }
 
+async function chipVisibleLabel(page: import('@playwright/test').Page, y: number, m: number, day: number, currentYear: number) {
+  return page.evaluate(([yy, mm, dd, cy]) => {
+    const date = new Date(yy, mm - 1, dd);
+    return date.getFullYear() === cy
+      ? date.toLocaleString('default', { month: 'short', day: 'numeric' })
+      : date.toLocaleString('default', { month: 'short', day: 'numeric', year: 'numeric' });
+  }, [y, m, day, currentYear]);
+}
+
 test('the month–year header opens a month grid and jumps', async ({ page }) => {
   await page.goto('/');
   const p = picker(page);
-  await expect(p.locator('.text-sm.font-semibold')).toContainText(/2026/);
+  const currentYear = await page.evaluate(() => new Date().getFullYear());
+  await expect(p.locator('.text-sm.font-semibold')).toContainText(String(currentYear));
 
   // label click → month grid
   await p.getByRole('button', { name: 'Select year and month' }).click();
-  await expect(p.getByRole('button', { name: 'Dec', exact: true })).toBeVisible();
-  await expect(p.getByRole('button', { name: 'Sep', exact: true })).toBeVisible();
+  await expect(p.getByRole('button', { name: await monthYearName(page, currentYear, 12), exact: true })).toBeVisible();
+  await expect(p.getByRole('button', { name: await monthYearName(page, currentYear, 9), exact: true })).toBeVisible();
 
   // pick a month → back to the day view on that month
-  await p.getByRole('button', { name: 'Mar', exact: true }).click();
-  await expect(p.locator('.text-sm.font-semibold')).toContainText('March 2026');
+  await p.getByRole('button', { name: await monthYearName(page, currentYear, 3), exact: true }).click();
+  await expect(p.locator('.text-sm.font-semibold')).toContainText(`March ${currentYear}`);
 });
 
 test('the year box is typable (Enter commits, Escape reverts)', async ({ page }) => {
@@ -49,7 +59,7 @@ test('the year box is typable (Enter commits, Escape reverts)', async ({ page })
   await expect(year).toHaveValue('2028');
 
   // jump to a month in that year
-  await p.getByRole('button', { name: 'Dec', exact: true }).click();
+  await p.getByRole('button', { name: await monthYearName(page, 2028, 12), exact: true }).click();
   await expect(p.locator('.text-sm.font-semibold')).toContainText('December 2028');
 
   // Escape reverts an uncommitted draft
@@ -109,8 +119,10 @@ test('day buttons announce full dates, selection state and today separately', as
   await other.click();
   await expect(other).toHaveAttribute('aria-pressed', 'true');
   await expect(other).not.toHaveAttribute('aria-current', 'date');
-  const chip = p.getByRole('button', { name: `Remove ${otherLabel}`, exact: true });
+  const otherChipLabel = await chipVisibleLabel(page, now.y, now.m, otherDay, now.y);
+  const chip = p.getByRole('button', { name: `Remove ${otherChipLabel} — ${otherLabel}`, exact: true });
   await expect(chip).toBeVisible();
+  await expect(chip).toContainText(otherChipLabel);
   expect(await group.ariaSnapshot()).toContain(`button "${otherLabel}" [pressed]`);
 
   // Today can be selected too: both states remain distinguishable.
@@ -118,7 +130,8 @@ test('day buttons announce full dates, selection state and today separately', as
   await expect(today).toHaveAttribute('aria-pressed', 'true');
   await expect(today).toHaveAttribute('aria-current', 'date');
   const todayFull = await dateName(page, now.y, now.m, now.d);
-  await expect(p.getByRole('button', { name: `Remove ${todayFull}`, exact: true })).toBeVisible();
+  const todayChipLabel = await chipVisibleLabel(page, now.y, now.m, now.d, now.y);
+  await expect(p.getByRole('button', { name: `Remove ${todayChipLabel} — ${todayFull}`, exact: true })).toBeVisible();
 });
 
 test('day grid roves with arrow keys across months and chip removal keeps focus logical', async ({ page }) => {
@@ -131,8 +144,9 @@ test('day grid roves with arrow keys across months and chip removal keeps focus 
   const year = p.getByRole('textbox', { name: 'Year' });
   await year.fill('2030');
   await page.keyboard.press('Enter');
-  await p.getByRole('button', { name: 'Jan', exact: true }).click();
+  await p.getByRole('button', { name: await monthYearName(page, 2030, 1), exact: true }).click();
 
+  const currentYear = await page.evaluate(() => new Date().getFullYear());
   const jan1 = await dateName(page, 2030, 1, 1);
   const feb1 = await dateName(page, 2030, 2, 1);
   const feb2 = await dateName(page, 2030, 2, 2);
@@ -156,7 +170,9 @@ test('day grid roves with arrow keys across months and chip removal keeps focus 
   // Enter toggles selection (native button activation, once).
   await page.keyboard.press('Enter');
   await expect(feb1Btn).toHaveAttribute('aria-pressed', 'true');
-  await expect(p.getByRole('button', { name: `Remove ${feb1}`, exact: true })).toBeVisible();
+  const feb1ChipLabel = await chipVisibleLabel(page, 2030, 2, 1, currentYear);
+  const feb2ChipLabel = await chipVisibleLabel(page, 2030, 2, 2, currentYear);
+  await expect(p.getByRole('button', { name: `Remove ${feb1ChipLabel} — ${feb1}`, exact: true })).toBeVisible();
 
   // Space selects the next day too; PageDown/PageUp move by month and back.
   await page.keyboard.press('ArrowRight');
@@ -172,12 +188,13 @@ test('day grid roves with arrow keys across months and chip removal keeps focus 
   await expect(feb2Btn).toBeFocused();
 
   // Two selected dates: removing the first chip moves focus to the next one,
-  // and each chip names the full date it removes.
+  // and each chip keeps its visible label plus the full date it removes.
   const chips = p.getByRole('button', { name: /^Remove / });
   await expect(chips).toHaveCount(2);
-  const feb1Chip = p.getByRole('button', { name: `Remove ${feb1}`, exact: true });
-  const feb2Chip = p.getByRole('button', { name: `Remove ${feb2}`, exact: true });
-  expect(await feb1Chip.ariaSnapshot()).toContain(`button "Remove ${feb1}"`);
+  const feb1Chip = p.getByRole('button', { name: `Remove ${feb1ChipLabel} — ${feb1}`, exact: true });
+  const feb2Chip = p.getByRole('button', { name: `Remove ${feb2ChipLabel} — ${feb2}`, exact: true });
+  await expect(feb1Chip).toContainText(feb1ChipLabel);
+  expect(await feb1Chip.ariaSnapshot()).toContain(`button "Remove ${feb1ChipLabel} — ${feb1}"`);
   await feb1Chip.focus();
   await page.keyboard.press('Enter');
   await expect(feb1Chip).toHaveCount(0);
@@ -189,4 +206,47 @@ test('day grid roves with arrow keys across months and chip removal keeps focus 
   await expect(chips).toHaveCount(0);
   await expect(feb2Btn).toBeFocused();
   await expect(feb2Btn).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('month header, live month status and month-grid tiles expose localized context', async ({ page }) => {
+  await page.goto('/');
+  const p = picker(page);
+  const { y, m } = await page.evaluate(() => {
+    const d = new Date();
+    return { y: d.getFullYear(), m: d.getMonth() + 1 };
+  });
+  const header = p.getByRole('button', { name: /select year and month/i });
+  const status = p.getByRole('status');
+  const current = await monthYearName(page, y, m);
+  await expect(status).toHaveAttribute('aria-live', 'polite');
+  await expect(header).toHaveAccessibleName(`${current} — select year and month`);
+  await expect(status).toHaveText(current);
+
+  // Month stepping updates the header name and the polite month/year status.
+  const next = m === 12 ? { y: y + 1, m: 1 } : { y, m: m + 1 };
+  const nextName = await monthYearName(page, next.y, next.m);
+  await p.getByRole('button', { name: 'Next month' }).click();
+  await expect(header).toHaveAccessibleName(`${nextName} — select year and month`);
+  await expect(status).toHaveText(nextName);
+  await p.getByRole('button', { name: 'Previous month' }).click();
+  await expect(status).toHaveText(current);
+
+  // Month tiles: full localized month + year name, aria-current (not pressed)
+  // on the viewed month; the year chevron updates both names and status.
+  await header.click();
+  const months = p.getByRole('group', { name: 'Months' });
+  const snap = await months.ariaSnapshot();
+  expect(snap).toContain(`button "${current}"`);
+  expect(snap).not.toContain('[pressed]');
+  const viewed = months.getByRole('button', { name: current, exact: true });
+  const viewedNextYear = await monthYearName(page, y + 1, m);
+  const otherMonth = m === 12 ? 1 : m + 1;
+  const other = months.getByRole('button', { name: await monthYearName(page, y, otherMonth), exact: true });
+  await expect(viewed).toHaveAttribute('aria-current', 'true');
+  await expect(other).not.toHaveAttribute('aria-current', 'true');
+  expect(await other.getAttribute('aria-current')).toBeNull();
+  await p.getByRole('button', { name: 'Next year' }).click();
+  await expect(status).toHaveText(viewedNextYear);
+  await expect(months.getByRole('button', { name: viewedNextYear, exact: true })).toHaveAttribute('aria-current', 'true');
+  await expect(viewed).toHaveCount(0);
 });

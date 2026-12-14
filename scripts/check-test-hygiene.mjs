@@ -100,7 +100,9 @@ const SPEC_CAP = 21;
 // 153 = 150 + roadmap 390: RadioList radio-group semantics + arrow navigation
 //       (theme-lab) and DatePicker localized day names / today + selection
 //       state + day-grid and chip-removal keyboard focus (datepicker).
-const TEST_CAP = 153;
+// 154 = 153 + roadmap 390 review: month header/status names, localized month
+//       tiles with aria-current and visible-label chip names (datepicker).
+const TEST_CAP = 154;
 
 const specFiles = readdirSync(SPECS_DIR).filter(f => f.endsWith('.spec.ts')).sort();
 

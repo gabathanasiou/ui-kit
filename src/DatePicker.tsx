@@ -271,7 +271,7 @@ export default function DatePicker({ selected, onChange, theme: themeProp, showC
           <button
             type="button"
             onClick={openMonthsView}
-            aria-label="Select year and month"
+            aria-label={`${formatMonthYear(viewYear, viewMonth)} — select year and month`}
             className="text-sm font-semibold rounded px-2 py-0.5 transition-colors text-[color:var(--ui-date-header-text)] hover:bg-[var(--ui-date-header-hover)]"
           >
             {formatMonthYear(viewYear, viewMonth)}
@@ -301,16 +301,20 @@ export default function DatePicker({ selected, onChange, theme: themeProp, showC
           <ChevronRight style={NAV_ICON_STYLE} />
         </button>
       </div>
+      <div role="status" aria-live="polite" aria-atomic="true" className="ui-visually-hidden">
+        {formatMonthYear(viewYear, viewMonth)}
+      </div>
       {view === 'months' ? (
         <div>
-          <div className="grid grid-cols-3 text-center">
+          <div role="group" aria-label="Months" className="grid grid-cols-3 text-center">
             {MONTHS.map((m, i) => (
               <button
                 key={m}
                 ref={el => { if (el) monthRefs.current.set(i, el); else monthRefs.current.delete(i); }}
                 type="button"
                 onClick={() => selectMonth(i)}
-                aria-pressed={i === viewMonth}
+                aria-label={formatMonthYear(viewYear, i)}
+                aria-current={i === viewMonth ? 'true' : undefined}
                 style={MONTH_CELL_STYLE} className={`relative font-medium transition-colors border-b border-[color:var(--ui-border)] ${i === viewMonth ? selectedCls : plainCls}`}
               >
                 {m}
@@ -381,7 +385,7 @@ export default function DatePicker({ selected, onChange, theme: themeProp, showC
                   ref={el => { if (el) chipRefs.current.set(d, el); else chipRefs.current.delete(d); }}
                   type="button"
                   onClick={() => removeChip(d)}
-                  aria-label={`Remove ${formatFullDateKey(d)}`}
+                  aria-label={`Remove ${label} — ${formatFullDateKey(d)}`}
                   style={CHIP_STYLE} className="inline-flex items-center gap-1 rounded font-medium cursor-pointer transition-colors bg-[var(--ui-date-chip-bg)] text-[color:var(--ui-date-chip-text)] hover:bg-[var(--ui-date-chip-hover-bg)]"
                 >
                   {label}
