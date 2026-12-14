@@ -30,3 +30,27 @@ export type {
 } from './controlCells';
 export { CONTROL_LANE, GLYPH_LANE, PRESS_MS, isControlHit } from './controlGeometry';
 export type { ControlLane } from './controlGeometry';
+export {
+  GLIDE_CELL_ROLES,
+  GLIDE_HOVER_MODES,
+  DEFAULT_GLIDE_HOVER_MODE,
+  normalizeGlideHoverMode,
+  glideHoverIsActive,
+  isGlideCellHovered,
+  resolveGlideCellRole,
+  isGlideCellEditable,
+  glideRoleAcceptsWrites,
+  glideRoleShowsDataFocus,
+  glideRoleAllowsFill,
+  glideRoleDescription,
+  withGlideCellRole,
+  glideCellRoleOf,
+  withGlideHoverMode,
+} from './roles';
+export type {
+  GlideCellRole,
+  GlideHoverMode,
+  GlideRoleCarrier,
+  GlideCellRoleContext,
+} from './roles';
+export { remapGlideSelectionAfterRows } from './gridModel';

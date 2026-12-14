@@ -24,6 +24,10 @@ export interface GlideCellColors {
     editableHoverBg: string;
     /** Read-only cell on the hovered row (neutral, never the editable blue). */
     readonlyHoverBg: string;
+    /** Calculated cell surface — quiet, persistent even when idle/unfocused. */
+    calculatedBg: string;
+    /** Calculated cell surface on the hovered target. */
+    calculatedHoverBg: string;
 }
 export declare function glideCellColors(mode?: GlideMode): GlideCellColors;
 /** The kit accent as a canvas colour. Canvas cannot read `var(--…)`, and the

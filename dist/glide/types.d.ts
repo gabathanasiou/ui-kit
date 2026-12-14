@@ -1,4 +1,5 @@
 /** Shared shapes for the kit's Glide grid primitives. */
+import type { GlideCellRole } from './roles';
 export interface GlideSheetColumn {
     /** Row key this column reads/writes. The synthetic `actions` key is reserved. */
     key: string;
@@ -11,6 +12,10 @@ export interface GlideSheetColumn {
     trailingRowOptions?: {
         hint?: string;
     };
+    /** Semantic column role hint — a `calculated` column paints the header `ƒ`
+     *  cue and exposes an accessible description. Per-cell roles are still
+     *  derived from the shared editability rules. */
+    role?: GlideCellRole;
 }
 /** One cell write produced by an edit, paste, fill or clear. */
 export interface GlideSheetEdit {

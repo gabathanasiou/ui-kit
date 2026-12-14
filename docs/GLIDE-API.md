@@ -45,11 +45,14 @@ per-column hint on the trailing add row.
 | `addRowSticky` | `false` | Pins the trailing add row to the viewport bottom (see Bottom space). |
 | `smoothScroll` | `false` | Glide's `smoothScrollX/Y` (pixel, not cell-snap). |
 | `deselectOnBlur` | `false` | Drop the selection when focus leaves the sheet; the overlay editor counts as inside. |
+| `hoverMode` | `row` | Decorative hover policy: `none` \| `cell` \| `row`. Off removes hover paint only — focus, click, tooltips and touch keep working. |
 
 `GlideSheetApi` (via `apiRef`): `openCellEditor(row, colKey)` (the double-click
 path), `getCellBounds(row, colKey)` (viewport rect for lane clicks/anchors),
 `selectCell(row, colKey)` (moves + focuses + scrolls; used after a row delete),
 `clearSelection()` (drops it; the grid keeps focus).
+
+`GlideSheetColumn` also accepts `role?: GlideCellRole` (`calculated` paints the header `ƒ` cue and adds the ARIA description).
 
 `GlideDomCellSpec` = `{ row, colKey, node, passthrough?, bleed? }`. `colKey`
 must match a real column; an unknown key is ignored. `passthrough` makes the
@@ -128,7 +131,7 @@ none → ascending → descending.
 
 | Factory | Fields | Notes |
 | --- | --- | --- |
-| `textCell(data, opts?)` | `readonly?`, `displayData?`, `allowOverlay?`, `align?`, `cursor?`, `themeOverride?`, `selectionRange?` | The base text cell. |
+| `textCell(data, opts?)` | `readonly?`, `displayData?`, `allowOverlay?`, `align?`, `cursor?`, `themeOverride?`, `selectionRange?`, `role?` | The base text cell; `role` stamps an explicit semantic role (`calculated`, `structural`, …). |
 | `seededTextCell(editValue, opts?)` | same as `textCell` | Puts the value in `data` AND selects it; the editor seeds from `data`, never `displayData`. |
 | `staticCell(display, opts?)` | `textCell` options minus `allowOverlay` | Read-only, no editor, default cursor. |
 | `actionGlyphCell(opts?)` | `readonly?`, `hovered?`, `hoverBg?` | Blank read-only filler; NOT a row-action implementation. |
@@ -220,6 +223,10 @@ Three separate things live below the last data row; do not confuse them:
 | `isControlCell`, `isKitPickerCell`, `isKitGlyphCell`, `isKitGlyphGroupCell` | guards for host hit-testing/press-repaint |
 | `CONTROL_LANE` (24), `GLYPH_LANE` (28), `PRESS_MS` (90), `isControlHit` | pure lane geometry (`localX` → in-lane?) |
 | `pressControlCell(cell, label)` | starts the ~90ms press flash (a host that implements its own keyboard activation calls it) |
+| `GlideCellRole`, `GlideHoverMode`, `GLIDE_HOVER_MODES`, `DEFAULT_GLIDE_HOVER_MODE`, `normalizeGlideHoverMode`, `glideHoverIsActive`, `isGlideCellHovered` | semantic roles + hover policy types/helpers |
+| `resolveGlideCellRole`, `isGlideCellEditable`, `withGlideCellRole`, `glideCellRoleOf`, `glideRoleAcceptsWrites`, `glideRoleShowsDataFocus`, `glideRoleAllowsFill`, `glideRoleDescription` | role derivation/stamping shared with hosts |
+| `withGlideHoverMode` | stamps the hover policy onto a canvas `Theme` |
+| `remapGlideSelectionAfterRows` | key-following controlled-selection remap after collapse/delete/reorder |
 
 **Kit source barrel** (`src/glide`, for the playground/kit build; not a package
 subpath):
@@ -229,7 +236,8 @@ subpath):
 | `GlideSheet` + `GlideSheetProps` / `GlideSheetApi` / `GlideDomCellSpec` / `GlideSheetColumn` / `GlideSheetEdit` / `GlideRange` | the wrapper + its public types |
 | `textCell`, `seededTextCell`, `staticCell`, `actionGlyphCell`, `isSeededNoop` | cell factories + the seeded-commit guard |
 | `buildCopyText`, `buildCutPlan` | TSV copy / cut plans |
-| `effectiveGridRange`, `expandRangeFill`, `planGridPaste`, `planGridClear`, `parseClipboardGrid` | pure selection/fill/paste/clear math |
+| `effectiveGridRange`, `expandRangeFill`, `planGridPaste`, `planGridClear`, `parseClipboardGrid`, `remapGlideSelectionAfterRows` | pure selection/fill/paste/clear math |
+| role + hover helpers (`GLIDE_CELL_ROLES`, `DEFAULT_GLIDE_HOVER_MODE`, `resolveGlideCellRole`, `isGlideCellHovered`, `withGlideCellRole`, `withGlideHoverMode`, …) | the same semantic role/hover API as `glide-controls` |
 | `kitBadgeCell`, `kitFieldCell`, `kitCellRenderers` (`KIT_GLIDE_RENDERERS`) | the badge + morph-face cells |
 | `createGlideCellEditor`, `useGlideEscapeCancel` + `GlideColumnEditor` / `GlideTextEditor` / `GlideSelectEditor` / `GlideEditorOptions` | the overlay editor factory |
 | `PickerChevron`, `pickerDomCell` | the legacy passthrough chevron |

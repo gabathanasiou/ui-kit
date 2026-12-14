@@ -32,6 +32,16 @@ import { createGlideCellEditor, useGlideEscapeCancel, type GlideColumnEditor, ty
 import { KIT_GLIDE_RENDERERS } from './customCells';
 import { controlCellRenderers, isControlCell, isKitGlyphCell, isKitGlyphGroupCell, isKitPickerCell, pressControlCell } from './controlCells';
 import type { GlideRange, GlideSheetColumn, GlideSheetEdit } from './types';
+import {
+  DEFAULT_GLIDE_HOVER_MODE,
+  isGlideCellEditable,
+  isGlideCellHovered,
+  normalizeGlideHoverMode,
+  resolveGlideCellRole,
+  withGlideCellRole,
+  withGlideHoverMode,
+  type GlideHoverMode,
+} from './roles';
 
 /**
  * GlideSheet — a compact, self-sizing spreadsheet grid for a page card.
@@ -176,6 +186,9 @@ export interface GlideSheetProps {
   /** Drop the selection when focus leaves this sheet (another card/page
    *  control). The grid's selection is otherwise sticky on purpose. */
   deselectOnBlur?: boolean;
+  /** Decorative hover policy: `none` | `cell` | `row` (default `row`). Off
+   *  removes only hover paint — focus, clicks, tooltips and touch keep working. */
+  hoverMode?: GlideHoverMode;
 }
 
 const DEFAULT_ROW_HEIGHT = 28;
@@ -300,6 +313,7 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
   addRowSticky = false,
   smoothScroll,
   deselectOnBlur = false,
+  hoverMode = DEFAULT_GLIDE_HOVER_MODE,
 }) => {
   const rowsRef = useRef(rows);
   rowsRef.current = rows;
@@ -308,6 +322,8 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
   const kit = useKitTheme();
   const { theme, cellColors } = useGlideTheme(fontSize, themeOverrides);
   const mode = kit?.mode ?? 'light';
+  const effectiveHoverMode = normalizeGlideHoverMode(hoverMode);
+  const gridTheme = useMemo(() => withGlideHoverMode(theme, effectiveHoverMode), [theme, effectiveHoverMode]);
 
   const rowH = baseRowHeight;
   const headerH = baseHeaderHeight;
@@ -335,6 +351,7 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
     () => COLUMNS.map(c => ({
       title: c.label.toUpperCase(),
       width: c.width,
+      ...(c.role ? { glideRole: c.role } : {}),
       ...(c.trailingRowOptions ? { trailingRowOptions: c.trailingRowOptions } : {}),
     })),
     [COLUMNS],
@@ -420,7 +437,7 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
   gridSelectionRef.current = gridSelection;
 
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; row: number; col: number } | null>(null);
-  const hoveredRowRef = useRef<number | null>(null);
+  const hoveredCellRef = useRef<{ col: number; row: number } | null>(null);
 
   /* ── DOM cells ────────────────────────────────────────────────────────────
      Real controls live in the FORK's DOM layer: `getDomCell` is called per
@@ -491,57 +508,99 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
     [headerCellMap],
   );
 
-  /** Repaint just the two rows affected by a hover change. */
+  /** Repaint only what the active hover policy paints (whole previous/next
+   *  row for `row`, the two cells for `cell`, nothing for `none`). */
   const onItemHovered = useCallback((args: any) => {
     const loc = args?.location;
-    const row = args?.kind === 'cell' && loc && loc[1] >= 0 && loc[1] < rowsRef.current.length ? loc[1] : null;
-    if (row === hoveredRowRef.current) return;
-    const prev = hoveredRowRef.current;
-    hoveredRowRef.current = row;
+    const next = args?.kind === 'cell' && loc && loc[1] >= 0 && loc[1] < rowsRef.current.length
+      ? { col: loc[0], row: loc[1] }
+      : null;
+    const prev = hoveredCellRef.current;
+    if (prev?.col === next?.col && prev?.row === next?.row) return;
+    hoveredCellRef.current = next;
+    if (effectiveHoverMode === 'none') return;
+    const damage = new Map<string, { cell: Item }>();
+    const addCell = (col: number, row: number) => {
+      if (col >= 0 && col < COLUMNS.length && row >= 0) damage.set(`${col}:${row}`, { cell: [col, row] });
+    };
+    if (effectiveHoverMode === 'cell') {
+      if (prev) addCell(prev.col, prev.row);
+      if (next) addCell(next.col, next.row);
+    } else {
+      const rowsToRepaint = new Set<number>();
+      if (prev) rowsToRepaint.add(prev.row);
+      if (next) rowsToRepaint.add(next.row);
+      for (const row of rowsToRepaint) for (let c = 0; c < COLUMNS.length; c++) addCell(c, row);
+    }
+    if (damage.size) gridRef.current?.updateCells([...damage.values()]);
+  }, [COLUMNS.length, effectiveHoverMode]);
+
+  /** Repaint the whole grid when the hover policy changes (stale washes). */
+  useEffect(() => {
+    hoveredCellRef.current = null;
+    if (!gridRef.current) return;
     const damage: { cell: Item }[] = [];
-    if (prev != null) for (let c = 0; c < COLUMNS.length; c++) damage.push({ cell: [c, prev] });
-    if (row != null) for (let c = 0; c < COLUMNS.length; c++) damage.push({ cell: [c, row] });
-    if (damage.length) gridRef.current?.updateCells(damage);
-  }, [COLUMNS.length]);
+    for (let r = 0; r < rows.length; r++) {
+      for (let c = 0; c < COLUMNS.length; c++) damage.push({ cell: [c, r] });
+    }
+    if (damage.length) gridRef.current.updateCells(damage);
+  }, [effectiveHoverMode, rows.length, COLUMNS.length]);
+
+  const getCellContentRef = useRef(getCellContent);
+  getCellContentRef.current = getCellContent;
 
   const getCell = useCallback(([col, row]: Item): GridCell => {
     const colDef = COLUMNS[col];
     const r = rowsRef.current[row];
     if (!colDef || !r) return actionGlyphCell({ readonly: true });
-    const hovered = row === hoveredRowRef.current;
-    const cell = getCellContent(colDef, r, row);
+    const raw = getCellContent(colDef, r, row);
+    const gridReadOnly = !!readOnlyRef.current;
+    const role = resolveGlideCellRole(raw as { glideRole?: any; readonly?: boolean; allowOverlay?: boolean }, {
+      columnEditable: editableKeys.has(colDef.key),
+      gridReadOnly,
+    });
     // A read-only sheet is enforced per cell: Glide has no grid-level flag.
-    if (readOnlyRef.current) return { ...cell, readonly: true, allowOverlay: false } as GridCell;
+    const enforced = gridReadOnly
+      ? { ...raw, readonly: true, allowOverlay: false } as GridCell
+      : raw;
+    const cell = withGlideCellRole(enforced as object, role) as GridCell;
+    const hoveredAt = hoveredCellRef.current;
+    const hovered = isGlideCellHovered(
+      effectiveHoverMode,
+      hoveredAt ? [hoveredAt.col, hoveredAt.row] : null,
+      col,
+      row,
+    );
     const ownOverride = (cell as { themeOverride?: Record<string, string> }).themeOverride ?? {};
-    // Painted control cells keep the native row wash: a picker is an editable
-    // cell (blue "type here"), a glyph a read-only one (neutral hover). Every
-    // other custom cell paints its own face (button/field/badge).
+    const withBg = (bg: string): GridCell => ({
+      ...cell,
+      themeOverride: { ...ownOverride, bgCell: bg, bgCellMedium: bg },
+    } as GridCell);
+    const editableBg = hovered ? cellColors.editableHoverBg : cellColors.editableBg;
+    const calculatedBg = hovered ? cellColors.calculatedHoverBg : cellColors.calculatedBg;
+    // Painted control cells keep their own faces; the picker is an editable
+    // data face, glyphs are action controls (no selection wash), badges quiet.
     if (cell.kind === GridCellKind.Custom) {
       if (isKitPickerCell(cell)) {
-        const bg = hovered ? cellColors.editableHoverBg : cellColors.editableBg;
-        return { ...cell, themeOverride: { ...ownOverride, bgCell: bg, bgCellMedium: bg } } as GridCell;
+        return role === 'editable' ? withBg(editableBg) : cell;
       }
-      if ((isKitGlyphCell(cell) || isKitGlyphGroupCell(cell)) && hovered) {
-        return { ...cell, themeOverride: { ...ownOverride, bgCell: cellColors.readonlyHoverBg, bgCellMedium: cellColors.readonlyHoverBg } } as GridCell;
+      if (isKitGlyphCell(cell) || isKitGlyphGroupCell(cell)) {
+        return hovered && role === 'action' ? withBg(cellColors.readonlyHoverBg) : cell;
       }
+      // Other custom cells (field face, badge) paint their own surface.
       return cell;
     }
-    const isReadonly = !!(cell as { readonly?: boolean }).readonly;
-    if (!isReadonly) {
-      const bg = hovered ? cellColors.editableHoverBg : cellColors.editableBg;
-      return { ...cell, themeOverride: { ...ownOverride, bgCell: bg, bgCellMedium: bg } } as GridCell;
-    }
-    if (hovered) {
-      return { ...cell, themeOverride: { ...ownOverride, bgCell: cellColors.readonlyHoverBg, bgCellMedium: cellColors.readonlyHoverBg } } as GridCell;
-    }
+    if (role === 'editable') return withBg(editableBg);
+    if (role === 'calculated') return withBg(calculatedBg);
+    if (role === 'read-only' && hovered) return withBg(cellColors.readonlyHoverBg);
     return cell;
-  }, [COLUMNS, getCellContent, cellColors]);
+  }, [COLUMNS, getCellContent, cellColors, editableKeys, effectiveHoverMode]);
 
   /** Glide draws header text left-aligned only; repaint centered/wrapped titles
    *  so they line up with their cells. */
   const drawHeader = useCallback((args: any, drawContent: () => void) => {
     drawContent();
-    const { ctx, rect, column, columnIndex, theme: gridTheme } = args;
+    const { ctx, rect, column, columnIndex, theme: headerTheme } = args;
     const colDef = COLUMNS[columnIndex];
     if (!colDef) return;
     const centered = (colDef.align ?? 'left') === 'center';
@@ -552,28 +611,23 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
     const reserve = hasControl ? 18 : 0;
     ctx.save();
     /* Repaint the header's own background BEFORE the centred/wrapped title.
-       This must mirror Glide's selection tint — painting plain bgHeader here
-       used to wipe the highlight on every CENTERED column (Pages, Script Day,
-       I/E, D/N) while left-aligned columns kept it. */
-    ctx.fillStyle = gridTheme.bgHeader;
+       This mirrors Glide's selection tint — quiet range tint + readable text;
+       the selected column keeps its accent fill + accentFg title. */
+    ctx.fillStyle = headerTheme.bgHeader;
     ctx.fillRect(rect.x + 1, rect.y, rect.width - 2, rect.height);
-    if (args.hasSelectedCell) {
-      ctx.fillStyle = gridTheme.bgHeaderHasFocus;
+    if (args.isSelected || args.hasSelectedCell) {
+      ctx.fillStyle = headerTheme.bgHeaderHasFocus;
       ctx.fillRect(rect.x + 1, rect.y, rect.width - 2, rect.height);
     }
     if (args.hoverAmount > 0) {
       ctx.globalAlpha = args.hoverAmount;
-      ctx.fillStyle = gridTheme.bgHeaderHovered;
+      ctx.fillStyle = headerTheme.bgHeaderHovered;
       ctx.fillRect(rect.x + 1, rect.y, rect.width - 2, rect.height);
       ctx.globalAlpha = 1;
     }
-    if (args.isSelected) {
-      ctx.fillStyle = gridTheme.accentColor;
-      ctx.fillRect(rect.x + 1, rect.y, rect.width - 2, rect.height);
-    }
-    // A selected column is filled with the accent: its title flips to the
-    // selected text colour (white), never staying gray on green.
-    ctx.fillStyle = args.isSelected ? gridTheme.textHeaderSelected : gridTheme.textHeader;
+    ctx.fillStyle = args.isSelected || args.hasSelectedCell
+      ? headerTheme.textDark
+      : headerTheme.textHeader;
     ctx.textAlign = centered ? 'center' : 'left';
     ctx.textBaseline = 'middle';
     ctx.beginPath();
@@ -647,17 +701,27 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
     onCellActivated?.(cell, event);
   }, [COLUMNS, getCellContent, onCellActivated, escapeCancel]);
 
-  /** Applies a set of planned edits as ONE commit. */
+  /** Applies a set of planned edits as ONE commit. Writes are gated by the
+   *  same shared role rules as paint: only editable cells accept paste/fill/
+   *  cut/clear — structural, action, calculated and read-only cells never do. */
   const applyEdits = useCallback((edits: PlannedEdit[]) => {
     if (readOnlyRef.current) return;
     const out: GlideSheetEdit[] = [];
     for (const edit of edits) {
       if (!editableKeys.has(edit.colKey)) continue;
-      if (!rowsRef.current[edit.row]) continue;
+      const rowObj = rowsRef.current[edit.row];
+      if (!rowObj) continue;
+      const colDef = COLUMNS.find(c => c.key === edit.colKey);
+      if (!colDef) continue;
+      const raw = getCellContentRef.current(colDef, rowObj, edit.row);
+      if (!isGlideCellEditable(raw as { glideRole?: any; readonly?: boolean; allowOverlay?: boolean }, {
+        columnEditable: true,
+        gridReadOnly: false,
+      })) continue;
       out.push({ row: edit.row, colKey: edit.colKey, value: edit.val });
     }
     if (out.length > 0) onCommit(out);
-  }, [editableKeys, onCommit]);
+  }, [COLUMNS, editableKeys, onCommit]);
 
   const getEffectiveRange = useCallback((): GlideRange | null =>
     effectiveGridRange(gridSelectionRef.current, rows.length, COLUMNS.length),
@@ -847,11 +911,13 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
         clearSelection();
       }}
       onPointerLeave={() => {
-        const prev = hoveredRowRef.current;
+        const prev = hoveredCellRef.current;
         if (prev == null) return;
-        hoveredRowRef.current = null;
+        hoveredCellRef.current = null;
+        if (effectiveHoverMode === 'none') return;
         const damage: { cell: Item }[] = [];
-        for (let c = 0; c < COLUMNS.length; c++) damage.push({ cell: [c, prev] });
+        if (effectiveHoverMode === 'cell') damage.push({ cell: [prev.col, prev.row] });
+        else for (let c = 0; c < COLUMNS.length; c++) damage.push({ cell: [c, prev.row] });
         gridRef.current?.updateCells(damage);
       }}
     >
@@ -879,7 +945,7 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
             getCellsForSelection={true}
             gridSelection={gridSelection}
             onGridSelectionChange={onGridSelectionChange}
-            theme={theme}
+            theme={gridTheme}
             rowHeight={rowH}
             headerHeight={headerH}
             drawHeader={drawHeader}

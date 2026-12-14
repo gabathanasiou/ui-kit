@@ -1,6 +1,7 @@
 import React from 'react';
 import { type GridCell } from '@glideapps/glide-data-grid';
 import type { GlideColumnLike, GlideRange } from './types';
+import type { GlideCellRole } from './roles';
 /**
  * Cell factories for `GlideSheet`.
  *
@@ -21,6 +22,9 @@ export interface TextCellOptions {
     };
     /** Selected range inside the editor's text when it opens. */
     selectionRange?: number | readonly [number, number];
+    /** Explicit semantic role (calculated / structural / action…). Editable is
+     *  still derived from the column + readonly rules by `resolveGlideCellRole`. */
+    role?: GlideCellRole;
 }
 /** A plain text cell. */
 export declare function textCell(data: string, opts?: TextCellOptions): GridCell;

@@ -55,13 +55,14 @@ imports its own fork's CSS.
 | --- | --- |
 | `GlideSheet.tsx` | the grid wrapper and its props/API: auto-fit OR scrollable columns, frozen columns + row markers, content/fixed height, trailing add row, editable tint, selection/cache, fill/paste/copy/cut/clear, `domCells` + `headerCells` |
 | `cells.ts` | `textCell`, `seededTextCell`, `staticCell`, `actionGlyphCell`, `isSeededNoop`, `buildCopyText`, `buildCutPlan` |
-| `gridModel.ts` | pure geometry: selection → rect, range fill, paste, clear, clipboard parsing (`effectiveGridRange`, `expandRangeFill`, `planGridPaste`, `planGridClear`, `parseClipboardGrid`) |
+| `gridModel.ts` | pure geometry: selection → rect, range fill, paste, clear, clipboard parsing (`effectiveGridRange`, `expandRangeFill`, `planGridPaste`, `planGridClear`, `parseClipboardGrid`) + `remapGlideSelectionAfterRows` |
 | `customCells.tsx` | `kitBadgeCell`, `kitFieldCell` + renderers + the morph editor; the shared `drawIcon`/`roundRect`/`isDark` paint helpers. There is deliberately **no** `kitButtonCell` |
 | `controlCells.tsx` | `kitPickerCell`, `kitGlyphCell`, `kitGlyphGroupCell` + renderers and guards: painted affordances (no DOM) |
 | `controlGeometry.ts` | pure lane hit-test (`CONTROL_LANE`, `GLYPH_LANE`, `PRESS_MS`, `isControlHit`) |
 | `editors.tsx` | `createGlideCellEditor`, `useGlideEscapeCancel` (text + kit `PickerField` select; seeds painted picker cells) |
 | `pickerCell.tsx` | the legacy `PickerChevron` / `pickerDomCell` passthrough affordance for native picker cells |
 | `theme.ts` | canvas `Theme` from the kit mode/accent + cell colours (`createGlideTheme`, `useGlideTheme`, `glideCellColors`, `readGlideAccent`) |
+| `roles.ts` | semantic cell roles + hover policy (pure, published): `GlideCellRole`, `GlideHoverMode`, `DEFAULT_GLIDE_HOVER_MODE`, `resolveGlideCellRole`, `isGlideCellEditable`, `isGlideCellHovered`, `withGlideCellRole`, `withGlideHoverMode`, … |
 | `index.ts` / `controls.ts` | the source barrel and the published `@gabriel/ui-kit/glide-controls` entry (controls only, Glide external) |
 | `types.ts` | `GlideSheetColumn`, `GlideSheetEdit`, `GlideRange` |
 
@@ -117,6 +118,55 @@ The behavior sections below assume those shapes.
   the host's: add an `actions` column and return `kitGlyphCell` /
   `kitGlyphGroupCell` from `getCellContent` (see §Spreadsheet plumbing).
 - **`domCells`** — see below.
+
+## Cell roles, selection & hover (roadmap 400)
+
+One semantic model drives paint, keyboard, paste and fill. `GlideCellRole` =
+`editable | calculated | read-only | structural | action`, derived from the
+SAME rules as the write paths (`resolveGlideCellRole(cell, { columnEditable,
+gridReadOnly })`: a cell is `editable` only when the column is writable, the
+grid/view is not locked, and the cell is not `readonly`). A cell may carry an
+explicit `role` (`textCell({ role })`, `staticCell`, `kitGlyphCell`, …);
+structural/action preserve their role even when locked, explicit `calculated`
+stays calculated, and a linked cell with an allowed override remains
+`editable`. `withGlideCellRole` stamps the resolved `glideRole` field the
+vendored fork paints from; `isGlideCellEditable` gates writes in `applyEdits`
+(edit, range fill, paste, cut, clear) so bulk actions never write through
+structural, action, calculated or read-only cells.
+
+| Role | Paint |
+| --- | --- |
+| `editable` | Editable surface + one crisp accent 1px focus outline; the overlay editor keeps the SAME 1px outline (never a stronger editing border). |
+| `calculated` | Quiet persistent surface even idle/unfocused (`glideCellColors.calculatedBg`, hover `calculatedHoverBg`) + a header `ƒ` cue on a `role: 'calculated'` column and an ARIA description (`Calculated value`). |
+| `read-only` | Muted neutral surface; focused outline uses the muted focus colour (`textMedium` / `glideMutedFocusColor`) — still navigable, selectable and copyable; no fill handle. Locked viewers turn editable cells into read-only. |
+| `structural` | Band surfaces preserved; never takes the range/selection tint; a directly focused merged heading gets ONE outline around its full span (no inner 1×1 ring), no fill handle. |
+| `action` | Painted controls (disclosure, info, trash, glyphs): press feedback only, no persistent data rectangle/tint/fill handle; `onSelect` prevents pointer selection (keyboard still reaches them). |
+
+**Hover policy.** Every wrapper takes `hoverMode?: 'none' | 'cell' | 'row'`
+(default `DEFAULT_GLIDE_HOVER_MODE = 'row'`; `normalizeGlideHoverMode` guards
+unknown values). `row` washes the hovered row, `cell` only the hovered cell,
+`none` removes decorative hover paint only — focus, clicks/activation,
+tooltips (`InlineGlideTable.rowTooltip`), host `onRowHover` and touch keep
+working. `withGlideHoverMode` puts the policy on the canvas theme; the fork
+suppresses renderer/header hover when it is `none`, and kit control renderers
+honour it too. `InLineGlideTable`/`GlideSheet` repaint only the cells/rows the
+policy affects.
+
+**Headers & selection.** A selected column uses the quiet header-focus surface
+(`bgHeaderHasFocus`) with `textDark` (high contrast in light AND dark — no
+bright accent slab, no same-colour title); columns covered by the current range
+use the same quiet tint. Range/selection tint only touches data cells (never
+merged structural headings or action controls). `remapGlideSelectionAfterRows`
+(in `gridModel.ts`, used by Lemon's `InlineGlideTable`) follows the selected row
+KEY across layout changes; if a collapse/delete hides that row, focus lands on
+the nearest preceding surviving row (the parent band) with the range collapsed
+to one cell — no stale targeting, and the regression case (select Rate under
+an expanded account, collapse it) lands on the merged heading with one muted
+outline, no blue slab and no fill handle.
+
+The fork patch (patch 10) paints from `cell.glideRole`/column `glideRole` and
+theme `glideHoverMode`; `glide-controls` publishes the pure role/hover helpers
+and `remapGlideSelectionAfterRows` so Lemon's adapters share the exact rules.
 
 ## Real DOM headers (`headerCells`)
 
@@ -354,7 +404,7 @@ caveats: **`GLIDE-API.md` §Single-cell shape**.
 ## The fork (we own the code now)
 
 - **Authoritative baseline:** `vendor/glide-data-grid` — pinned
-  `6.0.4-alpha24` (readable ESM + types + CSS + 9 local patches; manifest
+  `6.0.4-alpha24` (readable ESM + types + CSS + 10 local patches; manifest
   `FORK-MANIFEST.json`). `../glide-data-grid` is stock upstream alpha25, NOT
   rebuild-equivalent; never overwrite the vendored baseline with its build.
 - **Wiring:** `scripts/glide-fork.mjs` aliases the specifier to the vendored

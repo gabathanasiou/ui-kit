@@ -1,4 +1,4 @@
-import type { GridSelection } from '@glideapps/glide-data-grid';
+import { CompactSelection, type GridSelection } from '@glideapps/glide-data-grid';
 import type { GlideColumnLike, GlideRange } from './types';
 
 /**
@@ -128,4 +128,67 @@ export function planGridClear(
 /** Clipboard text → a 2D block (CRLF, LF and CR all split rows). */
 export function parseClipboardGrid(text: string): string[][] {
   return text.split(/\r\n|\n|\r/).map(row => row.split('\t'));
+}
+
+
+/**
+ * Reconcile a controlled selection when the rendered ROW KEY sequence changes
+ * (collapse/expand, delete, filter-reorder). The selected row key is kept when
+ * it still exists; when it disappeared (a collapsed hidden descendant), focus
+ * moves to the nearest preceding surviving row (the parent heading), else the
+ * next surviving row. Ranges collapse to that single cell so no stale range
+ * targets a different record after a layout change. Returns null when the
+ * selection needs no change.
+ */
+export function remapGlideSelectionAfterRows(
+  selection: GridSelection | null | undefined,
+  prevRowKeys: readonly string[],
+  nextRowKeys: readonly string[],
+): GridSelection | null {
+  if (!selection) return null;
+  const current = selection.current;
+  if (!current) return null;
+  const [col, oldRow] = current.cell;
+  if (nextRowKeys.length === 0) {
+    return { columns: selection.columns, rows: CompactSelection.empty(), current: undefined } as GridSelection;
+  }
+  const oldKey = oldRow >= 0 && oldRow < prevRowKeys.length ? prevRowKeys[oldRow] : undefined;
+  let nextRow = oldKey !== undefined ? nextRowKeys.indexOf(oldKey) : -1;
+  if (nextRow < 0) {
+    const present = new Set(nextRowKeys);
+    for (let r = Math.min(oldRow - 1, prevRowKeys.length - 1); r >= 0; r--) {
+      if (present.has(prevRowKeys[r])) {
+        nextRow = nextRowKeys.indexOf(prevRowKeys[r]);
+        break;
+      }
+    }
+    if (nextRow < 0) {
+      for (let r = Math.max(0, oldRow + 1); r < prevRowKeys.length; r++) {
+        if (present.has(prevRowKeys[r])) {
+          nextRow = nextRowKeys.indexOf(prevRowKeys[r]);
+          break;
+        }
+      }
+    }
+    if (nextRow < 0) nextRow = Math.min(Math.max(0, oldRow), nextRowKeys.length - 1);
+  }
+  const nextCol = Math.max(0, col);
+  const currentRange = current.range;
+  const unchangedSingle = nextRow === oldRow
+    && currentRange.width === 1
+    && currentRange.height === 1
+    && currentRange.x === nextCol
+    && currentRange.y === oldRow;
+  if (unchangedSingle && current.rangeStack.length === 0) return null;
+  const rows = selection.rows.length > 0 ? CompactSelection.empty() : selection.rows;
+  const next: GridSelection = {
+    columns: selection.columns,
+    rows,
+    current: {
+      cell: [nextCol, nextRow],
+      range: { x: nextCol, y: nextRow, width: 1, height: 1 },
+      rangeStack: [],
+    },
+  };
+  return next;
 }

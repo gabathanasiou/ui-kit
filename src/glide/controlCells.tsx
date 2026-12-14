@@ -8,6 +8,7 @@ import {
   type Theme,
 } from '@glideapps/glide-data-grid';
 import { drawIcon, isDark } from './paint';
+import type { GlideCellRole } from './roles';
 import { CONTROL_LANE, GLYPH_LANE, PRESS_MS, isControlHit, type ControlLane } from './controlGeometry';
 
 /**
@@ -63,10 +64,11 @@ export function kitPickerCell(data: Omit<KitPickerCellData, 'kind'> & { align?: 
     kind: GridCellKind.Custom,
     allowOverlay: true,
     readonly: false,
+    glideRole: 'editable' as GlideCellRole,
     copyData: payload.label ?? payload.value,
     contentAlign: align,
     data: { kind: 'kit-picker', ...payload },
-  };
+  } as KitPickerCell;
 }
 
 /* ── Glyph buttons ──────────────────────────────────────────────────────── */
@@ -99,9 +101,10 @@ export function kitGlyphCell(data: Omit<KitGlyphCellData, 'kind'>): KitGlyphCell
     kind: GridCellKind.Custom,
     allowOverlay: false,
     readonly: true,
+    glideRole: 'action' as GlideCellRole,
     copyData: data.label,
     data: { kind: 'kit-glyph', lane: GLYPH_LANE, ...data },
-  };
+  } as KitGlyphCell;
 }
 
 export interface KitGlyphGroupCellData {
@@ -120,9 +123,10 @@ export function kitGlyphGroupCell(data: { buttons: KitGlyphButton[]; lane?: Cont
     kind: GridCellKind.Custom,
     allowOverlay: false,
     readonly: true,
+    glideRole: 'action' as GlideCellRole,
     copyData: data.buttons.map(b => b.label).join(' / '),
     data: { kind: 'kit-glyph-group', lane: GLYPH_LANE, ...data },
-  };
+  } as KitGlyphGroupCell;
 }
 
 /* ── Cell guards (the host resolves a cell by kind) ─────────────────────── */
@@ -268,6 +272,8 @@ const kitPickerRenderer: CustomRenderer<KitPickerCell> = {
     const lane = controlRect(rect, CONTROL_LANE);
     const bodyWidth = Math.max(0, rect.width - lane.width);
     const inLane = hoverX !== undefined && isControlHit(hoverX, rect.width, CONTROL_LANE);
+    const hoverActive = (theme as { glideHoverMode?: string }).glideHoverMode !== 'none';
+    const hoverLit = inLane && hoverActive;
     const flash = pressAmount(args.row, data.label, args.frameTime, args.requestAnimationFrame);
 
     // The value keeps Glide's own text metrics/padding/origin: the SAME
@@ -291,7 +297,7 @@ const kitPickerRenderer: CustomRenderer<KitPickerCell> = {
       ctx.restore();
     }
 
-    if (inLane) paintFill(ctx, lane, data.hoverBg ?? toneHoverBg('neutral', theme, dark));
+    if (hoverLit) paintFill(ctx, lane, data.hoverBg ?? toneHoverBg('neutral', theme, dark));
     paintPress(ctx, lane, dark, flash);
 
     const iconSize = Math.max(10, Math.min(14, rect.height - 14));
@@ -300,7 +306,7 @@ const kitPickerRenderer: CustomRenderer<KitPickerCell> = {
     ctx.save();
     ctx.translate(cx, cy);
     ctx.rotate(Math.PI / 2); // drawIcon's chevron points right; a picker points down
-    drawIcon(ctx, 'chevron', -iconSize / 2, -iconSize / 2, iconSize, inLane ? theme.textDark : theme.textMedium);
+    drawIcon(ctx, 'chevron', -iconSize / 2, -iconSize / 2, iconSize, hoverLit ? theme.textDark : theme.textMedium);
     ctx.restore();
 
     if (hoverX !== undefined) args.overrideCursor?.(inLane ? 'pointer' : 'default');
@@ -327,10 +333,10 @@ const kitGlyphRenderer: CustomRenderer<KitGlyphCell> = {
     const laneSpec = data.lane ?? 'full';
     const lane = controlRect(rect, laneSpec);
     const inLane = hoverX !== undefined && isControlHit(hoverX, rect.width, laneSpec);
-    // The keyboard selection (the grid's focus rectangle) paints the SAME
-    // tone fill as the mouse hover, so a selected button never reads as a
-    // neutral box.
-    const lit = inLane || args.highlighted;
+    const hoverActive = (theme as { glideHoverMode?: string }).glideHoverMode !== 'none';
+    // Action controls have no persistent selection fill; only a real hover
+    // (when enabled) or the short press flash lights them.
+    const lit = (inLane && hoverActive) || (args.highlighted && hoverActive);
     const flash = pressAmount(args.row, data.label, args.frameTime, args.requestAnimationFrame);
 
     if (lit) paintFill(ctx, lane, data.hoverBg ?? toneHoverBg(data.tone, theme, dark));
@@ -347,6 +353,10 @@ const kitGlyphRenderer: CustomRenderer<KitGlyphCell> = {
     );
 
     if (hoverX !== undefined) args.overrideCursor?.(inLane ? 'pointer' : 'default');
+  },
+  onSelect: ({ preventDefault }) => {
+    // Action controls get pressed feedback, never a persistent data rectangle.
+    preventDefault();
   },
   onClick: ({ cell, posX, bounds, preventDefault, location }) => {
     const laneSpec = cell.data.lane ?? 'full';
@@ -372,14 +382,14 @@ const kitGlyphGroupRenderer: CustomRenderer<KitGlyphGroupCell> = {
     const laneSpec = data.lane ?? 'full';
     const lane = controlRect(rect, laneSpec);
     const count = Math.max(1, data.buttons.length);
+    const hoverActive = (theme as { glideHoverMode?: string }).glideHoverMode !== 'none';
     // `hoverX` is CELL-LOCAL; the lane is canvas-absolute. Compare in cell space.
     const hovered = segmentIndex(laneStart(rect.width, laneSpec), lane.width, count, hoverX);
 
     data.buttons.forEach((button, index) => {
       const segment = segmentRect(lane, count, index);
       const flash = pressAmount(args.row, button.label, args.frameTime, args.requestAnimationFrame);
-      // A selected cell lights its PRIMARY button (what Enter fires).
-      const lit = index === hovered || (args.highlighted && index === 0);
+      const lit = hoverActive && (index === hovered || (args.highlighted && index === 0));
       if (lit) paintFill(ctx, segment, button.hoverBg ?? toneHoverBg(button.tone, theme, dark));
       paintPress(ctx, segment, dark, flash);
       const iconSize = Math.max(10, Math.min(16, Math.min(segment.width - 8, rect.height - 12)));
@@ -395,6 +405,9 @@ const kitGlyphGroupRenderer: CustomRenderer<KitGlyphGroupCell> = {
     });
 
     if (hoverX !== undefined) args.overrideCursor?.(hovered >= 0 ? 'pointer' : 'default');
+  },
+  onSelect: ({ preventDefault }) => {
+    preventDefault();
   },
   onClick: ({ cell, posX, bounds, preventDefault, location }) => {
     const data = cell.data;

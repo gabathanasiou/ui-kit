@@ -33,6 +33,7 @@ export {
   planGridPaste,
   planGridClear,
   parseClipboardGrid,
+  remapGlideSelectionAfterRows,
 } from './gridModel';
 export type { PlannedEdit } from './gridModel';
 export {
@@ -89,3 +90,26 @@ export {
   useGlideTheme,
 } from './theme';
 export type { GlideMode, GlideCellColors, GlideThemeOptions } from './theme';
+export {
+  GLIDE_CELL_ROLES,
+  GLIDE_HOVER_MODES,
+  DEFAULT_GLIDE_HOVER_MODE,
+  normalizeGlideHoverMode,
+  glideHoverIsActive,
+  isGlideCellHovered,
+  resolveGlideCellRole,
+  isGlideCellEditable,
+  glideRoleAcceptsWrites,
+  glideRoleShowsDataFocus,
+  glideRoleAllowsFill,
+  glideRoleDescription,
+  withGlideCellRole,
+  glideCellRoleOf,
+  withGlideHoverMode,
+} from './roles';
+export type {
+  GlideCellRole,
+  GlideHoverMode,
+  GlideRoleCarrier,
+  GlideCellRoleContext,
+} from './roles';

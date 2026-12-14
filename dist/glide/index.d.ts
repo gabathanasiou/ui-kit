@@ -5,7 +5,7 @@ export type { GlideSheetProps, GlideDomCellSpec, GlideSheetApi } from './GlideSh
 export type { GlideSheetColumn, GlideSheetEdit, GlideRange, } from './types';
 export { textCell, seededTextCell, staticCell, actionGlyphCell, isSeededNoop, buildCopyText, buildCutPlan, } from './cells';
 export type { TextCellOptions, CutCommit } from './cells';
-export { effectiveGridRange, expandRangeFill, planGridPaste, planGridClear, parseClipboardGrid, } from './gridModel';
+export { effectiveGridRange, expandRangeFill, planGridPaste, planGridClear, parseClipboardGrid, remapGlideSelectionAfterRows, } from './gridModel';
 export type { PlannedEdit } from './gridModel';
 export { kitBadgeCell, kitFieldCell, kitCellRenderers, KIT_GLIDE_RENDERERS, } from './customCells';
 export type { KitButtonIcon, KitButtonVariant, KitBadgeCell, KitBadgeCellData, KitFieldCell, KitFieldCellData, } from './customCells';
@@ -19,3 +19,5 @@ export type { PickerDomCellOptions } from './pickerCell';
 export type { GlideColumnEditor, GlideEditorOptions, GlideTextEditor, GlideSelectEditor, } from './editors';
 export { createGlideTheme, glideCellColors, readGlideAccent, useGlideTheme, } from './theme';
 export type { GlideMode, GlideCellColors, GlideThemeOptions } from './theme';
+export { GLIDE_CELL_ROLES, GLIDE_HOVER_MODES, DEFAULT_GLIDE_HOVER_MODE, normalizeGlideHoverMode, glideHoverIsActive, isGlideCellHovered, resolveGlideCellRole, isGlideCellEditable, glideRoleAcceptsWrites, glideRoleShowsDataFocus, glideRoleAllowsFill, glideRoleDescription, withGlideCellRole, glideCellRoleOf, withGlideHoverMode, } from './roles';
+export type { GlideCellRole, GlideHoverMode, GlideRoleCarrier, GlideCellRoleContext, } from './roles';

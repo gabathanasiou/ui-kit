@@ -1,6 +1,7 @@
 import React from 'react';
 import { GridCellKind, type GridCell } from '@glideapps/glide-data-grid';
 import type { GlideColumnLike, GlideRange } from './types';
+import type { GlideCellRole } from './roles';
 
 /**
  * Cell factories for `GlideSheet`.
@@ -19,6 +20,9 @@ export interface TextCellOptions {
   themeOverride?: { bgCell?: string; bgCellMedium?: string; textDark?: string };
   /** Selected range inside the editor's text when it opens. */
   selectionRange?: number | readonly [number, number];
+  /** Explicit semantic role (calculated / structural / action…). Editable is
+   *  still derived from the column + readonly rules by `resolveGlideCellRole`. */
+  role?: GlideCellRole;
 }
 
 /** A plain text cell. */
@@ -33,6 +37,7 @@ export function textCell(data: string, opts: TextCellOptions = {}): GridCell {
     cursor: opts.cursor,
     themeOverride: opts.themeOverride,
     selectionRange: opts.selectionRange,
+    ...(opts.role ? { glideRole: opts.role } : {}),
   } as GridCell;
 }
 
@@ -65,7 +70,7 @@ export function isSeededNoop(prior: string, seed: string, value: string): boolea
 
 /** A visual-only cell (no editor, no focus): ids, badges, computed text. */
 export function staticCell(display: string, opts: Omit<TextCellOptions, 'allowOverlay'> = {}): GridCell {
-  return textCell(display, { ...opts, allowOverlay: false, readonly: true, cursor: opts.cursor ?? 'default' });
+  return textCell(display, { ...opts, allowOverlay: false, readonly: true, cursor: opts.cursor ?? 'default', role: opts.role ?? 'read-only' });
 }
 
 /** The action column's hit target — drawn by `GlideSheet`, never edited. */
@@ -76,6 +81,7 @@ export function actionGlyphCell(opts: { readonly?: boolean; hovered?: boolean; h
     displayData: '',
     allowOverlay: false,
     readonly: true,
+    glideRole: 'action',
     cursor: opts.readonly ? 'default' : 'pointer',
     themeOverride: opts.hovered && opts.hoverBg ? { bgCell: opts.hoverBg, bgCellMedium: opts.hoverBg } : undefined,
   } as GridCell;

@@ -4,6 +4,7 @@ import { MorphActionField } from '../MorphActionField';
 import { MorphSearchField } from '../MorphSearchField';
 import { useKitTheme } from '../ThemeScope';
 import { isDark, roundRect, drawIcon } from './paint';
+import type { GlideCellRole } from './roles';
 
 /**
  * Custom Glide cells drawn by the kit.
@@ -39,10 +40,11 @@ export function kitBadgeCell(data: Omit<KitBadgeCellData, 'kind'>): KitBadgeCell
     kind: GridCellKind.Custom,
     allowOverlay: false,
     readonly: true,
+    glideRole: 'read-only' as GlideCellRole,
     copyData: payload.label,
     cursor: 'default',
     data: payload,
-  };
+  } as KitBadgeCell;
 }
 
 export interface KitFieldCellData {
@@ -72,12 +74,13 @@ export function kitFieldCell(data: Omit<KitFieldCellData, 'kind'>): KitFieldCell
     kind: GridCellKind.Custom,
     allowOverlay: true,
     readonly: false,
+    glideRole: 'editable' as GlideCellRole,
     copyData: payload.value || payload.label,
     // Glide's per-cell activation switch: one click opens the overlay editor,
     // which is where the kit control mounts.
     activationBehaviorOverride: 'single-click',
     data: payload,
-  };
+  } as KitFieldCell;
 }
 
 const BADGE_TONES: Record<NonNullable<KitBadgeCellData['tone']>, { bg: string; fg: string }> = {

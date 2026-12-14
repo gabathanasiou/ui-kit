@@ -29,6 +29,10 @@ export interface GlideCellColors {
   editableHoverBg: string;
   /** Read-only cell on the hovered row (neutral, never the editable blue). */
   readonlyHoverBg: string;
+  /** Calculated cell surface — quiet, persistent even when idle/unfocused. */
+  calculatedBg: string;
+  /** Calculated cell surface on the hovered target. */
+  calculatedHoverBg: string;
 }
 
 export function glideCellColors(mode: GlideMode = 'light'): GlideCellColors {
@@ -40,6 +44,8 @@ export function glideCellColors(mode: GlideMode = 'light'): GlideCellColors {
       editableBg: '#27272a',
       editableHoverBg: '#3f3f46',
       readonlyHoverBg: '#27272a',
+      calculatedBg: '#1f2a36',
+      calculatedHoverBg: '#283646',
     }
     : {
       muted: '#52525b',
@@ -48,6 +54,8 @@ export function glideCellColors(mode: GlideMode = 'light'): GlideCellColors {
       editableBg: '#eff6ff',
       editableHoverBg: '#dbeafe',
       readonlyHoverBg: '#f4f4f5',
+      calculatedBg: '#eef3f8',
+      calculatedHoverBg: '#e3ebf3',
     };
 }
 
@@ -88,11 +96,11 @@ export function createGlideTheme(options: GlideThemeOptions = {}): Theme {
     bgIconHeader: light ? '#ffffff' : '#27272a',
     fgIconHeader: light ? '#52525b' : '#a1a1aa',
     textHeader: light ? '#71717a' : '#a1a1aa',
-    textHeaderSelected: light ? '#1e40af' : '#ffffff',
+    textHeaderSelected: '#ffffff',
     bgCell: light ? '#ffffff' : '#18181b',
     bgCellMedium: light ? '#fafafa' : '#1c1c1f',
     bgHeader: light ? '#ffffff' : '#27272a',
-    bgHeaderHasFocus: light ? '#fafafa' : '#3f3f46',
+    bgHeaderHasFocus: light ? '#e4e4e7' : '#3f3f46',
     bgHeaderHovered: light ? '#f4f4f5' : '#3f3f46',
     bgBubble: light ? '#f4f4f5' : '#27272a',
     bgBubbleSelected: light ? '#dbeafe' : '#3f3f46',
@@ -108,8 +116,10 @@ export function createGlideTheme(options: GlideThemeOptions = {}): Theme {
     fontFamily: 'Inter, Roboto, -apple-system, BlinkMacSystemFont, avenir next, avenir, segoe ui, helvetica neue, helvetica, Ubuntu, noto, arial, sans-serif',
     editorFontSize: `${fontSize}px`,
     lineHeight: 1.4,
+    /* fork: role-aware focus reads this; editable focus stays the accent. */
+    glideMutedFocusColor: light ? '#71717a' : '#a1a1aa',
     ...overrides,
-  };
+  } as Theme;
 }
 
 /** The ambient kit mode + accent as a grid theme. Re-resolves when the Theme

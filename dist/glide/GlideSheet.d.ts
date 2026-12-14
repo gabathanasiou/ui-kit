@@ -2,6 +2,7 @@ import React from 'react';
 import { type CellActivatedEventArgs, type CellClickedEventArgs, type CustomRenderer, type GridCell, type Item, type Theme } from '@glideapps/glide-data-grid';
 import { type GlideColumnEditor } from './editors';
 import type { GlideSheetColumn, GlideSheetEdit } from './types';
+import { type GlideHoverMode } from './roles';
 /**
  * GlideSheet — a compact, self-sizing spreadsheet grid for a page card.
  *
@@ -145,6 +146,9 @@ export interface GlideSheetProps {
     /** Drop the selection when focus leaves this sheet (another card/page
      *  control). The grid's selection is otherwise sticky on purpose. */
     deselectOnBlur?: boolean;
+    /** Decorative hover policy: `none` | `cell` | `row` (default `row`). Off
+     *  removes only hover paint — focus, clicks, tooltips and touch keep working. */
+    hoverMode?: GlideHoverMode;
 }
 export declare const GlideSheet: React.FC<GlideSheetProps>;
 export default GlideSheet;
