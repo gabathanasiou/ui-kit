@@ -97,7 +97,11 @@ const SPEC_CAP = 21;
 //       moves when it expands and the menu must follow its FINAL box.
 // 150 = 149 + the dock transition: icon-docking must animate the label column,
 //       not swap the DOM and snap.
-const TEST_CAP = 150;
+// 155 = 150 + roadmap 389: modal Close accessible name + real hit geometry/test
+//       (standard + flat), focus restoration (opener, removed-opener fallback,
+//       nested picker/parent, stacked/nested dialogs), Reset clearance, and
+//       the motion-on modal close focus case.
+const TEST_CAP = 155;
 
 const specFiles = readdirSync(SPECS_DIR).filter(f => f.endsWith('.spec.ts')).sort();
 

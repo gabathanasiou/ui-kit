@@ -60,10 +60,11 @@ test('dropdown inside a modal: Escape dismisses only the dropdown', async ({ pag
   // the menu is interactive above the modal
   await page.getByRole('menuitem', { name: 'Hold' }).hover();
 
-  // Escape closes the MENU only
+  // Escape closes the MENU only — focus returns to its trigger first
   await page.keyboard.press('Escape');
   await expect(menu).toHaveCount(0, { timeout: 5000 });
   await expect(modal).toBeVisible();
+  await expect(page.getByTestId('inmodal-menu-trigger')).toBeFocused();
 
   // Roadmap 318 — a SearchMenu inside the modal: its panel portals OUTSIDE the
   // dialog, so the modal's focus trap must not eat the row click. Selecting a
@@ -78,18 +79,21 @@ test('dropdown inside a modal: Escape dismisses only the dropdown', async ({ pag
   await expect(modal.getByRole('button', { name: /City 4/ })).toBeVisible();
   await expect(modal).toBeVisible();
 
-  // Escape (panel closed) closes the MODAL
+  // Escape (panel closed) closes the MODAL — focus returns to the page opener
   await page.keyboard.press('Escape');
   await expect(modal).toHaveCount(0, { timeout: 5000 });
+  await expect(page.getByTestId('menu-modal-open')).toBeFocused();
 });
 
 test('stacked modals: closing the top one reveals the lower one', async ({ page }) => {
   await page.goto('/');
-  await page.getByTestId('stacked-open').click();
+  const pageOpener = page.getByTestId('stacked-open');
+  await pageOpener.click();
   const dialogs = page.locator('[role="dialog"]');
   await expect(dialogs).toHaveCount(1);
 
-  await page.getByRole('button', { name: 'Open Modal 2' }).click();
+  const childOpener = page.getByRole('button', { name: 'Open Modal 2' });
+  await childOpener.click();
   await expect(dialogs).toHaveCount(2);
   await expect(page.getByRole('heading', { name: 'Modal 2' })).toBeVisible();
   // the lower modal is aria-hidden (Radix) + CSS-faded — the a11y tree
@@ -99,6 +103,118 @@ test('stacked modals: closing the top one reveals the lower one', async ({ page 
   await page.keyboard.press('Escape');
   await expect(dialogs).toHaveCount(1);
   await expect(page.getByRole('heading', { name: 'Modal 1' })).toBeVisible();
+  await expect(childOpener).toBeFocused();
+
+  await page.keyboard.press('Escape');
+  await expect(dialogs).toHaveCount(0);
+  await expect(pageOpener).toBeFocused();
+});
+
+test('modal close: named hit target restores focus after every dismissal', async ({ page }) => {
+  await page.goto('/');
+  const opener = page.getByTestId('modal-open');
+  const dialog = page.getByRole('dialog');
+  const coarse = await page.evaluate(() => matchMedia('(pointer: coarse)').matches);
+  const openModal = async () => {
+    if (coarse) await opener.tap();
+    else await opener.click();
+    await expect(dialog).toBeVisible();
+  };
+
+  // Keyboard open: named Close target, enlarged beyond the glyph, edges hit.
+  await opener.focus();
+  await page.keyboard.press('Enter');
+  await expect(dialog).toBeVisible();
+  const close = dialog.getByRole('button', { name: 'Close' });
+  await expect(close).toBeVisible();
+  await expect(close).toHaveAccessibleName('Close');
+  const metrics = await close.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    const icon = el.querySelector('svg')?.getBoundingClientRect();
+    const points = [
+      [r.left + 4, r.top + r.height / 2],
+      [r.right - 4, r.top + r.height / 2],
+      [r.left + r.width / 2, r.top + 4],
+      [r.left + r.width / 2, r.bottom - 4],
+    ];
+    return {
+      box: { width: r.width, height: r.height },
+      icon: icon ? { width: icon.width, height: icon.height } : null,
+      hits: points.map(([x, y]) => document.elementFromPoint(x, y)?.closest('[data-modal-close]') === el),
+      offIcon: { x: r.left + 4, y: r.top + r.height / 2 },
+    };
+  });
+  const minHit = coarse ? 40 : 30;
+  expect(metrics.box.width).toBeGreaterThanOrEqual(minHit);
+  expect(metrics.box.height).toBeGreaterThanOrEqual(minHit);
+  expect(metrics.icon).not.toBeNull();
+  expect(metrics.icon!.width).toBeLessThan(metrics.box.width - 8);
+  expect(metrics.hits.every(Boolean)).toBe(true);
+
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(opener).toBeFocused();
+
+  // Tap/click the enlarged area outside the glyph — it closes and restores.
+  await openModal();
+  if (coarse) await page.touchscreen.tap(metrics.offIcon.x, metrics.offIcon.y);
+  else await page.mouse.click(metrics.offIcon.x, metrics.offIcon.y);
+  await expect(dialog).toHaveCount(0);
+  await expect(opener).toBeFocused();
+
+  // Accessible-name activation (the X button).
+  await openModal();
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(opener).toBeFocused();
+
+  // Backdrop dismissal.
+  await openModal();
+  await page.mouse.click(5, 5);
+  await expect(dialog).toHaveCount(0);
+  await expect(opener).toBeFocused();
+});
+
+test('modal Close stays clear of Reset with a usable target', async ({ page }) => {
+  await page.goto('/');
+  const opener = page.getByTestId('kb-modal-open');
+  await opener.focus();
+  await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+
+  const reset = dialog.getByRole('button', { name: 'Reset' });
+  const close = dialog.getByRole('button', { name: 'Close' });
+  await expect(reset).toBeVisible();
+  await expect(close).toHaveAccessibleName('Close');
+  const resetBox = (await reset.boundingBox())!;
+  const closeBox = (await close.boundingBox())!;
+  const coarse = await page.evaluate(() => matchMedia('(pointer: coarse)').matches);
+  expect(closeBox.x).toBeGreaterThanOrEqual(resetBox.x + resetBox.width + 4);
+  expect(closeBox.width).toBeGreaterThanOrEqual(coarse ? 40 : 30);
+  expect(closeBox.height).toBeGreaterThanOrEqual(coarse ? 40 : 30);
+
+  await dialog.getByTestId('kb-input').fill('typing');
+  await reset.click();
+  await expect(dialog.getByTestId('kb-input')).toHaveValue('');
+
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(opener).toBeFocused();
+});
+
+test('modal focus falls back to the next logical control when the opener is removed', async ({ page }) => {
+  await page.goto('/');
+  const opener = page.getByTestId('modal-open');
+  await opener.click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+
+  await opener.evaluate(el => el.remove());
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByTestId('stacked-open')).toBeFocused();
+  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(false);
 });
 
 test('dropdown inside a modal dismisses with a trigger click and reopens', async ({ page }) => {
@@ -151,6 +267,8 @@ test('theme lab: accent chrome tints the modal header, neutral does not', async 
 
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 5000 });
+  /* Always-mounted controlled Modal (open-flip close): focus returns too. */
+  await expect(page.getByTestId('theme-lab-open')).toBeFocused();
   await page.getByTestId('theme-chrome-toggle').click();
   await page.getByTestId('theme-lab-open').click();
   await expect(page.getByRole('dialog')).toHaveAttribute('data-surface', 'neutral');
@@ -199,4 +317,9 @@ test('theme lab: light mode renders a light shell', async ({ page }) => {
   await expect(dialog).toHaveAttribute('data-accent', 'zinc');
   await expect(page.getByTestId('modal-body')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
   await expect(page.getByTestId('modal-header')).toHaveCSS('background-color', 'rgb(250, 250, 250)');
+
+  /* Controlled open-flip action close also returns focus to its invoker. */
+  await dialog.getByRole('button', { name: 'Save day' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByTestId('theme-lab-open')).toBeFocused();
 });

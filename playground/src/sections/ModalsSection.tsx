@@ -70,7 +70,7 @@ function KeyboardModalDemo() {
     <div className="row" data-testid="keyboard-modal-demo">
       <Button data-testid="kb-modal-open" onClick={() => setOpen(true)}>Keyboard test (iPad)</Button>
       {open && (
-        <Modal open onClose={() => setOpen(false)} title="Keyboard test" width="max-w-md"
+        <Modal open onClose={() => setOpen(false)} onReset={() => setInput('')} title="Keyboard test" width="max-w-md"
           footer={
             <ModalFooter>
               <ModalFooterButton variant="ghost" onClick={() => setOpen(false)}>Cancel</ModalFooterButton>

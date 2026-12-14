@@ -372,18 +372,39 @@ test('plain controls act on tap 1 (seg, checkbox, checklist, radio, toggle, tabs
 
 test('modal and dialog: open and commit on tap 1', async ({ page }) => {
   await open(page);
-  await caseOf(page, 'modal').getByRole('button', { name: 'Open modal' }).tap();
+  const modalOpener = caseOf(page, 'modal').getByRole('button', { name: 'Open modal' });
+  await modalOpener.tap();
   const modal = page.getByRole('dialog').filter({ hasText: 'Touch audit modal' });
+  await expect(modal).toBeVisible();
+
+  /* Roadmap 389: the named Close button's real hit area is 40+ CSS px — a
+     tap near its edge (outside the small glyph) closes and returns focus to
+     the opener (iOS taps do not always focus the trigger themselves). */
+  const close = modal.getByRole('button', { name: 'Close' });
+  await expect(close).toHaveAccessibleName('Close');
+  const closeBox = (await close.boundingBox())!;
+  const iconBox = (await close.locator('svg').boundingBox())!;
+  expect(closeBox.width).toBeGreaterThanOrEqual(40);
+  expect(closeBox.height).toBeGreaterThanOrEqual(40);
+  expect(iconBox.x - closeBox.x).toBeGreaterThan(2);
+  await page.touchscreen.tap(closeBox.x + 3, closeBox.y + closeBox.height / 2);
+  await expect(modal).toBeHidden();
+  await expect(modalOpener).toBeFocused();
+
+  await modalOpener.tap();
   await expect(modal).toBeVisible();
   await modal.getByRole('button', { name: 'Save' }).tap();
   await expect(modal).toBeHidden();
+  await expect(modalOpener).toBeFocused();
 
-  await caseOf(page, 'dialog').getByRole('button', { name: 'Confirm…' }).tap();
+  const dialogOpener = caseOf(page, 'dialog').getByRole('button', { name: 'Confirm…' });
+  await dialogOpener.tap();
   const dialog = page.getByRole('dialog').filter({ hasText: 'Tap Confirm.' });
   await expect(dialog).toBeVisible();
   await dialog.getByRole('button', { name: 'Confirm', exact: true }).tap();
   await expect(dialog).toBeHidden();
   await expect(stateOf(page, 'dialog')).toHaveText('confirmed: true');
+  await expect(dialogOpener).toBeFocused();
 });
 
 test('morph fields: tap focuses the field (iOS keyboard), submit and outside-cancel work', async ({ page }) => {

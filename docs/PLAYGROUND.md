@@ -114,8 +114,11 @@ Consequences (learned the hard way):
   cells only; painting is a manual check.
 - Modals: `modal-open`, `stacked-open` → "Open Modal 2",
   `menu-modal-open` → `inmodal-menu-trigger` / `inmodal-long-trigger` /
-  `inmodal-search-pick`, `kb-modal-open` (visualViewport readout),
-  `rt-modal-open`, `card-open`.
+  `inmodal-search-pick`, `kb-modal-open` (visualViewport readout; the header's
+  Reset clears the input and exercises Close ↔ Reset spacing),
+  `rt-modal-open`, `card-open`. Both modal Close variants are named "Close"
+  (`data-modal-close`) with an enlarged hit box outside the small glyph; every
+  dismissal returns focus to the opener or the next logical control.
 - Dialogs: `dlg-confirm`, `dlg-danger` (+ `dnwa-reset`), `dlg-prompt`,
   `dlg-alert`, `dlg-over-host` → `dlg-in-host`, `dlg-spawn-open` →
   `dlg-spawn-child` / `dlg-nested-back|cancel|save`.

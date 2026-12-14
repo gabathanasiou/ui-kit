@@ -5,7 +5,8 @@ import { test, expect } from '@playwright/test';
 
 test('confirm dialog: flat chrome, cancel/confirm resolve', async ({ page }) => {
   await page.goto('/');
-  await page.getByTestId('dlg-confirm').click();
+  const trigger = page.getByTestId('dlg-confirm');
+  await trigger.click();
 
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
@@ -16,23 +17,35 @@ test('confirm dialog: flat chrome, cancel/confirm resolve', async ({ page }) => 
      `border-b border-zinc-800`). */
   await expect(dialog.locator('.border-b')).toHaveCount(0);
 
+  /* Roadmap 389: the flat close variant is named and has a real hit target. */
+  const close = dialog.getByRole('button', { name: 'Close' });
+  await expect(close).toHaveAccessibleName('Close');
+  const closeBox = (await close.boundingBox())!;
+  const coarse = await page.evaluate(() => matchMedia('(pointer: coarse)').matches);
+  expect(closeBox.width).toBeGreaterThanOrEqual(coarse ? 40 : 30);
+  expect(closeBox.height).toBeGreaterThanOrEqual(coarse ? 40 : 30);
+
   /* Enter = the primary function (the Modal's footer Enter-confirm). */
   await page.keyboard.press('Enter');
-  await expect(page.getByTestId('dlg-confirm').locator('..')).toContainText('confirm → true');
+  await expect(trigger.locator('..')).toContainText('confirm → true');
+  await expect(trigger).toBeFocused();
 
-  await page.getByTestId('dlg-confirm').click();
+  await trigger.click();
   await page.getByRole('button', { name: 'Cancel' }).click();
-  await expect(page.getByTestId('dlg-confirm').locator('..')).toContainText('confirm → false');
+  await expect(trigger.locator('..')).toContainText('confirm → false');
+  await expect(trigger).toBeFocused();
 
-  await page.getByTestId('dlg-confirm').click();
+  await trigger.click();
   await page.getByRole('button', { name: 'Confirm' }).click();
-  await expect(page.getByTestId('dlg-confirm').locator('..')).toContainText('confirm → true');
+  await expect(trigger.locator('..')).toContainText('confirm → true');
+  await expect(trigger).toBeFocused();
 
   /* Dialogs WITH a Cancel dismiss on backdrop (outside-click = Cancel). */
-  await page.getByTestId('dlg-confirm').click();
+  await trigger.click();
   await expect(page.getByRole('dialog')).toBeVisible();
   await page.mouse.click(10, 10);
-  await expect(page.getByTestId('dlg-confirm').locator('..')).toContainText('confirm → false');
+  await expect(trigger.locator('..')).toContainText('confirm → false');
+  await expect(trigger).toBeFocused();
 });
 
 test('danger confirm: red solid confirm + DNWA checkbox', async ({ page }) => {
@@ -87,7 +100,8 @@ test('danger confirm DNWA: reset button re-opens; suppressed state is labelled',
 
 test('prompt: default value, Enter resolves, Escape cancels', async ({ page }) => {
   await page.goto('/');
-  await page.getByTestId('dlg-prompt').click();
+  const trigger = page.getByTestId('dlg-prompt');
+  await trigger.click();
 
   const dialog = page.getByRole('dialog');
   const input = dialog.locator('input');
@@ -96,17 +110,20 @@ test('prompt: default value, Enter resolves, Escape cancels', async ({ page }) =
 
   await input.fill('Town - Night');
   await input.press('Enter');
-  await expect(page.getByTestId('dlg-prompt').locator('..')).toContainText('prompt → Town - Night');
+  await expect(trigger.locator('..')).toContainText('prompt → Town - Night');
+  await expect(trigger).toBeFocused();
 
-  await page.getByTestId('dlg-prompt').click();
+  await trigger.click();
   await page.getByRole('dialog').locator('input').press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(page.getByTestId('dlg-prompt').locator('..')).toContainText('prompt → null');
+  await expect(trigger.locator('..')).toContainText('prompt → null');
+  await expect(trigger).toBeFocused();
 });
 
 test('alert: OK resolves', async ({ page }) => {
   await page.goto('/');
-  await page.getByTestId('dlg-alert').click();
+  const trigger = page.getByTestId('dlg-alert');
+  await trigger.click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toContainText('Your project is up to date.');
   await expect(dialog.getByRole('button', { name: 'Cancel' })).toHaveCount(0);
@@ -118,14 +135,17 @@ test('alert: OK resolves', async ({ page }) => {
   await expect(page.getByRole('dialog')).toHaveCount(1);
   await dialog.getByRole('button', { name: 'OK' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(page.getByTestId('dlg-alert').locator('..')).toContainText('alert → ok');
+  await expect(trigger.locator('..')).toContainText('alert → ok');
+  await expect(trigger).toBeFocused();
 });
 
 test('dialog over a modal: stack morph, exactly one dim layer', async ({ page }) => {
   await page.goto('/');
-  await page.getByTestId('dlg-over-host').click();
+  const hostOpener = page.getByTestId('dlg-over-host');
+  await hostOpener.click();
   await expect(page.getByRole('dialog').filter({ hasText: 'Host modal' })).toBeVisible();
-  await page.getByTestId('dlg-in-host').click();
+  const dialogOpener = page.getByTestId('dlg-in-host');
+  await dialogOpener.click();
 
   const dims = page.locator('.ui-modal-overlay');
   await expect(dims).toHaveCount(2); /* one overlay per open Modal instance */
@@ -137,6 +157,32 @@ test('dialog over a modal: stack morph, exactly one dim layer', async ({ page })
   await expect(bottomDim).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
 
   await page.getByRole('dialog').filter({ hasText: 'Over modal' }).getByRole('button', { name: 'Confirm' }).click();
-  await expect(page.getByTestId('dlg-over-host').locator('..')).toContainText('over-modal → true');
+  await expect(hostOpener.locator('..')).toContainText('over-modal → true');
   await expect(page.getByRole('dialog').filter({ hasText: 'Host modal' })).toBeVisible();
+  await expect(dialogOpener).toBeFocused();
+
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(hostOpener).toBeFocused();
+});
+
+test('nested dialog: Back returns focus to the opener inside the parent, then the page', async ({ page }) => {
+  await page.goto('/');
+  const pageOpener = page.getByTestId('dlg-spawn-open');
+  await pageOpener.click();
+  const dialogs = page.locator('[role="dialog"]');
+  await expect(dialogs).toHaveCount(1);
+
+  const childOpener = page.getByTestId('dlg-spawn-child');
+  await childOpener.click();
+  await expect(dialogs).toHaveCount(2);
+  await expect(page.getByRole('heading', { name: 'Nested dialog' })).toBeVisible();
+
+  await page.getByTestId('dlg-nested-back').click();
+  await expect(dialogs).toHaveCount(1);
+  await expect(childOpener).toBeFocused();
+
+  await page.keyboard.press('Escape');
+  await expect(dialogs).toHaveCount(0);
+  await expect(pageOpener).toBeFocused();
 });
