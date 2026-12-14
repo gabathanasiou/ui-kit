@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { ACTION_LANE, CONTROL_LANE, GLYPH_LANE, isControlHit } from '../glide/controlGeometry';
+import {
+  ACTION_LANE,
+  ACTION_LANE_GAP,
+  CONTROL_LANE,
+  GLYPH_LANE,
+  actionFieldLaneGeometry,
+  isActionFieldLaneHit,
+  isControlHit,
+} from '../glide/controlGeometry';
 
 /* The painted control lane hit-test — the one piece of the canvas control
    cells that is pure logic (see docs/GLIDE.md). */
@@ -17,6 +25,25 @@ describe('isControlHit', () => {
     expect(isControlHit(width - ACTION_LANE, width, ACTION_LANE)).toBe(true);
     expect(isControlHit(width - ACTION_LANE - 1, width, ACTION_LANE)).toBe(false);
     expect(isControlHit(40, width, ACTION_LANE)).toBe(false);
+  });
+
+  it('places an after-text lane just past the label with a small gap (structural headings)', () => {
+    // Heading span 740px wide, label 120px: lane starts at padding 8 + 120 + gap 4.
+    const g = actionFieldLaneGeometry(740, ACTION_LANE, 'after-text', 120, { padding: 8, gap: ACTION_LANE_GAP });
+    expect(g.laneStart).toBe(8 + 120 + ACTION_LANE_GAP);
+    expect(g.laneWidth).toBe(ACTION_LANE);
+    expect(g.bodyWidth).toBe(g.laneStart);
+    expect(isActionFieldLaneHit(g.laneStart + 2, 740, ACTION_LANE, 'after-text', 120, { padding: 8 })).toBe(true);
+    expect(isActionFieldLaneHit(g.laneStart - 1, 740, ACTION_LANE, 'after-text', 120, { padding: 8 })).toBe(false);
+    // Not at the far right of the span any more.
+    expect(isActionFieldLaneHit(740 - 4, 740, ACTION_LANE, 'after-text', 120, { padding: 8 })).toBe(false);
+    // A long label clamps the lane to the trailing edge and clips the label before it.
+    const long = actionFieldLaneGeometry(740, ACTION_LANE, 'after-text', 2000, { padding: 8 });
+    expect(long.laneStart).toBe(740 - ACTION_LANE);
+    expect(long.bodyWidth).toBe(740 - ACTION_LANE);
+    // Trailing stays at the right edge regardless of label width.
+    const trailing = actionFieldLaneGeometry(740, ACTION_LANE, 'trailing', 120, { padding: 8 });
+    expect(trailing.laneStart).toBe(740 - ACTION_LANE);
   });
 
   it('a full lane makes the whole cell the target', () => {

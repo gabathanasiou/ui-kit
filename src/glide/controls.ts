@@ -35,8 +35,17 @@ export type {
   KitActionFieldCellData,
   KitActionFieldCellOptions,
 } from './controlCells';
-export { ACTION_LANE, CONTROL_LANE, GLYPH_LANE, PRESS_MS, isControlHit } from './controlGeometry';
-export type { ControlLane } from './controlGeometry';
+export {
+  ACTION_LANE,
+  ACTION_LANE_GAP,
+  CONTROL_LANE,
+  GLYPH_LANE,
+  PRESS_MS,
+  actionFieldLaneGeometry,
+  isActionFieldLaneHit,
+  isControlHit,
+} from './controlGeometry';
+export type { ActionFieldLaneGeometry, ActionFieldPlacement, ControlLane } from './controlGeometry';
 export {
   GLIDE_CELL_ROLES,
   GLIDE_HOVER_MODES,

@@ -9,7 +9,18 @@ import {
 } from '@glideapps/glide-data-grid';
 import { drawIcon, isDark } from './paint';
 import type { GlideCellRole } from './roles';
-import { ACTION_LANE, CONTROL_LANE, GLYPH_LANE, PRESS_MS, isControlHit, type ControlLane } from './controlGeometry';
+import {
+  ACTION_LANE,
+  ACTION_LANE_GAP,
+  CONTROL_LANE,
+  GLYPH_LANE,
+  PRESS_MS,
+  actionFieldLaneGeometry,
+  isActionFieldLaneHit,
+  isControlHit,
+  type ActionFieldPlacement,
+  type ControlLane,
+} from './controlGeometry';
 
 /**
  * Canvas-native CONTROL cells — affordances painted, hit-tested and focused
@@ -140,8 +151,12 @@ export interface KitActionFieldCellData {
   placeholder?: string;
   /** The ONE trailing action (info/details, …); absent = plain text cell. */
   action?: KitGlyphButton;
-  /** Lane width at the right edge (default `ACTION_LANE`). */
+  /** Lane width (default `ACTION_LANE`). */
   lane?: ControlLane;
+  /** Lane placement: `trailing` (right edge, editable rows) or `after-text`
+   *  (immediately after the label — structural heading spans). Defaults to
+   *  `after-text` for `role: 'structural'`, otherwise `trailing`. */
+  actionPlacement?: ActionFieldPlacement;
 }
 
 export type KitActionFieldCell = CustomCell<KitActionFieldCellData>;
@@ -160,6 +175,9 @@ export interface KitActionFieldCellOptions {
   themeOverride?: { bgCell?: string; bgCellMedium?: string; textDark?: string; textMedium?: string; textLight?: string };
   action?: KitGlyphButton;
   lane?: ControlLane;
+  /** Override the default placement (`after-text` for structural headings,
+   *  `trailing` otherwise). */
+  actionPlacement?: ActionFieldPlacement;
 }
 
 /**
@@ -172,7 +190,10 @@ export interface KitActionFieldCellOptions {
  * cell with its text editor (typing/double-click/Enter keep editing the text).
  */
 export function kitActionFieldCell(opts: KitActionFieldCellOptions): KitActionFieldCell {
-  const { align, readonly = false, allowOverlay, role, span, cursor, themeOverride, action, lane, ...payload } = opts;
+  const { align, readonly = false, allowOverlay, role, span, cursor, themeOverride, action, lane, actionPlacement, ...payload } = opts;
+  // Structural heading spans keep the glyph beside the label (`after-text`);
+  // editable/plain rows use the standard trailing lane.
+  const placement: ActionFieldPlacement = actionPlacement ?? (role === 'structural' ? 'after-text' : 'trailing');
   return {
     kind: GridCellKind.Custom,
     allowOverlay: allowOverlay ?? !readonly,
@@ -184,7 +205,15 @@ export function kitActionFieldCell(opts: KitActionFieldCellOptions): KitActionFi
     ...(span ? { span } : {}),
     ...(role ? { glideRole: role } : {}),
     ...(action ? { glideActionLabel: action.label } as object : {}),
-    data: { kind: 'kit-action-field', value: payload.value, ...(payload.displayValue !== undefined ? { displayValue: payload.displayValue } : {}), ...(payload.placeholder !== undefined ? { placeholder: payload.placeholder } : {}), ...(action ? { action } : {}), lane: lane ?? ACTION_LANE },
+    data: {
+      kind: 'kit-action-field',
+      value: payload.value,
+      ...(payload.displayValue !== undefined ? { displayValue: payload.displayValue } : {}),
+      ...(payload.placeholder !== undefined ? { placeholder: payload.placeholder } : {}),
+      ...(action ? { action } : {}),
+      lane: lane ?? ACTION_LANE,
+      actionPlacement: placement,
+    },
   } as KitActionFieldCell;
 }
 
@@ -458,6 +487,16 @@ const kitGlyphRenderer: CustomRenderer<KitGlyphCell> = {
   },
 };
 
+/* The lane's after-text position depends on the measured label width; draw
+ * records it so `onClick` (which has no canvas context) hit-tests the exact
+ * same rectangle. Keyed by row + accessible label (unique per row, same key
+ * family as the press flash); draw runs before any click and refreshes it. */
+const MEASURED_ACTION_LABELS = new Map<string, number>();
+
+function actionLabelKey(row: number, label: string): string {
+  return `${label}#${row}`;
+}
+
 const kitActionFieldRenderer: CustomRenderer<KitActionFieldCell> = {
   kind: GridCellKind.Custom,
   isMatch: isKitActionFieldCell,
@@ -469,17 +508,33 @@ const kitActionFieldRenderer: CustomRenderer<KitActionFieldCell> = {
     const dark = isDark(theme);
     const action = data.action;
     const laneSpec = data.lane ?? ACTION_LANE;
-    const lane = action ? controlRect(rect, laneSpec) : { x: rect.x + rect.width, y: rect.y, width: 0, height: rect.height };
-    const bodyWidth = action ? Math.max(0, rect.width - lane.width) : rect.width;
-    const inLane = !!action && hoverX !== undefined && isControlHit(hoverX, rect.width, laneSpec);
+    const placement = data.actionPlacement ?? 'trailing';
+    const padding = theme.cellHorizontalPadding ?? 8;
+    const painted = data.displayValue !== undefined ? data.displayValue : data.value;
+    const text = painted || data.placeholder || '';
     const hoverActive = (theme as { glideHoverMode?: string }).glideHoverMode !== 'none';
+
+    ctx.save();
+    ctx.font = theme.baseFontFull;
+    const textWidth = text ? ctx.measureText(text).width : 0;
+    ctx.restore();
+
+    if (action) {
+      if (MEASURED_ACTION_LABELS.size > 600) MEASURED_ACTION_LABELS.clear();
+      MEASURED_ACTION_LABELS.set(actionLabelKey(args.row, action.label), textWidth);
+    }
+    const geometry = action
+      ? actionFieldLaneGeometry(rect.width, laneSpec, placement, textWidth, { padding, gap: ACTION_LANE_GAP })
+      : { laneStart: rect.width, laneWidth: 0, bodyWidth: rect.width };
+    const bodyWidth = geometry.bodyWidth;
+    const lane: Rect = { x: rect.x + geometry.laneStart, y: rect.y, width: geometry.laneWidth, height: rect.height };
+    const inLane = !!action && hoverX !== undefined
+      && isActionFieldLaneHit(hoverX, rect.width, laneSpec, placement, textWidth, { padding, gap: ACTION_LANE_GAP });
     const flash = action ? pressAmount(args.row, action.label, args.frameTime, args.requestAnimationFrame) : 0;
 
     // The value keeps the same metrics/padding/alignment as the plain text
     // cell, clipped before the action lane so long text never sits under it.
     if (bodyWidth > 0) {
-      const painted = data.displayValue !== undefined ? data.displayValue : data.value;
-      const text = painted || data.placeholder || '';
       ctx.save();
       ctx.beginPath();
       ctx.rect(rect.x, rect.y, bodyWidth, rect.height);
@@ -525,12 +580,20 @@ const kitActionFieldRenderer: CustomRenderer<KitActionFieldCell> = {
 
     if (hoverX !== undefined) args.overrideCursor?.(inLane ? 'pointer' : 'default');
   },
-  onClick: ({ cell, posX, bounds, preventDefault, location }) => {
+  onClick: ({ cell, posX, bounds, preventDefault, location, theme }) => {
     const data = cell.data;
     const action = data.action;
     if (!action) return undefined;
     const laneSpec = data.lane ?? ACTION_LANE;
-    if (!isControlHit(posX, bounds.width, laneSpec)) return undefined;
+    const placement = data.actionPlacement ?? 'trailing';
+    const measured = MEASURED_ACTION_LABELS.get(actionLabelKey(location[1], action.label));
+    const hit = measured === undefined
+      ? isControlHit(posX, bounds.width, laneSpec)
+      : isActionFieldLaneHit(posX, bounds.width, laneSpec, placement, measured, {
+        padding: theme.cellHorizontalPadding ?? 8,
+        gap: ACTION_LANE_GAP,
+      });
+    if (!hit) return undefined;
     PRESSED.set(pressKey(location[1], action.label), performance.now());
     action.onActivate?.();
     // Only the lane owns this click; a body click keeps normal cell selection

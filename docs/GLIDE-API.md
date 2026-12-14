@@ -146,7 +146,7 @@ none → ascending → descending.
 | `kitPickerCell({ value, label?, placeholder?, seedValue?, hoverBg?, onOpen?, align? })` | `KitPickerCellData` | Value + 24px chevron lane (`CONTROL_LANE`). Lane click calls `onOpen`; body click only selects. |
 | `kitGlyphCell({ icon, label, tone?, hoverBg?, onActivate?, lane? })` | `KitGlyphCellData` | One painted glyph button. `icon` = `trash \| plus \| chevron \| check`; `tone` = `neutral \| danger \| accent`; `lane` = px from the right edge (factory default `GLYPH_LANE = 28`) or `'full'`. |
 | `kitGlyphGroupCell({ buttons, lane? })` | `KitGlyphGroupCellData` | 2+ `KitGlyphButton`s split into equal lanes; the first is primary. |
-| `kitActionFieldCell({ value, displayValue?, placeholder?, align?, readonly?, allowOverlay?, role?, span?, cursor?, themeOverride?, action?, lane? })` | `KitActionFieldCellData` | Text/value + ONE trailing action glyph lane (`ACTION_LANE = 24`; `action: KitGlyphButton`). Glyph always painted; lane click calls `action.onActivate` (body click selects/edits). `copyData` = value only. Supports `span`/`role`; report the same cell for every column of a span (fork click bounds expand to the span); readonly defaults `allowOverlay` false. |
+| `kitActionFieldCell({ value, displayValue?, placeholder?, align?, readonly?, allowOverlay?, role?, span?, cursor?, themeOverride?, action?, lane?, actionPlacement? })` | `KitActionFieldCellData` | Text/value + ONE action glyph lane (`ACTION_LANE = 24`; `action: KitGlyphButton`). Placement: `trailing` (right edge) for editable/plain rows, `after-text` by default for `role: 'structural'` headings (lane 4px after the measured label, clipped before the lane; clamped right for long labels). Glyph always painted; lane click calls `action.onActivate` (body click selects/edits). `copyData` = value only. Supports `span`/`role`; report the same cell for every column of a span (fork click bounds expand to the span); readonly defaults `allowOverlay` false. |
 
 `KitGlyphButton` = `{ icon, label, tone?, hoverBg?, onActivate? }`; `icon` =
 `trash | plus | chevron | check | info`. `label` is the accessible name and
@@ -157,7 +157,10 @@ the press-flash key — keep it unique per row.
 wraps the action to select the cell first; `actionFieldCellText(cell)` reads a
 committed action-field custom cell's text (editors keep the custom kind while
 typing). Pure lane geometry: `CONTROL_LANE = 24`, `ACTION_LANE = 24`,
-`GLYPH_LANE = 28`, `PRESS_MS = 90`, `isControlHit(localX, width, lane)`.
+`ACTION_LANE_GAP = 4`, `GLYPH_LANE = 28`, `PRESS_MS = 90`,
+`actionFieldLaneGeometry(width, lane, placement, textWidth, opts)` /
+`isActionFieldLaneHit(...)` (trailing vs after-text lane), and
+`isControlHit(localX, width, lane)`.
 `pressControlCell(cell, label)` starts the painted press flash (for a host
 that implements its own keyboard activation).
 
@@ -228,7 +231,7 @@ Three separate things live below the last data row; do not confuse them:
 | `wrapActionFieldActivation`, `actionFieldCellText` | select-before-act wrapper + committed-text extractor for the in-cell action lane |
 | `controlCellRenderers` | register on the host's `DataEditor` (`customRenderers`) |
 | `isControlCell`, `isKitPickerCell`, `isKitGlyphCell`, `isKitGlyphGroupCell`, `isKitActionFieldCell` | guards for host hit-testing/press-repaint |
-| `CONTROL_LANE` (24), `ACTION_LANE` (24), `GLYPH_LANE` (28), `PRESS_MS` (90), `isControlHit` | pure lane geometry (`localX` → in-lane?) |
+| `CONTROL_LANE` (24), `ACTION_LANE` (24), `ACTION_LANE_GAP` (4), `GLYPH_LANE` (28), `PRESS_MS` (90), `actionFieldLaneGeometry`, `isActionFieldLaneHit`, `isControlHit` | pure lane geometry (`localX` → in-lane?; trailing vs after-text placement) |
 | `pressControlCell(cell, label)` | starts the ~90ms press flash (a host that implements its own keyboard activation calls it) |
 | `GlideCellRole`, `GlideHoverMode`, `GLIDE_HOVER_MODES`, `DEFAULT_GLIDE_HOVER_MODE`, `normalizeGlideHoverMode`, `glideHoverIsActive`, `isGlideCellHovered` | semantic roles + hover policy types/helpers |
 | `resolveGlideCellRole`, `isGlideCellEditable`, `withGlideCellRole`, `glideCellRoleOf`, `glideRoleAcceptsWrites`, `glideRoleShowsDataFocus`, `glideRoleAllowsFill`, `glideRoleDescription` | role derivation/stamping shared with hosts |

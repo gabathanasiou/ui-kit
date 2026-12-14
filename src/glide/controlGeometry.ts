@@ -12,6 +12,60 @@ export const CONTROL_LANE = 24;
 /** The in-cell action lane (px at the cell's right edge) — a value/text cell
  *  with one painted action glyph (roadmap 416). */
 export const ACTION_LANE = 24;
+/** Gap between a label and an after-text action lane (px). */
+export const ACTION_LANE_GAP = 4;
+
+/** Where the action lane sits inside a value/text cell.
+ *  - `trailing`: the standard right-edge lane (editable description/line rows);
+ *  - `after-text`: immediately after the (truncated) label with a small gap —
+ *    structural heading spans keep the info glyph beside the name instead of
+ *    far away at the span's right edge (roadmap 416 follow-up). */
+export type ActionFieldPlacement = 'trailing' | 'after-text';
+
+export interface ActionFieldLaneGeometry {
+  /** Cell-local x of the lane's left edge (span-local for merged headings). */
+  laneStart: number;
+  laneWidth: number;
+  /** Width the text is clipped to (ends at the lane start). */
+  bodyWidth: number;
+}
+
+/** Pure lane geometry shared by the renderer's draw + click hit-test. */
+export function actionFieldLaneGeometry(
+  width: number,
+  lane: ControlLane,
+  placement: ActionFieldPlacement,
+  textWidth: number,
+  opts: { padding?: number; gap?: number } = {},
+): ActionFieldLaneGeometry {
+  const safeWidth = Math.max(0, width);
+  if (lane === 'full') return { laneStart: 0, laneWidth: safeWidth, bodyWidth: 0 };
+  const laneWidth = Math.min(safeWidth, Math.max(0, lane));
+  const padding = opts.padding ?? 8;
+  const gap = opts.gap ?? ACTION_LANE_GAP;
+  const maxStart = Math.max(0, safeWidth - laneWidth);
+  if (placement === 'after-text') {
+    const start = Math.min(maxStart, Math.max(0, padding + Math.max(0, textWidth) + gap));
+    return { laneStart: start, laneWidth, bodyWidth: start };
+  }
+  const start = maxStart;
+  return { laneStart: start, laneWidth, bodyWidth: start };
+}
+
+/** True when `localX` (cell/span-local px) hits an action lane at the given
+ *  placement + measured label width. */
+export function isActionFieldLaneHit(
+  localX: number,
+  width: number,
+  lane: ControlLane,
+  placement: ActionFieldPlacement,
+  textWidth: number,
+  opts: { padding?: number; gap?: number } = {},
+): boolean {
+  if (!Number.isFinite(localX) || width <= 0) return false;
+  const g = actionFieldLaneGeometry(width, lane, placement, textWidth, opts);
+  return localX >= g.laneStart && localX <= g.laneStart + g.laneWidth;
+}
 /** The default glyph lane (px at the cell's right edge). */
 export const GLYPH_LANE = 28;
 /** The painted press flash length (ms). */

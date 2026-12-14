@@ -79,8 +79,17 @@ export type {
   KitActionFieldCellData,
   KitActionFieldCellOptions,
 } from './controlCells';
-export { ACTION_LANE, CONTROL_LANE, GLYPH_LANE, PRESS_MS, isControlHit } from './controlGeometry';
-export type { ControlLane } from './controlGeometry';
+export {
+  ACTION_LANE,
+  ACTION_LANE_GAP,
+  CONTROL_LANE,
+  GLYPH_LANE,
+  PRESS_MS,
+  actionFieldLaneGeometry,
+  isActionFieldLaneHit,
+  isControlHit,
+} from './controlGeometry';
+export type { ActionFieldLaneGeometry, ActionFieldPlacement, ControlLane } from './controlGeometry';
 export { createGlideCellEditor, useGlideEscapeCancel } from './editors';
 export { PickerChevron, pickerDomCell } from './pickerCell';
 export type { PickerDomCellOptions } from './pickerCell';

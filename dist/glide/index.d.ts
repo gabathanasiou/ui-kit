@@ -11,8 +11,8 @@ export { kitBadgeCell, kitFieldCell, kitCellRenderers, KIT_GLIDE_RENDERERS, } fr
 export type { KitButtonIcon, KitButtonVariant, KitBadgeCell, KitBadgeCellData, KitFieldCell, KitFieldCellData, } from './customCells';
 export { kitPickerCell, kitGlyphCell, kitGlyphGroupCell, kitActionFieldCell, controlCellRenderers, isControlCell, isKitGlyphCell, isKitGlyphGroupCell, isKitPickerCell, isKitActionFieldCell, wrapActionFieldActivation, actionFieldCellText, pressControlCell, } from './controlCells';
 export type { KitGlyphButton, KitGlyphCell, KitGlyphCellData, KitGlyphGroupCell, KitGlyphGroupCellData, KitGlyphIcon, KitGlyphTone, KitPickerCell, KitPickerCellData, KitActionFieldCell, KitActionFieldCellData, KitActionFieldCellOptions, } from './controlCells';
-export { ACTION_LANE, CONTROL_LANE, GLYPH_LANE, PRESS_MS, isControlHit } from './controlGeometry';
-export type { ControlLane } from './controlGeometry';
+export { ACTION_LANE, ACTION_LANE_GAP, CONTROL_LANE, GLYPH_LANE, PRESS_MS, actionFieldLaneGeometry, isActionFieldLaneHit, isControlHit, } from './controlGeometry';
+export type { ActionFieldLaneGeometry, ActionFieldPlacement, ControlLane } from './controlGeometry';
 export { createGlideCellEditor, useGlideEscapeCancel } from './editors';
 export { PickerChevron, pickerDomCell } from './pickerCell';
 export type { PickerDomCellOptions } from './pickerCell';

@@ -119,9 +119,16 @@ The behavior sections below assume those shapes.
   `actionFieldCellText(editedCell)` when the overlay editor keeps the custom cell
   kind while typing. Keyboard: **Alt+Enter** on an editable action-field cell
   opens its action; Enter/Space/double-click on a non-editable (structural /
-  locked) one does. On a merged `span`, report the SAME action-field cell for
-  every column in the span; the fork expands renderer click bounds/localX to
-  the whole span so the lane hit-tests where it is painted, and the host's
+  locked) one does. **Placement:** editable/plain rows use the standard
+  trailing lane (`actionPlacement: 'trailing'`); `role: 'structural'` heading
+  spans default to `'after-text'` — the lane is painted immediately after the
+  (truncated) label with `ACTION_LANE_GAP = 4` px, clamped to the trailing edge
+  for long labels, so an info glyph on a merged Account / Description heading
+  sits beside the name instead of far away at the span's right edge. On a
+  merged `span`, report the SAME action-field cell for every column in the
+  span; the fork expands renderer click bounds/localX to the whole span so the
+  lane hit-tests where it is painted (the renderer caches the measured label
+  width so draw and click share `actionFieldLaneGeometry`), and the host's
   select-before-act selects the span's first column. The hidden ARIA mirror
   announces `Action: <label>` from `glideActionLabel`.
 - **Buttons** — there is deliberately **no `kitButtonCell`**: an interactive

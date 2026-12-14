@@ -1,7 +1,7 @@
 import React from 'react';
 import { type CustomCell, type CustomRenderer, type Item } from '@glideapps/glide-data-grid';
 import type { GlideCellRole } from './roles';
-import { type ControlLane } from './controlGeometry';
+import { type ActionFieldPlacement, type ControlLane } from './controlGeometry';
 /**
  * Canvas-native CONTROL cells — affordances painted, hit-tested and focused
  * exactly like the cell itself (no `domCells`, no DOM box).
@@ -89,8 +89,12 @@ export interface KitActionFieldCellData {
     placeholder?: string;
     /** The ONE trailing action (info/details, …); absent = plain text cell. */
     action?: KitGlyphButton;
-    /** Lane width at the right edge (default `ACTION_LANE`). */
+    /** Lane width (default `ACTION_LANE`). */
     lane?: ControlLane;
+    /** Lane placement: `trailing` (right edge, editable rows) or `after-text`
+     *  (immediately after the label — structural heading spans). Defaults to
+     *  `after-text` for `role: 'structural'`, otherwise `trailing`. */
+    actionPlacement?: ActionFieldPlacement;
 }
 export type KitActionFieldCell = CustomCell<KitActionFieldCellData>;
 export interface KitActionFieldCellOptions {
@@ -113,6 +117,9 @@ export interface KitActionFieldCellOptions {
     };
     action?: KitGlyphButton;
     lane?: ControlLane;
+    /** Override the default placement (`after-text` for structural headings,
+     *  `trailing` otherwise). */
+    actionPlacement?: ActionFieldPlacement;
 }
 /**
  * A text/value cell with ONE painted action glyph in a trailing lane (the

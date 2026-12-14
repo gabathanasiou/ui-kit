@@ -130,6 +130,7 @@ describe('kitActionFieldCell — in-cell action lane (roadmap 416)', () => {
     expect(cell.copyData).toBe('Info row proof');
     expect(cell.data.value).toBe('Info row proof');
     expect(cell.data.lane).toBe(ACTION_LANE);
+    expect(cell.data.actionPlacement).toBe('trailing');
     expect((cell as any).glideActionLabel).toBe('Line details');
     expect(cell.allowOverlay).toBe(true);
     expect(cell.readonly).toBe(false);
@@ -147,6 +148,8 @@ describe('kitActionFieldCell — in-cell action lane (roadmap 416)', () => {
     expect(heading.glideRole).toBe('structural');
     expect(heading.span).toEqual([1, 6]);
     expect(heading.allowOverlay).toBe(false);
+    // Structural heading spans anchor the lane next to the label by default.
+    expect(heading.data.actionPlacement).toBe('after-text');
     expect(resolveGlideCellRole(heading, { columnEditable: true })).toBe('structural');
     // Locked editable line: explicit none → readonly rules give read-only.
     const lockedLine = kitActionFieldCell({ value: 'Line', readonly: true, action: { icon: 'info', label: 'Line details' } });
