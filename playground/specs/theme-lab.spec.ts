@@ -62,3 +62,44 @@ test('dark + zinc: checked checkbox and radio are black with white marks', async
   await expect(radio).toHaveCSS('border-width', '1px');
   await expect(radio.locator('.ui-radio-dot')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
 });
+
+test('RadioList is a labelled radio group with announced selection and arrow navigation', async ({ page }) => {
+  await page.goto('/');
+  const group = page.getByRole('radiogroup', { name: 'Unit' });
+  const main = group.getByRole('radio', { name: 'Main unit' });
+  const second = group.getByRole('radio', { name: 'Second unit' });
+  await expect(main).toBeChecked();
+  await expect(second).not.toBeChecked();
+
+  const snapshot = await group.ariaSnapshot();
+  expect(snapshot).toContain('radiogroup "Unit"');
+  expect(snapshot).toContain('radio "Main unit" [checked]');
+  expect(snapshot).toContain('radio "Second unit"');
+  expect(snapshot).not.toContain('radio "Second unit" [checked]');
+
+  // Arrow keys move both focus and selection; Space keeps the focused choice.
+  await main.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(second).toBeChecked();
+  await expect(second).toBeFocused();
+  await expect(main).not.toBeChecked();
+  await page.keyboard.press('ArrowLeft');
+  await expect(main).toBeChecked();
+  await expect(main).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(second).toBeChecked();
+  await page.keyboard.press('ArrowUp');
+  await expect(main).toBeChecked();
+  await page.keyboard.press('Space');
+  await expect(main).toBeChecked();
+
+  // Single tab stop: Tab leaves the group instead of walking its radios.
+  await page.keyboard.press('Tab');
+  expect(await group.getByRole('radio').evaluateAll(els => els.some(el => el === document.activeElement))).toBe(false);
+
+  // Clicking the row label selects; clicking the already-selected row keeps it.
+  await group.getByText('Second unit', { exact: true }).click();
+  await expect(second).toBeChecked();
+  await group.getByText('Second unit', { exact: true }).click();
+  await expect(second).toBeChecked();
+});

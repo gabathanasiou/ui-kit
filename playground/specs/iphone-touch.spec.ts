@@ -359,6 +359,7 @@ test('plain controls act on tap 1 (seg, checkbox, checklist, radio, toggle, tabs
   await expect(stateOf(page, 'checkbox')).toContainText('list: a,b');
   await caseOf(page, 'checkbox').getByText('Two', { exact: true }).tap();
   await expect(stateOf(page, 'checkbox')).toContainText('radio: two');
+  await expect(caseOf(page, 'checkbox').getByRole('radio', { name: 'Two' })).toBeChecked();
 
   await caseOf(page, 'floating-toggle').getByRole('button', { name: 'Toggle demo' }).tap();
   await expect(stateOf(page, 'floating-toggle')).toHaveText('active: true');

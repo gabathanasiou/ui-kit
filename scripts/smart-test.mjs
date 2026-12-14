@@ -94,6 +94,7 @@ const RULES = [
   { g: 'src/glide/control*', s: ['glide', 'glide-native-cells'] },
   { g: 'src/glide/**', s: GRID },
   { g: 'src/DatePicker.tsx', s: ['datepicker'] },
+  { g: 'src/datePickerModel.ts', s: ['datepicker'] },
   // rich text
   { g: 'src/richText.ts', s: RICH },
   { g: 'src/tokenText.ts', s: RICH },

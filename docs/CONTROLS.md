@@ -300,3 +300,22 @@ Regressions: playground `iphone-touch.spec.ts` §"ghost clicks and reopen races
 | Foundations → Sizing audit | every control measured live (30px / 6px, drift red) + **In a line** rows |
 | Menus & pickers → Dropdown menus | icon trigger, submenus (theme inheritance), multiple, item manager |
 | Menus & pickers → Search & pickers | SearchMenu modes, PickerField faces, morph search buttons (icon / swap / reveal) |
+
+## 9. RadioList & DatePicker accessibility (roadmap 390)
+
+- **RadioList** is a labelled `role="radiogroup"` (`title` names it, or
+  `aria-label` / `aria-labelledby`) of visually-hidden native radio inputs
+  inside the existing row labels. The accessibility tree announces the checked
+  option; native radio behavior gives one Tab stop, Arrow keys (all four
+  directions) moving focus + selection, Space, and disabled handling with no
+  custom key handler to double-fire. `.ui-radio-input` keeps the focus ring on
+  the circle (`:focus-visible`).
+- **DatePicker** day buttons carry full localized date names
+  (`Intl`/`toLocaleDateString` weekday + month day + year), `aria-pressed` for
+  multi-selection and `aria-current="date"` plus a localized "today" suffix
+  when the day is today (both states coexist when today is selected). The day
+  grid has one roving tab stop: Arrow keys move days/weeks across month
+  boundaries, Home/End the week, PageUp/PageDown months (Shift = year);
+  Enter/Space toggle through the native button. Chips are named
+  `Remove <full localized date>` and removing one moves focus to the next chip
+  (or back to the removed day / month tile when the last chip goes).

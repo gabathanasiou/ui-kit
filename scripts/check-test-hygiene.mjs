@@ -97,7 +97,10 @@ const SPEC_CAP = 21;
 //       moves when it expands and the menu must follow its FINAL box.
 // 150 = 149 + the dock transition: icon-docking must animate the label column,
 //       not swap the DOM and snap.
-const TEST_CAP = 150;
+// 153 = 150 + roadmap 390: RadioList radio-group semantics + arrow navigation
+//       (theme-lab) and DatePicker localized day names / today + selection
+//       state + day-grid and chip-removal keyboard focus (datepicker).
+const TEST_CAP = 153;
 
 const specFiles = readdirSync(SPECS_DIR).filter(f => f.endsWith('.spec.ts')).sort();
 

@@ -1798,6 +1798,28 @@ select,
 
 /* ── RadioList (single-select word list) ─────────────────────────────── */
 
+.ui-radio-item {
+  position: relative;
+}
+
+.ui-radio-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.ui-radio-input:focus-visible + .ui-radio-circle {
+  outline: 2px solid var(--ui-accent-focus, var(--ui-text-muted));
+  outline-offset: 2px;
+}
+
 .ui-radio-circle {
   display: inline-flex;
   align-items: center;
