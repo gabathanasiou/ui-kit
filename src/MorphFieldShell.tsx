@@ -12,6 +12,19 @@ import { MORPH_MS } from './overlayMorph';
  * the component using it — `MorphSearchField`, `MorphActionField` and
  * `SearchMenu` compose this shell so a morph is never hand-rolled twice.
  */
+const TRIGGER_FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/** Focus the visible collapsed trigger face. Callers with a direct trigger ref
+ *  get that element; custom `renderTrigger` faces fall back to their first
+ *  focusable descendant (the shell's first child is the trigger layer). */
+export function focusCollapsedTrigger(root: HTMLElement | null, trigger?: HTMLButtonElement | null) {
+  if (trigger && !trigger.disabled) {
+    trigger.focus();
+    return;
+  }
+  root?.firstElementChild?.querySelector<HTMLElement>(TRIGGER_FOCUSABLE)?.focus();
+}
+
 export interface MorphFieldShellProps extends Omit<React.HTMLAttributes<HTMLDivElement>, 'children'> {
   expanded: boolean;
   /** Collapsed width in px, or `'auto'` — the root hugs the trigger, so an
@@ -138,6 +151,7 @@ export function MorphFieldShell({
           transition: 'opacity 150ms ease, transform 220ms cubic-bezier(0.32, 0.72, 0, 1)',
         }}
         aria-hidden={expanded}
+        inert={expanded}
       >
         {trigger}
       </div>
@@ -148,6 +162,7 @@ export function MorphFieldShell({
           transition: 'opacity 150ms ease, transform 220ms cubic-bezier(0.32, 0.72, 0, 1)',
         }}
         aria-hidden={!expanded}
+        inert={!expanded}
       >
         {field}
       </div>

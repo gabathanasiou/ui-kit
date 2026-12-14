@@ -97,7 +97,9 @@ const SPEC_CAP = 21;
 //       moves when it expands and the menu must follow its FINAL box.
 // 150 = 149 + the dock transition: icon-docking must animate the label column,
 //       not swap the DOM and snap.
-const TEST_CAP = 150;
+// 152 = 150 + roadmap 388: PickerField morph keyboard focus/Tab regression and
+//       the Glide host-owned Tab hand-off (onTabExit) regression.
+const TEST_CAP = 152;
 
 const specFiles = readdirSync(SPECS_DIR).filter(f => f.endsWith('.spec.ts')).sort();
 

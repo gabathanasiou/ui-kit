@@ -22,7 +22,7 @@ import {
 import type { DropdownTheme } from './DropdownMenu';
 import { useKitTheme } from './ThemeScope';
 import { coarsePx, useCoarseScale } from './device';
-import MorphFieldShell from './MorphFieldShell';
+import MorphFieldShell, { focusCollapsedTrigger } from './MorphFieldShell';
 import { inputCls } from './input';
 
 /**
@@ -252,6 +252,9 @@ export function PickerField({
   /** Tab must hand off to the host's NEXT-FIELD hook without also running its
    *  close path (Glide would finish editing twice). */
   const suppressExitRef = useRef(false);
+  /** A keyboard exit/cancel of the morph face hands focus back to the visible
+   *  trigger before the browser's native Tab traversal runs. */
+  const restoreTriggerFocusRef = useRef(false);
   const caretEndRef = useRef(false);
   const asyncSeq = useRef(0);
   /* Synchronous mirrors — a row toggle and the following Tab/Enter can land
@@ -319,6 +322,17 @@ export function PickerField({
     el.focus();
     el.setSelectionRange(el.value.length, el.value.length);
   }, [text]);
+  /* The morph field face becomes inert on close; return the keyboard to the
+     visible trigger for keyboard exits/Escape (never steal a pointer's focus). */
+  useLayoutEffect(() => {
+    if (open) {
+      restoreTriggerFocusRef.current = false;
+      return;
+    }
+    if (!restoreTriggerFocusRef.current) return;
+    restoreTriggerFocusRef.current = false;
+    if (appearance === 'morph') focusCollapsedTrigger(rootRef.current, triggerRef.current);
+  }, [open, appearance]);
 
   useEffect(() => {
     if (defaultOpen || autoFocus) openPicker();
@@ -418,8 +432,9 @@ export function PickerField({
     onCreateItem(id);
   }, [onCreateItem, allowFreeText, items, keyOf]);
 
-  const commit = useCallback((exit = true) => {
+  const commit = useCallback((exit = true, returnFocus = false) => {
     if (!editingRef.current) return;
+    if (returnFocus && appearance === 'morph') restoreTriggerFocusRef.current = true;
     editingRef.current = false;
     if (readOnly || disabled) return;
     if (cancelledRef.current) {
@@ -446,7 +461,7 @@ export function PickerField({
     setOpen(false);
     commitValues(next);
     if (exit && !suppressExitRef.current) onExit?.();
-  }, [readOnly, disabled, mode, items, resolveBy, itemKeys, allowFreeText, values, commitValues, onExit]);
+  }, [readOnly, disabled, mode, items, resolveBy, itemKeys, allowFreeText, values, commitValues, onExit, appearance]);
 
   /* Outside clicks close through SearchMenu's controlled-open callback — that
      is the COMMIT edge for a value field (the panel can close before the
@@ -457,6 +472,7 @@ export function PickerField({
   }, [commit]);
 
   const cancel = useCallback(() => {
+    if (appearance === 'morph' && open) restoreTriggerFocusRef.current = true;
     cancelledRef.current = true;
     editingRef.current = false;
     const nextText = editingText(values);
@@ -467,7 +483,7 @@ export function PickerField({
     setSingleQuery('');
     setOpen(false);
     onEscape?.();
-  }, [values, editingText, onEscape]);
+  }, [values, editingText, onEscape, appearance, open]);
 
   /* Escape closes ONLY this picker — never the enclosing modal/dialog. The
      listener runs at WINDOW capture (ahead of Radix's document-capture
@@ -502,6 +518,7 @@ export function PickerField({
 
   const onSelect = useCallback((item: SearchMenuItem) => {
     const key = item.id;
+    if (appearance === 'morph') restoreTriggerFocusRef.current = true;
     editingRef.current = false;
     const nextText = labelOf(key);
     draftRef.current = [key];
@@ -512,7 +529,7 @@ export function PickerField({
     setOpen(false);
     commitValues([key]);
     if (!suppressExitRef.current) onExit?.();
-  }, [labelOf, commitValues, onExit]);
+  }, [labelOf, commitValues, onExit, appearance]);
 
   const onKeyDown = (event: React.KeyboardEvent) => {
     if (event.key === 'Escape') {
@@ -521,21 +538,39 @@ export function PickerField({
       return;
     }
     if (event.key === 'Tab') {
-      event.preventDefault();
-      /* Single-value fields complete to the arrow-lit match on Tab (type "i",
-         Tab → INT) — the old autocomplete contract. Multi keeps the draft
-         commit; then the host's next-field hand-off runs once. */
+      /* A host with its own grid/row focus contract (`onTabExit` — Glide's
+         finishTab, the ribbon's advance) owns the key. Without it, let the
+         browser perform native forward/backward Tab traversal: commit once,
+         then the default action moves focus to the neighbour. */
+      if (onTabExit) {
+        event.preventDefault();
+        /* Single-value fields complete to the arrow-lit match on Tab (type "i",
+           Tab → INT) — the old autocomplete contract. Multi keeps the draft
+           commit; then the host's next-field hand-off runs once. */
+        if (mode === 'single' && open) {
+          suppressExitRef.current = true;
+          const picked = searchRef.current?.activateHighlighted();
+          suppressExitRef.current = false;
+          if (picked) {
+            onTabExit(inputRef.current ?? undefined);
+            return;
+          }
+        }
+        if (open) commit(false);
+        onTabExit(inputRef.current ?? undefined);
+        return;
+      }
       if (mode === 'single' && open) {
         suppressExitRef.current = true;
         const picked = searchRef.current?.activateHighlighted();
         suppressExitRef.current = false;
         if (picked) {
-          (onTabExit ?? onExit)?.(inputRef.current ?? undefined);
+          onExit?.();
           return;
         }
       }
-      if (open) commit(false);
-      (onTabExit ?? onExit)?.(inputRef.current ?? undefined);
+      if (open) commit(false, true);
+      onExit?.();
       return;
     }
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
@@ -557,7 +592,7 @@ export function PickerField({
          text (preventDefault above keeps the host out of it either way). */
       if (isImeConfirm(event)) return;
       if (open && searchRef.current?.activateHighlighted()) return;
-      commit();
+      commit(true, true);
       return;
     }
   };
@@ -788,6 +823,7 @@ export function PickerField({
             <button
               type="button"
               disabled={disabled}
+              tabIndex={open ? -1 : 0}
               onClick={openPicker}
               className="ui-press flex w-full cursor-pointer select-none items-center justify-between gap-2 rounded-[var(--ui-radius-btn)] border border-[color:var(--ui-border-strong)] bg-[var(--ui-panel-bg)] text-left outline-none transition-colors hover:border-[color:var(--ui-input-focus-border)] disabled:cursor-default disabled:opacity-50"
               style={{ padding: `${chipPadY}px ${chipPadX}px`, fontSize: chipFont }}
@@ -802,6 +838,7 @@ export function PickerField({
           <div ref={morphFieldRef} className="relative h-full">
             <input
               {...inputProps}
+              tabIndex={open ? 0 : -1}
               className={`${inputCls('sm')} h-full w-full`}
             />
             {panel}

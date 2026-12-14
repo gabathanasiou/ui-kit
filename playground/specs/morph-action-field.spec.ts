@@ -14,7 +14,18 @@ test.describe('MorphActionField', () => {
   test('opens as a focused text box with no dropdown, and submits from the action row', async ({ page }) => {
     await page.goto('/');
     const root = field(page, 'morph-action-role');
+    // iOS Safari only raises the keyboard when focus happens inside the tap's
+    // task: the input must already be focused when the click event finishes.
+    await page.evaluate(() => {
+      (window as unknown as { __morphFocusSync?: boolean | null }).__morphFocusSync = null;
+      window.addEventListener('click', () => {
+        (window as unknown as { __morphFocusSync?: boolean | null }).__morphFocusSync =
+          document.activeElement?.hasAttribute('data-morph-search-input') ?? false;
+      }, { once: true });
+    });
     await trigger(page, 'morph-action-role').click();
+    await expect.poll(() => page.evaluate(() =>
+      (window as unknown as { __morphFocusSync?: boolean | null }).__morphFocusSync)).toBe(true);
     await expect(root).toHaveAttribute('data-expanded', 'true');
     await expect(input(page, 'morph-action-role')).toBeFocused();
     await expect(page.locator('[data-search-panel]')).toHaveCount(0);
@@ -40,6 +51,11 @@ test.describe('MorphActionField', () => {
     await input(page, 'morph-action-role').fill('Temp role');
     await page.keyboard.press('Escape');
     await expect(roleRoot).toHaveAttribute('data-expanded', 'false');
+    await expect(trigger(page, 'morph-action-role')).toBeFocused();
+    // The collapsed field face is inert: Tab leaves the trigger for the next row.
+    await page.keyboard.press('Tab');
+    await expect(trigger(page, 'morph-action-location')).toBeFocused();
+    await expect(input(page, 'morph-action-role')).not.toBeFocused();
     await trigger(page, 'morph-action-role').click();
     await expect(input(page, 'morph-action-role')).toHaveValue('');
 

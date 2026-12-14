@@ -99,6 +99,23 @@ test.describe('Glide canvas-native cell controls', () => {
     await expect(page.getByTestId('glide-native-cells-commits')).toHaveText('1 commit');
   });
 
+  test('picker cell: Tab is host-owned (Glide onTabExit), commits once and keeps grid focus', async ({ page }) => {
+    const lane = await stableNativePoint(page, 'chevronCenter', 0, 'cast');
+    await page.mouse.click(lane.x, lane.y);
+    const overlay = await pickerOverlay(page);
+    await expect(overlay.locator('input')).toBeFocused();
+    const panel = page.locator('[data-search-panel]');
+    await expect(panel).toBeVisible();
+
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Tab');
+    await expect(page.locator('[data-glide-overlay-layer] [data-picker-field]')).toHaveCount(0);
+    await expect(panel).toHaveCount(0);
+    await expect(page.getByTestId('glide-native-cells-status')).toHaveText('cast → 1. GEORGE, 2. MARY');
+    await expect(page.getByTestId('glide-native-cells-commits')).toHaveText('1 commit');
+    await expect(sheetCanvas(page, 'breakdown')).toBeFocused();
+  });
+
   test('a body click selects without an editor; Enter then opens the picker', async ({ page }) => {
     const cell = await stableNativePoint(page, 'cellBounds', 0, 'cast');
     await page.mouse.click(cell.x + 10, cell.y + cell.height / 2);

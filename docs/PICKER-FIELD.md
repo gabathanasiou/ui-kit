@@ -73,9 +73,12 @@ cell editors/modals.
   selects the current text so typing replaces it. `allowFreeText={false}`
   ignores typed text that matches no item (day/night, INT/EXT, fixed lists).
 - **Commit** on blur, outside click, Tab, or Enter when no row is lit. It emits
-  ONE `onChange` only when the set changed. `onExit` fires on commit; Tab uses
-  `onTabExit` (Glide hand-off) when provided.
-- **Escape cancels** — the draft is dropped and `onEscape` fires.
+  ONE `onChange` only when the set changed. `onExit` fires on commit. Tab uses
+  `onTabExit` (Glide/ribbon hand-off) when the host owns navigation; without
+  it, Tab/Shift+Tab use native browser traversal to the neighbouring control
+  (one commit on exit, none on cancel).
+- **Escape cancels** — the draft is dropped and `onEscape` fires. On the morph
+  face focus returns to the visible trigger (the hidden field face is inert).
 - **Create from typed**: when the live query has no exact match (and
   `onCreateItem` is set), a synthetic `Add “…”…` row appears **pinned at the
   top** (emerald add-new face, **no checkbox** — it is an action, not a
@@ -126,8 +129,12 @@ value display.
 ## 7. Keyboard
 
 ↑/↓ move the panel highlight; Enter activates the lit row or commits when none
-is lit; Tab commits + hands off; Escape cancels; ⌘A / Ctrl+A selects the visible
-set in multiple mode while the panel is open. The caret stays in the field.
+is lit; Tab commits once — native forward/backward traversal to the neighbour
+unless the host supplies `onTabExit` (then the key is prevented and handed to
+the host); Escape cancels with no commit and returns focus to the visible
+trigger on the morph face; ⌘A / Ctrl+A selects the visible set in multiple mode
+while the panel is open. The caret stays in the field. Inactive `MorphFieldShell`
+faces are `inert`, so hidden faces are never in the tab sequence.
 
 ## 8. EntityDropdown parity (app adapter)
 

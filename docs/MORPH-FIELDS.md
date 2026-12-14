@@ -42,7 +42,7 @@ Neither opens a panel/dropdown. For a record picker use `SearchMenu`; for a cell
 - **Check / Enter:** `onSubmit(value)`, then collapse; `clearOnSubmit` (default true) empties the draft.
 - **X / Escape / outside click:** `onCancel()`, then collapse; `clearOnCancel` (default true) empties the draft.
 - **`keepOpen: true`** on a custom action leaves the field open — the map-picker pattern (the action can open a modal while the typed text stays put).
-- **Focus:** opening focuses the input; submitting/cancelling returns focus to the trigger.
+- **Focus:** opening focuses the input; submitting/cancelling returns focus to the trigger. The shared `MorphFieldShell` keeps both faces mounted for the cross-fade but marks the inactive face `inert` (plus `aria-hidden`), so its controls never enter the tab order; `MorphSearchField` commits expansion synchronously before focusing so iOS still raises the keyboard inside the tap's task.
 - `fieldIcon` is optional: `null` (default) = plain text box; pass an icon to keep the trigger's identity visible while typing.
 - No clear button by default (`showClear` is a `MorphSearchField` concern; the action field uses X).
 

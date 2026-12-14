@@ -1,5 +1,6 @@
 "use client";
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { Search, X } from 'lucide-react';
 import Button from './Button';
 import { inputCls } from './input';
@@ -134,12 +135,12 @@ export function MorphSearchField({
   }, [setOpen]);
 
   const expand = useCallback(() => {
-    setOpen(true);
-    /* iOS Safari only raises the keyboard when focus() happens INSIDE the
-       gesture task — a requestAnimationFrame/setTimeout loses the user
-       activation and the field opens without a keyboard. The field layer is
-       always mounted (opacity 0 while collapsed), so focus it synchronously;
-       the morph animation then plays around an already-focused input. */
+    /* The collapsed field face is inert in MorphFieldShell; commit the expanded
+       state synchronously so the input is focusable again before focus() runs.
+       Everything stays inside the click's gesture task (iOS Safari only raises
+       the keyboard when focus() happens synchronously), and the morph animation
+       then plays around an already-focused input. */
+    if (!expandedRef.current) flushSync(() => setOpen(true));
     const input = inputRef.current;
     if (input) {
       input.focus({ preventScroll: true });

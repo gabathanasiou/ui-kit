@@ -7,7 +7,7 @@ import { useCurrentDocument, usePortalTarget } from './popout';
 import { useOverlayMorph, MORPH_MS } from './overlayMorph';
 import { inputCls } from './input';
 import Button from './Button';
-import MorphFieldShell from './MorphFieldShell';
+import MorphFieldShell, { focusCollapsedTrigger } from './MorphFieldShell';
 import { useIconButtonSize } from './device';
 import { revealRowInScroller, useRevealRowOnOpen } from './revealInScroller';
 import type { MorphFieldAction } from './morphFieldTypes';
@@ -448,7 +448,7 @@ export function SearchMenu({
       // never leave the keyboard in an invisible input.
       inputRef.current?.blur();
       setExpanded(false);
-      requestAnimationFrame(() => triggerRef.current?.focus());
+      requestAnimationFrame(() => focusCollapsedTrigger(rootRef.current, triggerRef.current));
     }
     /* A controlled-open caller (PickerField) owns the field text — never
        clear it on close. Uncontrolled surfaces keep the legacy clear. */

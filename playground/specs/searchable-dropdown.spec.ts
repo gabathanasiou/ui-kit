@@ -382,6 +382,7 @@ test('SearchMenu expandable: button morphs into the field and back', async ({ pa
   // the keyboard leaves the (now hidden) field.
   await expect(wrap.locator('[data-search-trigger]')).toBeVisible();
   await expect(input).not.toBeFocused();
+  await expect(wrap.locator('[data-search-trigger]')).toBeFocused();
   await expect(searchPanel(page)).toHaveCount(0);
 
   // `browseExpanded`: plain category headers, every record visible (no
@@ -544,9 +545,13 @@ test('PickerField multiple: toggle, Escape cancels, Tab commits, typed create', 
   await input.click();
   await panel.locator('[data-search-item="3"]').click();
   await page.keyboard.press('Tab');
-  await expect(panel).toHaveCount(0);
   await expect(status).toHaveText('cast: 1, 2, 3');
   await expect(commits).toHaveText('commits: 1');
+  // No host Tab hand-off: the browser performs native traversal to the neighbour
+  // (the next picker field focuses and opens itself; Escape cancels it).
+  await expect(input).not.toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
 
   // Typed create is a REAL row: append after the trailing comma, then commit.
   await input.click();
@@ -683,6 +688,82 @@ test('PickerField: single grouped commit, morph face and async source', async ({
   await expect(panel.locator('[data-search-item="Asia/Tokyo"]')).toBeVisible({ timeout: 5000 });
   await panel.locator('[data-search-item="Asia/Tokyo"]').click();
   await expect(page.getByTestId('picker-async-status')).toHaveText('tz: Asia/Tokyo');
+});
+
+test('PickerField morph: inactive face is unreachable, Escape returns focus, native Tab/Shift+Tab exit once', async ({ page }) => {
+  await page.goto('/');
+  const btn = page.getByTestId('picker-button');
+  const trigger = btn.getByRole('button').first();
+  const input = btn.locator('input');
+  const panel = page.locator('[data-search-panel]');
+  const status = page.getByTestId('picker-button-status');
+  const commits = page.getByTestId('picker-commits');
+  const prevTrigger = page.getByTestId('picker-roles').getByRole('button').first();
+  /* WebKit-iPad's native Tab order skips button controls that Chromium stops
+     on, so assert the focus left the picker for a real control (not body). */
+  const focusLeftPicker = () => page.evaluate(() => {
+    const root = document.querySelector('[data-testid="picker-button"]');
+    const active = document.activeElement;
+    return !!active && active !== document.body && !!root && !root.contains(active);
+  });
+  const fieldHidden = () => input.evaluate(el => el.closest('[aria-hidden="true"]') !== null);
+
+  // Collapsed: the mounted field face is inert, so Tab skips its hidden input
+  // and does not open the picker.
+  await trigger.focus();
+  await expect(trigger).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect.poll(focusLeftPicker).toBe(true);
+  await expect(input).not.toBeFocused();
+  await expect.poll(fieldHidden).toBe(true);
+
+  // Escape cancels without a commit and returns focus to the visible trigger.
+  await trigger.focus();
+  await page.keyboard.press('Enter');
+  await expect(panel).toBeVisible();
+  await expect(input).toBeFocused();
+  await panel.getByRole('button', { name: 'Select all Electric' }).click();
+  await expect(input).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+  await expect(status).toHaveText('button: —');
+  await expect(commits).toHaveText('commits: 0');
+  await expect(trigger).toBeFocused();
+
+  // Forward and backward native traversal reach the trigger's neighbours.
+  await page.keyboard.press('Tab');
+  await expect.poll(focusLeftPicker).toBe(true);
+  await page.keyboard.press('Shift+Tab');
+  await expect(trigger).toBeFocused();
+  await trigger.focus();
+  await page.keyboard.press('Enter');
+  await expect(panel).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(trigger).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(prevTrigger).toBeFocused();
+
+  // Tab exits the open picker with exactly one commit, landing on the next control.
+  await trigger.focus();
+  await page.keyboard.press('Enter');
+  await expect(panel).toBeVisible();
+  await panel.getByRole('button', { name: 'Select all Electric' }).click();
+  await page.keyboard.press('Tab');
+  await expect(status).toHaveText('button: all:Electric');
+  await expect(commits).toHaveText('commits: 1');
+  await expect.poll(focusLeftPicker).toBe(true);
+  await expect.poll(fieldHidden).toBe(true);
+
+  // Shift+Tab exits backward with exactly one commit, landing on the previous one.
+  await trigger.focus();
+  await page.keyboard.press('Enter');
+  await expect(panel).toBeVisible();
+  await panel.getByRole('button', { name: 'Select all Electric' }).click();
+  await page.keyboard.press('Shift+Tab');
+  await expect(status).toHaveText('button: —');
+  await expect(commits).toHaveText('commits: 2');
+  await expect(prevTrigger).toBeFocused();
+  await expect.poll(fieldHidden).toBe(true);
 });
 
 test('MorphSearchField: button morphs into a filter field and keeps the term', async ({ page }, testInfo) => {
