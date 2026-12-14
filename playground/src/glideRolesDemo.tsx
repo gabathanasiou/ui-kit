@@ -1,7 +1,9 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import { Seg } from '../../src/index';
 import {
+  DEFAULT_GLIDE_HOVER_MODE,
   GlideSheet,
+  kitActionFieldCell,
   kitGlyphCell,
   staticCell,
   textCell,
@@ -21,8 +23,12 @@ import {
  *  - read-only (muted focus, copyable, no fill handle);
  *  - structural (merged band heading — no selection slab, one span outline);
  *  - action (painted glyph — press flash only, never a persistent rectangle).
- * The hover Seg switches `hoverMode` live (none / cell / row); `none` removes
- * decorative hover paint only — clicks, focus and glyph activation still work.
+ * Roadmap 416: the item/heading cells carry a painted in-cell info action lane
+ * (always visible, select-then-open); the action column's trash glyph stays
+ * visible under keyboard focus with a muted focus outline.
+ * The hover Seg switches `hoverMode` live (none / cell / row; the default is
+ * cell); `none` removes decorative hover paint only — clicks, focus and glyph
+ * activation still work.
  */
 
 const COLUMNS: GlideSheetColumn[] = [
@@ -74,8 +80,8 @@ const HOVER_OPTIONS = [
 
 export const RolesDemo: React.FC = () => {
   const [rows, setRows] = useState<RoleRow[]>(INITIAL_ROWS);
-  const [hoverMode, setHoverMode] = useState<GlideHoverMode>('row');
-  const [last, setLast] = useState('click a cell or an action glyph');
+  const [hoverMode, setHoverMode] = useState<GlideHoverMode>(DEFAULT_GLIDE_HOVER_MODE);
+  const [last, setLast] = useState('click a cell, an info lane or an action glyph');
   const sheetApi = React.useRef<GlideSheetApi | null>(null);
   const gridRows = useMemo(() => rows.map(r => ({ ...r })), [rows]);
 
@@ -92,12 +98,17 @@ export const RolesDemo: React.FC = () => {
       });
     }
     if (kind === 'band' && BAND_KEYS.has(col.key)) {
-      // Every cell in a Glide span reports the same range + content.
-      return textCell(row.item, {
+      // Every cell in a Glide span reports the same range + cell, so a click
+      // anywhere on the heading (including the lane at the span's right edge)
+      // resolves the action-field cell.
+      return kitActionFieldCell({
+        value: row.item,
         readonly: true,
         allowOverlay: false,
+        align: 'left',
         span: BAND_SPAN,
         role: 'structural' as GlideCellRole,
+        action: { icon: 'info', label: `Band details: ${row.item}`, onActivate: () => setLast(`info: ${row.item}`) },
       });
     }
     if (col.key === 'total') {
@@ -105,6 +116,14 @@ export const RolesDemo: React.FC = () => {
     }
     if (col.key === 'reference') {
       return staticCell(row.reference, { align: 'left' });
+    }
+    if (col.key === 'item') {
+      return kitActionFieldCell({
+        value: row.item,
+        align: 'left',
+        readonly: kind !== 'line',
+        action: { icon: 'info', label: `Details: ${row.item}`, onActivate: () => setLast(`info: ${row.item}`) },
+      });
     }
     return textCell(row[col.key] ?? '', {
       align: col.align ?? 'left',
@@ -141,7 +160,9 @@ export const RolesDemo: React.FC = () => {
           Roles side by side: <b>editable</b> commits on blur/Enter with an accent focus + fill handle;
           <b> calculated</b> stays quiet with the <b>ƒ</b> header cue and never edits;
           <b> read-only</b> gets a muted focus and copies; the merged <b>structural</b> band takes no
-          selection slab (click it for one outline); the <b>action</b> glyph flashes on press only.
+          selection slab (click it for one outline); the <b>action</b> glyph flashes on press only and
+          keeps a muted keyboard focus outline. Each item cell has an <b>info action lane</b> (always
+          painted; click selects the cell then fires; Alt+Enter on an editable cell opens it too).
         </span>
       </div>
       <div className="row">
@@ -156,7 +177,7 @@ export const RolesDemo: React.FC = () => {
           />
         </span>
         <span className="text-[11px] text-[color:var(--ui-text-muted)]" data-testid="glide-roles-hover-status">
-          hover: {hoverMode} · focus, clicks and glyph actions stay live when None
+          hover: {hoverMode} · default cell · focus, clicks and glyph actions stay live when None
         </span>
       </div>
       <GlideSheet
