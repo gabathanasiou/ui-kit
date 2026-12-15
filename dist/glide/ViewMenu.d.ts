@@ -1,5 +1,5 @@
 import React from 'react';
-import { type GlideColumnViewModel } from './columns';
+import type { GlideColumnViewModel } from './columns';
 export interface GlideViewMenuProps {
     model: GlideColumnViewModel;
     /** Grid-specific View menu rows (zoom, smooth scroll). Rendered after a divider. */

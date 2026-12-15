@@ -217,17 +217,22 @@ export interface DropdownMenuProps {
     multiple?: MultipleSelectionProps;
 }
 export default function DropdownMenu({ open, onClose, onOpenChange, trigger, align, width, theme: themeProp, children, morph, contentClassName, maxMenuHeight, initialHighlightIndex, searchable, searchPlaceholder, searchIcon, searchFilter, searchValue, onSearchValueChange, multiple, }: DropdownMenuProps): React.JSX.Element;
+export interface ItemManagerItem {
+    id: string;
+    name: string;
+    /** Protected row (e.g. a built-in preset): selectable, but no rename /
+     *  duplicate / delete actions are rendered. */
+    builtin?: boolean;
+}
 export interface ItemManagerDropdownProps {
     open: boolean;
     onClose: (open: boolean) => void;
-    items: {
-        id: string;
-        name: string;
-    }[];
+    items: ItemManagerItem[];
     activeId: string;
     onSelect: (id: string) => void;
-    onRename: (id: string, name: string) => void;
-    onDuplicate: (id: string) => string | void;
+    /** Return an error string to keep the editor open and show it inline. */
+    onRename: (id: string, name: string) => string | void;
+    onDuplicate?: (id: string) => string | void;
     onDelete: (id: string) => void;
     onCreate?: () => string | void;
     onImport?: () => void;
@@ -245,10 +250,7 @@ export interface ItemManagerDropdownProps {
     minItems?: number;
     /** Renders each item's label (e.g. styled previews) — falls back to the
      *  plain name when omitted. */
-    itemRender?: (item: {
-        id: string;
-        name: string;
-    }) => React.ReactNode;
+    itemRender?: (item: ItemManagerItem) => React.ReactNode;
     /** Passed through to DropdownMenu (trigger-anchored morph, default true). */
     morph?: boolean;
     /** Passed through to DropdownMenu (popup content classes, e.g. z-index). */
