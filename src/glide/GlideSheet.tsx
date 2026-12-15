@@ -587,6 +587,10 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
       row,
     );
     const ownOverride = (cell as { themeOverride?: Record<string, string> }).themeOverride ?? {};
+    /* A cell with its own background (`withGlideCellTint` / explicit
+       themeOverride.bgCell) keeps that surface across roles and hover; the
+       fork paints selection as a low-alpha wash over it. */
+    const hasOwnBg = ownOverride.bgCell !== undefined || ownOverride.bgCellMedium !== undefined;
     const withBgOn = (target: GridCell, bg: string): GridCell => ({
       ...target,
       themeOverride: { ...((target as { themeOverride?: Record<string, string> }).themeOverride ?? ownOverride), bgCell: bg, bgCellMedium: bg },
@@ -598,27 +602,27 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
     // data face, glyphs are action controls (no selection wash), badges quiet.
     if (cell.kind === GridCellKind.Custom) {
       if (isKitPickerCell(cell)) {
-        return role === 'editable' ? withBg(editableBg) : cell;
+        return role === 'editable' && !hasOwnBg ? withBg(editableBg) : cell;
       }
       if (isKitGlyphCell(cell) || isKitGlyphGroupCell(cell)) {
-        return hovered && role === 'action' ? withBg(cellColors.readonlyHoverBg) : cell;
+        return hovered && role === 'action' && !hasOwnBg ? withBg(cellColors.readonlyHoverBg) : cell;
       }
       if (isKitActionFieldCell(cell)) {
         // Select this cell (the span's first column for a merged heading)
         // before the action opens (details modals, etc.).
         const key = COLUMNS[cell.span ? cell.span[0] : col]?.key ?? colDef.key;
         const selected = wrapActionFieldActivation(cell, () => selectCell(row, key));
-        if (role === 'editable') return withBgOn(selected, editableBg);
-        if (role === 'calculated') return withBgOn(selected, calculatedBg);
-        if (role === 'read-only' && hovered) return withBgOn(selected, cellColors.readonlyHoverBg);
+        if (role === 'editable') return hasOwnBg ? selected : withBgOn(selected, editableBg);
+        if (role === 'calculated') return hasOwnBg ? selected : withBgOn(selected, calculatedBg);
+        if (role === 'read-only' && hovered) return hasOwnBg ? selected : withBgOn(selected, cellColors.readonlyHoverBg);
         return selected;
       }
       // Other custom cells (field face, badge) paint their own surface.
       return cell;
     }
-    if (role === 'editable') return withBg(editableBg);
-    if (role === 'calculated') return withBg(calculatedBg);
-    if (role === 'read-only' && hovered) return withBg(cellColors.readonlyHoverBg);
+    if (role === 'editable') return hasOwnBg ? cell : withBg(editableBg);
+    if (role === 'calculated') return hasOwnBg ? cell : withBg(calculatedBg);
+    if (role === 'read-only' && hovered) return hasOwnBg ? cell : withBg(cellColors.readonlyHoverBg);
     return cell;
   }, [COLUMNS, getCellContent, cellColors, editableKeys, effectiveHoverMode, selectCell]);
 
