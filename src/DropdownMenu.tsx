@@ -1492,6 +1492,7 @@ export function ItemManagerDropdown({
       {items.map(item => {
         const isActive = item.id === activeId;
         const isEditing = editingId === item.id;
+        const itemName = item.name.trim() || 'item';
         return (
           <div key={item.id} data-im-row={item.id} data-active={isActive ? '1' : undefined} className={`scroll-my-4 flex items-center gap-1 rounded ${isActive || isEditing ? d.rowActiveBg : d.rowHoverBg} ${editingId && !isEditing ? 'opacity-40 pointer-events-none' : ''}`}>
             {isEditing ? (
@@ -1508,18 +1509,22 @@ export function ItemManagerDropdown({
                   />
                 </div>
                 <RadixDropdownMenu.Item
+                  aria-label={`Confirm rename ${itemName}`}
+                  title={`Confirm rename ${itemName}`}
                   className={`shrink-0 ${d.btnSize} rounded flex items-center justify-center outline-none cursor-pointer ${d.editConfirm}`}
                   onSelect={e => { e.preventDefault(); commitRename(); }}
                   onTouchStart={() => {}}
                 >
-                  <Check className={d.btnIcon} />
+                  <Check className={d.btnIcon} aria-hidden />
                 </RadixDropdownMenu.Item>
                 <RadixDropdownMenu.Item
+                  aria-label={`Cancel rename ${itemName}`}
+                  title={`Cancel rename ${itemName}`}
                   className={`shrink-0 ${d.btnSize} rounded flex items-center justify-center outline-none cursor-pointer mr-1 ${d.editCancel}`}
                   onSelect={e => { e.preventDefault(); cancelRename(); }}
                   onTouchStart={() => {}}
                 >
-                  <X className={d.btnIcon} />
+                  <X className={d.btnIcon} aria-hidden />
                 </RadixDropdownMenu.Item>
               </>
             ) : (
@@ -1534,28 +1539,34 @@ export function ItemManagerDropdown({
                   d={d}
                 />
                 <RadixDropdownMenu.Item
+                  aria-label={`Rename ${itemName}`}
+                  title={`Rename ${itemName}`}
                   className={`shrink-0 ${d.btnSize} rounded flex items-center justify-center outline-none cursor-pointer ${isActive ? d.btnActive : d.btnBase}`}
                   onSelect={e => { e.preventDefault(); startRename(item.id, item.name); }}
                   onTouchStart={() => {}}
                   disabled={readOnly}
                 >
-                  <Pencil className={d.btnIcon} />
+                  <Pencil className={d.btnIcon} aria-hidden />
                 </RadixDropdownMenu.Item>
                 <RadixDropdownMenu.Item
+                  aria-label={`Duplicate ${itemName}`}
+                  title={`Duplicate ${itemName}`}
                   className={`shrink-0 ${d.btnSize} rounded flex items-center justify-center outline-none cursor-pointer ${isActive ? d.btnActive : d.btnBase}`}
                   onSelect={e => { e.preventDefault(); const newId = onDuplicate(item.id); if (newId) startRename(newId, `${item.name} Copy`); }}
                   onTouchStart={() => {}}
                   disabled={readOnly}
                 >
-                  <CopyPlus className={d.btnIcon} />
+                  <CopyPlus className={d.btnIcon} aria-hidden />
                 </RadixDropdownMenu.Item>
                 <RadixDropdownMenu.Item
+                  aria-label={`Delete ${itemName}`}
+                  title={`Delete ${itemName}`}
                   className={`shrink-0 ${d.btnSize} rounded flex items-center justify-center outline-none cursor-pointer mr-1 ${items.length <= minItems ? d.btnDisabled : isActive ? d.btnDangerActive : d.btnDanger}`}
                   onSelect={e => { e.preventDefault(); onDelete(item.id); }}
                   onTouchStart={() => {}}
                   disabled={readOnly || items.length <= minItems}
                 >
-                  <Trash2 className={d.btnIcon} />
+                  <Trash2 className={d.btnIcon} aria-hidden />
                 </RadixDropdownMenu.Item>
               </>
             )}

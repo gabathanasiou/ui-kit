@@ -24,9 +24,14 @@ function H(t, n, e, i, o, l) {
     return;
   } else if (n === "lock" || n === "unlock") {
     const d = i + o * 0.48;
-    t.strokeRect(e + o * 0.22, d, o * 0.56, o * 0.36), t.beginPath();
-    const h = i + o * 0.34, u = o * 0.16;
-    n === "lock" ? (t.moveTo(a - u, d), t.lineTo(a - u, h), t.arc(a, h, u, Math.PI, 0, !1), t.lineTo(a + u, d)) : (t.moveTo(a - u, d), t.lineTo(a - u, h), t.arc(a, h, u, Math.PI, 0, !1), t.lineTo(a + u, h + o * 0.08)), t.stroke(), t.beginPath(), t.moveTo(a, d + o * 0.11), t.lineTo(a, d + o * 0.25), t.stroke(), t.restore();
+    if (t.strokeRect(e + o * 0.22, d, o * 0.56, o * 0.36), t.beginPath(), n === "lock") {
+      const h = i + o * 0.34, u = o * 0.16;
+      t.moveTo(a - u, d), t.lineTo(a - u, h), t.arc(a, h, u, Math.PI, 0, !1), t.lineTo(a + u, d);
+    } else {
+      const h = i + o * 0.27, u = o * 0.15;
+      t.moveTo(a - u, d), t.lineTo(a - u, h), t.arc(a, h, u, Math.PI, 0, !1), t.lineTo(a + u, h - o * 0.02);
+    }
+    t.stroke(), t.beginPath(), t.moveTo(a, d + o * 0.11), t.lineTo(a, d + o * 0.25), t.stroke(), t.restore();
     return;
   } else
     t.moveTo(e + o * 0.18, c), t.lineTo(e + o * 0.42, i + o * 0.74), t.lineTo(e + o * 0.84, i + o * 0.28);

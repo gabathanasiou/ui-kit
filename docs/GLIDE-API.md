@@ -150,7 +150,9 @@ none → ascending → descending.
 
 `KitGlyphButton` = `{ icon, label, tone?, hoverBg?, onActivate? }`; `icon` =
 `trash | plus | chevron | check | info | lock | unlock`. `label` is the accessible name and
-the press-flash key — keep it unique per row.
+the press-flash key — keep it unique per row. Painted `lock` closes both shackle
+legs onto the body; `unlock` lifts the shackle clear of the body with its free
+right leg left open (a large visible gap) so the two states read unmistakably.
 `GlideSheet` registers `controlCellRenderers`; `isControlCell` /
 `isKitPickerCell` / `isKitGlyphCell` / `isKitGlyphGroupCell` /
 `isKitActionFieldCell` are the guards. `wrapActionFieldActivation(cell, before)`
@@ -268,7 +270,7 @@ import {
   GlideViewMenu, GlideColumnManagerDialog,
   resolveGlideColumns, defaultGlideColumnLayout, snapshotGlideColumnLayout,
   toggleGlideColumn, revealGlideColumns, showAllGlideColumns, moveGlideColumn,
-  setGlideColumnFrozen, resetGlideColumnOrder, remapGlideSpan,
+  reorderGlideColumn, setGlideColumnFrozen, resetGlideColumnOrder, remapGlideSpan,
   saveGlideColumnPreset, renameGlideColumnPreset, deleteGlideColumnPreset,
   applyGlideColumnPreset, glidePresetWidths, glideColumnPresetList,
   searchGlideColumns, groupGlideColumns,
@@ -310,15 +312,28 @@ import {
   `gridKey`). Tolerant `parseGlideColumnStore` / `serializeGlideColumnStore`
   round-trip. Hosts keep this in localStorage outside project data, undo and
   sync, and leave existing width storage keys untouched.
+- **Reorder (RM-429)** `reorderGlideColumn(layout, specs, key, overKey)` moves
+  `key` onto `overKey`'s slot in ONE layout change: same-zone only, locked /
+  pinned and hidden rows are no-ops, hidden columns keep their order slots and
+  `layout.widths` (including hidden widths) are preserved. The optional
+  `reorderColumn?(key, overKey)` model action commits it in one host call;
+  hosts that omit it stay v0.2.25-compatible (the dialog falls back to adjacent
+  `moveColumn` steps).
 - **UI** `GlideViewMenu({ model, extraItems?, reveal?, compact?, theme?,
   align?, presenceAnchor?, label?, testId? })` renders the standard View
   trigger + dropdown (Manage columns… + hidden count, Show all, Reset
-  order & widths, built-in All + personal presets, then `extraItems` after a
-  divider for zoom/scroll rows) and owns the dialog.
+  order & widths, the `Column views` kit `DropdownSubmenu` holding built-in All
+  + personal presets, then `extraItems` after a divider for zoom/scroll rows)
+  and owns the dialog. The outer trigger label stays stable (`View columns` /
+  visible text `View` + hidden badge) regardless of the active preset.
   `GlideColumnManagerDialog({ open, onClose, model })` is the searchable grouped
   checklist (hidden fields included, Reveal / Reveal hidden matches), Order tab
-  (frozen/unfrozen zones, pin toggles, move up/down, locked pinned) and Presets
-  tab (save, apply, rename, delete) with a footer hidden count. `model` is
+  (frozen/unfrozen zones, pin toggles, move up/down, locked pinned; **grip drag**
+  via the shared `DragGrip` + `useVerticalDragReorder`: 4px activation, same-zone
+  drops only, pinned rows inert, single commit on drop, `touchAction: none` on
+  the grip only so touch scrolling elsewhere works, ArrowUp/ArrowDown on the
+  focused grip as the keyboard alternative, Escape cancels) and Presets tab
+  (save, apply, rename, delete) with a footer hidden count. `model` is
   `{ specs, resolved, presets, activePresetId, canResetWidths }` plus
-  `toggleColumn, revealColumns, showAll, moveColumn, setFrozen, resetOrder,
-  resetWidths, savePreset, renamePreset, deletePreset, applyPreset`.
+  `toggleColumn, revealColumns, showAll, moveColumn, reorderColumn?, setFrozen,
+  resetOrder, resetWidths, savePreset, renamePreset, deletePreset, applyPreset`.

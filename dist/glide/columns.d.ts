@@ -118,6 +118,11 @@ export interface GlideColumnViewActions {
     revealColumns(keys: readonly string[]): void;
     showAll(): void;
     moveColumn(key: string, direction: -1 | 1): void;
+    /** Optional (RM-429): move a column directly onto another column's slot in
+     *  ONE commit (drag/drop). Same-zone only; locked/pinned rows and cross-zone
+     *  targets are ignored. Hosts without it stay compatible — the manager
+     *  falls back to adjacent `moveColumn` steps. */
+    reorderColumn?(key: string, overKey: string): void;
     setFrozen(key: string, frozen: boolean): void;
     resetOrder(): void;
     resetWidths(): void;
@@ -154,6 +159,12 @@ export declare function revealGlideColumns(layout: GlideColumnLayout | null | un
 /** Show all available columns (All layout) — froze pins are preserved when
  *  still valid identity fields. New fields automatically join All later. */
 export declare function showAllGlideColumns(layout: GlideColumnLayout | null | undefined, specs: readonly GlideColumnSpec[]): GlideColumnLayout;
+/** Move a visible column onto another visible column's position in ONE
+ *  committed layout change (drag-and-drop / direct reorder, RM-429). Only
+ *  within the same zone (frozen / unfrozen): locked/pinned columns and
+ *  cross-zone targets are no-ops. Hidden columns keep their order slots and
+ *  saved widths are preserved. Returns the previous layout when nothing moves. */
+export declare function reorderGlideColumn(layout: GlideColumnLayout | null | undefined, specs: readonly GlideColumnSpec[], key: string, overKey: string): GlideColumnLayout;
 /** Move a visible column one step within its zone (frozen / unfrozen). Locked
  *  columns and zone boundaries are immovable. */
 export declare function moveGlideColumn(layout: GlideColumnLayout | null | undefined, specs: readonly GlideColumnSpec[], key: string, direction: -1 | 1): GlideColumnLayout;

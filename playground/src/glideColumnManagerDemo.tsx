@@ -8,6 +8,7 @@ import {
   emptyGlideColumnStore,
   glidePresetWidths,
   moveGlideColumn,
+  reorderGlideColumn,
   renameGlideColumnPreset,
   resetGlideColumnOrder,
   resolveGlideColumns,
@@ -82,6 +83,12 @@ export const ColumnViewDemo: React.FC = () => {
     commitLayout(next, null);
   }, [commitLayout, resolved.layout]);
 
+  const reorderColumn = useCallback((key: string, overKey: string) => {
+    const next = reorderGlideColumn(resolved.layout, SPECS, key, overKey);
+    if (next === resolved.layout) return;
+    commitLayout(next, null);
+  }, [commitLayout, resolved.layout]);
+
   const setFrozen = useCallback((key: string, frozen: boolean) => {
     const next = setGlideColumnFrozen(resolved.layout, SPECS, key, frozen);
     if (next === resolved.layout) return;
@@ -136,6 +143,7 @@ export const ColumnViewDemo: React.FC = () => {
     revealColumns,
     showAll,
     moveColumn,
+    reorderColumn,
     setFrozen,
     resetOrder,
     resetWidths,
@@ -145,7 +153,7 @@ export const ColumnViewDemo: React.FC = () => {
     applyPreset,
   }), [
     resolved, store.presets, activePresetId,
-    toggleColumn, revealColumns, showAll, moveColumn, setFrozen,
+    toggleColumn, revealColumns, showAll, moveColumn, reorderColumn, setFrozen,
     resetOrder, resetWidths, savePreset, renamePreset, deletePreset, applyPreset,
   ]);
 

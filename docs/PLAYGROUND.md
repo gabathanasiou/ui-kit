@@ -110,6 +110,9 @@ Consequences (learned the hard way):
 - Glide data grid (`#glide`, experimental): `glide-column-view-demo`
   (`glide-column-view-status`, `glide-column-view-trigger`) is the roadmap 402
   View menu / Manage Columns / preset demo with a live DOM table preview.
+  Presets sit in the `Column views` submenu (RM-429); the Order tab exposes
+  `[data-glide-order-row]` / `[data-drag-grip]` and supports grip drag, arrow
+  keys on the grip and Escape cancel.
   Painted control cells
   (`kitPickerCell` / `kitGlyphCell` / `kitGlyphGroupCell`) live on the full page
   `#glide-native-cells` — see Full pages. `glide-roles-demo` is the semantic

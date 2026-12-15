@@ -214,4 +214,70 @@ test.describe('Glide data grid', () => {
     await expect(page.getByTestId('glide-buttons-status')).toHaveText('last: added “Camera”');
     await expect(cell).toContainText('Add: Camera');
   });
+
+test('column manager: grouped View presets, grip drag within zones, keyboard arrows and Escape', async ({ page }) => {
+  await page.goto('/#glide');
+  const viewButton = page.getByRole('button', { name: /^View columns/ });
+  await expect(viewButton).toHaveAttribute('aria-label', 'View columns');
+  await viewButton.click();
+  await expect(page.getByRole('menuitem', { name: 'Manage columns…' })).toBeVisible();
+  // Presets are grouped in ONE kit submenu; the outer trigger label is stable.
+  const columnViews = page.getByRole('menuitem', { name: 'Column views' });
+  await expect(columnViews).toBeVisible();
+  await columnViews.click();
+  const allPreset = page.getByRole('menuitem', { name: 'All columns', exact: true });
+  await expect(allPreset).toBeVisible();
+  await expect(allPreset).toHaveClass(/ui-item-selected/);
+  // The outer View trigger label stays "View columns" while the submenu is open.
+  await expect(viewButton).toHaveAttribute('aria-label', 'View columns');
+  await page.getByText('ui-kit playground — component zoo').first().click();
+  await expect(page.getByRole('menuitem', { name: 'Manage columns…' })).toHaveCount(0);
+
+  await viewButton.click();
+  await page.getByRole('menuitem', { name: 'Manage columns…' }).click();
+  const dialog = page.getByRole('dialog').filter({ hasText: 'Manage columns' });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('tab', { name: 'Order' }).click();
+  const order = async () => dialog.locator('[data-glide-order-row]').evaluateAll(els => els.map(el => el.getAttribute('data-glide-order-row')));
+  await expect.poll(order).toEqual(['scene', 'description', 'set', 'cast', 'props', 'notes']);
+
+  const dragOnto = async (label: string, targetKey: string, hold = false) => {
+    const grip = dialog.getByRole('button', { name: `Drag ${label} to reorder` });
+    const from = await grip.boundingBox();
+    const target = await dialog.locator(`[data-glide-order-row="${targetKey}"]`).boundingBox();
+    if (!from || !target) throw new Error('missing drag geometry');
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2, { steps: 8 });
+    if (!hold) await page.mouse.up();
+  };
+
+  // Freeze Description -> it becomes the pinned leading frozen zone row.
+  await dialog.getByRole('button', { name: 'Freeze Description' }).click();
+  await expect.poll(order).toEqual(['description', 'scene', 'set', 'cast', 'props', 'notes']);
+  // A frozen row dropped over a rest row never crosses the zone boundary.
+  await dragOnto('Description', 'cast');
+  await expect.poll(order).toEqual(['description', 'scene', 'set', 'cast', 'props', 'notes']);
+
+  // Single drop commits the dragged row onto the target slot in the rest zone.
+  await dragOnto('Props', 'set');
+  await expect.poll(order).toEqual(['description', 'scene', 'props', 'set', 'cast', 'notes']);
+
+  // Escape cancels an active drag without committing and keeps the modal open.
+  await dragOnto('Notes', 'scene', true);
+  await expect(dialog.locator('[data-glide-order-row="notes"]')).toHaveAttribute('data-dragging', 'true');
+  await page.keyboard.press('Escape');
+  await expect(dialog.locator('[data-glide-order-row="notes"]')).not.toHaveAttribute('data-dragging', 'true');
+  await expect(dialog).toBeVisible();
+  await page.mouse.up();
+  await expect.poll(order).toEqual(['description', 'scene', 'props', 'set', 'cast', 'notes']);
+
+  // Arrow keys on the focused grip are the keyboard alternative (focus stays).
+  await dialog.getByRole('button', { name: 'Drag Notes to reorder' }).focus();
+  await page.keyboard.press('ArrowUp');
+  await expect.poll(order).toEqual(['description', 'scene', 'props', 'set', 'notes', 'cast']);
+  await expect(dialog.getByRole('button', { name: 'Drag Notes to reorder' })).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect.poll(order).toEqual(['description', 'scene', 'props', 'set', 'cast', 'notes']);
+});
 });

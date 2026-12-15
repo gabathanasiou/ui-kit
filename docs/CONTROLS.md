@@ -291,6 +291,22 @@ the item manager rows and `ContextMenuItem`:
 Regressions: playground `iphone-touch.spec.ts` §"ghost clicks and reopen races
 (338)" (motion ON) + the app's `e2e/iphone-touch.spec.ts` cases 338.
 
+## 7b. Drag-reorder grip (RM-429)
+
+`DragGrip` is the shared reorder handle button (CallTimes' stage-list grip
+recipe): `GripVertical`, accessible name `Drag <label> to reorder`, title
+"Drag to reorder", `touchAction: none` on the grip only, disabled style for
+pinned/read-only rows. Pair it with `useVerticalDragReorder({ rows,
+rowElement, onReorder })`: native Pointer Events (no dnd-kit dependency),
+4px activation, whole-row translate with displaced rows shifting, same-zone
+drops only, pinned rows never dragged/dropped onto, ONE `onReorder(key,
+overKey)` call on drop, Escape/pointercancel/lost-capture cancel with no
+commit. Keyboard alternative: ArrowUp / ArrowDown on the focused grip (the
+consumer moves one step in one commit); focus stays on the same row's grip.
+Item manager icon actions (rename/duplicate/delete, confirm/cancel) carry
+explicit accessible names (`Rename <item>`, `Duplicate <item>`, `Delete <item>`,
+`Confirm rename <item>`, `Cancel rename <item>`).
+
 ## 8. Playground map
 
 | Section | Demos |

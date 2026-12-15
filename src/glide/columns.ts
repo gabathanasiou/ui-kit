@@ -128,6 +128,11 @@ export interface GlideColumnViewActions {
   revealColumns(keys: readonly string[]): void;
   showAll(): void;
   moveColumn(key: string, direction: -1 | 1): void;
+  /** Optional (RM-429): move a column directly onto another column's slot in
+   *  ONE commit (drag/drop). Same-zone only; locked/pinned rows and cross-zone
+   *  targets are ignored. Hosts without it stay compatible — the manager
+   *  falls back to adjacent `moveColumn` steps. */
+  reorderColumn?(key: string, overKey: string): void;
   setFrozen(key: string, frozen: boolean): void;
   resetOrder(): void;
   resetWidths(): void;
@@ -471,6 +476,40 @@ export function showAllGlideColumns(
   }).layout;
 }
 
+/** Move a visible column onto another visible column's position in ONE
+ *  committed layout change (drag-and-drop / direct reorder, RM-429). Only
+ *  within the same zone (frozen / unfrozen): locked/pinned columns and
+ *  cross-zone targets are no-ops. Hidden columns keep their order slots and
+ *  saved widths are preserved. Returns the previous layout when nothing moves. */
+export function reorderGlideColumn(
+  layout: GlideColumnLayout | null | undefined,
+  specs: readonly GlideColumnSpec[],
+  key: string,
+  overKey: string,
+): GlideColumnLayout {
+  const resolved = resolveGlideColumns(specs, layout);
+  if (!key || !overKey || key === overKey) return layout ?? resolved.layout;
+  const item = resolved.ordered.find(i => i.spec.key === key);
+  const target = resolved.ordered.find(i => i.spec.key === overKey);
+  if (!item || !target || !item.visible || !target.visible) return layout ?? resolved.layout;
+  if (item.spec.locked || target.spec.locked) return layout ?? resolved.layout;
+  const lockedSet = new Set(resolved.lockedKeys);
+  if (lockedSet.has(key) || lockedSet.has(overKey)) return layout ?? resolved.layout;
+  const frozenSet = new Set(resolved.frozenKeys);
+  if (frozenSet.has(key) !== frozenSet.has(overKey)) return layout ?? resolved.layout;
+  const from = resolved.visibleKeys.indexOf(key);
+  const to = resolved.visibleKeys.indexOf(overKey);
+  if (from < 0 || to < 0 || from === to) return layout ?? resolved.layout;
+  const nextVisibleKeys = [...resolved.visibleKeys];
+  nextVisibleKeys.splice(from, 1);
+  nextVisibleKeys.splice(to, 0, key);
+  const fullOrder = currentFullOrder(resolved);
+  const visibleSet = new Set(resolved.visibleKeys);
+  let cursor = 0;
+  const nextOrder = fullOrder.map(k => (visibleSet.has(k) ? nextVisibleKeys[cursor++] : k));
+  return customLayoutFromParts(specs, nextOrder, nextVisibleKeys, resolved.frozenKeys, layout?.widths);
+}
+
 /** Move a visible column one step within its zone (frozen / unfrozen). Locked
  *  columns and zone boundaries are immovable. */
 export function moveGlideColumn(
@@ -488,18 +527,7 @@ export function moveGlideColumn(
   const index = zone.indexOf(key);
   const target = index + direction;
   if (index < 0 || target < 0 || target >= zone.length) return layout ?? resolved.layout;
-  const neighbor = zone[target];
-  const nextVisibleKeys = [...resolved.visibleKeys];
-  const a = nextVisibleKeys.indexOf(key);
-  const b = nextVisibleKeys.indexOf(neighbor);
-  if (a < 0 || b < 0) return layout ?? resolved.layout;
-  nextVisibleKeys[a] = neighbor;
-  nextVisibleKeys[b] = key;
-  const fullOrder = currentFullOrder(resolved);
-  const visibleSet = new Set(resolved.visibleKeys);
-  let cursor = 0;
-  const nextOrder = fullOrder.map(k => (visibleSet.has(k) ? nextVisibleKeys[cursor++] : k));
-  return customLayoutFromParts(specs, nextOrder, nextVisibleKeys, resolved.frozenKeys, layout?.widths);
+  return reorderGlideColumn(layout, specs, key, zone[target]);
 }
 
 /** Freeze/unfreeze an identity column (no-op for non-identity/locked/hidden). */
