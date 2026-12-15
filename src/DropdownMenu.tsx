@@ -1283,14 +1283,23 @@ export default function DropdownMenu({
 
 // ── Item Manager Dropdown ──
 
+export interface ItemManagerItem {
+  id: string;
+  name: string;
+  /** Protected row (e.g. a built-in preset): selectable, but no rename /
+   *  duplicate / delete actions are rendered. */
+  builtin?: boolean;
+}
+
 export interface ItemManagerDropdownProps {
   open: boolean;
   onClose: (open: boolean) => void;
-  items: { id: string; name: string }[];
+  items: ItemManagerItem[];
   activeId: string;
   onSelect: (id: string) => void;
-  onRename: (id: string, name: string) => void;
-  onDuplicate: (id: string) => string | void;
+  /** Return an error string to keep the editor open and show it inline. */
+  onRename: (id: string, name: string) => string | void;
+  onDuplicate?: (id: string) => string | void;
   onDelete: (id: string) => void;
   onCreate?: () => string | void;
   onImport?: () => void;
@@ -1308,7 +1317,7 @@ export interface ItemManagerDropdownProps {
   minItems?: number;
   /** Renders each item's label (e.g. styled previews) — falls back to the
    *  plain name when omitted. */
-  itemRender?: (item: { id: string; name: string }) => React.ReactNode;
+  itemRender?: (item: ItemManagerItem) => React.ReactNode;
   /** Passed through to DropdownMenu (trigger-anchored morph, default true). */
   morph?: boolean;
   /** Passed through to DropdownMenu (popup content classes, e.g. z-index). */
@@ -1391,6 +1400,7 @@ export function ItemManagerDropdown({
   const itemSize = useItemSize();
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editValue, setEditValue] = useState('');
+  const [renameError, setRenameError] = useState<string | null>(null);
   /* Live ref so commitRename reads the LATEST value from any closure (the
      document-capture Enter handler is registered once per editingId and would
      otherwise commit a stale value). */
@@ -1533,111 +1543,170 @@ export function ItemManagerDropdown({
   }, [editingId, items]);
 
   const startRename = (id: string, name: string) => {
+    setRenameError(null);
     setEditingId(id);
     setEditValue(name);
   };
 
   const commitRename = () => {
-    if (editingId && editValueRef.current.trim()) {
-      onRename(editingId, editValueRef.current.trim());
+    if (!editingId) return;
+    const value = editValueRef.current.trim();
+    const editingExisting = items.some(i => i.id === editingId);
+    if (!value) {
+      /* An existing row keeps its name; an unnamed draft is simply dropped. */
+      if (!editingExisting) {
+        const error = onRename(editingId, value);
+        if (typeof error === 'string' && error) {
+          setRenameError(error);
+          return;
+        }
+      }
+      setEditingId(null);
+      setEditValue('');
+      setRenameError(null);
+      return;
     }
+    const error = onRename(editingId, value);
+    if (typeof error === 'string' && error) {
+      setRenameError(error);
+      return;
+    }
+    setRenameError(null);
     setEditingId(null);
+    setEditValue('');
   };
 
   const cancelRename = () => {
     setEditingId(null);
+    setEditValue('');
+    setRenameError(null);
   };
 
   const createLabel = itemLabel || header.replace(/S$/, '').replace(/s$/, '');
+  const draftEditing = !!editingId && !items.some(item => item.id === editingId);
+  const renderedItems: ItemManagerItem[] = draftEditing && editingId
+    ? [...items, { id: editingId, name: '' }]
+    : items;
 
   return (
-    <DropdownMenu open={open} onOpenChange={(o) => { if (o) { setEditingId(null); setEditValue(''); } else { if (editingId && editValue.trim()) { onRename(editingId, editValue.trim()); } setEditingId(null); setEditValue(''); } if (!o || !readOnly) onClose(o); }} width="w-80" theme={theme} align={align} trigger={trigger} morph={morph} contentClassName={contentClassName}>
+    <DropdownMenu open={open} onOpenChange={(o) => {
+      if (o) {
+        setEditingId(null); setEditValue(''); setRenameError(null);
+      } else {
+        const editingExisting = !!editingId && items.some(i => i.id === editingId);
+        if (editingId && editingExisting && editValue.trim()) {
+          onRename(editingId, editValue.trim());
+        }
+        setEditingId(null); setEditValue(''); setRenameError(null);
+      }
+      if (!o || !readOnly) onClose(o);
+    }} width="w-80" theme={theme} align={align} trigger={trigger} morph={morph} contentClassName={contentClassName}>
       <div className={`shrink-0 ${d.headerText}`}>
         {header}
       </div>
       <div ref={setListNode} data-im-list onPointerEnter={reveal.engage} onPointerDown={reveal.engage} className="flex-1 min-h-0 overflow-y-auto scrollbar-custom flex flex-col">
-      {items.map(item => {
+      {renderedItems.map(item => {
         const isActive = item.id === activeId;
         const isEditing = editingId === item.id;
-        const itemName = item.name.trim() || 'item';
+        const isDraft = isEditing && !items.some(i => i.id === item.id);
+        const itemName = item.name.trim() || (isDraft ? `new ${createLabel}` : 'item');
+        const builtin = !!item.builtin;
         return (
-          <div key={item.id} data-im-row={item.id} data-active={isActive ? '1' : undefined} className={`scroll-my-4 flex items-center gap-1 rounded ${isActive || isEditing ? d.rowActiveBg : d.rowHoverBg} ${editingId && !isEditing ? 'opacity-40 pointer-events-none' : ''}`}>
-            {isEditing ? (
-              <>
-                <div className="flex-1 min-w-0 flex items-center">
-                  <input
-                    ref={inputRef}
-                    autoFocus
-                    value={editValue}
-                    onChange={e => setEditValue(e.target.value)}
-                    onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); if (isImeConfirm(e)) return; commitRename(); } if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancelRename(); } }}
-                    className="w-full outline-none bg-transparent placeholder:text-current placeholder:opacity-50"
-                    style={itemSize}
+          <React.Fragment key={item.id}>
+            <div data-im-row={item.id} data-active={isActive ? '1' : undefined} className={`scroll-my-4 flex items-center gap-1 rounded ${isActive || isEditing ? d.rowActiveBg : d.rowHoverBg} ${editingId && !isEditing ? 'opacity-40 pointer-events-none' : ''}`}>
+              {isEditing ? (
+                <>
+                  <div className="flex-1 min-w-0 flex items-center">
+                    <input
+                      ref={inputRef}
+                      autoFocus
+                      value={editValue}
+                      aria-label={isDraft ? `Name new ${createLabel}` : `Rename ${itemName}`}
+                      onChange={e => { setEditValue(e.target.value); if (renameError) setRenameError(null); }}
+                      onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); if (isImeConfirm(e)) return; commitRename(); } if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancelRename(); } }}
+                      className="w-full outline-none bg-transparent placeholder:text-current placeholder:opacity-50"
+                      style={itemSize}
+                    />
+                  </div>
+                  <RadixDropdownMenu.Item
+                    aria-label={isDraft ? `Create ${createLabel}` : `Confirm rename ${itemName}`}
+                    title={isDraft ? `Create ${createLabel}` : `Confirm rename ${itemName}`}
+                    className={`shrink-0 ${d.btnSize} rounded flex items-center justify-center outline-none cursor-pointer ${d.editConfirm}`}
+                    onSelect={e => { e.preventDefault(); commitRename(); }}
+                    onTouchStart={() => {}}
+                  >
+                    <Check className={d.btnIcon} aria-hidden />
+                  </RadixDropdownMenu.Item>
+                  <RadixDropdownMenu.Item
+                    aria-label={isDraft ? `Cancel new ${createLabel}` : `Cancel rename ${itemName}`}
+                    title={isDraft ? `Cancel new ${createLabel}` : `Cancel rename ${itemName}`}
+                    className={`shrink-0 ${d.btnSize} rounded flex items-center justify-center outline-none cursor-pointer mr-1 ${d.editCancel}`}
+                    onSelect={e => { e.preventDefault(); cancelRename(); }}
+                    onTouchStart={() => {}}
+                  >
+                    <X className={d.btnIcon} aria-hidden />
+                  </RadixDropdownMenu.Item>
+                </>
+              ) : (
+                <>
+                  <ManagerNameItem
+                    item={item}
+                    isActive={isActive}
+                    itemSize={itemSize}
+                    itemRender={itemRender}
+                    closeOnSelect={closeOnSelect}
+                    onSelect={onSelect}
+                    d={d}
                   />
-                </div>
-                <RadixDropdownMenu.Item
-                  aria-label={`Confirm rename ${itemName}`}
-                  title={`Confirm rename ${itemName}`}
-                  className={`shrink-0 ${d.btnSize} rounded flex items-center justify-center outline-none cursor-pointer ${d.editConfirm}`}
-                  onSelect={e => { e.preventDefault(); commitRename(); }}
-                  onTouchStart={() => {}}
-                >
-                  <Check className={d.btnIcon} aria-hidden />
-                </RadixDropdownMenu.Item>
-                <RadixDropdownMenu.Item
-                  aria-label={`Cancel rename ${itemName}`}
-                  title={`Cancel rename ${itemName}`}
-                  className={`shrink-0 ${d.btnSize} rounded flex items-center justify-center outline-none cursor-pointer mr-1 ${d.editCancel}`}
-                  onSelect={e => { e.preventDefault(); cancelRename(); }}
-                  onTouchStart={() => {}}
-                >
-                  <X className={d.btnIcon} aria-hidden />
-                </RadixDropdownMenu.Item>
-              </>
-            ) : (
-              <>
-                <ManagerNameItem
-                  item={item}
-                  isActive={isActive}
-                  itemSize={itemSize}
-                  itemRender={itemRender}
-                  closeOnSelect={closeOnSelect}
-                  onSelect={onSelect}
-                  d={d}
-                />
-                <RadixDropdownMenu.Item
-                  aria-label={`Rename ${itemName}`}
-                  title={`Rename ${itemName}`}
-                  className={`shrink-0 ${d.btnSize} rounded flex items-center justify-center outline-none cursor-pointer ${isActive ? d.btnActive : d.btnBase}`}
-                  onSelect={e => { e.preventDefault(); startRename(item.id, item.name); }}
-                  onTouchStart={() => {}}
-                  disabled={readOnly}
-                >
-                  <Pencil className={d.btnIcon} aria-hidden />
-                </RadixDropdownMenu.Item>
-                <RadixDropdownMenu.Item
-                  aria-label={`Duplicate ${itemName}`}
-                  title={`Duplicate ${itemName}`}
-                  className={`shrink-0 ${d.btnSize} rounded flex items-center justify-center outline-none cursor-pointer ${isActive ? d.btnActive : d.btnBase}`}
-                  onSelect={e => { e.preventDefault(); const newId = onDuplicate(item.id); if (newId) startRename(newId, `${item.name} Copy`); }}
-                  onTouchStart={() => {}}
-                  disabled={readOnly}
-                >
-                  <CopyPlus className={d.btnIcon} aria-hidden />
-                </RadixDropdownMenu.Item>
-                <RadixDropdownMenu.Item
-                  aria-label={`Delete ${itemName}`}
-                  title={`Delete ${itemName}`}
-                  className={`shrink-0 ${d.btnSize} rounded flex items-center justify-center outline-none cursor-pointer mr-1 ${items.length <= minItems ? d.btnDisabled : isActive ? d.btnDangerActive : d.btnDanger}`}
-                  onSelect={e => { e.preventDefault(); onDelete(item.id); }}
-                  onTouchStart={() => {}}
-                  disabled={readOnly || items.length <= minItems}
-                >
-                  <Trash2 className={d.btnIcon} aria-hidden />
-                </RadixDropdownMenu.Item>
-              </>
+                  {!builtin && (
+                    <>
+                      <RadixDropdownMenu.Item
+                        aria-label={`Rename ${itemName}`}
+                        title={`Rename ${itemName}`}
+                        className={`shrink-0 ${d.btnSize} rounded flex items-center justify-center outline-none cursor-pointer ${isActive ? d.btnActive : d.btnBase}`}
+                        onSelect={e => { e.preventDefault(); startRename(item.id, item.name); }}
+                        onTouchStart={() => {}}
+                        disabled={readOnly}
+                      >
+                        <Pencil className={d.btnIcon} aria-hidden />
+                      </RadixDropdownMenu.Item>
+                      {onDuplicate && (
+                        <RadixDropdownMenu.Item
+                          aria-label={`Duplicate ${itemName}`}
+                          title={`Duplicate ${itemName}`}
+                          className={`shrink-0 ${d.btnSize} rounded flex items-center justify-center outline-none cursor-pointer ${isActive ? d.btnActive : d.btnBase}`}
+                          onSelect={e => { e.preventDefault(); const newId = onDuplicate(item.id); if (newId) startRename(newId, `${item.name} Copy`); }}
+                          onTouchStart={() => {}}
+                          disabled={readOnly}
+                        >
+                          <CopyPlus className={d.btnIcon} aria-hidden />
+                        </RadixDropdownMenu.Item>
+                      )}
+                      <RadixDropdownMenu.Item
+                        aria-label={`Delete ${itemName}`}
+                        title={`Delete ${itemName}`}
+                        className={`shrink-0 ${d.btnSize} rounded flex items-center justify-center outline-none cursor-pointer mr-1 ${items.length <= minItems ? d.btnDisabled : isActive ? d.btnDangerActive : d.btnDanger}`}
+                        onSelect={e => { e.preventDefault(); onDelete(item.id); }}
+                        onTouchStart={() => {}}
+                        disabled={readOnly || items.length <= minItems}
+                      >
+                        <Trash2 className={d.btnIcon} aria-hidden />
+                      </RadixDropdownMenu.Item>
+                    </>
+                  )}
+                </>
+              )}
+            </div>
+            {isEditing && renameError && (
+              <p
+                role="alert"
+                data-im-error
+                className="px-3 pb-1 text-[10px] leading-tight text-[color:var(--ui-danger-text)]"
+              >
+                {renameError}
+              </p>
             )}
-          </div>
+          </React.Fragment>
         );
       })}
       </div>

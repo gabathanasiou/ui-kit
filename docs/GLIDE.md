@@ -549,23 +549,36 @@ purple hue under the selection wash, default cells keep the opaque
   field cannot be hidden; a corrupted empty layout falls back to the default.
   Presets store visibility/order/frozen + width snapshots locally, outside
   project data, undo and sync.
-- **Merged Columns page (RM-433)**: ONE **Columns** page inside Manage columns…
-  merges the old Columns checklist and Order tab into the Order interface:
-  grouped **Always** (locked) / **Frozen** (identity) / **Columns** zones, grip
-  drag (ArrowUp/Down keyboard + Escape cancel, no visible up/down buttons), and
-  a visibility checkbox on every non-locked row. Hidden fields stay listed
-  muted **in place** in the same order (they reorder in the rest zone too);
-  check/uncheck shows or hides a row where it sits. Locked/pinned rows have no
-  grip, no checkbox and stay fixed leading. Search filters every field including
-  hidden matches (hidden rows are already inline, so the old **Reveal** /
-  **Reveal hidden matches** flow is gone; `revealGlideColumns`/`revealColumns`
-  stay exported for API compatibility); Show all columns stays. Visibility
-  changes have no local undo — layouts remain personal local preferences
-  outside project data/undo/sync. The **Presets** tab is list-only (apply /
-  rename / delete); the **Save current layout as…** form lives on the Columns
-  page, always available while that tab is open. View menu item and dialog
-  title match as **Manage columns…**. `remapGlideSpan` maps host merged spans
-  into the visible order.
+- **Merged Columns page (RM-433)**: ONE **Columns** dialog (title `Columns`,
+  opened by View → Manage columns…) with grouped **Always** (locked) /
+  **Frozen** (identity) / **Columns** zones, grip drag (ArrowUp/Down keyboard +
+  Escape cancel, no visible up/down buttons), and a visibility checkbox on
+  every non-locked row. Hidden fields stay listed muted **in place** in the
+  same order (they reorder in the rest zone too); check/uncheck shows or hides
+  a row where it sits. Locked/pinned rows have no grip, no checkbox and stay
+  fixed leading. Search filters every field including hidden matches (hidden
+  rows are already inline, so the old **Reveal** / **Reveal hidden matches**
+  flow is gone; `revealGlideColumns`/`revealColumns` stay exported for API
+  compatibility); Show all columns / Reset order / Reset widths are compact
+  reset actions. Visibility changes have no local undo — layouts remain
+  personal local preferences outside project data/undo/sync.
+  `remapGlideSpan` maps host merged spans into the visible order.
+- **One-list Columns dialog (RM-441)**: no Presets tab and no always-visible
+  save form. A compact **View** row holds the current-view trigger (kit
+  `ItemManagerDropdown`): its label reads **All columns** only when the
+  resolved layout is actually All, **Custom** when no preset matches, else the
+  active preset's name. The manager lists built-in All + host built-ins +
+  personal presets in one order; built-ins are selectable only (no rename /
+  delete / duplicate controls). Personal views are created from the current
+  layout via compact inline naming (`model.savePreset`), renamed/deleted in the
+  same manager; reserved built-in and duplicate names are refused inline (no
+  accidental overwrite) and duplicate is omitted (no fake action). View →
+  **Column views** quick-apply uses the same `resolveGlideCurrentView` preset
+  list and active check. Item manager primitive support:
+  `ItemManagerItem.builtin` hides row actions, `onDuplicate` is optional, and
+  `onRename` returning a string shows an inline alert and keeps the editor
+  open.
 - **Playground**: `#glide` → `glide-column-view-demo` (locked + identity +
-  normal fields; merged Columns page, hidden rows, drag/keyboard/Escape, Save
-  as, list-only Presets tab).
+  normal fields + host built-in Essential; single Columns dialog, View-row
+  item manager create/rename/delete/validation, Column views submenu, hidden
+  rows, drag/keyboard/Escape, reset actions).

@@ -1,6 +1,6 @@
 "use client";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Lock, Pin, PinOff, Search, X } from 'lucide-react';
+import { Eye, Lock, Pin, PinOff, RotateCcw, Search, X } from 'lucide-react';
 import Button from '../Button';
 import Checkbox from '../Checkbox';
 import DragGrip from '../DragGrip';
@@ -18,22 +18,15 @@ import {
 import { searchGlideColumns } from './columnStore';
 
 /**
- * The merged Columns page of the Manage columns… dialog (RM-433): ALL columns
- * (hidden ones included) in grouped Always / Frozen / Columns zones, with the
- * Order interface's grip drag (ArrowUp/Down keyboard + Escape cancel) plus a
- * visibility checkbox on every non-locked row and the "Save current layout as…"
- * form. The Presets tab only lists presets (apply / rename / delete).
+ * The single Columns page of the Columns dialog (RM-441): search + reset
+ * actions over ALL columns (hidden ones included) in grouped Always / Frozen /
+ * Columns zones, with grip drag (ArrowUp/Down keyboard + Escape cancel), a
+ * visibility checkbox on every non-locked row and the identity freeze toggle.
  */
 export interface GlideColumnOrderPanelProps {
   model: GlideColumnViewModel;
-  panelId: string;
-  labelledBy: string;
   query: string;
   onQueryChange: (value: string) => void;
-  presetName: string;
-  onPresetNameChange: (value: string) => void;
-  presetError: string | null;
-  onSavePreset: () => void;
 }
 
 interface PendingFallback {
@@ -49,20 +42,15 @@ interface PendingFallback {
 
 export function GlideColumnOrderPanel({
   model,
-  panelId,
-  labelledBy,
   query,
   onQueryChange,
-  presetName,
-  onPresetNameChange,
-  presetError,
-  onSavePreset,
 }: GlideColumnOrderPanelProps) {
   const { resolved, moveColumn, reorderColumn } = model;
   const searchRef = useRef<HTMLInputElement>(null);
   const lockedSet = useMemo(() => new Set(resolved.lockedKeys), [resolved.lockedKeys]);
   const frozenSet = useMemo(() => new Set(resolved.frozenKeys), [resolved.frozenKeys]);
   const visibleCount = resolved.visibleKeys.length;
+  const hiddenCount = resolved.hiddenCount;
 
   const zones = useMemo<GlideColumnZoneGroup[]>(() => glideColumnZones(resolved), [resolved]);
   const filteredZones = useMemo(() => {
@@ -153,16 +141,7 @@ export function GlideColumnOrderPanel({
   });
 
   return (
-    <div
-      role="tabpanel"
-      id={panelId}
-      aria-labelledby={labelledBy}
-      className="space-y-3"
-    >
-      <p className="text-[11px] text-[color:var(--ui-text-muted)]">
-        Drag the grip to reorder within a zone, or focus it and press ↑/↓. Check a column to show it; hidden columns stay listed here in place. Escape cancels a drag.
-      </p>
-
+    <div className="space-y-3" data-glide-column-panel>
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative min-w-[180px] flex-1">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[color:var(--ui-text-faint)]" aria-hidden />
@@ -185,55 +164,45 @@ export function GlideColumnOrderPanel({
               onClick={() => { onQueryChange(''); searchRef.current?.focus(); }}
               className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-[color:var(--ui-text-faint)] hover:text-[color:var(--ui-text-strong)] cursor-pointer"
             >
-              <X className="w-3.5 h-3.5" />
+              <X className="w-3.5 h-3.5" aria-hidden />
             </button>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-1" data-glide-reset-actions>
+          <Button
+            variant="subtle"
+            size="minimal"
+            onClick={() => model.showAll()}
+            disabled={hiddenCount === 0 && resolved.layout.mode === 'all'}
+            icon={<Eye className="w-3.5 h-3.5 shrink-0" aria-hidden />}
+          >
+            Show all columns
+          </Button>
+          <Button
+            variant="subtle"
+            size="minimal"
+            onClick={() => model.resetOrder()}
+            icon={<RotateCcw className="w-3.5 h-3.5 shrink-0" aria-hidden />}
+          >
+            Reset order
+          </Button>
+          {model.canResetWidths && (
+            <Button
+              variant="subtle"
+              size="minimal"
+              onClick={() => model.resetWidths()}
+              icon={<RotateCcw className="w-3.5 h-3.5 shrink-0" aria-hidden />}
+            >
+              Reset widths
+            </Button>
           )}
         </div>
       </div>
 
-      {/* Save current layout as… lives on the Columns page (accessible whenever
-          the tab is open); Presets stays list-only. */}
-      <div className="rounded-md border border-[color:var(--ui-border)] bg-[var(--ui-card-band)] p-2.5 space-y-2" data-glide-save-preset>
-        <div className="flex flex-wrap items-end gap-2">
-          <label className="min-w-[180px] flex-1">
-            <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-[color:var(--ui-text-faint)]">
-              Save current layout as…
-            </span>
-            <input
-              type="text"
-              value={presetName}
-              onChange={e => onPresetNameChange(e.target.value)}
-              onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); onSavePreset(); } }}
-              placeholder="e.g. Essential columns"
-              aria-label="Preset name"
-              className={`w-full ${inputCls('sm')}`}
-              data-glide-preset-name
-            />
-          </label>
-          <Button
-            variant="solid"
-            onClick={onSavePreset}
-            disabled={!presetName.trim()}
-            icon={<Check className="w-3.5 h-3.5 shrink-0" />}
-          >
-            Save preset
-          </Button>
-        </div>
-        {presetError && (
-          <p
-            role="alert"
-            data-glide-preset-error
-            className="text-[11px] text-[color:var(--ui-danger-text)]"
-          >
-            {presetError}
-          </p>
-        )}
-        <p className="text-[11px] text-[color:var(--ui-text-muted)]">
-          Presets are personal to you and this grid (this project), stored locally — outside project history and sync. Saving with an existing preset name updates it. Widths are captured with the column layout.
-        </p>
-      </div>
-
-      <div className="max-h-[min(46vh,440px)] overflow-y-auto rounded-md border border-[color:var(--ui-border)] divide-y divide-[color:var(--ui-border)]" data-glide-column-list>
+      <div
+        className="max-h-[min(46vh,440px)] overflow-y-auto rounded-[var(--ui-radius-input)] border border-[color:var(--ui-border)] divide-y divide-[color:var(--ui-border)]"
+        data-glide-column-list
+      >
         {filteredZones.length === 0 ? (
           <p className="px-3 py-6 text-center text-xs text-[color:var(--ui-text-muted)]" data-glide-column-search-empty>
             {query.trim() ? `No columns match “${query.trim()}”.` : 'No columns.'}
@@ -327,7 +296,7 @@ export function GlideColumnOrderPanel({
                   )}
                   {locked ? (
                     <span className="inline-flex shrink-0 items-center gap-1 text-[10px] text-[color:var(--ui-text-faint)]">
-                      <Lock className="w-3 h-3" /> Pinned
+                      <Lock className="w-3 h-3" aria-hidden /> Pinned
                     </span>
                   ) : item.spec.identity && (
                     <Button
@@ -340,7 +309,7 @@ export function GlideColumnOrderPanel({
                       aria-label={frozen ? `Unfreeze ${label}` : `Freeze ${label}`}
                       title={frozen ? `Unfreeze ${label}` : `Freeze ${label}`}
                     >
-                      {frozen ? <PinOff className="w-3.5 h-3.5" /> : <Pin className="w-3.5 h-3.5" />}
+                      {frozen ? <PinOff className="w-3.5 h-3.5" aria-hidden /> : <Pin className="w-3.5 h-3.5" aria-hidden />}
                     </Button>
                   )}
                 </div>

@@ -6,9 +6,8 @@ import DropdownMenu, { getDropdownClasses, useDropdownTheme, type DropdownTheme 
 import DropdownItem from '../DropdownItem';
 import DropdownSubmenu from '../DropdownSubmenu';
 import { useKitTheme } from '../ThemeScope';
-import { ALL_COLUMNS_PRESET_ID, type GlideColumnViewModel } from './columns';
-import { presetListFor } from './columnStore';
-import { GlideColumnManagerDialog } from './ColumnManager';
+import type { GlideColumnViewModel } from './columns';
+import { GlideColumnManagerDialog, resolveGlideCurrentView } from './ColumnManager';
 
 /**
  * The shared View menu trigger + dropdown (roadmap 402): Manage columns… with
@@ -61,10 +60,14 @@ export function GlideViewMenu({
   const [open, setOpen] = useState(false);
   const [managerOpen, setManagerOpen] = useState(false);
   const menuWrapRef = useRef<HTMLSpanElement>(null);
-  const { resolved, presets, activePresetId, canResetWidths } = model;
+  const { resolved, canResetWidths } = model;
   const hiddenCount = resolved.hiddenCount;
-  const presetsAll = useMemo(() => presetListFor(presets), [presets]);
-  const activeId = activePresetId ?? (resolved.layout.mode === 'all' ? ALL_COLUMNS_PRESET_ID : null);
+  const current = useMemo(
+    () => resolveGlideCurrentView(model),
+    [model.resolved, model.presets, model.activePresetId],
+  );
+  const presetsAll = current.presets;
+  const activeId = current.activeId;
   const hiddenBadge = hiddenCount > 0 ? (
     <span
       data-glide-hidden-count

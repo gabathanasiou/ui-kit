@@ -19,6 +19,7 @@ import {
   snapshotGlideColumnLayout,
   toggleGlideColumn,
   type GlideColumnLayout,
+  type GlideColumnPreset,
   type GlideColumnSpec,
   type GlideColumnStore,
   type GlideColumnViewModel,
@@ -39,6 +40,20 @@ const SPECS: GlideColumnSpec[] = [
   { key: 'cast', label: 'Cast', group: 'Elements', defaultWidth: 160 },
   { key: 'props', label: 'Props', group: 'Elements', defaultWidth: 150 },
   { key: 'notes', label: 'Notes', group: 'Notes', defaultWidth: 220 },
+];
+
+const DEMO_BUILTINS: GlideColumnPreset[] = [
+  {
+    id: 'builtin-essential',
+    name: 'Essential',
+    builtin: true,
+    layout: resolveGlideColumns(SPECS, {
+      mode: 'custom',
+      order: ['id', 'scene', 'description', 'set', 'cast', 'props', 'notes'],
+      visible: ['id', 'scene', 'description', 'set'],
+      frozen: [],
+    }).layout,
+  },
 ];
 
 const ROWS: Record<string, string>[] = [
@@ -108,6 +123,8 @@ export const ColumnViewDemo: React.FC = () => {
   const savePreset = useCallback((name: string) => {
     const cleaned = name.trim();
     if (!cleaned) return;
+    if (cleaned.toLowerCase() === 'all columns') return;
+    if (DEMO_BUILTINS.some(preset => preset.name.trim().toLowerCase() === cleaned.toLowerCase())) return;
     const snapshot = snapshotGlideColumnLayout(resolved, widths);
     const existing = store.presets.find(p => p.name.trim().toLowerCase() === cleaned.toLowerCase());
     const id = existing?.id ?? newPresetId();
@@ -126,18 +143,26 @@ export const ColumnViewDemo: React.FC = () => {
   }, []);
 
   const applyPreset = useCallback((id: string) => {
+    const builtin = DEMO_BUILTINS.find(p => p.id === id);
+    if (builtin) {
+      setWidths({});
+      commitLayout(builtin.layout, builtin.id);
+      return;
+    }
     const preset = store.presets.find(p => p.id === id);
     if (preset) {
       const snapshotWidths = glidePresetWidths(preset);
       if (snapshotWidths) setWidths({ ...snapshotWidths });
     }
     setStore(prev => applyGlideColumnPreset(prev, id, SPECS));
-  }, [store.presets]);
+  }, [commitLayout, store.presets]);
+
+  const presets = useMemo(() => [...DEMO_BUILTINS, ...store.presets], [store.presets]);
 
   const model = useMemo<GlideColumnViewModel>(() => ({
     specs: resolved.specs,
     resolved,
-    presets: store.presets,
+    presets,
     activePresetId,
     canResetWidths: true,
     toggleColumn,
@@ -153,7 +178,7 @@ export const ColumnViewDemo: React.FC = () => {
     deletePreset,
     applyPreset,
   }), [
-    resolved, store.presets, activePresetId,
+    resolved, presets, activePresetId,
     toggleColumn, revealColumns, showAll, moveColumn, reorderColumn, setFrozen,
     resetOrder, resetWidths, savePreset, renamePreset, deletePreset, applyPreset,
   ]);
@@ -205,11 +230,11 @@ export const ColumnViewDemo: React.FC = () => {
         </table>
       </div>
       <p className="text-[11px] text-[color:var(--ui-text-faint)]">
-        Open <strong>View</strong> → <strong>Manage columns…</strong>: one Columns page lists every field in grouped
-        Always / Frozen / Columns zones (hidden rows stay muted in place), with visibility checkboxes, grip drag
-        reorder, freeze identity columns (Scene # / Description), search, Show all columns, and Save current layout as….
-        Presets apply, rename and delete from the Presets tab. Built-in <strong>All columns</strong> is always first and
-        includes newly added fields.
+        Open <strong>View</strong> → <strong>Column views</strong> to quick-apply a view, or <strong>Manage columns…</strong>
+        for the single <strong>Columns</strong> dialog. Its compact <strong>View</strong> row opens the shared item manager:
+        select a built-in or personal view, create a personal view from the current layout, rename or delete personal
+        views. Built-ins (<strong>All columns</strong>, <strong>Essential</strong>) are selectable only. The list keeps
+        search, grip reorder, visibility checkboxes, freeze toggles and accessible reset actions.
       </p>
     </div>
   );

@@ -383,23 +383,28 @@ import {
   align?, presenceAnchor?, label?, testId? })` renders the standard View
   trigger + dropdown (**Manage columns…** + hidden count, Show all columns,
   Reset order & widths, the `Column views` kit `DropdownSubmenu` holding
-  built-in All + personal presets, then `extraItems` after a divider for
-  zoom/scroll rows) and owns the dialog. The outer trigger label stays stable
-  (`View columns` / visible text `View` + hidden badge) regardless of the
-  active preset. `GlideColumnManagerDialog({ open, onClose, model })` is titled
-  **Manage columns…** and has two tabs: **Columns** (the merged page: grouped
-  Always / Frozen / Columns zones, hidden rows muted in place, visibility
-  checkbox on every non-locked row, no up/down arrow buttons, **grip drag** via
-  the shared `DragGrip` + `useVerticalDragReorder` — 4px activation, same-zone
-  drops only, locked rows have no grip/checkbox, single commit via
-  `reorderColumn` on drop, `touchAction: none` on the grip only so touch
-  scrolling elsewhere works, ArrowUp/ArrowDown on the focused grip as the
-  keyboard alternative, Escape cancels — plus search including hidden matches,
-  Show all columns, Reset order/widths, and the **Save current layout as…**
-  form) and **Presets** (list-only: apply / rename / delete; built-in All has
-  no rename/delete). Footer shows the hidden count. `model` is
-  `{ specs, resolved, presets, activePresetId, canResetWidths }` plus
-  `toggleColumn, revealColumns, showAll, moveColumn, reorderColumn?, setFrozen,
-  resetOrder, resetWidths, savePreset, renamePreset, deletePreset, applyPreset`
-  (`revealColumns` remains for compatibility; the manager no longer renders a
-  Reveal flow). Visibility changes have no local undo.
+  built-in All + host built-ins + personal presets, then `extraItems` after a
+  divider for zoom/scroll rows) and owns the dialog. The outer trigger label
+  stays stable (`View columns` / visible text `View` + hidden badge) regardless
+  of the active preset. `GlideColumnManagerDialog({ open, onClose, model })` is
+  titled **Columns** — ONE list, no tabs, no always-visible save form. Its
+  compact **View** row hosts the current-view `ItemManagerDropdown` trigger
+  (`resolveGlideCurrentView(model)` shared with the View menu: **All columns**
+  only when the resolved layout is actually All, **Custom** when unmatched,
+  else the active preset name). Built-ins (`builtin: true`) are selectable but
+  render no rename/delete/duplicate actions; personal views are created from
+  the current layout with compact inline naming, renamed/deleted in the same
+  manager, with reserved/duplicate names refused inline (no overwrite). The
+  list is the merged Columns page: grouped Always / Frozen / Columns zones,
+  hidden rows muted in place, visibility checkbox on every non-locked row,
+  **grip drag** via the shared `DragGrip` + `useVerticalDragReorder` (4px
+  activation, same-zone drops only, locked rows have no grip/checkbox, single
+  commit via `reorderColumn` on drop, ArrowUp/ArrowDown on the focused grip,
+  Escape cancels), search including hidden matches, and compact Show all
+  columns / Reset order / Reset widths actions. Footer shows the hidden count
+  and Done. `model` is `{ specs, resolved, presets, activePresetId,
+  canResetWidths }` plus `toggleColumn, revealColumns, showAll, moveColumn,
+  reorderColumn?, setFrozen, resetOrder, resetWidths, savePreset, renamePreset,
+  deletePreset, applyPreset` (`revealColumns` remains for compatibility; the
+  manager no longer renders a Reveal flow). Visibility changes have no local
+  undo.

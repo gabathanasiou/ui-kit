@@ -117,16 +117,20 @@ Consequences (learned the hard way):
   (`glide-column-view-status`, `glide-column-view-trigger`) is the roadmap
   402 / 433 View menu / **Manage columns…** / preset demo with a live DOM table
   preview (including a locked `ID` column). Presets sit in the `Column views`
-  submenu (RM-433). The dialog has ONE merged **Columns** tab (no Order tab):
-  grouped `[data-glide-zone="locked|frozen|rest"]` headers (Always / Frozen /
-  Columns), rows carrying both `[data-glide-order-row]` and
-  `[data-glide-column-row]` with `data-column-visible`, `[data-drag-grip]` grips
-  (grip drag, ArrowUp/Down keyboard, Escape cancel), locked rows with no
-  grip/checkbox, hidden rows muted in place with a `Hidden` badge, search
-  (`[data-glide-column-search]`) including hidden matches with no Reveal flow,
-  `Show all columns`, and the `[data-glide-save-preset]` form (`[data-glide-preset-name]`
-  + Save preset) always available on that tab. The **Presets** tab is list-only
-  (`[data-glide-preset-row]` apply / rename / delete).
+  submenu (RM-433/RM-441). The **Columns** dialog has no tabs and no save form:
+  its compact View row hosts the current-view trigger
+  (`[data-glide-current-view-trigger]`, `data-glide-current-view`) opening the
+  `ItemManagerDropdown` manager with built-in All + host built-in Essential +
+  personal views (built-ins carry no rename/delete/duplicate actions; New view
+  uses compact inline naming; duplicate is omitted; inline alerts on reserved
+  or duplicate names). The list has grouped `[data-glide-zone="locked|frozen|rest"]`
+  headers (Always / Frozen / Columns), rows carrying both
+  `[data-glide-order-row]` and `[data-glide-column-row]` with
+  `data-column-visible`, `[data-drag-grip]` grips (grip drag, ArrowUp/Down
+  keyboard, Escape cancel), locked rows with no grip/checkbox, hidden rows
+  muted in place with a `Hidden` badge, search (`[data-glide-column-search]`)
+  including hidden matches with no Reveal flow, and compact reset actions
+  (`Show all columns`, `Reset order`, `Reset widths`).
   Painted control cells
   (`kitPickerCell` / `kitGlyphCell` / `kitGlyphGroupCell`) live on the full page
   `#glide-native-cells` — see Full pages. `glide-roles-demo` is the semantic

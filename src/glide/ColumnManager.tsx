@@ -1,24 +1,65 @@
-import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import {
-  Check, Columns3, Eye, Pencil, RotateCcw, Trash2,
-} from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronDown, Columns3 } from 'lucide-react';
 import Modal, { ModalFooter } from '../Modal';
 import ModalFooterButton from '../ModalFooterButton';
 import Button from '../Button';
-import { inputCls } from '../input';
+import { ItemManagerDropdown } from '../DropdownMenu';
+import { useKitTheme } from '../ThemeScope';
 import { ALL_COLUMNS_PRESET_ID, type GlideColumnPreset, type GlideColumnViewModel } from './columns';
 import { glidePresetNameError, presetListFor } from './columnStore';
 import { GlideColumnOrderPanel } from './ColumnOrderPanel';
 
 /**
- * Manage columns… dialog (roadmap 402, RM-433): ONE merged Columns page
- * (grouped Always / Frozen / Columns zones, drag grips, visibility checkboxes,
- * hidden rows listed muted in place, search + Save current layout as…) and a
- * list-only Presets tab (apply / rename / delete). Rendered by
+ * Columns dialog (roadmap 402, RM-433/RM-441): ONE list with a compact
+ * View row — the current view trigger opens the shared `ItemManagerDropdown`
+ * for selecting built-in/personal views and managing personal ones (create
+ * from the current layout, inline rename, delete). Built-ins are protected
+ * (selectable only; no rename/delete/duplicate actions). The list below owns
+ * search, reset actions, zones, visibility, freeze and grip drag. Rendered by
  * `GlideViewMenu`; hosts can also mount it alone.
  */
 
-type ManagerTab = 'columns' | 'presets';
+export interface GlideCurrentColumnView {
+  /** Built-in All + host built-ins + personal presets, in display order. */
+  presets: GlideColumnPreset[];
+  /** The matched preset id, or null when the live layout matches none. */
+  activeId: string | null;
+  /** The current view trigger label (`All columns`, custom name, or `Custom`). */
+  label: string;
+}
+
+/**
+ * One shared current-view read for the dialog trigger and the View menu's
+ * `Column views` quick-apply submenu: All columns reads active only when the
+ * resolved layout is actually All (a stale pointer never wins), a real preset
+ * shows its name, and an unmatched layout reads `Custom`.
+ */
+export function resolveGlideCurrentView(
+  model: Pick<GlideColumnViewModel, 'resolved' | 'presets' | 'activePresetId'>,
+): GlideCurrentColumnView {
+  const presets = presetListFor(model.presets);
+  const layout = model.resolved.layout;
+  let activeId = model.activePresetId ?? null;
+  if (activeId === ALL_COLUMNS_PRESET_ID && layout.mode !== 'all') activeId = null;
+  if (activeId === null && layout.mode === 'all') activeId = ALL_COLUMNS_PRESET_ID;
+  const active = activeId ? presets.find(preset => preset.id === activeId) ?? null : null;
+  if (!active) return { presets, activeId: null, label: 'Custom' };
+  return { presets, activeId: active.id, label: active.name };
+}
+
+function validateViewName(
+  name: string,
+  presets: readonly GlideColumnPreset[],
+  excludeId: string | null,
+): string | null {
+  const trimmed = name.trim();
+  const lower = trimmed.toLowerCase();
+  const builtin = presets.find(preset => preset.builtin && preset.name.trim().toLowerCase() === lower);
+  if (builtin && builtin.id !== ALL_COLUMNS_PRESET_ID) {
+    return `“${builtin.name}” is reserved for the built-in view.`;
+  }
+  return glidePresetNameError(trimmed, presets, { excludeId });
+}
 
 export interface GlideColumnManagerDialogProps {
   open: boolean;
@@ -30,83 +71,73 @@ export interface GlideColumnManagerDialogProps {
 }
 
 export function GlideColumnManagerDialog({ open, onClose, model, theme }: GlideColumnManagerDialogProps) {
+  const kit = useKitTheme();
+  const dropdownTheme = theme ?? kit?.mode ?? 'dark';
   const { specs, resolved, presets, activePresetId, canResetWidths } = model;
-  const [tab, setTab] = useState<ManagerTab>('columns');
   const [query, setQuery] = useState('');
-  const [saveName, setSaveName] = useState('');
-  const [saveError, setSaveError] = useState<string | null>(null);
-  const [renamingId, setRenamingId] = useState<string | null>(null);
-  const [renameValue, setRenameValue] = useState('');
-  const [renameError, setRenameError] = useState<string | null>(null);
-  const tabRefs = useRef<Record<ManagerTab, HTMLButtonElement | null>>({ columns: null, presets: null });
-  const tabsId = useId();
-  const activeId = activePresetId ?? (resolved.layout.mode === 'all' ? ALL_COLUMNS_PRESET_ID : null);
-  const presetsAll = useMemo(() => presetListFor(presets), [presets]);
+  const [viewMenuOpen, setViewMenuOpen] = useState(false);
+  const draftIdRef = useRef<string | null>(null);
+  const draftSeqRef = useRef(0);
+  const current = useMemo(
+    () => resolveGlideCurrentView(model),
+    [model.resolved, model.presets, model.activePresetId],
+  );
   const hiddenCount = resolved.hiddenCount;
   const visibleCount = resolved.visibleKeys.length;
+  const managerItems = useMemo(
+    () => current.presets.map(preset => ({
+      id: preset.id,
+      name: preset.name,
+      builtin: !!preset.builtin,
+    })),
+    [current.presets],
+  );
 
   useEffect(() => {
     if (!open) return;
-    setTab('columns');
     setQuery('');
-    setSaveName('');
-    setSaveError(null);
-    setRenamingId(null);
-    setRenameValue('');
-    setRenameError(null);
+    setViewMenuOpen(false);
+    draftIdRef.current = null;
   }, [open]);
 
-  const tabs: { id: ManagerTab; label: string }[] = [
-    { id: 'columns', label: 'Columns' },
-    { id: 'presets', label: 'Presets' },
-  ];
-  const onTabKeyDown = useCallback((e: React.KeyboardEvent, index: number) => {
-    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft' && e.key !== 'Home' && e.key !== 'End') return;
-    e.preventDefault();
-    let next = index;
-    if (e.key === 'ArrowRight') next = (index + 1) % tabs.length;
-    else if (e.key === 'ArrowLeft') next = (index - 1 + tabs.length) % tabs.length;
-    else if (e.key === 'Home') next = 0;
-    else next = tabs.length - 1;
-    const id = tabs[next].id;
-    setTab(id);
-    tabRefs.current[id]?.focus();
-  }, [tabs.length]);
-
-  const savePreset = useCallback(() => {
-    const name = saveName.trim();
-    const error = glidePresetNameError(name, presets, { allowExistingUpdate: true });
-    if (error) {
-      setSaveError(error);
-      return;
-    }
-    model.savePreset(name);
-    setSaveError(null);
-    setSaveName('');
-  }, [model, presets, saveName]);
-
-  const startRename = useCallback((preset: GlideColumnPreset) => {
-    setRenameError(null);
-    setRenamingId(preset.id);
-    setRenameValue(preset.name);
+  const onViewMenuOpenChange = useCallback((nextOpen: boolean) => {
+    setViewMenuOpen(nextOpen);
+    if (!nextOpen) draftIdRef.current = null;
   }, []);
-  const cancelRename = useCallback(() => {
-    setRenamingId(null);
-    setRenameValue('');
-    setRenameError(null);
+
+  const selectView = useCallback((id: string) => {
+    model.applyPreset(id);
+  }, [model]);
+
+  const createView = useCallback(() => {
+    draftSeqRef.current += 1;
+    const id = `draft-view-${Date.now().toString(36)}-${draftSeqRef.current}`;
+    draftIdRef.current = id;
+    return id;
   }, []);
-  const commitRename = useCallback(() => {
-    if (!renamingId) return;
-    const valid = glidePresetNameError(renameValue, presets, { excludeId: renamingId });
-    if (valid) {
-      setRenameError(valid);
-      return;
+
+  const renameView = useCallback((id: string, name: string) => {
+    const target = current.presets.find(preset => preset.id === id);
+    if (target && (target.builtin || target.id === ALL_COLUMNS_PRESET_ID)) {
+      return 'Built-in views cannot be renamed.';
     }
-    model.renamePreset(renamingId, renameValue.trim());
-    setRenameError(null);
-    setRenamingId(null);
-    setRenameValue('');
-  }, [model, presets, renameValue, renamingId]);
+    const isDraft = id === draftIdRef.current && !target;
+    const error = validateViewName(name, current.presets, isDraft ? null : id);
+    if (error) return error;
+    if (isDraft) {
+      draftIdRef.current = null;
+      model.savePreset(name.trim());
+    } else {
+      model.renamePreset(id, name.trim());
+    }
+    return undefined;
+  }, [current.presets, model]);
+
+  const deleteView = useCallback((id: string) => {
+    const target = current.presets.find(preset => preset.id === id);
+    if (!target || target.builtin || id === ALL_COLUMNS_PRESET_ID) return;
+    model.deletePreset(id);
+  }, [current.presets, model]);
 
   const footer = (
     <ModalFooter>
@@ -122,200 +153,56 @@ export function GlideColumnManagerDialog({ open, onClose, model, theme }: GlideC
     </ModalFooter>
   );
 
+  const viewTrigger = (
+    <Button
+      variant="subtle"
+      size="minimal"
+      theme={dropdownTheme}
+      data-glide-current-view-trigger
+      data-glide-current-view={current.activeId ?? 'custom'}
+      aria-label={`Current view: ${current.label}`}
+      title="Column views"
+    >
+      <span className="max-w-[220px] truncate">{current.label}</span>
+      <ChevronDown className="w-3 h-3 shrink-0 text-[color:var(--ui-text-faint)]" aria-hidden />
+    </Button>
+  );
+
   return (
     <Modal
       open={open}
       onClose={onClose}
-      title="Manage columns…"
+      title="Columns"
       icon={<Columns3 className="w-4 h-4" />}
-      width="max-w-[720px]"
+      width="max-w-[640px]"
       theme={theme}
       footer={footer}
     >
-      <div className="p-4 sm:p-5 space-y-3" data-glide-column-manager data-glide-manager-tab={tab}>
-        {/* Columns page actions (kept off the list-only Presets tab) */}
-        {tab === 'columns' && (
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              variant="outline"
-              onClick={() => model.showAll()}
-              disabled={hiddenCount === 0 && resolved.layout.mode === 'all'}
-              icon={<Eye className="w-3.5 h-3.5 shrink-0" />}
-            >
-              Show all columns
-            </Button>
-            <Button
-              variant="outline"
-              onClick={() => model.resetOrder()}
-              icon={<RotateCcw className="w-3.5 h-3.5 shrink-0" />}
-            >
-              Reset order
-            </Button>
-            {canResetWidths && (
-              <Button
-                variant="outline"
-                onClick={() => model.resetWidths()}
-                icon={<RotateCcw className="w-3.5 h-3.5 shrink-0" />}
-              >
-                Reset widths
-              </Button>
-            )}
-          </div>
-        )}
-
-        {/* Tablist: ONE Columns page (Columns + Order merged) and Presets */}
-        <div
-          role="tablist"
-          aria-label="Column settings"
-          className="flex items-center gap-1 border-b border-[color:var(--ui-border)] pb-1"
-        >
-          {tabs.map((t, index) => {
-            const selected = tab === t.id;
-            return (
-              <button
-                key={t.id}
-                ref={node => { tabRefs.current[t.id] = node; }}
-                type="button"
-                role="tab"
-                id={`${tabsId}-tab-${t.id}`}
-                aria-selected={selected}
-                aria-controls={`${tabsId}-panel-${t.id}`}
-                tabIndex={selected ? 0 : -1}
-                onClick={() => setTab(t.id)}
-                onKeyDown={e => onTabKeyDown(e, index)}
-                className={`rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--ui-accent-focus)] ${
-                  selected
-                    ? 'bg-[var(--ui-item-active-bg)] text-[color:var(--ui-text-strong)]'
-                    : 'text-[color:var(--ui-text-muted)] hover:bg-[var(--ui-item-hover-bg)] hover:text-[color:var(--ui-text-strong)]'
-                }`}
-              >
-                {t.label}
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Columns page: merged list (search, visibility, order, save-as) */}
-        {tab === 'columns' && (
-          <GlideColumnOrderPanel
-            model={model}
-            panelId={`${tabsId}-panel-columns`}
-            labelledBy={`${tabsId}-tab-columns`}
-            query={query}
-            onQueryChange={setQuery}
-            presetName={saveName}
-            onPresetNameChange={value => { setSaveName(value); if (saveError) setSaveError(null); }}
-            presetError={saveError}
-            onSavePreset={savePreset}
+      <div className="p-4 sm:p-5 space-y-3" data-glide-column-manager>
+        <div className="flex flex-wrap items-center gap-2" data-glide-manager-view>
+          <span className="text-xs font-medium text-[color:var(--ui-text-muted)]">View</span>
+          <ItemManagerDropdown
+            open={viewMenuOpen}
+            onClose={onViewMenuOpenChange}
+            items={managerItems}
+            activeId={current.activeId ?? ''}
+            onSelect={selectView}
+            onRename={renameView}
+            onDelete={deleteView}
+            onCreate={createView}
+            closeOnSelect
+            theme={dropdownTheme}
+            label="view"
+            header="Column views"
+            itemLabel="view"
+            trigger={viewTrigger}
           />
-        )}
-
-        {/* Presets tab: list only (apply / rename / delete) */}
-        {tab === 'presets' && (
-          <div
-            role="tabpanel"
-            id={`${tabsId}-panel-presets`}
-            aria-labelledby={`${tabsId}-tab-presets`}
-            className="space-y-3"
-          >
-            {renameError && (
-              <p
-                role="alert"
-                data-glide-preset-error
-                className="text-[11px] text-[color:var(--ui-danger-text)]"
-              >
-                {renameError}
-              </p>
-            )}
-            <div className="rounded-md border border-[color:var(--ui-border)] divide-y divide-[color:var(--ui-border)]">
-              {presetsAll.map(preset => {
-                const active = activeId === preset.id;
-                const editing = renamingId === preset.id;
-                const builtin = !!preset.builtin;
-                return (
-                  <div
-                    key={preset.id}
-                    data-glide-preset-row={preset.id}
-                    data-preset-active={active ? 'true' : 'false'}
-                    className="flex flex-wrap items-center gap-2 px-3 py-2 text-xs"
-                  >
-                    {editing ? (
-                      <>
-                        <input
-                          type="text"
-                          value={renameValue}
-                          onChange={e => { setRenameValue(e.target.value); if (renameError) setRenameError(null); }}
-                          onKeyDown={e => {
-                            if (e.key === 'Enter') { e.preventDefault(); commitRename(); }
-                            if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancelRename(); }
-                          }}
-                          aria-label={`Rename ${preset.name}`}
-                          className={`min-w-[140px] flex-1 ${inputCls('sm')}`}
-                          autoFocus
-                        />
-                        <Button variant="solid" size="minimal" onClick={commitRename} disabled={!renameValue.trim()}>
-                          Save
-                        </Button>
-                        <Button variant="subtle" size="minimal" onClick={cancelRename}>
-                          Cancel
-                        </Button>
-                      </>
-                    ) : (
-                      <>
-                        <span className="flex min-w-0 flex-1 items-center gap-1.5">
-                          <span className="truncate font-medium text-[color:var(--ui-text-strong)]">{preset.name}</span>
-                          {builtin && (
-                            <span className="shrink-0 rounded border border-[color:var(--ui-border)] px-1 py-0.5 text-[9px] uppercase tracking-wide text-[color:var(--ui-text-faint)]">
-                              Built-in
-                            </span>
-                          )}
-                          {active && (
-                            <span className="shrink-0 rounded bg-[var(--ui-item-active-bg)] px-1 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-[color:var(--ui-text-strong)]">
-                              Active
-                            </span>
-                          )}
-                        </span>
-                        <Button
-                          variant={active ? 'subtle' : 'outline'}
-                          size="minimal"
-                          onClick={() => model.applyPreset(preset.id)}
-                          disabled={active}
-                          icon={active ? <Check className="w-3.5 h-3.5 shrink-0" /> : undefined}
-                        >
-                          {active ? 'Applied' : 'Apply'}
-                        </Button>
-                        {!builtin && (
-                          <>
-                            <Button
-                              variant="subtle"
-                              size="minimal"
-                              iconOnly
-                              onClick={() => startRename(preset)}
-                              aria-label={`Rename ${preset.name}`}
-                              title={`Rename ${preset.name}`}
-                            >
-                              <Pencil className="w-3.5 h-3.5" />
-                            </Button>
-                            <Button
-                              variant="danger-ghost"
-                              size="minimal"
-                              iconOnly
-                              onClick={() => model.deletePreset(preset.id)}
-                              aria-label={`Delete ${preset.name}`}
-                              title={`Delete ${preset.name}`}
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </Button>
-                          </>
-                        )}
-                      </>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        )}
+        </div>
+        <GlideColumnOrderPanel
+          model={model}
+          query={query}
+          onQueryChange={setQuery}
+        />
       </div>
     </Modal>
   );

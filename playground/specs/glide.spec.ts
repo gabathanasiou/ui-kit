@@ -323,13 +323,15 @@ test.describe('Glide data grid', () => {
 
     await viewButton.click();
     await page.getByRole('menuitem', { name: 'Manage columns…' }).click();
-    const dialog = page.getByRole('dialog').filter({ hasText: 'Manage columns' });
+    const dialog = page.getByRole('dialog', { name: 'Columns' });
     await expect(dialog).toBeVisible();
-    // ONE Columns page + Presets; the old Order tab is gone.
-    await expect(dialog.getByRole('tab')).toHaveCount(2);
-    await expect(dialog.getByRole('tab', { name: 'Columns' })).toHaveAttribute('aria-selected', 'true');
-    await expect(dialog.getByRole('tab', { name: 'Presets' })).toBeVisible();
-    await expect(dialog.getByRole('tab', { name: 'Order' })).toHaveCount(0);
+    // ONE Columns dialog: no tabs, no always-visible save-preset form.
+    await expect(dialog.getByRole('tab')).toHaveCount(0);
+    await expect(dialog.locator('[data-glide-save-preset]')).toHaveCount(0);
+    await expect(dialog.locator('[data-glide-preset-name]')).toHaveCount(0);
+    // Calm compact View row with the current-view trigger (actually active All).
+    await expect(dialog.locator('[data-glide-manager-view]')).toContainText('View');
+    await expect(dialog.getByRole('button', { name: 'Current view: All columns' })).toBeVisible();
     const order = async () => dialog.locator('[data-glide-order-row]').evaluateAll(els => els.map(el => el.getAttribute('data-glide-order-row')));
     await expect.poll(order).toEqual(['id', 'scene', 'description', 'set', 'cast', 'props', 'notes']);
 
@@ -428,60 +430,128 @@ test.describe('Glide data grid', () => {
     await expect.poll(order).toEqual(['id', 'description', 'notes', 'cast', 'scene', 'props', 'set']);
   });
 
-  test('column manager: Save current layout as lives on Columns; Presets tab is list-only', async ({ page }) => {
+  test('column manager: one Columns dialog with ItemManagerDropdown views, protected built-ins and inline validation', async ({ page }) => {
     await page.goto('/#glide');
-    await page.getByRole('button', { name: /^View columns/ }).click();
+    const viewButton = page.getByRole('button', { name: /^View columns/ });
+    await viewButton.click();
     await page.getByRole('menuitem', { name: 'Manage columns…' }).click();
-    const dialog = page.getByRole('dialog').filter({ hasText: 'Manage columns' });
+    const dialog = page.getByRole('dialog', { name: 'Columns' });
     await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole('tab')).toHaveCount(0);
+    await expect(dialog.locator('[data-glide-save-preset]')).toHaveCount(0);
+    await expect(dialog.locator('[data-glide-preset-name]')).toHaveCount(0);
 
-    // Columns page carries the save preset form, always visible.
-    await expect(dialog.locator('[data-glide-save-preset]')).toBeVisible();
-    await expect(dialog.getByText('Save current layout as…')).toBeVisible();
-    const nameInput = dialog.getByLabel('Preset name');
-    await expect(nameInput).toBeVisible();
-    // Reserved name validation is preserved.
-    await nameInput.fill('All columns');
-    await dialog.getByRole('button', { name: 'Save preset' }).click();
-    await expect(dialog.getByRole('alert')).toContainText('reserved');
-    // Duplicate save updates in place (one personal row), no error.
-    await nameInput.fill('Booking');
-    await dialog.getByRole('button', { name: 'Save preset' }).click();
-    await expect(nameInput).toHaveValue('');
-    await nameInput.fill('booking');
-    await dialog.getByRole('button', { name: 'Save preset' }).click();
-    await expect(dialog.getByRole('alert')).toHaveCount(0);
+    // Current view trigger reads All columns only while All is actually active.
+    const currentView = dialog.getByRole('button', { name: /^Current view:/ });
+    await expect(currentView).toHaveAccessibleName('Current view: All columns');
+    await currentView.click();
+    const menu = page.getByRole('menu');
+    await expect(menu).toBeVisible();
+    await expect(menu).toContainText('Column views');
+    // Built-ins (kit All + host Essential) are selectable but expose no
+    // rename/duplicate/delete actions (no inert controls).
+    await expect(page.locator('[data-im-row="all"]')).toBeVisible();
+    await expect(page.locator('[data-im-row="builtin-essential"]')).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: /^(Rename|Duplicate|Delete) / })).toHaveCount(0);
 
-    // Presets tab: list + apply/rename/delete only — no save form or layout actions.
-    await dialog.getByRole('tab', { name: 'Presets' }).click();
-    await expect(dialog.getByLabel('Preset name')).toHaveCount(0);
-    await expect(dialog.getByRole('button', { name: 'Save preset' })).toHaveCount(0);
-    await expect(dialog.getByRole('button', { name: 'Show all columns' })).toHaveCount(0);
-    await expect(dialog.locator('[data-glide-preset-row]').filter({ hasText: 'Booking' })).toHaveCount(1);
-    const bookingRow = dialog.locator('[data-glide-preset-row]').filter({ hasText: 'Booking' });
-    await expect(bookingRow.getByRole('button', { name: /^(Apply|Applied)$/ })).toBeVisible();
-    await expect(bookingRow.getByRole('button', { name: 'Rename Booking' })).toBeVisible();
-    await expect(bookingRow.getByRole('button', { name: 'Delete Booking' })).toBeVisible();
-    const builtinRow = dialog.locator('[data-glide-preset-row="all"]');
-    await expect(builtinRow.getByRole('button', { name: /Rename|Delete/ })).toHaveCount(0);
+    // Personal create from the current layout via compact inline naming:
+    // reserved (kit + host built-in) and duplicate names stay in the editor.
+    await page.getByRole('menuitem', { name: 'New view' }).click();
+    const newInput = page.getByRole('textbox', { name: 'Name new view' });
+    await expect(newInput).toBeVisible();
+    await newInput.fill('All columns');
+    await page.getByRole('menuitem', { name: 'Create view' }).click();
+    await expect(page.getByRole('alert')).toContainText('reserved');
+    await expect(newInput).toBeVisible();
+    await newInput.fill('Essential');
+    await page.getByRole('menuitem', { name: 'Create view' }).click();
+    await expect(page.getByRole('alert')).toContainText('reserved');
+    await expect(newInput).toBeVisible();
+    await newInput.fill('Booking');
+    await page.getByRole('menuitem', { name: 'Create view' }).click();
+    await expect(newInput).toHaveCount(0);
+    const bookingRow = page.locator('[data-im-row]').filter({ hasText: 'Booking' });
+    await expect(bookingRow).toHaveCount(1);
+    await expect(bookingRow.getByRole('menuitem', { name: 'Rename Booking' })).toBeVisible();
+    await expect(bookingRow.getByRole('menuitem', { name: 'Delete Booking' })).toBeVisible();
+    // Duplicate is unsupported for column views: no fake duplicate action.
+    await expect(bookingRow.getByRole('menuitem', { name: /^Duplicate / })).toHaveCount(0);
 
-    // Apply works both ways; rename validates the reserved name; valid rename + delete work.
-    await builtinRow.getByRole('button', { name: 'Apply' }).click();
-    await expect(builtinRow).toHaveAttribute('data-preset-active', 'true');
-    await bookingRow.getByRole('button', { name: 'Apply' }).click();
-    await expect(bookingRow).toHaveAttribute('data-preset-active', 'true');
-    await bookingRow.getByRole('button', { name: 'Rename Booking' }).click();
-    const renameInput = dialog.getByLabel('Rename Booking');
+    // Creating with an existing personal name is refused (no accidental overwrite).
+    await page.getByRole('menuitem', { name: 'New view' }).click();
+    const duplicateInput = page.getByRole('textbox', { name: 'Name new view' });
+    await duplicateInput.fill('booking');
+    await page.getByRole('menuitem', { name: 'Create view' }).click();
+    await expect(page.getByRole('alert')).toContainText('already exists');
+    await expect(duplicateInput).toBeVisible();
+    await page.getByRole('menuitem', { name: 'Cancel new view' }).click();
+    await expect(page.locator('[data-im-row]')).toHaveCount(3);
+
+    // Apply the personal view; the trigger shows the active name.
+    await bookingRow.getByRole('menuitem', { name: 'Booking', exact: true }).click();
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    await expect(dialog.getByRole('button', { name: 'Current view: Booking' })).toBeVisible();
+
+    // Rename via the same manager: reserved name rejected inline, valid rename works.
+    await dialog.getByRole('button', { name: 'Current view: Booking' }).click();
+    await page.getByRole('menuitem', { name: 'Rename Booking' }).click();
+    const renameInput = page.getByRole('textbox', { name: 'Rename Booking' });
     await renameInput.fill('All columns');
-    await dialog.getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(dialog.getByRole('alert')).toContainText('reserved');
-    await dialog.getByRole('button', { name: 'Cancel' }).click();
-    await bookingRow.getByRole('button', { name: 'Rename Booking' }).click();
-    await dialog.getByLabel('Rename Booking').fill('Booking 2');
-    await dialog.getByRole('button', { name: 'Save', exact: true }).click();
-    const renamedRow = dialog.locator('[data-glide-preset-row]').filter({ hasText: 'Booking 2' });
-    await expect(renamedRow).toBeVisible();
-    await renamedRow.getByRole('button', { name: 'Delete Booking 2' }).click();
-    await expect(dialog.locator('[data-glide-preset-row]').filter({ hasText: 'Booking' })).toHaveCount(0);
+    await page.getByRole('menuitem', { name: 'Confirm rename Booking' }).click();
+    await expect(page.getByRole('alert')).toContainText('reserved');
+    await expect(renameInput).toBeVisible();
+    await renameInput.fill('Booking 2');
+    await page.getByRole('menuitem', { name: 'Confirm rename Booking' }).click();
+    await expect(page.locator('[data-im-row]').filter({ hasText: 'Booking 2' })).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    await expect(dialog.getByRole('button', { name: 'Current view: Booking 2' })).toBeVisible();
+    await dialog.getByRole('button', { name: 'Done' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+
+    // View → Column views quick-apply submenu carries the same built-ins,
+    // personal views and active check.
+    await viewButton.click();
+    await page.getByRole('menuitem', { name: 'Column views' }).click();
+    const allItem = page.getByRole('menuitem', { name: 'All columns', exact: true });
+    const essentialItem = page.getByRole('menuitem', { name: 'Essential', exact: true });
+    const bookingItem = page.getByRole('menuitem', { name: 'Booking 2', exact: true });
+    await expect(allItem).toBeVisible();
+    await expect(essentialItem).toBeVisible();
+    await expect(bookingItem).toHaveClass(/ui-item-selected/);
+    await expect(allItem).not.toHaveClass(/ui-item-selected/);
+    await page.getByText('ui-kit playground — component zoo').first().click();
+    await expect(page.getByRole('menu')).toHaveCount(0);
+
+    // Built-in active in the dialog; a layout change makes it Custom (unmatched).
+    await viewButton.click();
+    await page.getByRole('menuitem', { name: 'Manage columns…' }).click();
+    const dialog2 = page.getByRole('dialog', { name: 'Columns' });
+    await expect(dialog2.getByRole('button', { name: 'Current view: Booking 2' })).toBeVisible();
+    await dialog2.getByRole('button', { name: 'Current view: Booking 2' }).click();
+    await page.locator('[data-im-row]').filter({ hasText: 'Essential' }).getByRole('menuitem', { name: 'Essential', exact: true }).click();
+    await expect(dialog2.getByRole('button', { name: 'Current view: Essential' })).toBeVisible();
+    await dialog2.locator('[data-glide-order-row="cast"] label').click();
+    await expect(dialog2.getByRole('button', { name: 'Current view: Custom' })).toBeVisible();
+    // Apply personal from the dialog manager, then delete it: layout stays, label Custom.
+    await dialog2.getByRole('button', { name: 'Current view: Custom' }).click();
+    await page.locator('[data-im-row]').filter({ hasText: 'Booking 2' }).getByRole('menuitem', { name: 'Booking 2', exact: true }).click();
+    await expect(dialog2.getByRole('button', { name: 'Current view: Booking 2' })).toBeVisible();
+    await dialog2.getByRole('button', { name: 'Current view: Booking 2' }).click();
+    await page.getByRole('menuitem', { name: 'Delete Booking 2' }).click();
+    await expect(page.locator('[data-im-row]').filter({ hasText: 'Booking 2' })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    await expect(dialog2.getByRole('button', { name: 'Current view: Custom' })).toBeVisible();
+    await dialog2.getByRole('button', { name: 'Done' }).click();
+
+    // Personal deletion is reflected consistently in the quick-apply submenu.
+    await viewButton.click();
+    await page.getByRole('menuitem', { name: 'Column views' }).click();
+    await expect(page.getByRole('menuitem', { name: 'All columns', exact: true })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: 'Essential', exact: true })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: 'Booking 2', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('menuitem', { name: 'All columns', exact: true })).not.toHaveClass(/ui-item-selected/);
+    await expect(page.getByRole('menuitem', { name: 'Essential', exact: true })).not.toHaveClass(/ui-item-selected/);
   });
 });

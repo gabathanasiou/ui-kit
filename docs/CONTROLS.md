@@ -335,7 +335,12 @@ locked rows lack a grip/checkbox; hidden rows are muted in place and still
 reorder in the rest zone. Item manager icon actions
 (rename/duplicate/delete, confirm/cancel) carry explicit accessible names
 (`Rename <item>`, `Duplicate <item>`, `Delete <item>`, `Confirm rename <item>`,
-`Cancel rename <item>`).
+`Cancel rename <item>`). `ItemManagerItem.builtin` renders a protected row
+(selectable, no rename/duplicate/delete actions), `onDuplicate` is optional
+(omitted = no duplicate action), `onRename` may return an error string to keep
+the inline editor open with `[data-im-error]` alert, and `onCreate` may return
+an id not yet in `items` for a draft inline-naming row (discarded on
+cancel/close until the consumer commits it).
 
 ## 8. Playground map
 
