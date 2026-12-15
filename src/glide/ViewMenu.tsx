@@ -1,0 +1,169 @@
+import React, { useCallback, useMemo, useState } from 'react';
+import * as RadixDropdownMenu from '@radix-ui/react-dropdown-menu';
+import { Check, ChevronDown, Columns3, Eye, RotateCcw } from 'lucide-react';
+import Button from '../Button';
+import DropdownMenu, { getDropdownClasses, useDropdownTheme, type DropdownTheme } from '../DropdownMenu';
+import DropdownItem from '../DropdownItem';
+import { useKitTheme } from '../ThemeScope';
+import { ALL_COLUMNS_PRESET_ID, type GlideColumnViewModel } from './columns';
+import { presetListFor } from './columnStore';
+import { GlideColumnManagerDialog } from './ColumnManager';
+
+/**
+ * The shared View menu trigger + dropdown (roadmap 402): Manage columns… with
+ * hidden count, Show all, Reset order (& widths), built-in All + personal
+ * presets, and the host's `extraItems` (zoom / smooth scroll) after a divider.
+ * The dialog lives in `ColumnManager.tsx`; the pure model in `columns.ts` /
+ * `columnStore.ts`.
+ */
+
+function MenuDivider() {
+  const d = getDropdownClasses(useDropdownTheme());
+  return <RadixDropdownMenu.Separator className={d.separator} />;
+}
+
+
+
+export interface GlideViewMenuProps {
+  model: GlideColumnViewModel;
+  /** Grid-specific View menu rows (zoom, smooth scroll). Rendered after a divider. */
+  extraItems?: React.ReactNode;
+  /** Icon-first reveal trigger for page toolbars (default compact labelled). */
+  reveal?: boolean;
+  /** Always-visible labelled compact trigger (embedded grids). */
+  compact?: boolean;
+  theme?: 'light' | 'dark' | 'blue' | 'emerald';
+  align?: 'left' | 'right';
+  presenceAnchor?: string;
+  className?: string;
+  /** Accessible trigger label (default "View columns"). */
+  label?: string;
+  /** Extra data-testid on the wrapper. */
+  testId?: string;
+}
+
+export function GlideViewMenu({
+  model,
+  extraItems,
+  reveal = false,
+  compact = false,
+  theme,
+  align = 'left',
+  presenceAnchor,
+  className = '',
+  label = 'View columns',
+  testId,
+}: GlideViewMenuProps) {
+  const kit = useKitTheme();
+  const resolvedTheme: DropdownTheme = theme ?? (kit?.mode === 'dark' ? 'dark' : 'light');
+  const buttonTheme: 'light' | 'dark' = resolvedTheme === 'dark' ? 'dark' : 'light';
+  const [open, setOpen] = useState(false);
+  const [managerOpen, setManagerOpen] = useState(false);
+  const { resolved, presets, activePresetId, canResetWidths } = model;
+  const hiddenCount = resolved.hiddenCount;
+  const presetsAll = useMemo(() => presetListFor(presets), [presets]);
+  const activeId = activePresetId ?? (resolved.layout.mode === 'all' ? ALL_COLUMNS_PRESET_ID : null);
+  const hiddenBadge = hiddenCount > 0 ? (
+    <span
+      data-glide-hidden-count
+      className="ml-1 inline-flex min-w-4 items-center justify-center rounded-full bg-[var(--ui-item-active-bg)] px-1 text-[10px] font-semibold tabular-nums text-[color:var(--ui-text-strong)]"
+    >
+      {hiddenCount}
+    </span>
+  ) : null;
+  const ariaLabel = hiddenCount > 0 ? `${label} — ${hiddenCount} hidden` : label;
+  const openManager = useCallback(() => {
+    setOpen(false);
+    setManagerOpen(true);
+  }, []);
+  const trigger = reveal ? (
+    <Button
+      theme={buttonTheme}
+      variant="subtle"
+      title={ariaLabel}
+      aria-label={ariaLabel}
+      icon={<Eye className="w-3.5 h-3.5 shrink-0" />}
+      collapse={hiddenCount === 0}
+      revealOnHover={hiddenCount === 0}
+      {...(presenceAnchor ? { 'data-presence-anchor': presenceAnchor } : {})}
+    >
+      View
+      {hiddenBadge}
+      <ChevronDown className="w-3 h-3 shrink-0 text-[color:var(--ui-text-faint)]" />
+    </Button>
+  ) : (
+    <Button
+      theme={buttonTheme}
+      variant="subtle"
+      size="minimal"
+      title={ariaLabel}
+      aria-label={ariaLabel}
+      icon={<Eye className="w-3.5 h-3.5 shrink-0" />}
+      {...(presenceAnchor ? { 'data-presence-anchor': presenceAnchor } : {})}
+    >
+      View
+      {hiddenBadge}
+      <ChevronDown className="w-3 h-3 shrink-0 text-[color:var(--ui-text-faint)]" />
+    </Button>
+  );
+
+  return (
+    <span className={`inline-flex ${className}`} data-glide-view-menu={compact ? 'compact' : undefined} data-testid={testId}>
+      <DropdownMenu
+        open={open}
+        onOpenChange={setOpen}
+        width="w-64"
+        theme={resolvedTheme}
+        align={align}
+        trigger={trigger}
+      >
+        <DropdownItem
+          onClick={openManager}
+          icon={<Columns3 className="w-3.5 h-3.5 shrink-0" />}
+          trailing={hiddenCount > 0 ? (
+            <span data-glide-hidden-count className="text-[10px] tabular-nums text-[color:var(--ui-text-faint)]">
+              {hiddenCount} hidden
+            </span>
+          ) : undefined}
+        >
+          Manage columns…
+        </DropdownItem>
+        <DropdownItem
+          onClick={() => { model.showAll(); setOpen(false); }}
+          disabled={hiddenCount === 0 && resolved.layout.mode === 'all'}
+          icon={<Eye className="w-3.5 h-3.5 shrink-0" />}
+        >
+          Show all columns
+        </DropdownItem>
+        <DropdownItem
+          onClick={() => { model.resetOrder(); if (canResetWidths) model.resetWidths(); setOpen(false); }}
+          icon={<RotateCcw className="w-3.5 h-3.5 shrink-0" />}
+        >
+          {canResetWidths ? 'Reset order & widths' : 'Reset order'}
+        </DropdownItem>
+        <MenuDivider />
+        {presetsAll.map(preset => {
+          const active = activeId === preset.id;
+          return (
+            <DropdownItem
+              key={preset.id}
+              group="Column views"
+              selected={active}
+              onClick={() => { model.applyPreset(preset.id); setOpen(false); }}
+              trailing={active ? <Check className="w-3.5 h-3.5 shrink-0" /> : undefined}
+            >
+              {preset.name}
+            </DropdownItem>
+          );
+        })}
+        {extraItems ? (
+          <>
+            <MenuDivider />
+            {extraItems}
+          </>
+        ) : null}
+      </DropdownMenu>
+      <GlideColumnManagerDialog open={managerOpen} onClose={() => setManagerOpen(false)} model={model} />
+    </span>
+  );
+}

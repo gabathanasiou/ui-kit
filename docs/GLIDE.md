@@ -480,3 +480,24 @@ Section map, testids and the single-cell cases live in **`docs/PLAYGROUND.md`**
 cells** tab / hidden `#glide-single-cell` pop-out. Specs:
 `glide.spec.ts` + `glide-native-cells.spec.ts`; pure math:
 `glideGridModel.test.ts`; lane hit-test: `controlGeometry.test.ts`.
+
+
+## Column settings model + View menu (roadmap 402)
+
+- **ONE model + menu/dialog**: `src/glide/columns.ts` (pure resolution,
+  presets, store serialization, span remap) and `src/glide/ColumnManager.tsx`
+  (`GlideViewMenu` + `GlideColumnManagerDialog`) are root `@gabriel/ui-kit`
+  exports. Hosts persist per user × project × grid and pass a
+  `GlideColumnViewModel`; zoom/scroll View rows ride `extraItems`.
+- **Keys, never positions**: built-in **All columns** is permanent, one action
+  away, and includes newly added available fields; personal layouts hide new
+  fields until revealed (the manager lists them). Unknown saved keys and
+  hidden categories never get specs. Locked fields stay visible/leading;
+  frozen identity fields form the leading visible prefix. The last visible
+  field cannot be hidden; a corrupted empty layout falls back to the default.
+  Presets store visibility/order/frozen + width snapshots locally, outside
+  project data, undo and sync.
+- **Hidden search hits**: the manager searches hidden fields too; matches show
+  **Reveal** / **Reveal N hidden matches**, reconciling selection by stable
+  key. `remapGlideSpan` maps host merged spans into the visible order.
+- **Playground**: `#glide` → `glide-column-view-demo`.

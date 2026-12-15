@@ -254,3 +254,68 @@ subpath):
 | `PickerChevron`, `pickerDomCell` | the legacy passthrough chevron |
 | `createGlideTheme`, `useGlideTheme`, `glideCellColors`, `readGlideAccent` | canvas theme helpers (canvas cannot read CSS vars; `useGlideTheme` follows the kit ThemeScope) |
 | `GridCellKind` + `GridCell` / `GridSelection` / `EditableGridCell` / `Item` / `Theme` / `CustomCell` / `CustomRenderer` | re-exported Glide types so hosts do not deep-import |
+
+## Column settings model + View menu (roadmap 402)
+
+One pure model + one View menu / Manage Columns dialog, shared by full-height
+and embedded grids. Root exports (`@gabriel/ui-kit`):
+
+```ts
+import {
+  GlideViewMenu, GlideColumnManagerDialog,
+  resolveGlideColumns, defaultGlideColumnLayout, snapshotGlideColumnLayout,
+  toggleGlideColumn, revealGlideColumns, showAllGlideColumns, moveGlideColumn,
+  setGlideColumnFrozen, resetGlideColumnOrder, remapGlideSpan,
+  saveGlideColumnPreset, renameGlideColumnPreset, deleteGlideColumnPreset,
+  applyGlideColumnPreset, glidePresetWidths, glideColumnPresetList,
+  searchGlideColumns, groupGlideColumns,
+  parseGlideColumnStore, serializeGlideColumnStore, glideColumnStoreKey,
+  ALL_COLUMNS_PRESET_ID,
+  type GlideColumnSpec, type GlideColumnLayout, type GlideColumnStore,
+  type GlideColumnViewModel, type ResolvedGlideColumns,
+} from '@gabriel/ui-kit';
+```
+
+- **Spec** `{ key, label, group?, identity?, locked?, defaultWidth?, priority?,
+  defaultVisible?, description? }`: stable field keys, never display positions.
+  `identity` fields may be frozen; `locked` structural fields are always
+  visible and pinned leading. Groups feed the searchable grouped checklist.
+- **Layout** `{ mode: 'all' | 'custom', order, visible, frozen, widths? }`.
+  `all` is live: every available field, including newly added ones. `custom`
+  snapshots explicit order/visible/frozen keys; fields added later are listed
+  hidden at the end until revealed or All is chosen. Unknown saved keys are
+  ignored; hidden categories/permissions simply omit specs. The last visible
+  field cannot be hidden (a corrupted zero-visible layout falls back to the
+  default). Frozen keys always form the leading visible prefix after locked
+  keys; reorder moves only within the frozen or unfrozen zone.
+- **Resolution** `resolveGlideColumns(specs, layout?, { defaultLayout? })`
+  returns `{ specs, ordered, visible, visibleKeys, hidden, hiddenKeys,
+  hiddenCount, lockedKeys, frozenKeys, pinnedKeys, pinnedCount, layout }`.
+  `snapshotGlideColumnLayout(resolved, widths?)` captures a preset (widths
+  included when provided). `remapGlideSpan([start, end], originalKeys,
+  visibleKeys)` maps merged-cell spans from the original column-index space
+  into the personal visible order (compresses hidden members; drops the span
+  when non-members were moved between members).
+- **Presets** `GlideColumnStore` = `{ version: 1, layout, activePresetId,
+  presets }`; built-in All (`ALL_COLUMNS_PRESET_ID = 'all'`) is synthesized and
+  never stored. Saving a duplicate name updates that preset in place. Personal
+  presets keep `layout.widths` snapshots; applying strips widths from the
+  current layout and the host applies `glidePresetWidths(preset)` through its
+  existing width callback.
+- **Local scope** `glideColumnStoreKey({ userId, projectId, gridKey })` →
+  `glide-column-view:v1:<user>:<project>:<grid>` (put category/day/version in
+  `gridKey`). Tolerant `parseGlideColumnStore` / `serializeGlideColumnStore`
+  round-trip. Hosts keep this in localStorage outside project data, undo and
+  sync, and leave existing width storage keys untouched.
+- **UI** `GlideViewMenu({ model, extraItems?, reveal?, compact?, theme?,
+  align?, presenceAnchor?, label?, testId? })` renders the standard View
+  trigger + dropdown (Manage columns… + hidden count, Show all, Reset
+  order & widths, built-in All + personal presets, then `extraItems` after a
+  divider for zoom/scroll rows) and owns the dialog.
+  `GlideColumnManagerDialog({ open, onClose, model })` is the searchable grouped
+  checklist (hidden fields included, Reveal / Reveal hidden matches), Order tab
+  (frozen/unfrozen zones, pin toggles, move up/down, locked pinned) and Presets
+  tab (save, apply, rename, delete) with a footer hidden count. `model` is
+  `{ specs, resolved, presets, activePresetId, canResetWidths }` plus
+  `toggleColumn, revealColumns, showAll, moveColumn, setFrozen, resetOrder,
+  resetWidths, savePreset, renamePreset, deletePreset, applyPreset`.
