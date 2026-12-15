@@ -76,3 +76,33 @@ test('maxMenuHeight caps a long menu and lets it flip without overhang', async (
   expect(mb!.y).toBeGreaterThanOrEqual(0);
   expect(mb!.y + mb!.height).toBeLessThanOrEqual(500);
 });
+
+test('uncapped menu uses the available viewport height and shows a scroll cue when clipped', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  const trigger = page.getByTestId('long-trigger');
+  await trigger.scrollIntoViewIfNeeded();
+  await trigger.evaluate(el => {
+    const r = el.getBoundingClientRect();
+    window.scrollBy(0, r.top - 120);
+  });
+  await trigger.click();
+  const menu = page.locator('[role="menu"]').last();
+  await expect(menu).toBeVisible();
+
+  const mb = await menu.boundingBox();
+  // Regression: the shared menu no longer stops at a fixed 384px (24rem) cap.
+  expect(mb!.height).toBeGreaterThan(384);
+  expect(mb!.y).toBeGreaterThanOrEqual(0);
+  expect(mb!.y + mb!.height).toBeLessThanOrEqual(900);
+  expect(await menu.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
+
+  const topCue = menu.locator('[data-menu-scroll-cue="top"]');
+  const bottomCue = menu.locator('[data-menu-scroll-cue="bottom"]');
+  await expect(topCue).toHaveAttribute('data-show', 'false');
+  await expect(bottomCue).toHaveAttribute('data-show', 'true');
+  await menu.evaluate(el => { el.scrollTop = el.scrollHeight; });
+  await expect(bottomCue).toHaveAttribute('data-show', 'false');
+  await expect(topCue).toHaveAttribute('data-show', 'true');
+});
+

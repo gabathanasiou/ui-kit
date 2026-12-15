@@ -253,6 +253,13 @@ Any node can be a `DropdownMenu` trigger, including a collapsing icon Button:
   (`DropdownThemeAttrsContext`: `data-theme` / `data-mode` / `data-accent`) —
   a nested menu in an emerald project stays emerald. Never give a submenu its
   own theme preset.
+- **Menus size to the available viewport (RM-429 follow-up).** `DropdownMenu`
+  has no fixed 384px/24rem default cap: the positioner flips to the roomier
+  side and clamps to the room actually available there. Pass `maxMenuHeight`
+  (or `useDropdownPosition({ maxHeight })`) only for an intentional per-surface
+  cap; explicit caps still win and are constrained by the viewport. A scrolling
+  menu shows a sticky fade + chevron cue (`[data-menu-scroll-cue]`) at the
+  clipped top/bottom edge because macOS overlay scrollbars may stay hidden.
 
 ### Touch: controls act on the tap, ghosts never act (roadmap 338)
 

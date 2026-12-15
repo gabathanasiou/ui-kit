@@ -486,6 +486,20 @@ export function useMenuWheel(active: boolean, handlerRef: React.MutableRefObject
   }
 }
 
+/** Visible overflow affordance for a scrolling menu: a soft fade + chevron
+ *  pinned to the top/bottom edge of the ACTUAL scroller (the root content, or
+ *  `[data-menu-items]` below a pinned search box). Pointer-transparent. */
+function MenuScrollCue({ edge, show }: { edge: 'top' | 'bottom'; show: boolean }) {
+  return (
+    <div
+      data-menu-scroll-cue={edge}
+      data-show={show ? 'true' : 'false'}
+      className={`ui-menu-scroll-cue${edge === 'top' ? ' ui-menu-scroll-cue--top' : ''}`}
+      aria-hidden
+    />
+  );
+}
+
 export interface DropdownMenuProps {
   open: boolean;
   onClose?: () => void;
@@ -499,8 +513,9 @@ export interface DropdownMenuProps {
    *  stacked app modal — the kit menu default z-[200] sits under a modal's
    *  z-[10000]). */
   contentClassName?: string;
-  /** Per-menu height cap in px (the positioner clamps to the room available
-   *  on the chosen side; this is the ceiling). Default 384. */
+  /** Per-menu height cap in px (the positioner still clamps to the room
+   *  available on the chosen side). When omitted the menu may use all
+   *  available visual-viewport height — no fixed 384px ceiling. */
   maxMenuHeight?: number;
   /** Trigger-anchored scale+fade morph (the modal FLIP language; default
    *  true). prefers-reduced-motion and morph={false} skip it entirely. */
@@ -646,6 +661,7 @@ export default function DropdownMenu({
      pinned footer's hero is the ONLY commit — Escape, click-away and a trigger
      close all drop the draft (the next open re-seeds it). */
   const selectionActive = !!multiple;
+  const scrollable = internalSearch || selectionActive;
   const selectionItems = highlight.allItems
     .map(item => item.itemId)
     .filter((id): id is string => !!id);
@@ -806,6 +822,43 @@ export default function DropdownMenu({
     maxHeight: maxMenuHeight,
     onPosition: setPos,
   });
+  /* Track whether the active scroller has content above/below — drives the
+     sticky fade+chevron cue at the clipped edge (overlay scrollbars on macOS
+     often stay invisible, so overflow needs an explicit affordance). */
+  const [menuOverflow, setMenuOverflow] = useState({ top: false, bottom: false });
+  useEffect(() => {
+    if (!open || !contentReady) {
+      setMenuOverflow(prev => (prev.top || prev.bottom ? { top: false, bottom: false } : prev));
+      return undefined;
+    }
+    const root = contentElRef.current;
+    if (!root) return undefined;
+    const scroller = scrollable ? root.querySelector<HTMLElement>('[data-menu-items]') : root;
+    if (!scroller) return undefined;
+    const apply = (top: boolean, bottom: boolean) => {
+      setMenuOverflow(prev => (prev.top === top && prev.bottom === bottom ? prev : { top, bottom }));
+    };
+    const measure = () => {
+      apply(
+        scroller.scrollTop > 1,
+        scroller.scrollTop + scroller.clientHeight < scroller.scrollHeight - 1,
+      );
+    };
+    measure();
+    scroller.addEventListener('scroll', measure, { passive: true });
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    ro?.observe(scroller);
+    const mo = typeof MutationObserver !== 'undefined' ? new MutationObserver(measure) : null;
+    mo?.observe(scroller, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'hidden'] });
+    const win = scroller.ownerDocument.defaultView;
+    win?.addEventListener('resize', measure);
+    return () => {
+      scroller.removeEventListener('scroll', measure);
+      ro?.disconnect();
+      mo?.disconnect();
+      win?.removeEventListener('resize', measure);
+    };
+  }, [open, contentReady, scrollable, pos.maxH, pos.ready, pos.top, pos.left, internalQuery]);
   /* The panel is `visibility: hidden` until the positioning rAF flips ready —
      and focusing a hidden element is a no-op, so Radix's open autofocus was
      silently dropped (the keyboard stayed on the trigger/BODY and menu keys
@@ -1045,8 +1098,7 @@ export default function DropdownMenu({
     </div>
   );
 
-  const scrollable = internalSearch || selectionActive;
-  const contentClasses = `ui-menu rounded-lg shadow-xl z-[200] p-1 flex flex-col select-none max-h-[min(60vh,24rem)] min-w-0 ${scrollable ? 'overflow-hidden' : 'overflow-y-auto scrollbar-custom'}`;
+  const contentClasses = `ui-menu rounded-lg shadow-xl z-[200] p-1 flex flex-col select-none max-h-[calc(100dvh-16px)] min-w-0 ${scrollable ? 'overflow-hidden' : 'overflow-y-auto scrollbar-custom'}`;
 
   return (
     <RadixDropdownMenu.Root open={open || persisted} onOpenChange={handleOpenChange} modal={false}>
@@ -1177,13 +1229,17 @@ export default function DropdownMenu({
                   )}
                   {scrollable ? (
                     <div data-menu-items className="flex-1 min-h-0 overflow-y-auto scrollbar-custom flex flex-col">
+                      <MenuScrollCue edge="top" show={menuOverflow.top} />
                       {children}
                       {searchEmpty && searchEmptyBlock}
+                      <MenuScrollCue edge="bottom" show={menuOverflow.bottom} />
                     </div>
                   ) : (
                     <>
+                      <MenuScrollCue edge="top" show={menuOverflow.top} />
                       {children}
                       {searchEmpty && searchEmptyBlock}
+                      <MenuScrollCue edge="bottom" show={menuOverflow.bottom} />
                     </>
                   )}
                   {selectionActive && multiple?.footer !== false && (

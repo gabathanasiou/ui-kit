@@ -54,13 +54,17 @@ export interface UseDropdownPositionOptions {
     gap?: number;
     /** Viewport padding kept clear around the panel. Default 8. */
     padding?: number;
-    /** Per-surface height cap (e.g. 256 for the compact category menus).
-     *  Default 384. */
+    /** Optional per-surface height cap in px (e.g. 256 for compact category
+     *  menus). When omitted the panel uses all available room on the chosen
+     *  side of the visible viewport (never a fixed 384px ceiling). */
     maxHeight?: number;
     /** Smallest height the panel may be clamped to before it stays usable.
      *  Default 32. */
     minHeight?: number;
     onPosition: (pos: DropdownPanelPos) => void;
 }
+/** Legacy default ceiling kept for API compatibility. The positioner no
+ *  longer applies this as a default cap: surfaces size to the available
+ *  visual-viewport room unless they pass an explicit `maxHeight`. */
 export declare const DROPDOWN_MAX_HEIGHT = 384;
 export declare function useDropdownPosition({ anchorRef, panelRef, open, contentRef, anchorRectRef, gap, padding, maxHeight, minHeight, onPosition, }: UseDropdownPositionOptions): void;
