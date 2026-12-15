@@ -108,11 +108,19 @@ Consequences (learned the hard way):
   `morph-search-icon` / `morph-search-swap` / `morph-search-reveal`
   (+ `morph-search-icon-status`).
 - Glide data grid (`#glide`, experimental): `glide-column-view-demo`
-  (`glide-column-view-status`, `glide-column-view-trigger`) is the roadmap 402
-  View menu / Manage Columns / preset demo with a live DOM table preview.
-  Presets sit in the `Column views` submenu (RM-429); the Order tab exposes
-  `[data-glide-order-row]` / `[data-drag-grip]` and supports grip drag, arrow
-  keys on the grip and Escape cancel.
+  (`glide-column-view-status`, `glide-column-view-trigger`) is the roadmap
+  402 / 433 View menu / **Manage columns…** / preset demo with a live DOM table
+  preview (including a locked `ID` column). Presets sit in the `Column views`
+  submenu (RM-433). The dialog has ONE merged **Columns** tab (no Order tab):
+  grouped `[data-glide-zone="locked|frozen|rest"]` headers (Always / Frozen /
+  Columns), rows carrying both `[data-glide-order-row]` and
+  `[data-glide-column-row]` with `data-column-visible`, `[data-drag-grip]` grips
+  (grip drag, ArrowUp/Down keyboard, Escape cancel), locked rows with no
+  grip/checkbox, hidden rows muted in place with a `Hidden` badge, search
+  (`[data-glide-column-search]`) including hidden matches with no Reveal flow,
+  `Show all columns`, and the `[data-glide-save-preset]` form (`[data-glide-preset-name]`
+  + Save preset) always available on that tab. The **Presets** tab is list-only
+  (`[data-glide-preset-row]` apply / rename / delete).
   Painted control cells
   (`kitPickerCell` / `kitGlyphCell` / `kitGlyphGroupCell`) live on the full page
   `#glide-native-cells` — see Full pages. `glide-roles-demo` is the semantic

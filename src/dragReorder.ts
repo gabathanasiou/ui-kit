@@ -1,5 +1,5 @@
 /**
- * Shared native pointer drag-reorder geometry (RM-429) — pure, DOM-free.
+ * Shared native pointer drag-reorder geometry (RM-433) — pure, DOM-free.
  *
  * Used by `useVerticalDragReorder` (and any future kit list that reuses the
  * `DragGrip` button). Rows only reorder within their own `zone`; rows marked

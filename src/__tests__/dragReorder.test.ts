@@ -7,7 +7,7 @@ import {
   type DragReorderGeometryRow,
 } from '../dragReorder';
 
-/* RM-429 — native drag-reorder geometry shared by the kit grip/list hook. */
+/* RM-433 — native drag-reorder geometry shared by the kit grip/list hook. */
 
 function rows(): DragReorderGeometryRow[] {
   return [

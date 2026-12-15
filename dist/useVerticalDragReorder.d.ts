@@ -1,6 +1,6 @@
 import React from 'react';
 /**
- * Reusable vertical list drag-reorder with native Pointer Events (RM-429) —
+ * Reusable vertical list drag-reorder with native Pointer Events (RM-433) —
  * no drag library. Mirrors the CallTimes modal grip interaction: 4px
  * activation distance, whole-row translate, one drop commit, Escape cancels.
  *

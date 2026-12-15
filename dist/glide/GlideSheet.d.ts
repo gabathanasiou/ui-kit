@@ -117,6 +117,14 @@ export interface GlideSheetProps {
     /** Real kit controls for the HEADER row, keyed by column key (a sort button,
      *  a menu…). Headers without an entry keep Glide's painted header. */
     headerCells?: Record<string, React.ReactNode>;
+    /** Optional header column-drag commit (enables dragging headers): called
+     *  ONCE on drop with the source/target `GlideSheetColumn.key` (row-marker
+     *  gutter excluded). Wire to `reorderColumn(fromKey, toKey)` to persist the
+     *  new order; the grid repaints from the host's reordered `columns`. */
+    onColumnMoved?: (fromKey: string, toKey: string) => void;
+    /** Optional header column-drag guard: return false to reject a proposed drop
+     *  (zone / locked / frozen boundary). Receives stable column keys. */
+    onColumnProposeMove?: (fromKey: string, toKey: string) => boolean;
     /** Extra scrollable space past the last row (Glide's overscrollY) — lets the
      *  final rows scroll up off the bottom edge. */
     overscrollY?: number;

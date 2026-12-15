@@ -13,7 +13,7 @@ export const GlideSection: React.FC = () => (
     <DemoCard
       wide
       label="Column manager, View menu & personal presets"
-      hint="Roadmap 402: one shared View menu + searchable grouped Manage Columns dialog (visibility, reveal hidden search hits, ordering with frozen identity columns, reset widths/order, Show all, built-in All + personal presets). The preview updates live as columns are hidden, reordered or frozen."
+      hint="Roadmap 402 / 433: one shared View menu + Manage columns… dialog with a merged Columns page (grouped Always / Frozen / Columns zones, hidden rows muted in place, visibility checkboxes, grip drag reorder, search, Save current layout as…, Show all columns) and a list-only Presets tab (apply / rename / delete, built-in All + personal). The preview updates live as columns are hidden, reordered or frozen."
       testId="glide-column-view-demo"
     >
       <ColumnViewDemo />

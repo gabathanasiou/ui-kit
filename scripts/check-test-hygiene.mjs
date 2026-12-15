@@ -106,9 +106,9 @@ const SPEC_CAP = 21;
 //       nested picker/parent, stacked/nested dialogs), Reset clearance, the
 //       motion-on modal close focus case, opener removed/hidden during
 //       activation, whole-stack Save/Cancel, and flat Close perimeter tests.
-// 167 = 166 + roadmap 429 follow-up: dropdown available-height sizing and
-//       scroll cue when a menu is clipped.
-const TEST_CAP = 167;
+// 168 = 167 + roadmap 433: merged Columns page (zones, checkboxes, hidden
+//       ordering, drag/keyboard/Escape) + Presets list-only/Save-as location.
+const TEST_CAP = 168;
 
 const specFiles = readdirSync(SPECS_DIR).filter(f => f.endsWith('.spec.ts')).sort();
 

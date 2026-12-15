@@ -4,6 +4,10 @@ import {
   defaultGlideColumnLayout,
   moveGlideColumn,
   reorderGlideColumn,
+  glideColumnZones,
+  glideColumnZoneKeys,
+  glideColumnReorderTargetIndex,
+  nextGlideColumnMove,
   resetGlideColumnOrder,
   resolveGlideColumns,
   revealGlideColumns,
@@ -336,8 +340,12 @@ describe('reorderGlideColumn — one-commit drag/drop with zone guards', () => {
     expect(reorderGlideColumn(base, SPECS, 'cast', 'notes')).toBe(base);
   });
 
-  it('treats locked/pinned columns and hidden columns as immovable', () => {
-    const specs: GlideColumnSpec[] = [{ key: 'disclosure', label: '', locked: true }, ...SPECS];
+  it('keeps locked/pinned columns immovable but lets hidden rest rows reorder in place', () => {
+    const specs: GlideColumnSpec[] = [
+      { key: 'disclosure', label: '', locked: true },
+      ...SPECS,
+      { key: 'mood', label: 'Mood', group: 'Notes' },
+    ];
     const order = ['disclosure', ...KEYS, 'mood'];
     const base: GlideColumnLayout = {
       mode: 'custom',
@@ -347,8 +355,16 @@ describe('reorderGlideColumn — one-commit drag/drop with zone guards', () => {
     };
     expect(reorderGlideColumn(base, specs, 'disclosure', 'pages')).toBe(base);
     expect(reorderGlideColumn(base, specs, 'pages', 'disclosure')).toBe(base);
-    // Hidden target ("mood") is not a visible row and cannot receive a drop.
-    expect(reorderGlideColumn(base, specs, 'pages', 'mood')).toBe(base);
+    // Hidden "mood" is listed in the merged Columns page (rest zone) and can
+    // receive a drop / reorder without becoming visible.
+    const ontoHidden = reorderGlideColumn(base, specs, 'pages', 'mood');
+    expect(resolveGlideColumns(specs, ontoHidden).hiddenKeys).toEqual(['mood']);
+    expect(resolveGlideColumns(specs, ontoHidden).visibleKeys)
+      .toEqual(['disclosure', 'scene', 'description', 'cast', 'notes', 'pages']);
+    const hiddenMoved = reorderGlideColumn(base, specs, 'mood', 'pages');
+    expect(resolveGlideColumns(specs, hiddenMoved).hiddenKeys).toEqual(['mood']);
+    expect(resolveGlideColumns(specs, hiddenMoved).layout.order)
+      .toEqual(['disclosure', 'scene', 'mood', 'pages', 'description', 'cast', 'notes']);
   });
 
   it('preserves hidden columns, frozen keys and saved widths (incl. hidden widths)', () => {
@@ -374,6 +390,68 @@ describe('reorderGlideColumn — one-commit drag/drop with zone guards', () => {
     expect(moved.mode).toBe('custom');
     expect(moved.widths).toEqual({ notes: 240 });
     expect(resolveGlideColumns(SPECS, moved).visibleKeys).toEqual(['scene', 'notes', 'pages', 'description', 'cast']);
+  });
+});
+
+describe('merged Columns zones and stepwise fallback (RM-433)', () => {
+  it('groups every column into Always / Frozen / Columns with hidden rows listed in place', () => {
+    const specs: GlideColumnSpec[] = [
+      { key: 'disclosure', label: '', locked: true },
+      ...SPECS,
+      { key: 'mood', label: 'Mood', group: 'Notes' },
+    ];
+    const layout: GlideColumnLayout = {
+      mode: 'custom',
+      order: ['disclosure', 'scene', 'pages', 'description', 'cast', 'notes', 'mood'],
+      visible: ['disclosure', 'scene', 'pages', 'description', 'cast', 'notes'],
+      frozen: ['scene'],
+    };
+    const r = resolveGlideColumns(specs, layout);
+    const zones = glideColumnZones(r);
+    expect(zones.map(z => z.label)).toEqual(['Always', 'Frozen', 'Columns']);
+    expect(zones.map(z => z.zone)).toEqual(['locked', 'frozen', 'rest']);
+    expect(zones[0].columns.map(c => c.spec.key)).toEqual(['disclosure']);
+    expect(zones[1].columns.map(c => c.spec.key)).toEqual(['scene']);
+    // Rest zone lists visible + hidden in full order; hidden keeps its slot.
+    expect(zones[2].columns.map(c => c.spec.key)).toEqual(['pages', 'description', 'cast', 'notes', 'mood']);
+    expect(zones[2].columns.find(c => c.spec.key === 'mood')?.visible).toBe(false);
+    expect(glideColumnZoneKeys(r, 'mood')).toEqual(['pages', 'description', 'cast', 'notes', 'mood']);
+  });
+
+  it('stepwise moveColumn fallback terminates at the target order (no oscillation)', () => {
+    const runFallback = (layout: GlideColumnLayout, key: string, overKey: string) => {
+      let current = layout;
+      const targetIndex = glideColumnReorderTargetIndex(resolveGlideColumns(SPECS, current), key, overKey);
+      expect(targetIndex).toBeGreaterThanOrEqual(0);
+      let steps = 0;
+      while (steps < 20) {
+        const resolved = resolveGlideColumns(SPECS, current);
+        const direction = nextGlideColumnMove(resolved, key, targetIndex);
+        if (direction === 0) break;
+        current = moveGlideColumn(current, SPECS, key, direction);
+        steps++;
+      }
+      expect(steps).toBeLessThan(20);
+      return current;
+    };
+    const base: GlideColumnLayout = { mode: 'custom', order: KEYS, visible: KEYS, frozen: [] };
+    // Dragging the FIRST row down onto the LAST row used to alternate forever
+    // (target key index crossed the dragged index and reversed direction).
+    expect(resolveGlideColumns(SPECS, runFallback(base, 'scene', 'notes')).visibleKeys)
+      .toEqual(resolveGlideColumns(SPECS, reorderGlideColumn(base, SPECS, 'scene', 'notes')).visibleKeys);
+    expect(resolveGlideColumns(SPECS, runFallback(base, 'notes', 'scene')).visibleKeys)
+      .toEqual(resolveGlideColumns(SPECS, reorderGlideColumn(base, SPECS, 'notes', 'scene')).visibleKeys);
+    // Same termination with hidden rows in the rest zone.
+    const withHidden: GlideColumnLayout = {
+      mode: 'custom',
+      order: ['scene', 'pages', 'description', 'cast', 'notes'],
+      visible: ['scene', 'description', 'cast', 'notes'],
+      frozen: ['scene'],
+    };
+    const viaFallback = runFallback(withHidden, 'description', 'notes');
+    expect(resolveGlideColumns(SPECS, viaFallback).visibleKeys)
+      .toEqual(resolveGlideColumns(SPECS, reorderGlideColumn(withHidden, SPECS, 'description', 'notes')).visibleKeys);
+    expect(resolveGlideColumns(SPECS, viaFallback).hiddenKeys).toEqual(['pages']);
   });
 });
 

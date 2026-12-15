@@ -153,7 +153,7 @@ export function GlideViewMenu({
           {canResetWidths ? 'Reset order & widths' : 'Reset order'}
         </DropdownItem>
         <MenuDivider />
-        {/* Presets are grouped in ONE kit submenu (RM-429). The trigger label
+        {/* Presets are grouped in ONE kit submenu (RM-433). The trigger label
             stays the constant "Column views" — never the active preset — and
             the outer View trigger keeps its stable "View columns" label. */}
         <DropdownSubmenu id="glide-column-views" label="Column views" width="w-64">

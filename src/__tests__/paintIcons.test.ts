@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { drawIcon, type PaintIcon } from '../glide/paint';
 
-/* RM-429 — painted lock/unlock glyph clarity: the unlock shackle must be
+/* RM-433 — painted lock/unlock glyph clarity: the unlock shackle must be
    unmistakably open (lifted clear of the body, no downward stub). */
 
 type Op =

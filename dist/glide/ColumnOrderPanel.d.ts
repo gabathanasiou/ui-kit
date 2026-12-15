@@ -1,16 +1,21 @@
 import React from 'react';
-import type { GlideColumnViewModel, ResolvedGlideColumn } from './columns';
+import { type GlideColumnViewModel } from './columns';
 /**
- * Order tab of the Manage Columns dialog (RM-402, RM-429): visible columns in
- * locked / frozen / rest zones. Grip drag reorders inside a zone only (pinned
- * rows are inert, cross-zone drops are ignored) and commits once on drop.
- * ArrowUp / ArrowDown on the focused grip is the keyboard alternative; Escape
- * cancels an active drag without committing.
+ * The merged Columns page of the Manage columns… dialog (RM-433): ALL columns
+ * (hidden ones included) in grouped Always / Frozen / Columns zones, with the
+ * Order interface's grip drag (ArrowUp/Down keyboard + Escape cancel) plus a
+ * visibility checkbox on every non-locked row and the "Save current layout as…"
+ * form. The Presets tab only lists presets (apply / rename / delete).
  */
 export interface GlideColumnOrderPanelProps {
     model: GlideColumnViewModel;
-    orderedItems: readonly ResolvedGlideColumn[];
     panelId: string;
     labelledBy: string;
+    query: string;
+    onQueryChange: (value: string) => void;
+    presetName: string;
+    onPresetNameChange: (value: string) => void;
+    presetError: string | null;
+    onSavePreset: () => void;
 }
-export declare function GlideColumnOrderPanel({ model, orderedItems, panelId, labelledBy, }: GlideColumnOrderPanelProps): React.JSX.Element;
+export declare function GlideColumnOrderPanel({ model, panelId, labelledBy, query, onQueryChange, presetName, onPresetNameChange, presetError, onSavePreset, }: GlideColumnOrderPanelProps): React.JSX.Element;

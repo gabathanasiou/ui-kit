@@ -6,6 +6,7 @@ import {
   parseClipboardGrid,
   planGridClear,
   planGridPaste,
+  resolveColumnMoveKeys,
 } from '../glide/gridModel';
 
 /* The pure spreadsheet geometry behind GlideSheet: selection → rectangle,
@@ -118,5 +119,20 @@ describe('planGridClear', () => {
 describe('parseClipboardGrid', () => {
   it('splits rows on LF/CRLF/CR and cells on tabs', () => {
     expect(parseClipboardGrid('a\tb\r\nc\td\re\tf')).toEqual([['a', 'b'], ['c', 'd'], ['e', 'f']]);
+  });
+});
+
+describe('resolveColumnMoveKeys', () => {
+  it('maps Glide data-column drag indices to stable column keys', () => {
+    const keys = ['role', 'person', 'call', 'actions'];
+    expect(resolveColumnMoveKeys(keys, 0, 2)).toEqual({ fromKey: 'role', toKey: 'call' });
+    expect(resolveColumnMoveKeys(keys, 2, 0)).toEqual({ fromKey: 'call', toKey: 'role' });
+  });
+  it('ignores no-op, out-of-range and non-integer moves', () => {
+    const keys = ['role', 'person'];
+    expect(resolveColumnMoveKeys(keys, 1, 1)).toBeNull();
+    expect(resolveColumnMoveKeys(keys, -1, 1)).toBeNull();
+    expect(resolveColumnMoveKeys(keys, 0, 2)).toBeNull();
+    expect(resolveColumnMoveKeys(keys, 0.5, 1)).toBeNull();
   });
 });

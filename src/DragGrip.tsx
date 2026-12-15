@@ -4,7 +4,7 @@ import { GripVertical } from 'lucide-react';
 
 /**
  * Shared reorder grip button — the CallTimes stage-list grip recipe extracted
- * for every draggable list/table row (RM-429). Pair with
+ * for every draggable list/table row (RM-433). Pair with
  * `useVerticalDragReorder` (native pointer events, no dnd-kit dependency) or
  * attach your own pointer/keyboard handlers.
  *

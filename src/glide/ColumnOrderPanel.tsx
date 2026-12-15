@@ -1,105 +1,151 @@
 "use client";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, Lock, Pin, PinOff } from 'lucide-react';
+import { Check, Lock, Pin, PinOff, Search, X } from 'lucide-react';
 import Button from '../Button';
+import Checkbox from '../Checkbox';
 import DragGrip from '../DragGrip';
+import { inputCls } from '../input';
 import { useVerticalDragReorder } from '../useVerticalDragReorder';
-import type { GlideColumnLayout, GlideColumnViewModel, ResolvedGlideColumn } from './columns';
+import {
+  glideColumnReorderTargetIndex,
+  glideColumnZoneKeys,
+  glideColumnZones,
+  nextGlideColumnMove,
+  type GlideColumnLayout,
+  type GlideColumnViewModel,
+  type GlideColumnZoneGroup,
+} from './columns';
+import { searchGlideColumns } from './columnStore';
 
 /**
- * Order tab of the Manage Columns dialog (RM-402, RM-429): visible columns in
- * locked / frozen / rest zones. Grip drag reorders inside a zone only (pinned
- * rows are inert, cross-zone drops are ignored) and commits once on drop.
- * ArrowUp / ArrowDown on the focused grip is the keyboard alternative; Escape
- * cancels an active drag without committing.
+ * The merged Columns page of the Manage columns… dialog (RM-433): ALL columns
+ * (hidden ones included) in grouped Always / Frozen / Columns zones, with the
+ * Order interface's grip drag (ArrowUp/Down keyboard + Escape cancel) plus a
+ * visibility checkbox on every non-locked row and the "Save current layout as…"
+ * form. The Presets tab only lists presets (apply / rename / delete).
  */
 export interface GlideColumnOrderPanelProps {
   model: GlideColumnViewModel;
-  orderedItems: readonly ResolvedGlideColumn[];
   panelId: string;
   labelledBy: string;
+  query: string;
+  onQueryChange: (value: string) => void;
+  presetName: string;
+  onPresetNameChange: (value: string) => void;
+  presetError: string | null;
+  onSavePreset: () => void;
 }
 
 interface PendingFallback {
   key: string;
-  overKey: string;
+  /** Fixed destination index in the column's zone (never the moving target
+   *  key — its index shifts as the dragged row crosses it). */
+  targetIndex: number;
+  /** Layout object for which a step has already been issued. */
   lastLayout: GlideColumnLayout | null;
+  /** Zone index before the last step, so a host that fails to advance stops. */
+  lastIndex: number | null;
 }
 
 export function GlideColumnOrderPanel({
   model,
-  orderedItems,
   panelId,
   labelledBy,
+  query,
+  onQueryChange,
+  presetName,
+  onPresetNameChange,
+  presetError,
+  onSavePreset,
 }: GlideColumnOrderPanelProps) {
   const { resolved, moveColumn, reorderColumn } = model;
-  const frozenSet = useMemo(() => new Set(resolved.frozenKeys), [resolved.frozenKeys]);
+  const searchRef = useRef<HTMLInputElement>(null);
   const lockedSet = useMemo(() => new Set(resolved.lockedKeys), [resolved.lockedKeys]);
-  const zoneOf = useCallback((item: ResolvedGlideColumn): string =>
-    lockedSet.has(item.spec.key) ? 'locked' : frozenSet.has(item.spec.key) ? 'frozen' : 'rest',
-  [lockedSet, frozenSet]);
-  const zoneCounts = useMemo(() => {
-    const counts: Record<string, number> = { locked: 0, frozen: 0, rest: 0 };
-    for (const item of orderedItems) counts[zoneOf(item)] += 1;
-    return counts;
-  }, [orderedItems, zoneOf]);
-  const canMove = useCallback((item: ResolvedGlideColumn, direction: -1 | 1): boolean => {
-    if (lockedSet.has(item.spec.key)) return false;
-    const zone = zoneOf(item);
-    const zoneItems = orderedItems.filter(i => zoneOf(i) === zone);
-    const index = zoneItems.findIndex(i => i.spec.key === item.spec.key);
+  const frozenSet = useMemo(() => new Set(resolved.frozenKeys), [resolved.frozenKeys]);
+  const visibleCount = resolved.visibleKeys.length;
+
+  const zones = useMemo<GlideColumnZoneGroup[]>(() => glideColumnZones(resolved), [resolved]);
+  const filteredZones = useMemo(() => {
+    const trimmed = query.trim();
+    if (!trimmed) return zones;
+    const matched = new Set(
+      searchGlideColumns(resolved.ordered.map(item => item.spec), query).map(spec => spec.key),
+    );
+    return zones
+      .map(group => ({ ...group, columns: group.columns.filter(item => matched.has(item.spec.key)) }))
+      .filter(group => group.columns.length > 0);
+  }, [zones, resolved.ordered, query]);
+
+  const canMove = useCallback((key: string, direction: -1 | 1): boolean => {
+    if (lockedSet.has(key)) return false;
+    const zoneKeys = glideColumnZoneKeys(resolved, key);
+    const index = zoneKeys.indexOf(key);
     const target = index + direction;
-    return target >= 0 && target < zoneItems.length;
-  }, [orderedItems, lockedSet, zoneOf]);
+    return index >= 0 && target >= 0 && target < zoneKeys.length;
+  }, [lockedSet, resolved]);
 
   const rowRefs = useRef(new Map<string, HTMLDivElement>());
   const gripRefs = useRef(new Map<string, HTMLButtonElement>());
   const getRowElement = useCallback((key: string) => rowRefs.current.get(key) ?? null, []);
 
-  /* Single-commit drop: hosts implementing the optional `reorderColumn` get
-     ONE model call. Hosts on the v0.2.25 surface fall back to adjacent
-     `moveColumn` steps (one per resolved layout) so drag still works without
-     an app edit. */
+  /* Drop commit: hosts with the optional `reorderColumn` get ONE call. Hosts
+     on the older surface fall back to adjacent `moveColumn` steps toward a
+     FIXED numeric destination index — the target key's index moves as rows
+     cross, so comparing keys oscillated forever (audit P1). The step loop
+     terminates on arrival and also stops if a host fails to advance. */
   const [pendingFallback, setPendingFallback] = useState<PendingFallback | null>(null);
   const handleReorder = useCallback((key: string, overKey: string) => {
     if (reorderColumn) {
       reorderColumn(key, overKey);
       return;
     }
-    setPendingFallback({ key, overKey, lastLayout: null });
-  }, [reorderColumn]);
+    const targetIndex = glideColumnReorderTargetIndex(resolved, key, overKey);
+    if (targetIndex < 0) return;
+    setPendingFallback({ key, targetIndex, lastLayout: null, lastIndex: null });
+  }, [reorderColumn, resolved]);
   useEffect(() => {
     if (!pendingFallback) return;
     if (pendingFallback.lastLayout === resolved.layout) return;
-    const locked = new Set(resolved.lockedKeys);
-    const frozen = new Set(resolved.frozenKeys);
-    const zoneFor = (k: string) => locked.has(k) ? 'locked' : frozen.has(k) ? 'frozen' : 'rest';
-    const zone = zoneFor(pendingFallback.key);
-    const zoneKeys = resolved.visibleKeys.filter(k => zoneFor(k) === zone);
+    const zoneKeys = glideColumnZoneKeys(resolved, pendingFallback.key);
     const from = zoneKeys.indexOf(pendingFallback.key);
-    const to = zoneKeys.indexOf(pendingFallback.overKey);
-    if (from < 0 || to < 0 || from === to) {
+    if (from < 0) {
       setPendingFallback(null);
       return;
     }
-    setPendingFallback(prev => prev ? { ...prev, lastLayout: resolved.layout } : prev);
-    moveColumn(pendingFallback.key, to > from ? 1 : -1);
+    if (pendingFallback.lastIndex !== null && from === pendingFallback.lastIndex) {
+      /* The host did not advance the column (no-op/unsupported) — stop rather
+         than re-issuing the same step forever. */
+      setPendingFallback(null);
+      return;
+    }
+    const direction = nextGlideColumnMove(resolved, pendingFallback.key, pendingFallback.targetIndex);
+    if (direction === 0) {
+      setPendingFallback(null);
+      return;
+    }
+    setPendingFallback({ ...pendingFallback, lastLayout: resolved.layout, lastIndex: from });
+    moveColumn(pendingFallback.key, direction);
   }, [pendingFallback, resolved, moveColumn]);
 
   const [focusAfterMove, setFocusAfterMove] = useState<string | null>(null);
   useEffect(() => {
     if (!focusAfterMove) return;
     const grip = gripRefs.current.get(focusAfterMove);
-    if (!grip) return;
+    if (!grip) {
+      setFocusAfterMove(null);
+      return;
+    }
     grip.focus({ preventScroll: true });
     setFocusAfterMove(null);
   }, [focusAfterMove, resolved.visibleKeys]);
 
-  const dragRows = useMemo(() => orderedItems.map(item => ({
-    key: item.spec.key,
-    zone: zoneOf(item),
-    draggable: !lockedSet.has(item.spec.key),
-  })), [orderedItems, zoneOf, lockedSet]);
+  const dragRows = useMemo(() => filteredZones.flatMap(group =>
+    group.columns.map(item => ({
+      key: item.spec.key,
+      zone: group.zone,
+      draggable: !lockedSet.has(item.spec.key),
+    })),
+  ), [filteredZones, lockedSet]);
   const drag = useVerticalDragReorder({
     rows: dragRows,
     rowElement: getRowElement,
@@ -114,122 +160,194 @@ export function GlideColumnOrderPanel({
       className="space-y-3"
     >
       <p className="text-[11px] text-[color:var(--ui-text-muted)]">
-        Drag the grip to reorder within a zone, or focus it and press ↑/↓. Frozen identity columns stay pinned to the leading edge; use the pin to freeze or unfreeze. Escape cancels a drag.
+        Drag the grip to reorder within a zone, or focus it and press ↑/↓. Check a column to show it; hidden columns stay listed here in place. Escape cancels a drag.
       </p>
-      <div className="max-h-[min(52vh,500px)] overflow-y-auto rounded-md border border-[color:var(--ui-border)] divide-y divide-[color:var(--ui-border)]">
-        {orderedItems.length === 0 ? (
-          <p className="px-3 py-6 text-center text-xs text-[color:var(--ui-text-muted)]">No visible columns.</p>
-        ) : orderedItems.map((item, index) => {
-          const zone = zoneOf(item);
-          const prevItem = index > 0 ? orderedItems[index - 1] : null;
-          const showHeads: { key: string; label: string }[] = [];
-          if (index === 0) showHeads.push({ key: 'start', label: zone === 'locked' ? 'Always shown' : zone === 'frozen' ? 'Frozen columns' : 'Columns' });
-          else if (prevItem && zoneOf(prevItem) !== zone) {
-            showHeads.push({ key: zone, label: zone === 'frozen' ? 'Frozen columns' : zone === 'rest' ? 'Columns' : 'Always shown' });
-          }
-          const key = item.spec.key;
-          const locked = lockedSet.has(key);
-          const frozen = frozenSet.has(key);
-          const label = item.spec.label;
-          const canUp = canMove(item, -1);
-          const canDown = canMove(item, 1);
-          const dragging = drag.draggingKey === key;
-          return (
-            <React.Fragment key={key}>
-              {showHeads.map(head => (
+
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative min-w-[180px] flex-1">
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[color:var(--ui-text-faint)]" aria-hidden />
+          <input
+            ref={searchRef}
+            type="text"
+            inputMode="search"
+            value={query}
+            onChange={e => onQueryChange(e.target.value)}
+            placeholder="Search columns, groups…"
+            aria-label="Search columns"
+            className={`w-full pl-8 pr-8 ${inputCls('sm')}`}
+            data-glide-column-search
+          />
+          {query && (
+            <button
+              type="button"
+              aria-label="Clear column search"
+              title="Clear search"
+              onClick={() => { onQueryChange(''); searchRef.current?.focus(); }}
+              className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-[color:var(--ui-text-faint)] hover:text-[color:var(--ui-text-strong)] cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Save current layout as… lives on the Columns page (accessible whenever
+          the tab is open); Presets stays list-only. */}
+      <div className="rounded-md border border-[color:var(--ui-border)] bg-[var(--ui-card-band)] p-2.5 space-y-2" data-glide-save-preset>
+        <div className="flex flex-wrap items-end gap-2">
+          <label className="min-w-[180px] flex-1">
+            <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-[color:var(--ui-text-faint)]">
+              Save current layout as…
+            </span>
+            <input
+              type="text"
+              value={presetName}
+              onChange={e => onPresetNameChange(e.target.value)}
+              onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); onSavePreset(); } }}
+              placeholder="e.g. Essential columns"
+              aria-label="Preset name"
+              className={`w-full ${inputCls('sm')}`}
+              data-glide-preset-name
+            />
+          </label>
+          <Button
+            variant="solid"
+            onClick={onSavePreset}
+            disabled={!presetName.trim()}
+            icon={<Check className="w-3.5 h-3.5 shrink-0" />}
+          >
+            Save preset
+          </Button>
+        </div>
+        {presetError && (
+          <p
+            role="alert"
+            data-glide-preset-error
+            className="text-[11px] text-[color:var(--ui-danger-text)]"
+          >
+            {presetError}
+          </p>
+        )}
+        <p className="text-[11px] text-[color:var(--ui-text-muted)]">
+          Presets are personal to you and this grid (this project), stored locally — outside project history and sync. Saving with an existing preset name updates it. Widths are captured with the column layout.
+        </p>
+      </div>
+
+      <div className="max-h-[min(46vh,440px)] overflow-y-auto rounded-md border border-[color:var(--ui-border)] divide-y divide-[color:var(--ui-border)]" data-glide-column-list>
+        {filteredZones.length === 0 ? (
+          <p className="px-3 py-6 text-center text-xs text-[color:var(--ui-text-muted)]" data-glide-column-search-empty>
+            {query.trim() ? `No columns match “${query.trim()}”.` : 'No columns.'}
+          </p>
+        ) : filteredZones.map(group => (
+          <React.Fragment key={group.zone}>
+            <div
+              data-glide-zone={group.zone}
+              className="bg-[var(--ui-card-band)] px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-[color:var(--ui-text-faint)]"
+            >
+              {group.label}
+            </div>
+            {group.columns.map(item => {
+              const key = item.spec.key;
+              const label = item.spec.label;
+              const visible = item.visible;
+              const locked = lockedSet.has(key);
+              const frozen = frozenSet.has(key);
+              const hideDisabled = visible && visibleCount <= 1;
+              const dragging = drag.draggingKey === key;
+              return (
                 <div
-                  key={head.key}
-                  className="bg-[var(--ui-card-band)] px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-[color:var(--ui-text-faint)]"
-                >
-                  {head.label}
-                  {head.key === 'frozen' && zoneCounts.frozen > 0 ? ` (${zoneCounts.frozen})` : ''}
-                </div>
-              ))}
-              <div
-                ref={node => {
-                  if (node) rowRefs.current.set(key, node);
-                  else rowRefs.current.delete(key);
-                }}
-                data-glide-order-row={key}
-                data-column-zone={zone}
-                data-dragging={dragging ? 'true' : undefined}
-                data-drop-target={drag.draggingKey && drag.overKey === key ? 'true' : undefined}
-                style={drag.rowStyle(key)}
-                className={`flex items-center gap-2 px-2.5 py-1.5 text-xs hover:bg-[var(--ui-item-hover-bg)] ${dragging ? 'z-30 opacity-80 shadow-lg bg-[var(--ui-card-bg)]' : ''}`}
-              >
-                <DragGrip
+                  key={key}
                   ref={node => {
-                    if (node) gripRefs.current.set(key, node);
-                    else gripRefs.current.delete(key);
+                    if (node) rowRefs.current.set(key, node);
+                    else rowRefs.current.delete(key);
                   }}
-                  label={label}
-                  disabled={locked}
-                  title={locked ? 'Pinned — cannot be reordered' : 'Drag to reorder'}
-                  {...(locked ? {} : drag.gripProps(key))}
-                  onKeyDown={e => {
-                    if (locked) return;
-                    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
-                    e.preventDefault();
-                    e.stopPropagation();
-                    const direction = e.key === 'ArrowUp' ? -1 : 1;
-                    if (!canMove(item, direction)) return;
-                    moveColumn(key, direction);
-                    setFocusAfterMove(key);
-                  }}
-                />
-                <span className="min-w-0 flex-1 truncate font-medium text-[color:var(--ui-text-strong)]" title={label}>
-                  {label}
-                  {item.spec.group && (
-                    <span className="ml-1.5 text-[10px] font-normal text-[color:var(--ui-text-faint)]">{item.spec.group}</span>
+                  data-glide-order-row={key}
+                  data-glide-column-row={key}
+                  data-column-zone={group.zone}
+                  data-column-visible={visible ? 'true' : 'false'}
+                  data-dragging={dragging ? 'true' : undefined}
+                  data-drop-target={drag.draggingKey && drag.overKey === key ? 'true' : undefined}
+                  style={drag.rowStyle(key)}
+                  className={`flex items-center gap-2 px-2.5 py-1.5 text-xs hover:bg-[var(--ui-item-hover-bg)] ${
+                    dragging
+                      ? 'z-30 opacity-80 shadow-lg bg-[var(--ui-card-bg)]'
+                      : !visible ? 'opacity-60' : ''
+                  }`}
+                >
+                  {locked ? (
+                    <span className="w-6 shrink-0" aria-hidden />
+                  ) : (
+                    <DragGrip
+                      ref={node => {
+                        if (node) gripRefs.current.set(key, node);
+                        else gripRefs.current.delete(key);
+                      }}
+                      label={label}
+                      {...drag.gripProps(key)}
+                      onKeyDown={e => {
+                        if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+                        e.preventDefault();
+                        e.stopPropagation();
+                        const direction = e.key === 'ArrowUp' ? -1 : 1;
+                        if (!canMove(key, direction)) return;
+                        moveColumn(key, direction);
+                        setFocusAfterMove(key);
+                      }}
+                    />
                   )}
-                </span>
-                {locked ? (
-                  <span className="inline-flex shrink-0 items-center gap-1 text-[10px] text-[color:var(--ui-text-faint)]">
-                    <Lock className="w-3 h-3" /> Pinned
-                  </span>
-                ) : (
-                  <>
-                    {item.spec.identity && (
-                      <Button
-                        variant="subtle"
-                        size="minimal"
-                        iconOnly
-                        active={frozen}
-                        onClick={() => model.setFrozen(key, !frozen)}
-                        aria-label={frozen ? `Unfreeze ${label}` : `Freeze ${label}`}
-                        title={frozen ? `Unfreeze ${label}` : `Freeze ${label}`}
-                      >
-                        {frozen ? <PinOff className="w-3.5 h-3.5" /> : <Pin className="w-3.5 h-3.5" />}
-                      </Button>
-                    )}
+                  {locked ? (
+                    <span className="flex min-w-0 flex-1 items-center gap-1.5 font-medium text-[color:var(--ui-text-strong)]">
+                      <span className="truncate" title={label}>{label}</span>
+                      {item.spec.group && (
+                        <span className="shrink-0 text-[10px] font-normal text-[color:var(--ui-text-faint)]">{item.spec.group}</span>
+                      )}
+                    </span>
+                  ) : (
+                    <Checkbox
+                      variant="plain"
+                      checked={visible}
+                      disabled={hideDisabled}
+                      onChange={checked => model.toggleColumn(key, checked)}
+                      label={(
+                        <span className="flex min-w-0 items-center gap-1.5">
+                          <span className={`truncate ${visible ? 'text-[color:var(--ui-text-strong)]' : 'text-[color:var(--ui-text-muted)]'}`} title={label}>{label}</span>
+                          {item.spec.group && (
+                            <span className="shrink-0 text-[10px] font-normal text-[color:var(--ui-text-faint)]">{item.spec.group}</span>
+                          )}
+                          {!visible && (
+                            <span className="shrink-0 rounded border border-[color:var(--ui-border)] px-1 py-0.5 text-[9px] uppercase tracking-wide text-[color:var(--ui-text-faint)]">
+                              Hidden
+                            </span>
+                          )}
+                        </span>
+                      )}
+                      labelClassName="min-w-0 flex-1 text-left"
+                      className="min-w-0 flex-1"
+                    />
+                  )}
+                  {locked ? (
+                    <span className="inline-flex shrink-0 items-center gap-1 text-[10px] text-[color:var(--ui-text-faint)]">
+                      <Lock className="w-3 h-3" /> Pinned
+                    </span>
+                  ) : item.spec.identity && (
                     <Button
                       variant="subtle"
                       size="minimal"
                       iconOnly
-                      disabled={!canUp}
-                      onClick={() => model.moveColumn(key, -1)}
-                      aria-label={`Move ${label} up`}
-                      title={`Move ${label} up`}
+                      active={frozen}
+                      disabled={!visible}
+                      onClick={() => model.setFrozen(key, !frozen)}
+                      aria-label={frozen ? `Unfreeze ${label}` : `Freeze ${label}`}
+                      title={frozen ? `Unfreeze ${label}` : `Freeze ${label}`}
                     >
-                      <ArrowUp className="w-3.5 h-3.5" />
+                      {frozen ? <PinOff className="w-3.5 h-3.5" /> : <Pin className="w-3.5 h-3.5" />}
                     </Button>
-                    <Button
-                      variant="subtle"
-                      size="minimal"
-                      iconOnly
-                      disabled={!canDown}
-                      onClick={() => model.moveColumn(key, 1)}
-                      aria-label={`Move ${label} down`}
-                      title={`Move ${label} down`}
-                    >
-                      <ArrowDown className="w-3.5 h-3.5" />
-                    </Button>
-                  </>
-                )}
-              </div>
-            </React.Fragment>
-          );
-        })}
+                  )}
+                </div>
+              );
+            })}
+          </React.Fragment>
+        ))}
       </div>
     </div>
   );

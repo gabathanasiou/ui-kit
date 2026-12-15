@@ -26,6 +26,7 @@ import {
   parseClipboardGrid,
   planGridClear,
   planGridPaste,
+  resolveColumnMoveKeys,
   type PlannedEdit,
 } from './gridModel';
 import { createGlideCellEditor, useGlideEscapeCancel, type GlideColumnEditor, type GlideEditorOptions } from './editors';
@@ -167,6 +168,14 @@ export interface GlideSheetProps {
   /** Real kit controls for the HEADER row, keyed by column key (a sort button,
    *  a menu…). Headers without an entry keep Glide's painted header. */
   headerCells?: Record<string, React.ReactNode>;
+  /** Optional header column-drag commit (enables dragging headers): called
+   *  ONCE on drop with the source/target `GlideSheetColumn.key` (row-marker
+   *  gutter excluded). Wire to `reorderColumn(fromKey, toKey)` to persist the
+   *  new order; the grid repaints from the host's reordered `columns`. */
+  onColumnMoved?: (fromKey: string, toKey: string) => void;
+  /** Optional header column-drag guard: return false to reject a proposed drop
+   *  (zone / locked / frozen boundary). Receives stable column keys. */
+  onColumnProposeMove?: (fromKey: string, toKey: string) => boolean;
   /** Extra scrollable space past the last row (Glide's overscrollY) — lets the
    *  final rows scroll up off the bottom edge. */
   overscrollY?: number;
@@ -312,6 +321,8 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
   disableClipboard,
   domCells,
   headerCells,
+  onColumnMoved,
+  onColumnProposeMove,
   overscrollY,
   apiRef,
   height,
@@ -517,6 +528,20 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
     (col: number) => headerCellMap.get(col) ?? null,
     [headerCellMap],
   );
+
+  /* Glide's header drag reports DATA column indices (row-marker gutter
+     already subtracted); expose stable column keys so hosts can wire the
+     callbacks straight to the shared column view's `reorderColumn`. */
+  const COLUMN_KEYS = useMemo(() => COLUMNS.map(c => c.key), [COLUMNS]);
+  const handleColumnMoved = useCallback((startIndex: number, endIndex: number) => {
+    const move = resolveColumnMoveKeys(COLUMN_KEYS, startIndex, endIndex);
+    if (move) onColumnMoved?.(move.fromKey, move.toKey);
+  }, [COLUMN_KEYS, onColumnMoved]);
+  const handleColumnProposeMove = useCallback((startIndex: number, endIndex: number): boolean => {
+    const move = resolveColumnMoveKeys(COLUMN_KEYS, startIndex, endIndex);
+    if (!move) return false;
+    return onColumnProposeMove ? onColumnProposeMove(move.fromKey, move.toKey) !== false : true;
+  }, [COLUMN_KEYS, onColumnProposeMove]);
 
   /** Repaint only what the active hover policy paints (whole previous/next
    *  row for `row`, the two cells for `cell`, nothing for `none`). */
@@ -1010,6 +1035,8 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
             rowHeight={rowH}
             headerHeight={headerH}
             drawHeader={drawHeader}
+            {...(onColumnMoved ? { onColumnMoved: handleColumnMoved } : {})}
+            {...(onColumnProposeMove ? { onColumnProposeMove: handleColumnProposeMove } : {})}
             onCellClicked={onCellClicked}
             onItemHovered={onItemHovered}
             onCellContextMenu={onCellContextMenu}

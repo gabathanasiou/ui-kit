@@ -25,13 +25,14 @@ import {
 } from '../../src/index';
 
 /**
- * Roadmap 402 — the shared View menu / Manage Columns dialog / personal
+ * Roadmap 402 / 433 — the shared View menu / Manage columns… dialog / personal
  * presets. The demo keeps the store in memory (the app hook persists it per
  * user × project × grid) and shows a DOM preview so hiding/reordering/freezing
  * and presets are visible without a canvas.
  */
 
 const SPECS: GlideColumnSpec[] = [
+  { key: 'id', label: 'ID', group: 'Scene', locked: true, defaultWidth: 50 },
   { key: 'scene', label: 'Scene #', group: 'Scene', identity: true, defaultWidth: 70 },
   { key: 'description', label: 'Description', group: 'Scene', identity: true, defaultWidth: 280 },
   { key: 'set', label: 'Set', group: 'Elements', defaultWidth: 180 },
@@ -41,9 +42,9 @@ const SPECS: GlideColumnSpec[] = [
 ];
 
 const ROWS: Record<string, string>[] = [
-  { key: 's1', scene: '1', description: 'GEORGE runs through Bedford Falls', set: 'MAIN STREET', cast: '2. MARY', props: 'SUITCASE', notes: 'Snow night' },
-  { key: 's2', scene: '2', description: 'GEORGE argues with Potter', set: 'POTTER OFFICE', cast: '2. MARY, 4. POTTER', props: 'LEDGER', notes: 'Rain' },
-  { key: 's3', scene: '3', description: 'Dinner at the Bailey house', set: 'BAILEY HOME', cast: '2. MARY', props: 'TURKEY', notes: '' },
+  { key: 's1', id: '1', scene: '1', description: 'GEORGE runs through Bedford Falls', set: 'MAIN STREET', cast: '2. MARY', props: 'SUITCASE', notes: 'Snow night' },
+  { key: 's2', id: '2', scene: '2', description: 'GEORGE argues with Potter', set: 'POTTER OFFICE', cast: '2. MARY, 4. POTTER', props: 'LEDGER', notes: 'Rain' },
+  { key: 's3', id: '3', scene: '3', description: 'Dinner at the Bailey house', set: 'BAILEY HOME', cast: '2. MARY', props: 'TURKEY', notes: '' },
 ];
 
 let seq = 0;
@@ -204,9 +205,11 @@ export const ColumnViewDemo: React.FC = () => {
         </table>
       </div>
       <p className="text-[11px] text-[color:var(--ui-text-faint)]">
-        Open <strong>View</strong> → <strong>Manage columns…</strong> to search hidden fields, reveal a hidden search
-        match, reorder visible columns, freeze identity columns (Scene # / Description), reset order/widths, and save
-        or apply personal presets. Built-in <strong>All columns</strong> is always first and includes newly added fields.
+        Open <strong>View</strong> → <strong>Manage columns…</strong>: one Columns page lists every field in grouped
+        Always / Frozen / Columns zones (hidden rows stay muted in place), with visibility checkboxes, grip drag
+        reorder, freeze identity columns (Scene # / Description), search, Show all columns, and Save current layout as….
+        Presets apply, rename and delete from the Presets tab. Built-in <strong>All columns</strong> is always first and
+        includes newly added fields.
       </p>
     </div>
   );

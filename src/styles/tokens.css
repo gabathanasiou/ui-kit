@@ -1886,7 +1886,7 @@ select,
   border-radius: 3px;
 }
 
-/* Menu overflow cue (RM-429 follow-up): a sticky fade + chevron at the clipped
+/* Menu overflow cue (RM-433 follow-up): a sticky fade + chevron at the clipped
    edge of a scrolling DropdownMenu. Overlay scrollbars on macOS/iPadOS can stay
    invisible, so a clipped list needs an explicit "more below / above" cue. The
    element is height 22 with an equal negative margin (zero flow height), so it

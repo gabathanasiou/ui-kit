@@ -121,7 +121,7 @@ export function useDropdownPosition({
         width: Math.max(0, rawBoundary.width - safe.left - safe.right),
         height: Math.max(0, rawBoundary.height - safe.top - safe.bottom),
       };
-      /* No fixed default ceiling (RM-429 follow-up): an uncapped surface may
+      /* No fixed default ceiling (RM-433 follow-up): an uncapped surface may
          grow to the room available on the chosen side of the visual viewport;
          `size` below still clamps it to that room. Explicit per-surface caps
          (maxMenuHeight / maxHeight props) keep winning. */

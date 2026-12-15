@@ -253,7 +253,7 @@ Any node can be a `DropdownMenu` trigger, including a collapsing icon Button:
   (`DropdownThemeAttrsContext`: `data-theme` / `data-mode` / `data-accent`) —
   a nested menu in an emerald project stays emerald. Never give a submenu its
   own theme preset.
-- **Menus size to the available viewport (RM-429 follow-up).** `DropdownMenu`
+- **Menus size to the available viewport (RM-433 follow-up).** `DropdownMenu`
   has no fixed 384px/24rem default cap: the positioner flips to the roomier
   side and clamps to the room actually available there. Pass `maxMenuHeight`
   (or `useDropdownPosition({ maxHeight })`) only for an intentional per-surface
@@ -298,7 +298,7 @@ the item manager rows and `ContextMenuItem`:
 Regressions: playground `iphone-touch.spec.ts` §"ghost clicks and reopen races
 (338)" (motion ON) + the app's `e2e/iphone-touch.spec.ts` cases 338.
 
-## 7b. Drag-reorder grip (RM-429)
+## 7b. Drag-reorder grip (RM-433)
 
 `DragGrip` is the shared reorder handle button (CallTimes' stage-list grip
 recipe): `GripVertical`, accessible name `Drag <label> to reorder`, title
@@ -310,9 +310,18 @@ drops only, pinned rows never dragged/dropped onto, ONE `onReorder(key,
 overKey)` call on drop, Escape/pointercancel/lost-capture cancel with no
 commit. Keyboard alternative: ArrowUp / ArrowDown on the focused grip (the
 consumer moves one step in one commit); focus stays on the same row's grip.
-Item manager icon actions (rename/duplicate/delete, confirm/cancel) carry
-explicit accessible names (`Rename <item>`, `Duplicate <item>`, `Delete <item>`,
-`Confirm rename <item>`, `Cancel rename <item>`).
+The stepwise fallback for hosts without a bulk reorder targets a FIXED numeric
+zone index (`glideColumnReorderTargetIndex` + `nextGlideColumnMove`) so the
+loop terminates at the drop order and never oscillates when the target row's
+index shifts; it also stops if the host fails to advance. `GlideSheet`'s
+optional `onColumnProposeMove(fromKey, toKey)` / `onColumnMoved(fromKey, toKey)`
+expose Glide header drag as stable column keys (wire them to `reorderColumn`);
+callers that do not pass them are unchanged. In the merged Columns page only
+locked rows lack a grip/checkbox; hidden rows are muted in place and still
+reorder in the rest zone. Item manager icon actions
+(rename/duplicate/delete, confirm/cancel) carry explicit accessible names
+(`Rename <item>`, `Duplicate <item>`, `Delete <item>`, `Confirm rename <item>`,
+`Cancel rename <item>`).
 
 ## 8. Playground map
 

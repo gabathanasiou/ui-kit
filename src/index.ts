@@ -137,6 +137,11 @@ export {
   showAllGlideColumns,
   moveGlideColumn,
   reorderGlideColumn,
+  glideColumnZones,
+  glideColumnZoneOfKey,
+  glideColumnZoneKeys,
+  glideColumnReorderTargetIndex,
+  nextGlideColumnMove,
   setGlideColumnFrozen,
   resetGlideColumnOrder,
 } from './glide/columns';
@@ -171,6 +176,8 @@ export type {
   GlideColumnViewState,
   GlideColumnViewActions,
   GlideColumnViewModel,
+  GlideColumnZone,
+  GlideColumnZoneGroup,
 } from './glide/columns';
 export type { GlideColumnGroup, GlideColumnStoreScope } from './glide/columnStore';
 export { GlideViewMenu } from './glide/ViewMenu';

@@ -206,7 +206,7 @@ test('the item manager marks its active row like the dropdown selected row', asy
   await expect(activeRow).toHaveClass(/ui-row-active/);
   const activeText = activeRow.getByRole('menuitem').first().locator('span').first();
   await expect(activeText).toHaveCSS('color', 'rgb(255, 255, 255)');
-  // Icon-only row actions expose accessible names (RM-429).
+  // Icon-only row actions expose accessible names (RM-433).
   await expect(page.getByRole('menuitem', { name: 'Rename Beta' })).toBeVisible();
   await expect(page.getByRole('menuitem', { name: 'Duplicate Beta' })).toBeVisible();
   await expect(page.getByRole('menuitem', { name: 'Delete Beta' })).toBeVisible();
