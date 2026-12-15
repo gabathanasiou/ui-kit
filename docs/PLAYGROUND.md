@@ -92,7 +92,13 @@ Consequences (learned the hard way):
   `morph-dept-row` / `morph-add-row` (+ `morph-empty-toggle`, `morph-status`),
   `morph-action-role` / `morph-action-location` / `morph-action-plain`;
   multiple selection `multi-search-accordion` / `multi-search-browse` /
-  `multi-search-status`; accordion preview `accordion-preview-single` /
+  `multi-search-status`; sticky category headers card `sticky-headers-demo` /
+  `sticky-search-accordion` / `sticky-search-browse` /
+  `sticky-dropdown-plain` (+ `sticky-dropdown-trigger`) /
+  `sticky-dropdown-searchable` (+ `sticky-dropdown-searchable-trigger`) /
+  `sticky-dropdown-multi` (+ `sticky-dropdown-multi-trigger`) /
+  `sticky-dropdown-submenu` (+ `sticky-submenu-trigger`) /
+  `sticky-headers-status`; accordion preview `accordion-preview-single` /
   `accordion-preview-multi` (+ `-status`); PickerField `picker-field-demo` / `picker-commits`,
   `picker-cast` (+ `-status`), `picker-props`, `picker-location`, `picker-roles`,
   `picker-inline`, `picker-wrap`, `picker-async` (+ `-status`), and the dropdown

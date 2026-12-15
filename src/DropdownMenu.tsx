@@ -10,6 +10,7 @@ import { useCoarseItemTap } from './coarseItemTap';
 import { registerOverlayClose } from './overlayRegistry';
 import { useKitTheme, menuAttributesOf } from './ThemeScope';
 import { revealRowInScroller, useRevealRowOnOpen } from './revealInScroller';
+import { observeStuckStickyHeaders } from './stickyHeaders';
 import { useSelection, SelectionContext, NO_SELECTION_IDS } from './selection';
 import type { MultipleSelectionProps } from './selection';
 import { SelectionFooter } from './SelectionControls';
@@ -1047,6 +1048,16 @@ export default function DropdownMenu({
 
   const scrollable = internalSearch || selectionActive;
   const contentClasses = `ui-menu rounded-lg shadow-xl z-[200] p-1 flex flex-col select-none max-h-[min(60vh,24rem)] min-w-0 ${scrollable ? 'overflow-hidden' : 'overflow-y-auto scrollbar-custom'}`;
+  /* Visual sticky-header shadow state follows whichever scroll root owns
+     this menu's rows (root Content for plain menus, [data-menu-items] for
+     searchable/selection menus). */
+  useEffect(() => {
+    if (!open || !contentReady) return;
+    const host = contentElRef.current;
+    if (!host) return;
+    const scroller = host.querySelector<HTMLElement>('[data-menu-items]') ?? host;
+    return observeStuckStickyHeaders(scroller);
+  }, [open, contentReady, scrollable]);
 
   return (
     <RadixDropdownMenu.Root open={open || persisted} onOpenChange={handleOpenChange} modal={false}>

@@ -13,6 +13,7 @@ import MorphFieldShell, {
 } from './MorphFieldShell';
 import { useIconButtonSize } from './device';
 import { revealRowInScroller, useRevealRowOnOpen } from './revealInScroller';
+import { observeStuckStickyHeaders } from './stickyHeaders';
 import type { MorphFieldAction } from './morphFieldTypes';
 import {
   buildSearchMenuRows,
@@ -333,6 +334,15 @@ export function SearchMenu({
     cloneOnUnmount: true,
     onClosed: () => setPersisted(false),
   });
+
+  /* Visual sticky-header shadow state follows the scroller (wheel/touch
+     scroll, keyboard reveal scrolling, row/accordion re-renders). */
+  useEffect(() => {
+    if (!persisted) return;
+    const scroller = panelRef.current?.querySelector<HTMLElement>('[data-search-scroller]');
+    if (!scroller) return;
+    return observeStuckStickyHeaders(scroller);
+  }, [persisted]);
 
   const emptyActionLabels = (emptyActions || []).map(action =>
     typeof action.label === 'function' ? action.label(query) : action.label,
@@ -1190,68 +1200,72 @@ export function SearchMenu({
     // Plain header (browseExpanded, or any category during a query): the
     // dropdown group-label face — never an item, never hoverable, never a
     // keyboard stop. Clicking it must not look like it selects anything.
+    // Sticky wrapper: visual only (row order/keyboard unchanged).
     if (!actionable) {
       return (
-        <div
-          key={`group:${row.group.key}`}
-          role="presentation"
-          data-search-group={row.group.key}
-          data-search-row={rowIndex}
-          style={groupSize}
-          className="w-full flex items-center gap-2 select-none font-semibold uppercase tracking-wider ui-label"
-        >
-          {selectAllControl}
-          {row.group.icon && <span className={`${d.icon} shrink-0`}>{row.group.icon}</span>}
-          <span className="flex-1 truncate">{row.group.label}</span>
-          {count}
+        <div key={`group:${row.group.key}`} data-sticky-header>
+          <div
+            role="presentation"
+            data-search-group={row.group.key}
+            data-search-row={rowIndex}
+            style={groupSize}
+            className="w-full flex items-center gap-2 select-none font-semibold uppercase tracking-wider ui-label"
+          >
+            {selectAllControl}
+            {row.group.icon && <span className={`${d.icon} shrink-0`}>{row.group.icon}</span>}
+            <span className="flex-1 truncate">{row.group.label}</span>
+            {count}
+          </div>
         </div>
       );
     }
     return (
-      <div
-        key={`group:${row.group.key}`}
-        role="option"
-        id={`${menuId}-opt-${rowIndex}`}
-        aria-selected={false}
-        aria-expanded={showChevron ? groupExpanded : undefined}
-        data-search-group={row.group.key}
-        onMouseDown={e => e.preventDefault()}
-        onMouseEnter={() => setHighlighted(rowIndex, 'pointer')}
-        onClick={() => { if (showChevron) toggleGroup(row.group.key); }}
-        style={itemSize}
-        className={`w-full rounded flex items-center gap-1 outline-none select-none font-medium ${d.itemDefault} ${active ? 'ui-item-highlighted' : ''}`}
-      >
-        {selectAllControl}
-        <button
-          type="button"
-          tabIndex={-1}
+      <div key={`group:${row.group.key}`} data-sticky-header>
+        <div
+          role="option"
+          id={`${menuId}-opt-${rowIndex}`}
+          aria-selected={false}
+          aria-expanded={showChevron ? groupExpanded : undefined}
+          data-search-group={row.group.key}
+          data-search-row={rowIndex}
           onMouseDown={e => e.preventDefault()}
-          onClick={e => { e.stopPropagation(); activate(row); }}
-          className="flex w-auto min-w-0 max-w-full cursor-pointer items-center gap-2 text-left"
+          onMouseEnter={() => setHighlighted(rowIndex, 'pointer')}
+          onClick={() => { if (showChevron) toggleGroup(row.group.key); }}
+          style={itemSize}
+          className={`w-full rounded flex items-center gap-1 outline-none select-none font-medium ${d.itemDefault} ${active ? 'ui-item-highlighted' : ''}`}
         >
-          {row.group.icon && <span className={`${d.icon} shrink-0`}>{row.group.icon}</span>}
-          <span className="truncate">{row.group.label}</span>
-        </button>
-        {/* The rest of the row is the EXPAND target (the label is the tick). */}
-        <span className="min-w-0 flex-1" />
-        {count}
-        {showChevron && (
+          {selectAllControl}
           <button
             type="button"
             tabIndex={-1}
-            aria-label={`${groupExpanded ? 'Collapse' : 'Expand'} ${row.group.label}`}
-            aria-expanded={groupExpanded}
             onMouseDown={e => e.preventDefault()}
-            onClick={e => { e.stopPropagation(); toggleGroup(row.group.key); }}
-            style={{ width: iconBtn.box, height: iconBtn.box }}
-            className="shrink-0 flex cursor-pointer items-center justify-center rounded text-[color:var(--ui-text-muted)] hover:text-[color:var(--ui-text)]"
+            onClick={e => { e.stopPropagation(); activate(row); }}
+            className="flex w-auto min-w-0 max-w-full cursor-pointer items-center gap-2 text-left"
           >
-            <ChevronDown
-              size={iconBtn.icon}
-              className={`transition-transform duration-200 ${groupExpanded ? 'rotate-180' : ''}`}
-            />
+            {row.group.icon && <span className={`${d.icon} shrink-0`}>{row.group.icon}</span>}
+            <span className="truncate">{row.group.label}</span>
           </button>
-        )}
+          {/* The rest of the row is the EXPAND target (the label is the tick). */}
+          <span className="min-w-0 flex-1" />
+          {count}
+          {showChevron && (
+            <button
+              type="button"
+              tabIndex={-1}
+              aria-label={`${groupExpanded ? 'Collapse' : 'Expand'} ${row.group.label}`}
+              aria-expanded={groupExpanded}
+              onMouseDown={e => e.preventDefault()}
+              onClick={e => { e.stopPropagation(); toggleGroup(row.group.key); }}
+              style={{ width: iconBtn.box, height: iconBtn.box }}
+              className="shrink-0 flex cursor-pointer items-center justify-center rounded text-[color:var(--ui-text-muted)] hover:text-[color:var(--ui-text)]"
+            >
+              <ChevronDown
+                size={iconBtn.icon}
+                className={`transition-transform duration-200 ${groupExpanded ? 'rotate-180' : ''}`}
+              />
+            </button>
+          )}
+        </div>
       </div>
     );
   };

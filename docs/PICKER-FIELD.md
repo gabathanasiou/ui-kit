@@ -115,7 +115,14 @@ headers, short catalogues) or `"accordion"` (long ones); no groups renders a
 flat list. During a query every category is a plain header (SearchMenu rule).
 Item rows under a section header — accordion categories, `browse="open"` plain
 headers and query result sections alike — sit one small step right of the
-header. A picker holding a value opens ON it: the category holding the selection
+header. Category headers are **sticky** at the top of the panel's scroller
+(opaque theme-aware backing; only the active topmost pinned header gets a
+subtle drop shadow — `data-stuck` from `stickyHeaders.ts`, never stacked).
+Keyboard navigation stays logical (`revealInScroller.ts` treats pinned headers
+as the top of the visible band, so arrows/opened pickers never leave the
+lit/selected row hidden under a pinned header or a sticky header lit without
+the cursor reaching it).
+A picker holding a value opens ON it: the category holding the selection
 expands (without the slide animation) before first paint and the list is already
 scrolled to the selected row — single and multi (accordion is single-open, so
 multi opens the first category holding a selection).

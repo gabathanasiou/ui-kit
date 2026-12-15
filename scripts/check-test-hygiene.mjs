@@ -110,10 +110,14 @@ const SPEC_CAP = 21;
 //       (theme-lab) and DatePicker localized day names / today + selection
 //       state + day-grid and chip-removal keyboard focus (datepicker), plus
 //       month header/status names, localized month tiles and chip names.
-// 166 = 165 + the coloured-cell selection pixel regression (glide.spec.ts):
-//       a tinted cell keeps its purple hue under the low-alpha wash while a
-//       default-bg cell keeps the opaque accentLight tint, in light + dark.
-const TEST_CAP = 166;
+// 168 = 166 + two sticky-group-header cases (SearchMenu plain/query/accordion
+//       + grouped DropdownMenu plain/searchable/selection): pinned geometry,
+//       next-header takeover, visual-only keyboard order and reveal occlusion
+//       in real scroll containers.
+//       (166 = 165 + the coloured-cell selection pixel regression in glide.spec.ts:
+//       a tinted cell keeps its hue under the low-alpha wash while role surfaces
+//       and default-bg cells keep the opaque accentLight tint, light + dark.)
+const TEST_CAP = 168;
 
 const specFiles = readdirSync(SPECS_DIR).filter(f => f.endsWith('.spec.ts')).sort();
 

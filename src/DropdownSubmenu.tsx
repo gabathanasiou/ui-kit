@@ -10,6 +10,7 @@ import { isGhostClick } from './coarseItemTap';
 import { usePortalTarget } from './popout';
 import { useOverlayMorph, playRectMorph, overlayMorphEnabled } from './overlayMorph';
 import { revealRowInScroller } from './revealInScroller';
+import { observeStuckStickyHeaders } from './stickyHeaders';
 import DropdownItem from './DropdownItem';
 
 
@@ -56,6 +57,7 @@ export default function DropdownSubmenu({ id, label, icon, width, side = 'right'
   const portalTarget = usePortalTarget();
   const subTriggerRef = useRef<HTMLDivElement>(null);
   const subContentRef = useRef<HTMLDivElement>(null);
+  const backRef = useRef<HTMLDivElement>(null);
   /** The IMMEDIATE parent card (`closest('[role="menu"]')` from the trigger,
    *  never the root) — the FLIP anchor on open and the survivor on Back. */
   const parentCardRef = useRef<HTMLElement | null>(null);
@@ -239,6 +241,44 @@ export default function DropdownSubmenu({ id, label, icon, width, side = 'right'
   }, [accordion, subOpen]);
 
   const [touchGeom, setTouchGeom] = useState<TouchGeom | null>(null);
+  /* Coarse replace cards pin their Back row above the scrolling list. Offset
+     sticky category headers to pin just BELOW it rather than underneath it;
+     desktop side flyouts have no Back row. */
+  useLayoutEffect(() => {
+    const sub = subContentRef.current;
+    if (!sub) return undefined;
+    const apply = () => {
+      const back = backRef.current;
+      if (!back) {
+        sub.style.removeProperty('--ui-submenu-sticky-top');
+        return;
+      }
+      /* Pin just below Back's pinned bottom + its bottom margin: sticky top
+         inset + Back height + margin-bottom (= Back's sticky-box bottom). */
+      const bs = getComputedStyle(back);
+      const offset = (parseFloat(bs.top) || 0) + back.getBoundingClientRect().height + (parseFloat(bs.marginBottom) || 0);
+      sub.style.setProperty('--ui-submenu-sticky-top', `${Math.max(0, offset)}px`);
+    };
+    apply();
+    const back = backRef.current;
+    if (!back) return () => { sub.style.removeProperty('--ui-submenu-sticky-top'); };
+    const ro = new ResizeObserver(apply);
+    ro.observe(back);
+    return () => {
+      ro.disconnect();
+      sub.style.removeProperty('--ui-submenu-sticky-top');
+    };
+  }, [subOpen, touchGeom, contentReady]);
+
+  /* Visual sticky-header shadow state follows the submenu card's scroll root
+     (coarse replace and desktop side flyout share the same .ui-menu scroller). */
+  useEffect(() => {
+    if (!subOpen || !contentReady) return;
+    const sub = subContentRef.current;
+    if (!sub) return;
+    return observeStuckStickyHeaders(sub);
+  }, [subOpen, contentReady, touchGeom]);
+
   useLayoutEffect(() => {
     if (!subOpen || !IS_COARSE || accordion) {
       setTouchGeom(null);
@@ -423,6 +463,7 @@ export default function DropdownSubmenu({ id, label, icon, width, side = 'right'
         <RadixDropdownMenu.SubContent
           ref={setComposedRef}
           {...themeAttrs}
+          data-submenu-content
           data-submenu-presentation={touchGeom?.presentation}
           className={contentClasses}
           /* Replace: top-align to the trigger row so sideOffset/alignOffset
@@ -460,6 +501,7 @@ export default function DropdownSubmenu({ id, label, icon, width, side = 'right'
                  other row), pinned above the scrolling list with the standard
                  divider beneath it. It names the immediate parent. */
               <div
+                ref={backRef}
                 data-submenu-back
                 className="sticky -top-1 z-10 -mx-1 -mt-1 mb-1 shrink-0 border-b border-[color:var(--ui-sep)] bg-[var(--ui-menu-bg)]"
               >

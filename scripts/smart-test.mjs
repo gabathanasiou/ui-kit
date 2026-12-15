@@ -62,6 +62,8 @@ const RULES = [
   { g: 'tsconfig*.json', s: 'ALL' },
   // menus / positioning / modality
   { g: 'src/DropdownSubmenu.tsx', s: [...MENUS, ...TOUCH] },
+  { g: 'src/revealInScroller.ts', s: [...MENUS, ...SEARCH, ...TOUCH] },
+  { g: 'src/stickyHeaders.ts', s: [...MENUS, ...SEARCH, ...TOUCH] },
   { g: 'src/ContextMenu.tsx', s: ['context-menu', ...TOUCH] },
   { g: 'src/useDropdownPosition.ts', s: ['dropdown-flip', 'dropdown-highlight', 'searchable-dropdown', 'search-menu-morph', 'context-menu'] },
   { g: 'src/SearchMenu.tsx', s: [...SEARCH, 'glide', 'modal-portal', ...TOUCH] },
