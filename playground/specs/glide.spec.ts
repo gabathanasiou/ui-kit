@@ -12,6 +12,25 @@ const crewCell = (page: Page, row: number) =>
 const buttonCell = (page: Page, colKey: 'search' | 'add', row: number) =>
   page.locator('[data-glide-button-sheet] [data-glide-dom-layer] [data-glide-dom-cell]').nth(row * 3 + (colKey === 'search' ? 1 : 2));
 
+type Rgb = [number, number, number];
+
+const colorDistance = (a: readonly number[], b: readonly number[]) =>
+  Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+
+/** Read one painted canvas pixel at a CSS-pixel point relative to the grid
+ *  canvas (the backing store is device-pixel-ratio scaled). */
+async function sampleGridPixel(page: Page, testId: string, x: number, y: number): Promise<Rgb> {
+  return page.getByTestId(testId).locator('canvas').first().evaluate((canvas, pt) => {
+    const rect = canvas.getBoundingClientRect();
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('canvas has no 2d context');
+    const px = Math.max(0, Math.min(canvas.width - 1, Math.round(pt.x * (canvas.width / rect.width))));
+    const py = Math.max(0, Math.min(canvas.height - 1, Math.round(pt.y * (canvas.height / rect.height))));
+    const d = ctx.getImageData(px, py, 1, 1).data;
+    return [d[0], d[1], d[2]] as Rgb;
+  }, { x, y });
+}
+
 test.describe('Glide data grid', () => {
   test('crew card: the DOM dropdown button opens the cell editor like a double click', async ({ page }) => {
     await page.goto('/#glide');
@@ -199,6 +218,59 @@ test.describe('Glide data grid', () => {
     await page.getByTestId('breakdown-undo').click();
     await expect(count).toHaveText(`${start} scenes`);
     await expect(page.locator(`[data-glide-dom-cell="0:${start}"]`)).toHaveCount(0);
+  });
+
+  test('colored cells: selecting a tinted cell keeps its purple hue while a default cell keeps the opaque accentLight tint', async ({ page }) => {
+    await page.goto('/#glide');
+    // The specimen is fixed-width (`scrollable`): Value (132px, tinted
+    // editable "Custom value") + Default (132px, static "Default cell"), with
+    // a 28px header and 32px row. Sample the cell body clear of text, border
+    // lines, the 1px focus ring and the bottom-right fill handle.
+    const PURPLE = { x: 116, y: 44 };
+    const DEFAULT = { x: 248, y: 44 };
+    const cases: { testId: string; tint: Rgb; wash: Rgb; slab: Rgb }[] = [
+      {
+        testId: 'glide-colored-light',
+        tint: [245, 243, 255], // #f5f3ff custom purple
+        wash: [240, 241, 255], // 18% #dbeafe accentLight over the purple
+        slab: [219, 234, 254], // #dbeafe opaque selection tint (default cells)
+      },
+      {
+        testId: 'glide-colored-dark',
+        tint: [35, 29, 51], // #231d33 custom purple
+        wash: [40, 35, 54], // 18% #3f3f46 accentLight over the purple
+        slab: [63, 63, 70], // #3f3f46 opaque selection tint (default cells)
+      },
+    ];
+    for (const c of cases) {
+      const canvas = page.getByTestId(c.testId).locator('canvas').first();
+      await canvas.scrollIntoViewIfNeeded();
+      await expect.poll(async () => colorDistance(await sampleGridPixel(page, c.testId, PURPLE.x, PURPLE.y), c.tint)).toBeLessThan(3);
+      const box = await canvas.boundingBox();
+      if (!box) throw new Error(`no canvas for ${c.testId}`);
+
+      // Select the tinted cell: its own purple stays visible under the wash.
+      await page.mouse.click(box.x + PURPLE.x, box.y + PURPLE.y);
+      await page.mouse.move(0, 0);
+      await expect.poll(async () => colorDistance(await sampleGridPixel(page, c.testId, PURPLE.x, PURPLE.y), c.wash)).toBeLessThan(3);
+      const purpleSelected = await sampleGridPixel(page, c.testId, PURPLE.x, PURPLE.y);
+      // Clearly NOT the flat opaque grey/blue selection slab, and still much
+      // closer to the cell's tinted background than to that slab.
+      expect(colorDistance(purpleSelected, c.slab)).toBeGreaterThan(15);
+      expect(colorDistance(purpleSelected, c.tint)).toBeLessThan(colorDistance(purpleSelected, c.slab));
+      // Purple hue survives: blue-dominant over red/green (the slab's blue
+      // dominance is far larger: 35 in light; the wash stays subtle).
+      expect(purpleSelected[2]).toBeGreaterThan(purpleSelected[0]);
+      expect(purpleSelected[2]).toBeGreaterThan(purpleSelected[1]);
+      expect(purpleSelected[2] - purpleSelected[0]).toBeLessThan(25);
+
+      // Select the normal default-bg cell: it keeps the existing opaque tint.
+      await page.mouse.click(box.x + DEFAULT.x, box.y + DEFAULT.y);
+      await page.mouse.move(0, 0);
+      await expect.poll(async () => colorDistance(await sampleGridPixel(page, c.testId, DEFAULT.x, DEFAULT.y), c.slab)).toBeLessThan(2);
+      // The tinted cell is unselected again — its own purple back untouched.
+      await expect.poll(async () => colorDistance(await sampleGridPixel(page, c.testId, PURPLE.x, PURPLE.y), c.tint)).toBeLessThan(3);
+    }
   });
 
   test('field cells: the create/text box lives in the cell and submits in place', async ({ page }) => {

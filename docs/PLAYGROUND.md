@@ -116,7 +116,13 @@ Consequences (learned the hard way):
   cell-role + live hover-mode demo (`glide-roles`, `glide-roles-hover`,
   `glide-roles-hover-status`, `glide-roles-status`; default hover = cell, with
   the in-cell info action lane on heading/line item cells and the action glyph
-  keeping a muted keyboard focus outline; painting is a manual check). `glide-crew-demo` (the crew card —
+  keeping a muted keyboard focus outline; painting is a manual check).
+  `glide-colored-cells-demo` is the colour-aware selection specimen — light
+  (`glide-colored-light`) and dark (`glide-colored-dark`) sheets each hold a
+  purple `withGlideCellTint` "Custom value" cell beside a static default
+  "Default cell"; selecting the purple one keeps its hue under the low-alpha
+  wash, selecting the default keeps the opaque `accentLight` slab (pixel
+  regression in `glide.spec.ts`, both projects). `glide-crew-demo` (the crew card —
   `glide-crew-status` / `-commits` / `-undo` / `-include` / `-report-to` /
   `-precall` / `-add-role`; Person/Report-To are native picker cells with a
   passthrough DOM chevron (`glide-crew-person-open-<id>` /
