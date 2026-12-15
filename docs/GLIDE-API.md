@@ -138,6 +138,51 @@ none → ascending → descending.
 | `isSeededNoop(prior, seed, value)` | — | True when a commit only restates the seed / clears an empty cell. |
 | `buildCopyText(rows, columns, range)` | — | TSV for a selection (the `actions` column is skipped). |
 | `buildCutPlan(rows, columns, range)` | — | `{ text, committers }`: TSV + the cells to clear. |
+| `withGlideCellTint(cell, tint)` | `string \| { bg, text? }` | Typed colour-aware cell: stamps `themeOverride.bgCell` + `bgCellMedium` (and optional `textDark`) on the cell, keeping its own type, existing `themeOverride` keys and role; clears any `glideRoleBg` marker. A deliberately tinted cell keeps its hue under selection (low-alpha wash); `GlideSheet` preserves the tint across role/hover surfaces. |
+| `withGlideRoleSurface(cell, bg)` | `bg: string` | Typed automatic role/hover surface: stamps `themeOverride.bgCell` + `bgCellMedium` **and** the fork marker `glideRoleBg: true`. Selected cells keep the legacy opaque `accentLight` tint. Use in `GlideSheet` and host adapters (Lemon `InlineGlideTable.withBg` / `applyGlideHoverTint`) — never over a deliberate tint. |
+| `glideSelectionWash(accentLight, accentCount?)` | — | Pure selection-wash rule shared with the fork: opaque `accentLight` → `rgba(r, g, b, 0.18)` (`GLIDE_SELECTION_WASH_ALPHA`), deepened across `accentCount` stacked accents; translucent `accentLight` keeps its own alpha (no double-wash). Accepts `#rgb/#rgba/#rrggbb/#rrggbbaa`, `rgb()/rgba()`, `hsl()/hsla()`; unparseable colours return unchanged (opaque fallback, never a black wash). |
+
+### Tinted cells & selection wash (colour-aware selection)
+
+```ts
+import { textCell, withGlideCellTint } from './glide';
+
+const custom = withGlideCellTint(textCell('Custom value'), '#f5f3ff');
+// optional readable text: withGlideCellTint(cell, { bg: '#231d33', text: '#e9d5ff' })
+```
+
+- **Deliberate tints wash; automatic role/hover surfaces keep opaque
+  selection.** Any cell whose effective `themeOverride.bgCell` differs from the
+  grid theme's `bgCell` **and is not marked `glideRoleBg: true`** (existing
+  hand-written overrides, row/column bands, `withGlideCellTint`, status/flash
+  fills — no app change needed) is tinted. Selecting it blends the accent as a
+  low-alpha wash over the cell fill instead of the opaque `accentLight` slab:
+  `glideSelectionWash(accentLight, accentCount)` returns that composite
+  (`rgba(r, g, b, 0.18)` for opaque `accentLight`; stacked accents deepen it; a
+  translucent host `accentLight` is already a wash and is used as-is; unparseable
+  values fall back to opaque). Default-bg cells keep today's exact opaque
+  `accentLight` selection fill.
+- **Role/hover surface contract (`glideRoleBg`).** Automatic surface
+  backgrounds — kit `GlideSheet` editable/calculated/read-only-hover washes and
+  host adapters such as Lemon's `InlineGlideTable.withBg` /
+  `applyGlideHoverTint` — must be stamped with `withGlideRoleSurface(cell, bg)`
+  (sets `bgCell` + `bgCellMedium` + `glideRoleBg: true`). The fork then paints
+  the exact legacy opaque `accentLight` selection tint instead of a wash, so
+  normal editable/read-only cells keep selection contrast and hovered editable
+  cells do not change fill when the pointer leaves. Never stamp a role surface
+  over a cell that already carries a deliberate tint (`withGlideCellTint` /
+  explicit own `themeOverride.bgCell`); `GlideSheet` skips role surfaces when
+  `hasOwnBg` and `withGlideCellTint` clears any existing `glideRoleBg` marker.
+  `glideRoleBg?: boolean` is declared on the vendored `BaseGridCell` type.
+- `withGlideCellTint` merges into `themeOverride` (`bgCell` + `bgCellMedium`,
+  optional `textDark`) and never changes the cell's role; `GlideSheet` leaves an
+  explicit own background intact across its role/hover surfaces. Hover
+  affordances for deliberately tinted cells therefore stay as the host paints
+  them (no automatic role/hover background override), matching Lemon's
+  `InlineGlideTable`; selection still washes over the tint.
+- Fork/helper drift: the fork's `GLIDE_SELECTION_WASH_ALPHA = 0.18` and
+  `withAlpha` use are pinned against the kit constant/export by
+  `glideCellTint.test.ts`.
 
 ### Painted control cells
 
@@ -239,6 +284,9 @@ Three separate things live below the last data row; do not confuse them:
 | `GlideCellRole`, `GlideHoverMode`, `GLIDE_HOVER_MODES`, `DEFAULT_GLIDE_HOVER_MODE`, `normalizeGlideHoverMode`, `glideHoverIsActive`, `isGlideCellHovered` | semantic roles + hover policy types/helpers |
 | `resolveGlideCellRole`, `isGlideCellEditable`, `withGlideCellRole`, `glideCellRoleOf`, `glideRoleAcceptsWrites`, `glideRoleShowsDataFocus`, `glideRoleAllowsFill`, `glideRoleDescription` | role derivation/stamping shared with hosts |
 | `withGlideHoverMode` | stamps the hover policy onto a canvas `Theme` |
+| `withGlideCellTint`, `GlideCellTint`, `GlideCellTintOptions` | declare a deliberate tinted cell (`bg` / optional `text`); existing `themeOverride.bgCell` cells work with no change |
+| `withGlideRoleSurface` | stamp an automatic role/hover surface (`bg` + `glideRoleBg: true`) so selection stays opaque; hosts/Lemon `withBg`/`applyGlideHoverTint` contract |
+| `glideSelectionWash`, `GLIDE_SELECTION_WASH_ALPHA` | the fork's tinted-cell selection wash rule (0.18 alpha per accent layer) |
 | `remapGlideSelectionAfterRows` | key-following controlled-selection remap after collapse/delete/reorder |
 
 **Kit source barrel** (`src/glide`, for the playground/kit build; not a package
@@ -249,6 +297,7 @@ subpath):
 | `GlideSheet` + `GlideSheetProps` / `GlideSheetApi` / `GlideDomCellSpec` / `GlideSheetColumn` / `GlideSheetEdit` / `GlideRange` | the wrapper + its public types |
 | `textCell`, `seededTextCell`, `staticCell`, `actionGlyphCell`, `isSeededNoop` | cell factories + the seeded-commit guard |
 | `buildCopyText`, `buildCutPlan` | TSV copy / cut plans |
+| `withGlideCellTint`, `withGlideRoleSurface`, `glideSelectionWash`, `GLIDE_SELECTION_WASH_ALPHA` + `GlideCellTint` / `GlideCellTintOptions` | colour-aware cell API (same as `glide-controls`) |
 | `effectiveGridRange`, `expandRangeFill`, `planGridPaste`, `planGridClear`, `parseClipboardGrid`, `remapGlideSelectionAfterRows` | pure selection/fill/paste/clear math |
 | role + hover helpers (`GLIDE_CELL_ROLES`, `DEFAULT_GLIDE_HOVER_MODE`, `resolveGlideCellRole`, `isGlideCellHovered`, `withGlideCellRole`, `withGlideHoverMode`, …) | the same semantic role/hover API as `glide-controls` |
 | `kitActionFieldCell` + `isKitActionFieldCell` / `wrapActionFieldActivation` / `actionFieldCellText` / `ACTION_LANE` | the in-cell action lane (also published via `glide-controls`) |

@@ -3,6 +3,7 @@ import { DemoCard } from '../shell/chrome';
 import { ButtonTypesDemo, CapabilityNotes, CellLayoutsDemo, CellGalleryDemo, CrewCardDemo } from '../glideDemo';
 import { RolesDemo } from '../glideRolesDemo';
 import { ColumnViewDemo } from '../glideColumnManagerDemo';
+import { ColoredCellsDemo } from '../glideColoredCellsDemo';
 
 /* Glide data grid: the canvas spreadsheet primitives. The crew card is the
    Day Manager's real card rebuilt on the kit's GlideSheet; the gallery is the
@@ -35,6 +36,15 @@ export const GlideSection: React.FC = () => (
       testId="glide-gallery-demo"
     >
       <CellGalleryDemo />
+    </DemoCard>
+
+    <DemoCard
+      wide
+      label="Coloured cells — selection keeps the tint"
+      hint="A cell with its own background (withGlideCellTint / themeOverride.bgCell) keeps its hue when selected: the fork paints a low-alpha wash of the selection accent over the fill instead of the opaque grey/blue slab. Light and dark side by side — click the purple Custom value cell and the default cell."
+      testId="glide-colored-cells-demo"
+    >
+      <ColoredCellsDemo />
     </DemoCard>
 
     <DemoCard
