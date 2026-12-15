@@ -144,12 +144,12 @@ none → ascending → descending.
 | Factory | Data | Notes |
 | --- | --- | --- |
 | `kitPickerCell({ value, label?, placeholder?, seedValue?, hoverBg?, onOpen?, align? })` | `KitPickerCellData` | Value + 24px chevron lane (`CONTROL_LANE`). Lane click calls `onOpen`; body click only selects. |
-| `kitGlyphCell({ icon, label, tone?, hoverBg?, onActivate?, lane? })` | `KitGlyphCellData` | One painted glyph button. `icon` = `trash \| plus \| chevron \| check`; `tone` = `neutral \| danger \| accent`; `lane` = px from the right edge (factory default `GLYPH_LANE = 28`) or `'full'`. |
+| `kitGlyphCell({ icon, label, tone?, hoverBg?, onActivate?, lane? })` | `KitGlyphCellData` | One painted glyph button. `icon` = `trash \| plus \| chevron \| check \| info \| lock \| unlock`; `tone` = `neutral \| danger \| accent`; `lane` = px from the right edge (factory default `GLYPH_LANE = 28`) or `'full'`. |
 | `kitGlyphGroupCell({ buttons, lane? })` | `KitGlyphGroupCellData` | 2+ `KitGlyphButton`s split into equal lanes; the first is primary. |
 | `kitActionFieldCell({ value, displayValue?, placeholder?, align?, readonly?, allowOverlay?, role?, span?, cursor?, themeOverride?, action?, lane?, actionPlacement? })` | `KitActionFieldCellData` | Text/value + ONE action glyph lane (`ACTION_LANE = 24`; `action: KitGlyphButton`). Placement: `trailing` (right edge) for editable/plain rows, `after-text` by default for `role: 'structural'` headings (lane 4px after the measured label, clipped before the lane; clamped right for long labels). Glyph always painted; lane click calls `action.onActivate` (body click selects/edits). `copyData` = value only. Supports `span`/`role`; report the same cell for every column of a span (fork click bounds expand to the span); readonly defaults `allowOverlay` false. |
 
 `KitGlyphButton` = `{ icon, label, tone?, hoverBg?, onActivate? }`; `icon` =
-`trash | plus | chevron | check | info`. `label` is the accessible name and
+`trash | plus | chevron | check | info | lock | unlock`. `label` is the accessible name and
 the press-flash key — keep it unique per row.
 `GlideSheet` registers `controlCellRenderers`; `isControlCell` /
 `isKitPickerCell` / `isKitGlyphCell` / `isKitGlyphGroupCell` /

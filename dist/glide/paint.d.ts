@@ -6,7 +6,7 @@ import type { Theme } from '@glideapps/glide-data-grid';
  * `glide-controls` package entry) do not pull the kit's morph fields and
  * search menu just to draw a glyph.
  */
-export type PaintIcon = 'plus' | 'trash' | 'chevron' | 'check' | 'search' | 'info';
+export type PaintIcon = 'plus' | 'trash' | 'chevron' | 'check' | 'search' | 'info' | 'lock' | 'unlock';
 /** Canvas theme dark/light discriminator (shared by every painted cell kind). */
 export declare function isDark(theme: Theme): boolean;
 export declare function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void;

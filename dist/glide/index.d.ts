@@ -9,7 +9,7 @@ export { effectiveGridRange, expandRangeFill, planGridPaste, planGridClear, pars
 export type { PlannedEdit } from './gridModel';
 export { kitBadgeCell, kitFieldCell, kitCellRenderers, KIT_GLIDE_RENDERERS, } from './customCells';
 export type { KitButtonIcon, KitButtonVariant, KitBadgeCell, KitBadgeCellData, KitFieldCell, KitFieldCellData, } from './customCells';
-export { kitPickerCell, kitGlyphCell, kitGlyphGroupCell, kitActionFieldCell, controlCellRenderers, isControlCell, isKitGlyphCell, isKitGlyphGroupCell, isKitPickerCell, isKitActionFieldCell, wrapActionFieldActivation, actionFieldCellText, clearActionFieldCell, pressControlCell, } from './controlCells';
+export { KIT_GLYPH_ICONS, kitPickerCell, kitGlyphCell, kitGlyphGroupCell, kitActionFieldCell, controlCellRenderers, isControlCell, isKitGlyphCell, isKitGlyphGroupCell, isKitPickerCell, isKitActionFieldCell, wrapActionFieldActivation, actionFieldCellText, clearActionFieldCell, pressControlCell, } from './controlCells';
 export type { KitGlyphButton, KitGlyphCell, KitGlyphCellData, KitGlyphGroupCell, KitGlyphGroupCellData, KitGlyphIcon, KitGlyphTone, KitPickerCell, KitPickerCellData, KitActionFieldCell, KitActionFieldCellData, KitActionFieldCellOptions, } from './controlCells';
 export { ACTION_LANE, ACTION_LANE_GAP, CONTROL_LANE, GLYPH_LANE, PRESS_MS, actionFieldLaneGeometry, isActionFieldLaneHit, isControlHit, } from './controlGeometry';
 export type { ActionFieldLaneGeometry, ActionFieldPlacement, ControlLane } from './controlGeometry';

@@ -51,6 +51,7 @@ export type {
   KitFieldCellData,
 } from './customCells';
 export {
+  KIT_GLYPH_ICONS,
   kitPickerCell,
   kitGlyphCell,
   kitGlyphGroupCell,
