@@ -1,4 +1,4 @@
-import { test, expect, Page } from '@playwright/test';
+import { test, expect, Page, Locator } from '@playwright/test';
 
 /* `searchable` DropdownMenu: a search input auto-focuses at the top of the
    panel (pinned ABOVE a dedicated items scroller — the list can never scroll
@@ -906,4 +906,492 @@ test('MorphSearchField: button morphs into a filter field and keeps the term', a
   await iconTrigger.click();
   await expect(iconWrap.locator('[data-morph-search-input]')).toBeVisible();
   await expect(iconWrap.locator('[data-morph-search-input]')).toBeFocused();
+});
+
+/* ── Sticky category headers (SearchMenu + DropdownMenu) ─────────────────── */
+
+const stickySearchPanel = (page: Page) => page.locator('[data-search-panel]');
+const stickySearchScroller = (page: Page) => stickySearchPanel(page).locator('[data-search-scroller]');
+
+async function openStickySearch(page: Page, testId: string) {
+  await page.goto('/#search');
+  const root = page.getByTestId(testId);
+  await root.scrollIntoViewIfNeeded();
+  await root.locator('[data-search-trigger]').click();
+  await expect(stickySearchPanel(page)).toBeVisible();
+  return root;
+}
+
+/** Scroll `container` so the group `headerAttr="group"` header sits `past`
+ *  px above its sticky top (flow offset read at scrollTop 0, where it rests
+ *  in flow). */
+async function scrollPastHeader(container: Locator, headerAttr: 'data-search-group' | 'data-menu-group', group: string, past = 40) {
+  await container.evaluate((el, { headerAttr, group, past }) => {
+    el.scrollTop = 0;
+    const header = el.querySelector<HTMLElement>(`[${headerAttr}="${group}"]`);
+    if (!header) throw new Error(`missing group header ${group}`);
+    const cs = getComputedStyle(el);
+    const contentTop = el.getBoundingClientRect().top + el.clientTop + parseFloat(cs.paddingTop);
+    const flow = header.getBoundingClientRect().top - contentTop;
+    el.scrollTop = flow + past;
+  }, { headerAttr, group, past });
+}
+
+/** Group label of the header actually painted at the top of `container`. */
+async function topVisibleGroup(container: Locator, headerAttr: 'data-search-group' | 'data-menu-group') {
+  return container.evaluate((el, attr) => {
+    const cs = getComputedStyle(el);
+    const rect = el.getBoundingClientRect();
+    const contentTop = rect.top + el.clientTop + parseFloat(cs.paddingTop);
+    const at = el.ownerDocument.elementFromPoint(rect.left + rect.width / 2, contentTop + 8);
+    /* A plain DropdownItem header is pointer-events:none, so hit-testing can
+       land on its sticky wrapper — resolve the header child from there. */
+    const direct = at?.closest(`[${attr}]`);
+    const wrapped = at?.closest('[data-sticky-header]')?.querySelector(`[${attr}]`);
+    return direct?.getAttribute(attr) ?? wrapped?.getAttribute(attr) ?? null;
+  }, headerAttr);
+}
+
+/** Geometry of a revealed row relative to its scroller's visible band and the
+ *  pinned sticky headers covering the top of that band. */
+async function pinnedRowGeometry(row: Locator) {
+  return row.evaluate(el => {
+    const container = el.closest<HTMLElement>('[data-search-scroller], [data-menu-items]') ?? el.closest<HTMLElement>('[role="menu"]');
+    if (!container) return null;
+    const cs = getComputedStyle(container);
+    const rect = container.getBoundingClientRect();
+    const contentTop = rect.top + container.clientTop + parseFloat(cs.paddingTop);
+    const contentBottom = rect.top + container.clientTop + container.clientHeight;
+    let pinnedBottom = contentTop;
+    for (const header of container.querySelectorAll<HTMLElement>('[data-sticky-header]')) {
+      if (getComputedStyle(header).position !== 'sticky') continue;
+      const hr = header.getBoundingClientRect();
+      if (hr.width > 0 && hr.height > 0 && hr.top <= contentTop + 1 && hr.bottom > contentTop) {
+        pinnedBottom = Math.max(pinnedBottom, hr.bottom);
+      }
+    }
+    const r = el.getBoundingClientRect();
+    return {
+      contentTop,
+      contentBottom,
+      pinnedBottom,
+      litTop: r.top,
+      litBottom: r.bottom,
+      clear: r.top >= pinnedBottom - 1 && r.bottom <= contentBottom + 1,
+    };
+  });
+}
+
+async function currentOptionIndex(input: Locator) {
+  const id = await input.getAttribute('aria-activedescendant');
+  const n = id ? Number(id.split('-opt-').pop()) : NaN;
+  return Number.isFinite(n) ? n : -1;
+}
+
+test('sticky category headers: SearchMenu plain/query/accordion pin, keyboard walks logical rows and reveals clear of pinned headers', async ({ page }) => {
+  /* Sticky is VISUAL ONLY: pinned headers never steal the highlight; arrows
+     walk the logical rows (plain headers skipped, accordion headers toggles)
+     and a revealed row always clears a pinned header. */
+  const browseRoot = await openStickySearch(page, 'sticky-search-browse');
+  const panel = stickySearchPanel(page);
+  const scroller = stickySearchScroller(page);
+  const browseInput = browseRoot.locator('[data-search-input]');
+  await expect(scroller.locator('[data-search-group]')).toHaveCount(5);
+  await expect.poll(() => scroller.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
+
+  // At rest the first plain header already sits at the scroller's content top
+  // (sticky top:0 = its natural rest position; no 4px jump) with an opaque backing.
+  const rest = await scroller.evaluate(el => {
+    const top = el.getBoundingClientRect().top + el.clientTop + parseFloat(getComputedStyle(el).paddingTop);
+    const header = el.querySelector<HTMLElement>('[data-search-group="Set"]')!;
+    const wrap = header.parentElement!;
+    return {
+      contentTop: top,
+      headerTop: header.getBoundingClientRect().top,
+      wrapPosition: getComputedStyle(wrap).position,
+      wrapBackground: getComputedStyle(wrap).backgroundColor,
+    };
+  });
+  expect(Math.abs(rest.headerTop - rest.contentTop)).toBeLessThanOrEqual(1);
+  expect(rest.wrapPosition).toBe('sticky');
+  expect(rest.wrapBackground).toMatch(/^rgb\(/); // fully opaque (no alpha)
+  // At rest (scrollTop 0) no header is stuck: no data-stuck, no shadow.
+  await expect(scroller.locator('[data-stuck]')).toHaveCount(0);
+  expect(await panel.locator('[data-search-group="Set"]').evaluate(el => getComputedStyle(el.parentElement!).boxShadow)).toBe('none');
+
+  // Next header takeover: just before the boundary the previous header is
+  // painted at the top; just after it the next category overlays it.
+  const flowUnit = await scroller.evaluate(el => {
+    el.scrollTop = 0;
+    const top = el.getBoundingClientRect().top + el.clientTop + parseFloat(getComputedStyle(el).paddingTop);
+    const h = el.querySelector<HTMLElement>('[data-search-group="Unit base"]')!;
+    return h.getBoundingClientRect().top - top;
+  });
+  await scroller.evaluate((el, flow) => { el.scrollTop = flow - 40; }, flowUnit);
+  expect(await topVisibleGroup(scroller, 'data-search-group')).toBe('Set');
+  // Only the pinned header(s) carry data-stuck: Unit base is still in flow.
+  await expect.poll(() => scroller.locator('[data-stuck]').count()).toBe(1);
+  expect(await panel.locator('[data-search-group="Unit base"]').evaluate(el => el.parentElement!.hasAttribute('data-stuck'))).toBe(false);
+  await scroller.evaluate((el, flow) => { el.scrollTop = flow + 6; }, flowUnit);
+  expect(await topVisibleGroup(scroller, 'data-search-group')).toBe('Unit base');
+  const pinnedPlain = await scroller.evaluate(el => {
+    const top = el.getBoundingClientRect().top + el.clientTop + parseFloat(getComputedStyle(el).paddingTop);
+    const h = el.querySelector<HTMLElement>('[data-search-group="Unit base"]')!;
+    return { contentTop: top, headerTop: h.getBoundingClientRect().top };
+  });
+  expect(Math.abs(pinnedPlain.headerTop - pinnedPlain.contentTop)).toBeLessThanOrEqual(1);
+  // Stuck shadow: appears only while pinned, no horizontal overflow, no height change.
+  await expect.poll(() => panel.locator('[data-search-group="Unit base"]').evaluate(el => el.parentElement!.hasAttribute('data-stuck'))).toBe(true);
+  // Only the active topmost pinned header carries the shadow state.
+  await expect.poll(() => scroller.locator('[data-stuck]').count()).toBe(1);
+  expect(await panel.locator('[data-search-group="Set"]').evaluate(el => el.parentElement!.hasAttribute('data-stuck'))).toBe(false);
+  const stuckShadow = await panel.locator('[data-search-group="Unit base"]').evaluate(el => {
+    const wrap = el.parentElement!;
+    const sc = el.closest<HTMLElement>('[data-search-scroller]')!;
+    return {
+      shadow: getComputedStyle(wrap).boxShadow,
+      overflowX: sc.scrollWidth - sc.clientWidth,
+      height: wrap.getBoundingClientRect().height,
+    };
+  });
+  expect(stuckShadow.shadow).not.toBe('none');
+  expect(stuckShadow.overflowX).toBeLessThanOrEqual(1);
+  expect(Math.abs(stuckShadow.height - await panel.locator('[data-search-group="Unit base"]').evaluate(el => el.getBoundingClientRect().height))).toBeLessThanOrEqual(1);
+
+  // Plain headers are skipped: six downs from the open walk Set items 1..5
+  // then Unit base location 1 (row index 7 — the header at 6 is never lit).
+  await browseInput.focus();
+  for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowDown');
+  const litBrowse = panel.locator('[data-search-item].ui-item-highlighted');
+  await expect(litBrowse).toHaveCount(1);
+  await expect(litBrowse).toHaveAttribute('data-search-item', 'sticky-unit-base-1');
+  await expect(panel.locator('[data-search-group].ui-item-highlighted')).toHaveCount(0);
+  const browseGeo = await pinnedRowGeometry(litBrowse);
+  expect(browseGeo).not.toBeNull();
+  expect(browseGeo!.pinnedBottom).toBeGreaterThan(browseGeo!.contentTop);
+  expect(browseGeo!.clear).toBe(true);
+
+  // Query-result headers are plain too and stay pinned while sections scroll.
+  await browseInput.fill('location');
+  await expect(panel.locator('[data-search-group]')).toHaveCount(5);
+  await expect(panel.locator('[data-search-item]')).toHaveCount(25);
+  await expect.poll(() => scroller.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
+  await scrollPastHeader(scroller, 'data-search-group', 'Hospital');
+  expect(await topVisibleGroup(scroller, 'data-search-group')).toBe('Hospital');
+  const pinnedQuery = await scroller.evaluate(el => {
+    const top = el.getBoundingClientRect().top + el.clientTop + parseFloat(getComputedStyle(el).paddingTop);
+    const h = el.querySelector<HTMLElement>('[data-search-group="Hospital"]')!;
+    return {
+      contentTop: top,
+      headerTop: h.getBoundingClientRect().top,
+      position: getComputedStyle(h.parentElement!).position,
+    };
+  });
+  expect(Math.abs(pinnedQuery.headerTop - pinnedQuery.contentTop)).toBeLessThanOrEqual(1);
+  expect(pinnedQuery.position).toBe('sticky');
+  await browseInput.fill('');
+  await expect(panel.locator('[data-search-item]')).toHaveCount(25);
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0, { timeout: 5000 });
+
+  // Accordion categories (actionable headers): expand all five and scroll.
+  const accRoot = page.getByTestId('sticky-search-accordion');
+  await accRoot.scrollIntoViewIfNeeded();
+  await accRoot.locator('[data-search-trigger]').click();
+  await expect(panel).toBeVisible();
+  for (const group of ['Set', 'Unit base', 'Hospital', 'Police', 'School']) {
+    await panel.getByRole('button', { name: `Expand ${group}` }).click();
+  }
+  await expect(panel.locator('[data-search-item]')).toHaveCount(25);
+  await expect.poll(() => scroller.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
+  // Park the pointer off the panel: an expand-button click leaves the mouse
+  // over the list, and rows scrolling under a stationary pointer would fire
+  // pointer hover (correctly overriding the keyboard highlight — visual UX,
+  // but not what this keyboard walk is asserting).
+  await page.mouse.move(0, 0);
+  const accInput = accRoot.locator('[data-search-input]');
+  await accInput.focus();
+  // Bring the logical cursor to the first row (Set header, index 0) from
+  // wherever the expand clicks left the pointer highlight.
+  for (let i = 0; i < 40; i++) {
+    if ((await currentOptionIndex(accInput)) === 0) break;
+    await page.keyboard.press('ArrowDown');
+  }
+  await expect(panel.locator('[data-search-group="Set"]')).toHaveClass(/ui-item-highlighted/);
+
+  // One down lands on the first record, leaving the header unlit.
+  await page.keyboard.press('ArrowDown');
+  const accItem1 = panel.locator('[data-search-item="sticky-set-1"]');
+  await expect(accItem1).toHaveClass(/ui-item-highlighted/);
+  await expect(panel.locator('[data-search-group].ui-item-highlighted')).toHaveCount(0);
+
+  // Park the scroller inside Hospital (its header pinned on top) while the
+  // logical cursor still sits on Set location 1: the pinned header MUST NOT
+  // light — only the logical row is highlighted.
+  await scrollPastHeader(scroller, 'data-search-group', 'Hospital');
+  expect(await topVisibleGroup(scroller, 'data-search-group')).toBe('Hospital');
+  // Accordion headers use the same active-only stuck shadow state.
+  await expect.poll(() => scroller.locator('[data-stuck]').count()).toBe(1);
+  expect(await panel.locator('[data-search-group="Hospital"]').evaluate(el => el.parentElement!.hasAttribute('data-stuck'))).toBe(true);
+  await expect(panel.locator('[data-search-group="Hospital"]')).not.toHaveClass(/ui-item-highlighted/);
+  await expect(panel.locator('.ui-item-highlighted')).toHaveCount(1);
+  await expect(accItem1).toHaveClass(/ui-item-highlighted/);
+  const pinnedHeaderPos = await scroller.evaluate(el => {
+    const top = el.getBoundingClientRect().top + el.clientTop + parseFloat(getComputedStyle(el).paddingTop);
+    const h = el.querySelector<HTMLElement>('[data-search-group="Hospital"]')!;
+    return { contentTop: top, headerTop: h.getBoundingClientRect().top };
+  });
+  expect(Math.abs(pinnedHeaderPos.headerTop - pinnedHeaderPos.contentTop)).toBeLessThanOrEqual(1);
+
+  // ArrowDown advances the logical cursor to Set location 2 and reveals it
+  // clear of any pinned header even though the list was scrolled far below.
+  await page.keyboard.press('ArrowDown');
+  const accItem2 = panel.locator('[data-search-item="sticky-set-2"]');
+  await expect(accItem2).toHaveClass(/ui-item-highlighted/);
+  const accGeo = await pinnedRowGeometry(accItem2);
+  expect(accGeo).not.toBeNull();
+  expect(accGeo!.clear).toBe(true);
+
+  // Walk to the next accordion header (index 6): headers light only when the
+  // logical cursor actually lands on them, and the header itself is revealed.
+  for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowDown');
+  const unitHeader = panel.locator('[data-search-group="Unit base"]');
+  await expect(unitHeader).toHaveClass(/ui-item-highlighted/);
+  await expect(panel.locator('.ui-item-highlighted')).toHaveCount(1);
+  const headerBand = await unitHeader.evaluate(el => {
+    const sc = el.closest<HTMLElement>('[data-search-scroller]')!;
+    const r = el.getBoundingClientRect();
+    const sr = sc.getBoundingClientRect();
+    return { top: r.top, bottom: r.bottom, bandTop: sr.top + sc.clientTop, bandBottom: sr.top + sc.clientTop + sc.clientHeight };
+  });
+  expect(headerBand.top).toBeGreaterThanOrEqual(headerBand.bandTop - 1);
+  expect(headerBand.bottom).toBeLessThanOrEqual(headerBand.bandBottom + 1);
+
+  // Accordion headers remain toggles: Enter collapses the lit category.
+  await page.keyboard.press('Enter');
+  await expect(panel.locator('[data-search-item="sticky-unit-base-1"]')).toBeHidden();
+  await expect(unitHeader).toHaveAttribute('aria-expanded', 'false');
+});
+
+test('sticky category headers: grouped DropdownMenu pins in plain, searchable and selection scrollers; arrows reveal below pinned headers', async ({ page }) => {
+  await page.goto('/#search');
+  const menu = page.locator('[role="menu"]');
+
+  // 1) Plain grouped menu — the Radix Content itself scrolls with p-1 padding.
+  const plainTrigger = page.getByTestId('sticky-dropdown-trigger');
+  await plainTrigger.scrollIntoViewIfNeeded();
+  await plainTrigger.click();
+  await expect(menu).toBeVisible();
+  await expect.poll(() => menu.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
+  const plainRest = await menu.evaluate(el => {
+    const cs = getComputedStyle(el);
+    const contentTop = el.getBoundingClientRect().top + el.clientTop + parseFloat(cs.paddingTop);
+    const header = el.querySelector<HTMLElement>('[data-menu-group="Set"]')!;
+    const wrap = header.parentElement!;
+    return {
+      contentTop,
+      headerTop: header.getBoundingClientRect().top,
+      wrapPosition: getComputedStyle(wrap).position,
+      wrapBackground: getComputedStyle(wrap).backgroundColor,
+      cover: getComputedStyle(el, '::before').content,
+    };
+  });
+  expect(Math.abs(plainRest.headerTop - plainRest.contentTop)).toBeLessThanOrEqual(1);
+  expect(plainRest.wrapPosition).toBe('sticky');
+  expect(plainRest.wrapBackground).toMatch(/^rgb\(/);
+  expect(plainRest.cover).not.toBe('none');
+  await expect(menu.locator('[data-stuck]')).toHaveCount(0);
+  expect(await menu.locator('[data-menu-group="Set"]').evaluate(el => getComputedStyle(el.parentElement!).boxShadow)).toBe('none');
+
+  // Boundary takeover in the content scroll shape (no 4px jump at the top).
+  const flowUnit = await menu.evaluate(el => {
+    el.scrollTop = 0;
+    const top = el.getBoundingClientRect().top + el.clientTop + parseFloat(getComputedStyle(el).paddingTop);
+    const h = el.querySelector<HTMLElement>('[data-menu-group="Unit base"]')!;
+    return h.getBoundingClientRect().top - top;
+  });
+  await menu.evaluate((el, flow) => { el.scrollTop = flow - 40; }, flowUnit);
+  expect(await topVisibleGroup(menu, 'data-menu-group')).toBe('Set');
+  await expect.poll(() => menu.locator('[data-stuck]').count()).toBe(1);
+  await menu.evaluate((el, flow) => { el.scrollTop = flow + 6; }, flowUnit);
+  expect(await topVisibleGroup(menu, 'data-menu-group')).toBe('Unit base');
+  const pinnedPlain = await menu.evaluate(el => {
+    const top = el.getBoundingClientRect().top + el.clientTop + parseFloat(getComputedStyle(el).paddingTop);
+    const h = el.querySelector<HTMLElement>('[data-menu-group="Unit base"]')!;
+    return { contentTop: top, headerTop: h.getBoundingClientRect().top };
+  });
+  expect(Math.abs(pinnedPlain.headerTop - pinnedPlain.contentTop)).toBeLessThanOrEqual(1);
+  await expect.poll(() => menu.locator('[data-menu-group="Unit base"]').evaluate(el => el.parentElement!.hasAttribute('data-stuck'))).toBe(true);
+  await expect.poll(() => menu.locator('[data-stuck]').count()).toBe(1);
+  expect(await menu.locator('[data-menu-group="Set"]').evaluate(el => el.parentElement!.hasAttribute('data-stuck'))).toBe(false);
+  const plainStuckShadow = await menu.locator('[data-menu-group="Unit base"]').evaluate(el => {
+    const wrap = el.parentElement!;
+    const sc = el.closest<HTMLElement>('[role="menu"]')!;
+    return { shadow: getComputedStyle(wrap).boxShadow, overflowX: sc.scrollWidth - sc.clientWidth };
+  });
+  expect(plainStuckShadow.shadow).not.toBe('none');
+  expect(plainStuckShadow.overflowX).toBeLessThanOrEqual(1);
+
+  // Arrows walk only registered items across groups; 12 downs land on
+  // Hospital location 2 (item index 11). Headers are never highlighted, and
+  // the revealed row clears the pinned header.
+  await menu.evaluate(el => { el.scrollTop = 0; });
+  for (let i = 0; i < 12; i++) await page.keyboard.press('ArrowDown');
+  const plainLit = menu.locator('[role="menuitem"].ui-item-highlighted');
+  await expect(plainLit).toHaveCount(1);
+  await expect(plainLit).toHaveAttribute('data-ei', '11');
+  await expect(plainLit).toContainText('Hospital location 2');
+  await expect(menu.locator('[data-menu-group].ui-item-highlighted')).toHaveCount(0);
+  const plainGeo = await pinnedRowGeometry(plainLit);
+  expect(plainGeo).not.toBeNull();
+  expect(plainGeo!.pinnedBottom).toBeGreaterThan(plainGeo!.contentTop);
+  expect(plainGeo!.clear).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0, { timeout: 5000 });
+
+  // 2) Searchable grouped menu — inner [data-menu-items] scroller under the
+  // pinned search box (panel p-1 padding is outside the scroller).
+  const searchTrigger = page.getByTestId('sticky-dropdown-searchable-trigger');
+  await searchTrigger.scrollIntoViewIfNeeded();
+  await searchTrigger.click();
+  await expect(menu).toBeVisible();
+  const itemsScroller = menu.locator('[data-menu-items]');
+  await expect.poll(() => itemsScroller.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
+  const searchRest = await itemsScroller.evaluate(el => {
+    const top = el.getBoundingClientRect().top + el.clientTop + parseFloat(getComputedStyle(el).paddingTop);
+    const h = el.querySelector<HTMLElement>('[data-menu-group="Set"]')!;
+    return { top, headerTop: h.getBoundingClientRect().top };
+  });
+  expect(Math.abs(searchRest.headerTop - searchRest.top)).toBeLessThanOrEqual(1);
+  await scrollPastHeader(itemsScroller, 'data-menu-group', 'Hospital');
+  expect(await topVisibleGroup(itemsScroller, 'data-menu-group')).toBe('Hospital');
+  const pinnedSearch = await itemsScroller.evaluate(el => {
+    const top = el.getBoundingClientRect().top + el.clientTop + parseFloat(getComputedStyle(el).paddingTop);
+    const h = el.querySelector<HTMLElement>('[data-menu-group="Hospital"]')!;
+    return { top, headerTop: h.getBoundingClientRect().top };
+  });
+  expect(Math.abs(pinnedSearch.headerTop - pinnedSearch.top)).toBeLessThanOrEqual(1);
+  await expect.poll(() => menu.locator('[data-menu-group="Hospital"]').evaluate(el => el.parentElement!.hasAttribute('data-stuck'))).toBe(true);
+  await expect.poll(() => menu.locator('[data-stuck]').count()).toBe(1);
+  expect(await menu.locator('[data-menu-group="Hospital"]').evaluate(el => getComputedStyle(el.parentElement!).boxShadow)).not.toBe('none');
+
+  // Typed query keeps the grouped headers sticky across the filtered list.
+  const searchInput = menu.locator('[data-menu-search] input');
+  await searchInput.fill('location');
+  await expect(menu.locator('[data-menu-group]')).toHaveCount(5);
+  await expect(menu.locator('[role="menuitem"]:visible')).toHaveCount(25);
+  await scrollPastHeader(itemsScroller, 'data-menu-group', 'Hospital');
+  expect(await topVisibleGroup(itemsScroller, 'data-menu-group')).toBe('Hospital');
+  // Arrow moves to Set location 2 (index 1) and reveal clears pinned headers.
+  await searchInput.focus();
+  await page.keyboard.press('ArrowDown');
+  const searchLit = menu.locator('[role="menuitem"].ui-item-highlighted');
+  await expect(searchLit).toHaveCount(1);
+  await expect(searchLit).toContainText('Set location 2');
+  const searchGeo = await pinnedRowGeometry(searchLit);
+  expect(searchGeo).not.toBeNull();
+  expect(searchGeo!.clear).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0, { timeout: 5000 });
+
+  // 3) Multi-select grouped menu — selection mode uses the inner scroller too
+  // and the pinned category's select-all stays clickable.
+  const multiTrigger = page.getByTestId('sticky-dropdown-multi-trigger');
+  await multiTrigger.scrollIntoViewIfNeeded();
+  await multiTrigger.click();
+  await expect(menu).toBeVisible();
+  const multiScroller = menu.locator('[data-menu-items]');
+  await expect.poll(() => multiScroller.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
+  await scrollPastHeader(multiScroller, 'data-menu-group', 'Police');
+  expect(await topVisibleGroup(multiScroller, 'data-menu-group')).toBe('Police');
+  await expect.poll(() => menu.locator('[data-stuck]').count()).toBe(1);
+  const multiHeader = menu.locator('[data-menu-group="Police"]');
+  const multiTop = await multiScroller.evaluate(el => el.getBoundingClientRect().top);
+  const multiHeaderTop = await multiHeader.evaluate(el => el.getBoundingClientRect().top);
+  expect(Math.abs(multiHeaderTop - multiTop)).toBeLessThanOrEqual(1);
+  await menu.getByRole('button', { name: 'Select all Police' }).click();
+  await expect(menu.locator('[data-selection-footer]')).toContainText('5 selected');
+  // The header stays pinned after the click and the menu stays open for more ticks.
+  const afterClickTop = await multiHeader.evaluate(el => el.getBoundingClientRect().top);
+  expect(Math.abs(afterClickTop - multiTop)).toBeLessThanOrEqual(1);
+  await expect(menu).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0, { timeout: 5000 });
+
+  // 4) DropdownSubmenu — the submenu card scrolls itself (the p-1 root scroll
+  // shape). Its group headers pin below the coarse replace card's Back row;
+  // arrows reveal rows clear of the pinned headers.
+  const submenuTrigger = page.getByTestId('sticky-submenu-trigger');
+  await submenuTrigger.scrollIntoViewIfNeeded();
+  await submenuTrigger.click();
+  await expect(menu).toHaveCount(1);
+  await page.keyboard.press('Enter');
+  await expect(menu).toHaveCount(2);
+  const sub = page.locator('[role="menu"][data-submenu-content]');
+  await expect(sub).toHaveCount(1);
+  await expect.poll(() => sub.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
+  const subRest = await sub.evaluate(el => {
+    const cs = getComputedStyle(el);
+    const contentTop = el.getBoundingClientRect().top + el.clientTop + parseFloat(cs.paddingTop);
+    const back = el.querySelector<HTMLElement>('[data-submenu-back]');
+    const expectedTop = back
+      ? back.getBoundingClientRect().bottom + (parseFloat(getComputedStyle(back).marginBottom) || 0)
+      : contentTop;
+    const h = el.querySelector<HTMLElement>('[data-menu-group="Set"]')!;
+    const wrap = h.parentElement!;
+    return {
+      expectedTop,
+      wrapTop: wrap.getBoundingClientRect().top,
+      position: getComputedStyle(wrap).position,
+      cover: getComputedStyle(el, '::before').content,
+    };
+  });
+  expect(subRest.position).toBe('sticky');
+  expect(subRest.cover).not.toBe('none');
+  expect(Math.abs(subRest.wrapTop - subRest.expectedTop)).toBeLessThanOrEqual(1);
+  await expect(sub.locator('[data-stuck]')).toHaveCount(0);
+  await scrollPastHeader(sub, 'data-menu-group', 'Hospital');
+  const subPinned = await sub.evaluate(el => {
+    const cs = getComputedStyle(el);
+    const contentTop = el.getBoundingClientRect().top + el.clientTop + parseFloat(cs.paddingTop);
+    const back = el.querySelector<HTMLElement>('[data-submenu-back]');
+    const expectedTop = back
+      ? back.getBoundingClientRect().bottom + (parseFloat(getComputedStyle(back).marginBottom) || 0)
+      : contentTop;
+    const h = el.querySelector<HTMLElement>('[data-menu-group="Hospital"]')!;
+    const hr = h.getBoundingClientRect();
+    const rect = el.getBoundingClientRect();
+    const at = el.ownerDocument.elementFromPoint(rect.left + rect.width / 2, hr.top + 8);
+    const direct = at?.closest('[data-menu-group]');
+    const wrapped = at?.closest('[data-sticky-header]')?.querySelector('[data-menu-group]');
+    return {
+      expectedTop,
+      headerTop: hr.top,
+      topGroup: direct?.getAttribute('data-menu-group') ?? wrapped?.getAttribute('data-menu-group') ?? null,
+    };
+  });
+  expect(Math.abs(subPinned.headerTop - subPinned.expectedTop)).toBeLessThanOrEqual(1);
+  expect(subPinned.topGroup).toBe('Hospital');
+  await expect.poll(() => sub.locator('[data-menu-group="Hospital"]').evaluate(el => el.parentElement!.hasAttribute('data-stuck'))).toBe(true);
+  await expect.poll(() => sub.locator('[data-stuck]').count()).toBe(1);
+  const subStuck = await sub.locator('[data-menu-group="Hospital"]').evaluate(el => {
+    const wrap = el.parentElement!;
+    const sc = el.closest<HTMLElement>('[data-submenu-content]')!;
+    return { shadow: getComputedStyle(wrap).boxShadow, overflowX: sc.scrollWidth - sc.clientWidth };
+  });
+  expect(subStuck.shadow).not.toBe('none');
+  expect(subStuck.overflowX).toBeLessThanOrEqual(1);
+  await sub.focus();
+  const subLit = sub.locator('[role="menuitem"].ui-item-highlighted');
+  for (let i = 0; i < 5; i++) {
+    if ((await subLit.count()) === 1 && /Set location 1/.test(await subLit.innerText())) break;
+    await page.keyboard.press('ArrowDown');
+  }
+  await expect(subLit).toContainText('Set location 1');
+  for (let i = 0; i < 11; i++) await page.keyboard.press('ArrowDown');
+  await expect(subLit).toHaveCount(1);
+  await expect(subLit).toContainText('Hospital location 2');
+  const subGeo = await pinnedRowGeometry(subLit);
+  expect(subGeo).not.toBeNull();
+  expect(subGeo!.clear).toBe(true);
 });

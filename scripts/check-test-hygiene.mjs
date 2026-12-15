@@ -110,7 +110,11 @@ const SPEC_CAP = 21;
 //       (theme-lab) and DatePicker localized day names / today + selection
 //       state + day-grid and chip-removal keyboard focus (datepicker), plus
 //       month header/status names, localized month tiles and chip names.
-const TEST_CAP = 165;
+// 167 = 165 + two sticky-group-header cases (SearchMenu plain/query/accordion
+//       + grouped DropdownMenu plain/searchable/selection): pinned geometry,
+//       next-header takeover, visual-only keyboard order and reveal occlusion
+//       in real scroll containers.
+const TEST_CAP = 167;
 
 const specFiles = readdirSync(SPECS_DIR).filter(f => f.endsWith('.spec.ts')).sort();
 

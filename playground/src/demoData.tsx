@@ -148,6 +148,26 @@ export const ACCORDION_PREVIEW_ROLE_GROUPS = PREVIEW_ROLE_GROUPS.map(group => ({
   count: 4,
 }));
 
+/* ── Sticky category headers demo (5 groups × 5 rows = 25 records) ──────── */
+
+const STICKY_GROUP_KEYS = ['Set', 'Unit base', 'Hospital', 'Police', 'School'] as const;
+
+/** Long grouped location catalogue for the sticky-header card: enough rows
+ *  per category (and categories) to scroll inside a capped panel. */
+export const STICKY_RECORDS = STICKY_GROUP_KEYS.flatMap(group =>
+  Array.from({ length: 5 }, (_, i) => ({
+    id: `sticky-${group.toLowerCase().replace(/\s+/g, '-')}-${i + 1}`,
+    label: `${group} location ${i + 1}`,
+    group,
+  })),
+);
+
+export const STICKY_GROUPS = STICKY_GROUP_KEYS.map(group => ({
+  key: group,
+  label: group,
+  count: 5,
+}));
+
 /* ── Header tabs (roadmap 258) ────────────────────────────────────────────── */
 
 export const HEADER_TAB_IDS = ['breakdown', 'schedule', 'calendar', 'design', 'rules', 'production', 'reports'] as const;

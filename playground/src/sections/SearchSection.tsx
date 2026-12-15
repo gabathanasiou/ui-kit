@@ -1,12 +1,12 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
-  Button, DropdownMenu, DropdownItem, SearchMenu, PickerField, MorphSearchField, MorphActionField, Seg, Checkbox, useInputSize,
+  Button, DropdownMenu, DropdownItem, DropdownSubmenu, SearchMenu, PickerField, MorphSearchField, MorphActionField, Seg, Checkbox, useInputSize,
 } from '../../../src/index';
 import type { SearchMenuItem, MorphFieldAction } from '../../../src/index';
 import { Filter, MapPin, Plus, Search } from 'lucide-react';
 import {
   ACCORDION_PREVIEW_LOCATIONS, ACCORDION_PREVIEW_LOCATION_GROUPS, ACCORDION_PREVIEW_ROLES, ACCORDION_PREVIEW_ROLE_GROUPS,
-  DEEP_CATEGORIES, DEEP_RECORDS, FLAT_ITEMS, LOCATIONS, MORPH_GROUPS, MORPH_ITEMS, MULTI_ROLES, TIMEZONES,
+  DEEP_CATEGORIES, DEEP_RECORDS, FLAT_ITEMS, LOCATIONS, MORPH_GROUPS, MORPH_ITEMS, MULTI_ROLES, STICKY_GROUPS, STICKY_RECORDS, TIMEZONES,
   PICKER_CAST, PICKER_LOCATIONS, PICKER_LOCATION_GROUPS, PICKER_PROPS, PICKER_PROP_GROUPS, PICKER_ROLE_GROUPS,
 } from '../demoData';
 import { DemoCard } from '../shell/chrome';
@@ -845,6 +845,158 @@ function AccordionPreview() {
   );
 }
 
+/* ── Sticky category headers — long grouped catalogue ───────────────────── */
+
+function StickyHeadersDemo() {
+  /* 5 categories × 5 records (25 rows): every surface scrolls inside its cap
+     so the category header pins at the top and the next header takes over at
+     the boundary. Browse-all shows plain headers immediately; the accordion
+     starts collapsed (click categories to expand). Also shows selection mode's
+     per-group select-all checkbox staying usable on a pinned header. */
+  const items = useMemo(() => STICKY_RECORDS.map(r => ({ id: r.id, label: r.label, group: r.group })), []);
+  const groups = useMemo(() => STICKY_GROUPS.map(g => ({ ...g })), []);
+  const [accordionPick, setAccordionPick] = useState('—');
+  const [browsePick, setBrowsePick] = useState('—');
+  const [plainPick, setPlainPick] = useState<string | null>(null);
+  const [searchPick, setSearchPick] = useState<string | null>(null);
+  const [plainOpen, setPlainOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [multiOpen, setMultiOpen] = useState(false);
+  const [submenuOpen, setSubmenuOpen] = useState(false);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [commits, setCommits] = useState(0);
+  return (
+    <div className="row" data-testid="sticky-headers-demo">
+      <div data-testid="sticky-search-accordion">
+        <span className="label">SearchMenu accordion — expand categories, then scroll</span>
+        <SearchMenu
+          items={items}
+          groups={groups}
+          expandableGroups
+          triggerLabel="Sticky accordion"
+          triggerIcon={<MapPin className="w-3.5 h-3.5" />}
+          placeholder="Search locations…"
+          collapsedWidth={170}
+          expandedWidth={260}
+          panelWidth={300}
+          maxMenuHeight={240}
+          onSelect={item => setAccordionPick(item.label)}
+        />
+        <span className="label">pick: {accordionPick}</span>
+      </div>
+      <div data-testid="sticky-search-browse">
+        <span className="label">SearchMenu browse-all — plain headers, every row visible</span>
+        <SearchMenu
+          items={items}
+          groups={groups}
+          browseExpanded
+          triggerLabel="Sticky browse"
+          triggerIcon={<MapPin className="w-3.5 h-3.5" />}
+          placeholder="Search locations…"
+          collapsedWidth={170}
+          expandedWidth={260}
+          panelWidth={300}
+          maxMenuHeight={240}
+          onSelect={item => setBrowsePick(item.label)}
+        />
+        <span className="label">pick: {browsePick}</span>
+      </div>
+      <div data-testid="sticky-dropdown-plain">
+        <span className="label">DropdownMenu grouped — plain scrolling list</span>
+        <DropdownMenu
+          open={plainOpen}
+          onOpenChange={setPlainOpen}
+          width="w-64"
+          maxMenuHeight={220}
+          trigger={<Button data-testid="sticky-dropdown-trigger">Sticky grouped menu {plainPick ? `— ${plainPick}` : ''}</Button>}
+        >
+          {STICKY_RECORDS.map(rec => (
+            <DropdownItem
+              key={rec.id}
+              group={rec.group}
+              selected={plainPick === rec.label}
+              onClick={() => { setPlainPick(rec.label); setPlainOpen(false); }}
+            >
+              {rec.label}
+            </DropdownItem>
+          ))}
+        </DropdownMenu>
+      </div>
+      <div data-testid="sticky-dropdown-searchable">
+        <span className="label">DropdownMenu searchable — grouped, typed filter</span>
+        <DropdownMenu
+          open={searchOpen}
+          onOpenChange={setSearchOpen}
+          width="w-64"
+          maxMenuHeight={220}
+          searchable
+          searchPlaceholder="Search locations or categories…"
+          trigger={<Button data-testid="sticky-dropdown-searchable-trigger">Sticky searchable grouped {searchPick ? `— ${searchPick}` : ''}</Button>}
+        >
+          {STICKY_RECORDS.map(rec => (
+            <DropdownItem
+              key={rec.id}
+              group={rec.group}
+              selected={searchPick === rec.label}
+              onClick={() => { setSearchPick(rec.label); setSearchOpen(false); }}
+            >
+              {rec.label}
+            </DropdownItem>
+          ))}
+        </DropdownMenu>
+      </div>
+      <div data-testid="sticky-dropdown-multi">
+        <span className="label">DropdownMenu multi-select — pinned category select-all</span>
+        <DropdownMenu
+          open={multiOpen}
+          onOpenChange={setMultiOpen}
+          width="w-64"
+          maxMenuHeight={220}
+          multiple={{
+            selectedIds: selected,
+            onCommit: ids => { setSelected(ids); setCommits(n => n + 1); },
+            commitLabel: n => `Add ${n} locations`,
+          }}
+          trigger={<Button data-testid="sticky-dropdown-multi-trigger">Sticky multi group {selected.length ? `— ${selected.length}` : ''}</Button>}
+        >
+          {STICKY_RECORDS.map(rec => (
+            <DropdownItem key={rec.id} itemId={rec.id} group={rec.group} onClick={() => {}}>
+              {rec.label}
+            </DropdownItem>
+          ))}
+        </DropdownMenu>
+      </div>
+      <div data-testid="sticky-dropdown-submenu">
+        <span className="label">DropdownSubmenu — grouped submenu cards scroll too</span>
+        <DropdownMenu
+          open={submenuOpen}
+          onOpenChange={setSubmenuOpen}
+          width="w-64"
+          maxMenuHeight={160}
+          initialHighlightIndex={0}
+          trigger={<Button data-testid="sticky-submenu-trigger">Sticky grouped submenu</Button>}
+        >
+          <DropdownSubmenu id="sticky-locations" label="Grouped locations…" width="w-64">
+            {STICKY_RECORDS.map(rec => (
+              <DropdownItem key={rec.id} group={rec.group} onClick={() => { setPlainPick(rec.label); setSubmenuOpen(false); }}>
+                {rec.label}
+              </DropdownItem>
+            ))}
+          </DropdownSubmenu>
+          {STICKY_RECORDS.map(rec => (
+            <DropdownItem key={rec.id} group={rec.group} onClick={() => { setSubmenuOpen(false); }}>
+              {rec.label}
+            </DropdownItem>
+          ))}
+        </DropdownMenu>
+      </div>
+      <span className="label" data-testid="sticky-headers-status">
+        accordion: {accordionPick} · browse: {browsePick} · menu: {plainPick || '—'} · search: {searchPick || '—'} · multi: {selected.length} selected · commits: {commits}
+      </span>
+    </div>
+  );
+}
+
 /* ── Morph fields ─────────────────────────────────────────────────────────── */
 
 /** Morph-anchor repro: the three app layouts that move the trigger's left
@@ -993,6 +1145,13 @@ export function SearchSection() {
         <GroupedSearchableMenuDemo />
       </DemoCard>
       <DemoCard
+        wide
+        label="Sticky category headers — long grouped lists"
+        hint="Scroll any of these long grouped lists: the category header pins to the top of the panel with a subtle elevation shadow (only the active pinned header lifts) and the next category takes over as it reaches the top. Browse-all shows plain headers immediately; expand categories in the accordion (several can stay open). Scrolling pins the category header in the dropdowns too — plain, searchable, multi-select (the pinned group's select-all stays clickable) and the submenu card. Keyboard arrows still walk rows in logical order and reveal clear of a pinned header."
+      >
+        <StickyHeadersDemo />
+      </DemoCard>
+      <DemoCard
         label="Multiple — draft + hero"
         hint="Records toggle and the panel stays open; categories still expand and their check selects the group's visible rows. The footer hero commits; search to see the hidden-by-filter note. Toggle Checkbox / Check icon to compare the row indicator."
       >
@@ -1008,7 +1167,7 @@ export function SearchSection() {
       <DemoCard
         wide
         label="Accordion preview — indented items + open on value"
-        hint="Category items sit a small step right of their opener. Both pickers hold deep values: opening one expands the category holding the selection and scrolls straight to it (single and multi)."
+        hint="Category items sit a small step right of their opener, and category headers pin while you scroll. Both pickers hold deep values: opening one expands the category holding the selection and scrolls straight to it (single and multi)."
       >
         <AccordionPreview />
       </DemoCard>
