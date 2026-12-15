@@ -8,7 +8,7 @@ import type { Theme } from '@glideapps/glide-data-grid';
  * search menu just to draw a glyph.
  */
 
-export type PaintIcon = 'plus' | 'trash' | 'chevron' | 'check' | 'search' | 'info';
+export type PaintIcon = 'plus' | 'trash' | 'chevron' | 'check' | 'search' | 'info' | 'lock' | 'unlock';
 
 /** Canvas theme dark/light discriminator (shared by every painted cell kind). */
 export function isDark(theme: Theme): boolean {
@@ -89,6 +89,31 @@ export function drawIcon(
     ctx.beginPath();
     ctx.moveTo(cx, cy - radius * 0.52);
     ctx.lineTo(cx, cy - radius * 0.46);
+    ctx.stroke();
+    ctx.restore();
+    return;
+  } else if (icon === 'lock' || icon === 'unlock') {
+    // Padlock body + shackle. `unlock` lifts/opens the shackle's right leg.
+    const bodyTop = y + size * 0.48;
+    ctx.strokeRect(x + size * 0.22, bodyTop, size * 0.56, size * 0.36);
+    ctx.beginPath();
+    const shackleY = y + size * 0.34;
+    const r = size * 0.16;
+    if (icon === 'lock') {
+      ctx.moveTo(cx - r, bodyTop);
+      ctx.lineTo(cx - r, shackleY);
+      ctx.arc(cx, shackleY, r, Math.PI, 0, false);
+      ctx.lineTo(cx + r, bodyTop);
+    } else {
+      ctx.moveTo(cx - r, bodyTop);
+      ctx.lineTo(cx - r, shackleY);
+      ctx.arc(cx, shackleY, r, Math.PI, 0, false);
+      ctx.lineTo(cx + r, shackleY + size * 0.08);
+    }
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(cx, bodyTop + size * 0.11);
+    ctx.lineTo(cx, bodyTop + size * 0.25);
     ctx.stroke();
     ctx.restore();
     return;

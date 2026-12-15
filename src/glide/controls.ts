@@ -22,6 +22,7 @@ export {
   clearActionFieldCell,
   pressControlCell,
 } from './controlCells';
+export { KIT_GLYPH_ICONS } from './controlCells';
 export type {
   KitGlyphButton,
   KitGlyphCell,

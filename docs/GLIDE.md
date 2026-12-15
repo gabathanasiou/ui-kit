@@ -92,7 +92,7 @@ The behavior sections below assume those shapes.
   The value uses Glide's own `drawTextCell` (same metrics/padding/baseline),
   clipped before the lane.
 - **`kitGlyphCell`** — a painted button with NO DOM box. Icon-only (trash /
-  plus / chevron / check); the lane is a pixel strip at the right edge (factory
+  plus / chevron / check / info / lock / unlock); the lane is a pixel strip at the right edge (factory
   default `GLYPH_LANE = 28`) or `'full'` for a dedicated action column.
   Full-target hover fill (`hoverBg` or the tone's tint), a ~90ms painted press
   flash, `pointer` over the target, `readonly: true`. The action fires exactly

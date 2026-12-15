@@ -84,7 +84,8 @@ export function kitPickerCell(data: Omit<KitPickerCellData, 'kind'> & { align?: 
 
 /* ── Glyph buttons ──────────────────────────────────────────────────────── */
 
-export type KitGlyphIcon = 'trash' | 'plus' | 'chevron' | 'check' | 'info';
+export const KIT_GLYPH_ICONS = ['trash', 'plus', 'chevron', 'check', 'info', 'lock', 'unlock'] as const;
+export type KitGlyphIcon = (typeof KIT_GLYPH_ICONS)[number];
 export type KitGlyphTone = 'neutral' | 'danger' | 'accent';
 
 export interface KitGlyphButton {
