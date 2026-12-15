@@ -75,6 +75,7 @@ export {
   GLIDE_SELECTION_WASH_ALPHA,
   glideSelectionWash,
   withGlideCellTint,
+  withGlideRoleSurface,
 } from './cellTint';
 export type { GlideCellTint, GlideCellTintOptions } from './cellTint';
 export { remapGlideSelectionAfterRows } from './gridModel';

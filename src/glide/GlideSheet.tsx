@@ -20,6 +20,7 @@ import { useCurrentDocument, usePortalTarget } from '../popout';
 import { useKitTheme } from '../ThemeScope';
 import { useGlideTheme } from './theme';
 import { actionGlyphCell, buildCopyText, buildCutPlan } from './cells';
+import { withGlideRoleSurface } from './cellTint';
 import {
   effectiveGridRange,
   expandRangeFill,
@@ -591,10 +592,11 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
        themeOverride.bgCell) keeps that surface across roles and hover; the
        fork paints selection as a low-alpha wash over it. */
     const hasOwnBg = ownOverride.bgCell !== undefined || ownOverride.bgCellMedium !== undefined;
-    const withBgOn = (target: GridCell, bg: string): GridCell => ({
-      ...target,
-      themeOverride: { ...((target as { themeOverride?: Record<string, string> }).themeOverride ?? ownOverride), bgCell: bg, bgCellMedium: bg },
-    } as GridCell);
+    /* Role/hover surfaces are automatic backgrounds, NOT deliberate tints:
+       withGlideRoleSurface stamps `glideRoleBg: true` so the fork keeps the
+       legacy opaque accentLight selection tint. Deliberate tints (`hasOwnBg`)
+       skip these surfaces and wash instead. */
+    const withBgOn = (target: GridCell, bg: string): GridCell => withGlideRoleSurface(target, bg);
     const withBg = (bg: string): GridCell => withBgOn(cell, bg);
     const editableBg = hovered ? cellColors.editableHoverBg : cellColors.editableBg;
     const calculatedBg = hovered ? cellColors.calculatedHoverBg : cellColors.calculatedBg;

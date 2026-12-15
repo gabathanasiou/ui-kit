@@ -62,7 +62,7 @@ imports its own fork's CSS.
 | `editors.tsx` | `createGlideCellEditor`, `useGlideEscapeCancel` (text + kit `PickerField` select; seeds painted picker cells) |
 | `pickerCell.tsx` | the legacy `PickerChevron` / `pickerDomCell` passthrough affordance for native picker cells |
 | `theme.ts` | canvas `Theme` from the kit mode/accent + cell colours (`createGlideTheme`, `useGlideTheme`, `glideCellColors`, `readGlideAccent`) |
-| `cellTint.ts` | colour-aware cell helpers (pure, published): `withGlideCellTint`, `glideSelectionWash`, `GLIDE_SELECTION_WASH_ALPHA`, `GlideCellTint`, `GlideCellTintOptions` |
+| `cellTint.ts` | colour-aware cell helpers (pure, published): `withGlideCellTint`, `withGlideRoleSurface`, `glideSelectionWash`, `GLIDE_SELECTION_WASH_ALPHA`, `GlideCellTint`, `GlideCellTintOptions` |
 | `roles.ts` | semantic cell roles + hover policy (pure, published): `GlideCellRole`, `GlideHoverMode`, `DEFAULT_GLIDE_HOVER_MODE`, `resolveGlideCellRole`, `isGlideCellEditable`, `isGlideCellHovered`, `withGlideCellRole`, `withGlideHoverMode`, … |
 | `index.ts` / `controls.ts` | the source barrel and the published `@gabriel/ui-kit/glide-controls` entry (controls only, Glide external) |
 | `types.ts` | `GlideSheetColumn`, `GlideSheetEdit`, `GlideRange` |
@@ -210,27 +210,43 @@ an overlay/modal clears stale hover paint. `glide-controls` publishes the pure
 role/hover helpers and `remapGlideSelectionAfterRows` so Lemon's adapters share
 the exact rules.
 
-**Coloured cells keep their hue when selected (fork patch 12).** A cell
-carrying its own background (`themeOverride.bgCell` on the cell, row, column or
-trailing row — e.g. the app's custom-source purple `#f5f3ff` / `#231d33`,
-department bands, budget status bands, flash fills) no longer turns into the
-flat opaque `accentLight` slab. When the effective `theme.bgCell` differs from
-the outer grid's `bgCell`, the fork blends the selection accent as a low-alpha
-wash — `rgba(accentLight, 0.18)` per accent layer — over the cell's own fill;
+**Coloured cells keep their hue when selected (fork patch 12).** A **deliberate
+tint** — a cell carrying its own background (`themeOverride.bgCell` on the cell,
+row, column or trailing row — e.g. the app's custom-source purple `#f5f3ff` /
+`#231d33`, department bands, budget status bands, flash fills) — no longer
+turns into the flat opaque `accentLight` slab. When the effective `theme.bgCell`
+differs from the outer grid's `bgCell` **and** the cell is not marked
+`glideRoleBg: true`, the fork blends the selection accent as a low-alpha wash —
+`withAlpha(accentLight, 0.18)` per accent layer — over the cell's own fill;
 stacked accents (focus + row/column/range, `accentCount > 1`) deepen it
-naturally (`1 - (1 - 0.18)^n`). Default-bg cells keep today's exact opaque
-`accentLight` look; structural/action inert cells, focus rings, fill handles,
-headers and markers are untouched. A host-supplied translucent `accentLight` is
-already a wash and is used as-is (never double-washed). The same rule is
-exported as `GLIDE_SELECTION_WASH_ALPHA` + `glideSelectionWash(accentLight,
-accentCount?)` (`src/glide/cellTint.ts`, published through `glide-controls`),
-and `withGlideCellTint(cell, bg | { bg, text? })` is the typed way to declare a
-tinted cell (writes `bgCell` + `bgCellMedium`, optional `textDark`; no role
-change — tinted cells stay editable/read-only/etc.). `GlideSheet` preserves an
-explicit own background across its role/hover surface overrides. Existing cells
-with `themeOverride.bgCell` need zero changes. Playground specimen:
-`glide-colored-cells-demo` (light + dark); pixel regression in
-`glide.spec.ts`; unit rule in `glideCellTint.test.ts`.
+naturally (`1 - (1 - 0.18)^n`). **Automatic role/hover surfaces** (kit
+`GlideSheet`'s editable/calculated/read-only-hover backgrounds, and host
+adapters such as Lemon's `InlineGlideTable.withBg` / `applyGlideHoverTint`) are
+stamped with `withGlideRoleSurface(cell, bg)` → `glideRoleBg: true`, so they
+keep the exact legacy opaque `accentLight` selection tint — normal selected
+cells never lose selection contrast and hovered editable cells do not change
+fill when the pointer leaves. `withGlideCellTint` clears any `glideRoleBg`
+marker (a deliberate tint always washes); kit `GlideSheet` skips role surfaces
+when the incoming cell already carries a deliberate own background. Default-bg
+cells keep today's exact opaque `accentLight` look; structural/action inert
+cells, focus rings, fill handles, headers and markers are untouched. A
+host-supplied translucent `accentLight` is already a wash and is used as-is
+(never double-washed); unparseable accents (`var(--x)`, named colours) fall
+back to opaque `accentLight` (never a black wash). The accepted colour forms
+for the wash are `#rgb/#rgba/#rrggbb/#rrggbbaa`, `rgb()/rgba()` and
+`hsl()/hsla()`.
+The same rule is exported as `GLIDE_SELECTION_WASH_ALPHA` +
+`glideSelectionWash(accentLight, accentCount?)` (`src/glide/cellTint.ts`,
+published through `glide-controls`); `withGlideCellTint(cell, bg | { bg, text? })`
+is the typed way to declare a deliberate tint (writes `bgCell` + `bgCellMedium`,
+optional `textDark`; no role change — tinted cells stay editable/read-only/etc.),
+and `withGlideRoleSurface(cell, bg)` is the typed way for host adapters to
+stamp automatic role/hover backgrounds (`bgCell` + `bgCellMedium` +
+`glideRoleBg: true`). Existing cells with `themeOverride.bgCell` need zero
+changes. Fork/helper drift is guarded by `glideCellTint.test.ts` (fork wash
+constant, `withAlpha` use and `glideRoleBg` marker). Playground specimen:
+`glide-colored-cells-demo` (light + dark: tinted purple + plain editable role
+surface + static default cell); pixel regression in `glide.spec.ts`.
 
 ## Real DOM headers (`headerCells`)
 
