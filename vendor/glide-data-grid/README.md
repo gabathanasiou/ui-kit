@@ -192,6 +192,24 @@ manifest verifies those markers and every file hash. Patch numbers are stable
     `/* fork: realm-safe pointer/mouse/touch detection`,
     `/* fork: realm-safe click/tap coordinates`.
 
+12. **Tinted-cell selection wash** —
+    `dist/esm/internal/data-grid/render/data-grid-render.cells.js`.
+    Stock Glide (and patches 1–11) filled every selected cell with opaque
+    `accentLight` (repeated per stacked accent), which completely replaced a
+    cell's own `themeOverride.bgCell` (kit themes use opaque `#dbeafe` /
+    `#3f3f46`) — a selected coloured cell became a flat grey/blue slab. When
+    the effective `theme.bgCell` differs from the outer grid theme's
+    `bgCell` (cell, row, column or trailing-row theme override), selection now
+    blends `accentLight` as a low-alpha wash (`rgba(r, g, b, 0.18)` per
+    `accentCount` layer) over the cell's own background; stacked accents
+    deepen naturally. Default-bg cells keep the exact opaque `accentLight`
+    look; a host-supplied translucent `accentLight` is already a wash and is
+    used as-is (no double-wash). Role-inert cells, focus rings, fill handles,
+    headers and markers are untouched. The kit exports the same rule as
+    `GLIDE_SELECTION_WASH_ALPHA` / `glideSelectionWash` (and
+    `withGlideCellTint` to declare a tinted cell). Marker:
+    `/* fork: tinted-cell selection wash`.
+
 ## Commands
 
 Run from the **ui-kit** root (dependencies: Node only; no sibling repos needed

@@ -4,7 +4,7 @@ import { CompactSelection, GridColumnIcon, GridCellKind, isInnerOnlyCell, } from
 import { CellSet } from "../cell-set.js";
 import { cellIsSelected, cellIsInRange, getFreezeTrailingHeight, drawLastUpdateUnderlay, } from "./data-grid-lib.js";
 import { mergeAndRealizeTheme } from "../../../common/styles.js";
-import { blend } from "../color-parser.js";
+import { blend, parseToRgba } from "../color-parser.js";
 import { intersectRect } from "../../../common/math.js";
 import { getSkipPoint, getSpanBounds, walkColumns, walkRowsInCol } from "./data-grid-render.walk.js";
 const loadingCell = {
@@ -189,6 +189,14 @@ export function drawCells(ctx, effectiveColumns, allColumns, height, totalHeader
                 }
             }
             const bgCell = cell.kind === GridCellKind.Protected ? theme.bgCellMedium : theme.bgCell;
+            /* fork: tinted-cell selection wash — a cell carrying its own
+               background (cell/row/column/trailing themeOverride.bgCell) keeps
+               its hue under selection: blend the accent as a LOW-ALPHA wash
+               (rgba(accentLight, 0.18) per layer) over the cell fill instead of
+               the opaque accentLight slab default-bg cells keep. A host-supplied
+               translucent accentLight is already a wash — use it as-is (never
+               double-wash); stacked accents naturally deepen the wash. */
+            const hasOwnBg = theme.bgCell !== outerTheme.bgCell;
             let fill;
             if (isSticky || bgCell !== outerTheme.bgCell) {
                 fill = blend(bgCell, fill);
@@ -197,8 +205,15 @@ export function drawCells(ctx, effectiveColumns, allColumns, height, totalHeader
                 if (rowDisabled) {
                     fill = blend(theme.bgHeader, fill);
                 }
+                let accentFill = theme.accentLight;
+                if (hasOwnBg) {
+                    const accentRgba = parseToRgba(theme.accentLight);
+                    accentFill = accentRgba[3] === 1
+                        ? `rgba(${accentRgba[0]}, ${accentRgba[1]}, ${accentRgba[2]}, 0.18)`
+                        : theme.accentLight;
+                }
                 for (let i = 0; i < accentCount; i++) {
-                    fill = blend(theme.accentLight, fill);
+                    fill = blend(accentFill, fill);
                 }
             }
             else if (prelightCells !== undefined) {

@@ -317,12 +317,27 @@
           ]
         }
       ]
+    },
+    {
+      "id": 12,
+      "title": "Tinted-cell selection wash: cells with their own background keep their hue when selected",
+      "files": [
+        "dist/esm/internal/data-grid/render/data-grid-render.cells.js"
+      ],
+      "markers": [
+        {
+          "file": "dist/esm/internal/data-grid/render/data-grid-render.cells.js",
+          "contains": [
+            "/* fork: tinted-cell selection wash"
+          ]
+        }
+      ]
     }
   ],
   "fileCount": 194,
   "files": {
     "LICENSE": "2b170413ac49c921a3aa773706367d11d149ddd6b9d536ce460f2860da0d7636",
-    "README.md": "f01f0ef92db57a8c8101d3ad430c01961a21fffe9ecb1d29702440f870c73253",
+    "README.md": "82690cf8a55edc56f76bbc250fe948147a4d3066b04551f907dafb8d4bac147d",
     "UPSTREAM-README.md": "9c63cf5ae2242ddb8c3e91d982db0335dcbe46a3f827a08cfe8702273f65befb",
     "dist/dts/cells/boolean-cell.d.ts": "458fa164dfbe0df4709718e10d784e1a6a9f7472a64902f8c92ea34aba46738e",
     "dist/dts/cells/bubble-cell.d.ts": "e49b8fe26eb88fb5973f886ca78733aabae6571e4561e790d38f716db907751b",
@@ -491,7 +506,7 @@
     "dist/esm/internal/data-grid/image-window-loader-interface.js": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
     "dist/esm/internal/data-grid/render/data-grid-lib.js": "a320bd940ec5d163387271c799a408720cecb03c588226c069e47b0c93fdb130",
     "dist/esm/internal/data-grid/render/data-grid-render.blit.js": "70d1dc7ad332049abba97ba52c1d56e8f1cc461619addfe367923146228c0ba7",
-    "dist/esm/internal/data-grid/render/data-grid-render.cells.js": "6b63e59b58f6417408b213422c6caf8af9e4d82aafbb55c6d41babda92b61e91",
+    "dist/esm/internal/data-grid/render/data-grid-render.cells.js": "acc53148ff9e52e90f6c03f697d4356c04daca0a9297a9596eb056399d1a2664",
     "dist/esm/internal/data-grid/render/data-grid-render.header.js": "b6185897494b0e0c27242b09b60dea22841fd6dbe8f680e5a6ba2d56118b0980",
     "dist/esm/internal/data-grid/render/data-grid-render.js": "933b989a7c8e5420a5876d2934321fffc53b1a741b3f7c5e1ed67bbac03faf84",
     "dist/esm/internal/data-grid/render/data-grid-render.lines.js": "a4308ef7eda3a49ec5a038ad4d61689fb4b2d914d3d7456e176f0d0ae9b5b59a",
