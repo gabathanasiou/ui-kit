@@ -127,6 +127,8 @@ export {
   builtInAllColumnsPreset,
   glideColumnPresetList,
   presetListFor,
+  glidePresetNameError,
+  activeGlideColumnPresetId,
   saveGlideColumnPreset,
   renameGlideColumnPreset,
   deleteGlideColumnPreset,

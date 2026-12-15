@@ -15,11 +15,13 @@ import {
   type GlideColumnStore,
 } from '../glide/columns';
 import {
+  activeGlideColumnPresetId,
   applyGlideColumnPreset,
   deleteGlideColumnPreset,
   emptyGlideColumnStore,
   glideColumnPresetList,
   glideColumnStoreKey,
+  glidePresetNameError,
   glidePresetWidths,
   groupGlideColumns,
   parseGlideColumnStore,
@@ -386,12 +388,72 @@ describe('presets and store serialization', () => {
         { id: 'ok', name: 'Duplicate', layout: { mode: 'all', order: [], visible: null, frozen: [] } },
         { id: 'bad', name: '', layout: { mode: 'all', order: [], visible: null, frozen: [] } },
         { id: 'bad2', name: 'Bad layout', layout: { mode: 'custom', order: [], visible: null, frozen: [] } },
+        { id: 'reserved', name: '  all columns ', layout: { mode: 'all', order: [], visible: null, frozen: [] } },
       ],
     });
     expect(parsed.activePresetId).toBeNull();
     expect(parsed.presets.map(p => p.id)).toEqual(['ok']);
     expect(parsed.presets[0].layout.widths).toEqual({ a: 100 });
     expect(parseGlideColumnStore('not json')).toEqual(emptyGlideColumnStore());
+  });
+
+  it('reserves the built-in All columns name and validates save/rename names', () => {
+    const base = store();
+    // Saving with the built-in name is rejected (preset null, store unchanged).
+    expect(saveGlideColumnPreset(base, 'All columns', hiddenLayout(), 'x')).toEqual({ store: base, preset: null });
+    expect(saveGlideColumnPreset(base, '  ALL COLUMNS ', hiddenLayout(), 'x').preset).toBeNull();
+    // Rename to the reserved name is rejected.
+    const saved = saveGlideColumnPreset(base, 'Essential', hiddenLayout(), 'p1').store;
+    expect(renameGlideColumnPreset(saved, 'p1', 'All columns')).toEqual(saved);
+    expect(renameGlideColumnPreset(saved, 'p1', 'ALL COLUMNS')).toEqual(saved);
+    // Dialog validation messages: empty, reserved, duplicate (unless updating).
+    expect(glidePresetNameError('', saved.presets)).toMatch(/Enter a preset name/);
+    expect(glidePresetNameError('all columns', saved.presets)).toMatch(/reserved/i);
+    expect(glidePresetNameError('essential', saved.presets, { allowExistingUpdate: true })).toBeNull();
+    expect(glidePresetNameError('essential', saved.presets)).toMatch(/already exists/i);
+    expect(glidePresetNameError('essential', saved.presets, { excludeId: 'p1' })).toBeNull();
+    expect(glidePresetNameError('New name', saved.presets, { excludeId: 'p1' })).toBeNull();
+  });
+
+  it('derives the active preset from live layout + widths instead of a stale pointer', () => {
+    const hidden = hiddenLayout();
+    const saved = saveGlideColumnPreset(
+      store(),
+      'Wide',
+      snapshotGlideColumnLayout(resolveGlideColumns(SPECS, hidden), { description: 420, scene: 72 }),
+      'wide',
+    ).store;
+    const applied = applyGlideColumnPreset(saved, 'wide', SPECS);
+    const resolved = resolveGlideColumns(SPECS, applied.layout);
+    // Matches layout + captured widths -> active.
+    expect(activeGlideColumnPresetId(resolved, saved.presets, SPECS, { description: 420, scene: 72 })).toBe('wide');
+    // A host width resize diverges -> no active personal preset.
+    expect(activeGlideColumnPresetId(resolved, saved.presets, SPECS, { description: 420, scene: 90 })).toBeNull();
+    expect(activeGlideColumnPresetId(resolved, saved.presets, SPECS, undefined)).toBeNull();
+    // A layout change diverges -> no active preset.
+    const toggled = resolveGlideColumns(SPECS, toggleGlideColumn(applied.layout, SPECS, 'notes', true));
+    expect(activeGlideColumnPresetId(toggled, saved.presets, SPECS, { description: 420, scene: 72 })).toBeNull();
+    // Built-in All is active whenever the resolved layout is All.
+    expect(activeGlideColumnPresetId(resolveGlideColumns(SPECS, null), saved.presets, SPECS, { scene: 72 }))
+      .toBe(ALL_COLUMNS_PRESET_ID);
+    // A freshly saved preset is only active when it matches the live layout:
+    // saving under All leaves All active (the snapshot is custom).
+    const allResolved = resolveGlideColumns(SPECS, null);
+    const savedFromAll = saveGlideColumnPreset(
+      store(),
+      'Snapshot',
+      snapshotGlideColumnLayout(allResolved, undefined),
+      'snap',
+    ).store;
+    expect(activeGlideColumnPresetId(allResolved, savedFromAll.presets, SPECS, undefined)).toBe(ALL_COLUMNS_PRESET_ID);
+    // Saving over the matching custom layout DOES activate that preset.
+    const savedOverCustom = saveGlideColumnPreset(
+      store(),
+      'Same',
+      snapshotGlideColumnLayout(resolveGlideColumns(SPECS, hidden), undefined),
+      'same',
+    ).store;
+    expect(activeGlideColumnPresetId(resolveGlideColumns(SPECS, hidden), savedOverCustom.presets, SPECS, undefined)).toBe('same');
   });
 
   it('builds isolated storage keys per user / project / grid (category inside grid key)', () => {

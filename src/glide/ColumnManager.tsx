@@ -9,7 +9,7 @@ import Button from '../Button';
 import Checkbox from '../Checkbox';
 import { inputCls } from '../input';
 import { ALL_COLUMNS_PRESET_ID, type GlideColumnPreset, type GlideColumnViewModel, type ResolvedGlideColumn } from './columns';
-import { groupGlideColumns, presetListFor, searchGlideColumns } from './columnStore';
+import { glidePresetNameError, groupGlideColumns, presetListFor, searchGlideColumns } from './columnStore';
 
 /**
  * Manage Columns dialog (roadmap 402): searchable grouped checklist (hidden
@@ -31,6 +31,7 @@ export function GlideColumnManagerDialog({ open, onClose, model }: GlideColumnMa
   const [tab, setTab] = useState<ManagerTab>('columns');
   const [query, setQuery] = useState('');
   const [presetName, setPresetName] = useState('');
+  const [presetError, setPresetError] = useState<string | null>(null);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState('');
   const tabRefs = useRef<Record<ManagerTab, HTMLButtonElement | null>>({ columns: null, order: null, presets: null });
@@ -43,6 +44,7 @@ export function GlideColumnManagerDialog({ open, onClose, model }: GlideColumnMa
     if (!open) return;
     setQuery('');
     setPresetName('');
+    setPresetError(null);
     setRenamingId(null);
     setRenameValue('');
   }, [open]);
@@ -87,22 +89,38 @@ export function GlideColumnManagerDialog({ open, onClose, model }: GlideColumnMa
 
   const savePreset = useCallback(() => {
     const name = presetName.trim();
-    if (!name) return;
+    const error = glidePresetNameError(name, presets, { allowExistingUpdate: true });
+    if (error) {
+      setPresetError(error);
+      return;
+    }
     model.savePreset(name);
+    setPresetError(null);
     setPresetName('');
-  }, [model, presetName]);
+  }, [model, presetName, presets]);
 
   const startRename = useCallback((preset: GlideColumnPreset) => {
+    setPresetError(null);
     setRenamingId(preset.id);
     setRenameValue(preset.name);
   }, []);
-  const commitRename = useCallback(() => {
-    if (!renamingId) return;
-    const next = renameValue.trim();
-    if (next) model.renamePreset(renamingId, next);
+  const cancelRename = useCallback(() => {
     setRenamingId(null);
     setRenameValue('');
-  }, [model, renameValue, renamingId]);
+    setPresetError(null);
+  }, []);
+  const commitRename = useCallback(() => {
+    if (!renamingId) return;
+    const valid = glidePresetNameError(renameValue, presets, { excludeId: renamingId });
+    if (valid) {
+      setPresetError(valid);
+      return;
+    }
+    model.renamePreset(renamingId, renameValue.trim());
+    setPresetError(null);
+    setRenamingId(null);
+    setRenameValue('');
+  }, [model, presets, renameValue, renamingId]);
 
   const orderedItems = resolved.visible;
   const frozenSet = useMemo(() => new Set(resolved.frozenKeys), [resolved.frozenKeys]);
@@ -455,7 +473,7 @@ export function GlideColumnManagerDialog({ open, onClose, model }: GlideColumnMa
                 <input
                   type="text"
                   value={presetName}
-                  onChange={e => setPresetName(e.target.value)}
+                  onChange={e => { setPresetName(e.target.value); if (presetError) setPresetError(null); }}
                   onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); savePreset(); } }}
                   placeholder="e.g. Essential columns"
                   aria-label="Preset name"
@@ -472,6 +490,15 @@ export function GlideColumnManagerDialog({ open, onClose, model }: GlideColumnMa
                 Save preset
               </Button>
             </div>
+            {presetError && (
+              <p
+                role="alert"
+                data-glide-preset-error
+                className="text-[11px] text-[color:var(--ui-danger-text)]"
+              >
+                {presetError}
+              </p>
+            )}
             <p className="text-[11px] text-[color:var(--ui-text-muted)]">
               Presets are personal to you and this grid (this project), stored locally — outside project history and sync.
               Saving with an existing preset name updates it. Widths are captured with the column layout.
@@ -493,10 +520,10 @@ export function GlideColumnManagerDialog({ open, onClose, model }: GlideColumnMa
                         <input
                           type="text"
                           value={renameValue}
-                          onChange={e => setRenameValue(e.target.value)}
+                          onChange={e => { setRenameValue(e.target.value); if (presetError) setPresetError(null); }}
                           onKeyDown={e => {
                             if (e.key === 'Enter') { e.preventDefault(); commitRename(); }
-                            if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setRenamingId(null); }
+                            if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancelRename(); }
                           }}
                           aria-label={`Rename ${preset.name}`}
                           className={`min-w-[140px] flex-1 ${inputCls('sm')}`}
@@ -505,7 +532,7 @@ export function GlideColumnManagerDialog({ open, onClose, model }: GlideColumnMa
                         <Button variant="solid" size="minimal" onClick={commitRename} disabled={!renameValue.trim()}>
                           Save
                         </Button>
-                        <Button variant="subtle" size="minimal" onClick={() => setRenamingId(null)}>
+                        <Button variant="subtle" size="minimal" onClick={cancelRename}>
                           Cancel
                         </Button>
                       </>

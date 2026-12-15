@@ -16,6 +16,7 @@ import {
   type GlideColumnPreset,
   type GlideColumnSpec,
   type GlideColumnStore,
+  type ResolvedGlideColumns,
 } from './columns';
 
 /** Built-in All preset (always first in the preset list). */
@@ -50,8 +51,34 @@ function nextPresetId(store: GlideColumnStore): string {
   return id;
 }
 
+/**
+ * Validate a preset name for the dialog / store. Empty names, the reserved
+ * built-in "All columns" name and (unless updating an existing preset)
+ * case-insensitive duplicates are rejected with a human-readable message.
+ * Returns null when the name is usable.
+ */
+export function glidePresetNameError(
+  name: string,
+  presets: readonly GlideColumnPreset[],
+  options: { excludeId?: string | null; allowExistingUpdate?: boolean } = {},
+): string | null {
+  const trimmed = name.trim();
+  if (!trimmed) return 'Enter a preset name.';
+  const lower = trimmed.toLowerCase();
+  if (lower === ALL_COLUMNS_PRESET_NAME.toLowerCase()) {
+    return `“${ALL_COLUMNS_PRESET_NAME}” is reserved for the built-in view.`;
+  }
+  if (!options.allowExistingUpdate) {
+    const duplicate = presets.find(p =>
+      p.id !== options.excludeId && p.name.trim().toLowerCase() === lower);
+    if (duplicate) return `A preset named “${duplicate.name}” already exists.`;
+  }
+  return null;
+}
+
 /** Save a named personal preset. A duplicate name (case-insensitive) updates
- *  that preset in place rather than creating an indistinguishable copy. */
+ *  that preset in place rather than creating an indistinguishable copy. The
+ *  built-in "All columns" name is reserved (returns `preset: null`). */
 export function saveGlideColumnPreset(
   store: GlideColumnStore,
   name: string,
@@ -59,7 +86,9 @@ export function saveGlideColumnPreset(
   id?: string,
 ): { store: GlideColumnStore; preset: GlideColumnPreset | null } {
   const trimmed = name.trim();
-  if (!trimmed) return { store, preset: null };
+  if (!trimmed || trimmed.toLowerCase() === ALL_COLUMNS_PRESET_NAME.toLowerCase()) {
+    return { store, preset: null };
+  }
   const lower = trimmed.toLowerCase();
   const existing = store.presets.find(p => p.name.trim().toLowerCase() === lower);
   const presetId = existing?.id ?? (id && id !== ALL_COLUMNS_PRESET_ID && !store.presets.some(p => p.id === id) ? id : nextPresetId(store));
@@ -77,6 +106,7 @@ export function saveGlideColumnPreset(
 export function renameGlideColumnPreset(store: GlideColumnStore, id: string, name: string): GlideColumnStore {
   const trimmed = name.trim();
   if (!trimmed || id === ALL_COLUMNS_PRESET_ID) return store;
+  if (trimmed.toLowerCase() === ALL_COLUMNS_PRESET_NAME.toLowerCase()) return store;
   const target = store.presets.find(p => p.id === id);
   if (!target) return store;
   const lower = trimmed.toLowerCase();
@@ -121,6 +151,56 @@ export function glidePresetWidths(preset: GlideColumnPreset | null | undefined):
   if (!preset || preset.builtin) return undefined;
   const widths = sanitizeWidths(preset.layout.widths);
   return widths ? { ...widths } : undefined;
+}
+
+function widthsEqual(
+  a: Record<string, number> | undefined,
+  b: Record<string, number> | undefined,
+): boolean {
+  if (!a && !b) return true;
+  if (!a || !b) return false;
+  const ak = Object.keys(a);
+  const bk = Object.keys(b);
+  if (ak.length !== bk.length) return false;
+  for (const key of ak) if (a[key] !== b[key]) return false;
+  return true;
+}
+
+function normalizedLayoutShape(layout: GlideColumnLayout): string {
+  return JSON.stringify({
+    mode: layout.mode,
+    order: layout.mode === 'all' ? [] : layout.order,
+    visible: layout.mode === 'all' ? null : layout.visible,
+    frozen: layout.frozen,
+  });
+}
+
+/**
+ * Derive the ACTIVE preset from the live layout + current width map instead of
+ * trusting a stale pointer: built-in All is active whenever the resolved layout
+ * is All; a personal preset is active only when its normalized layout AND its
+ * captured widths still match the grid's current state. Any divergence
+ * (column toggle/reorder/freeze or a host width resize) yields null.
+ */
+export function activeGlideColumnPresetId(
+  resolved: Pick<ResolvedGlideColumns, 'layout'>,
+  presets: readonly GlideColumnPreset[],
+  specs: readonly GlideColumnSpec[],
+  widths?: Record<string, number> | null,
+): string | null {
+  const current = resolved.layout;
+  if (current.mode === 'all') return ALL_COLUMNS_PRESET_ID;
+  const currentKey = normalizedLayoutShape(current);
+  const currentWidths = sanitizeWidths(widths);
+  for (const preset of presets) {
+    if (preset.builtin || preset.id === ALL_COLUMNS_PRESET_ID) continue;
+    const presetLayout = resolveGlideColumns(specs, preset.layout).layout;
+    if (presetLayout.mode !== 'custom') continue;
+    if (normalizedLayoutShape(presetLayout) !== currentKey) continue;
+    if (!widthsEqual(glidePresetWidths(preset), currentWidths)) continue;
+    return preset.id;
+  }
+  return null;
 }
 
 // ---- Search & grouping -------------------------------------------------------
@@ -211,6 +291,7 @@ export function parseGlideColumnStore(raw: unknown): GlideColumnStore {
       const p = rawPreset as Record<string, unknown>;
       if (typeof p.id !== 'string' || !p.id || seenIds.has(p.id)) continue;
       if (typeof p.name !== 'string' || !p.name.trim()) continue;
+      if (p.name.trim().toLowerCase() === ALL_COLUMNS_PRESET_NAME.toLowerCase()) continue;
       const presetLayout = parseStoredLayout(p.layout);
       if (!presetLayout) continue;
       seenIds.add(p.id);
