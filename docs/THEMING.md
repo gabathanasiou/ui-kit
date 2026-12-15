@@ -195,6 +195,8 @@ Rules:
   `--ui-modal-header-bg/base/border`, `--ui-modal-footer-bg`,
   `--ui-modal-title/icon/muted`, `--ui-card-header-*`, `--ui-date-header-*`,
   `--ui-date-body-bg`, `--ui-date-footer-bg`, `--ui-date-chip-*`.
+- **Sticky menu headers** — `--ui-menu-sticky-bg` (opaque category-header
+  backing per theme), `--ui-menu-sticky-shadow` (the stuck-only drop shadow).
 - **Neutral borders** — `--ui-border` (dividers/cards), `--ui-border-strong`
   (inputs, checklists, Seg tracks).
 - **Legacy presets** — `[data-theme="light|dark|blue|emerald"]` still exist and

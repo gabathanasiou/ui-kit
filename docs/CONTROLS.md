@@ -249,6 +249,20 @@ Any node can be a `DropdownMenu` trigger, including a collapsing icon Button:
   plain flex face makes the row snap to icons instead of animating. The face
   owns the icon↔label gap whenever an icon is present (`Button` sets the shell
   gap to 0), and the coarse delay applies only to the touch morph.
+- **Sticky category headers (visual only):** grouped `DropdownItem`s — plain,
+  searchable, multi-select and `DropdownSubmenu` cards — wrap each
+  `data-menu-group` header in `[data-sticky-header]`; `SearchMenu` category
+  rows use the same wrapper. It pins at the scroller's content-box top with the
+  opaque `--ui-menu-sticky-bg` backing (direct-scroll `.ui-menu` roots cover
+  their `p-1` strip with a 4px sticky `::before`; coarse replace submenu cards
+  pin below Back). `data-stuck` (set by `stickyHeaders.ts` from scroll/layout
+  changes) marks **only the active topmost pinned header** and adds the subtle
+  `--ui-menu-sticky-shadow` while it is stuck — earlier pinned headers never
+  stack shadows. Row order, indices and keyboard order are untouched — a
+  pinned header never lights unless the logical cursor reaches it.
+  `revealInScroller.ts` treats pinned headers + the submenu Back row as the
+  top of the visible band, excludes a header being revealed from its own
+  occlusion and clamps center reveals below pinned headers.
 - **Submenus inherit the parent's resolved tokens at any depth**
   (`DropdownThemeAttrsContext`: `data-theme` / `data-mode` / `data-accent`) —
   a nested menu in an emerald project stays emerald. Never give a submenu its
