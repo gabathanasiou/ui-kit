@@ -968,6 +968,8 @@ function StickyHeadersDemo() {
       </div>
       <div data-testid="sticky-dropdown-submenu">
         <span className="label">DropdownSubmenu — grouped submenu cards scroll too</span>
+        {/* Explicit cap keeps the 25-row sticky demo scrollable enough to pin
+            every category even with the viewport-height default. */}
         <DropdownMenu
           open={submenuOpen}
           onOpenChange={setSubmenuOpen}
@@ -976,7 +978,7 @@ function StickyHeadersDemo() {
           initialHighlightIndex={0}
           trigger={<Button data-testid="sticky-submenu-trigger">Sticky grouped submenu</Button>}
         >
-          <DropdownSubmenu id="sticky-locations" label="Grouped locations…" width="w-64">
+          <DropdownSubmenu id="sticky-locations" label="Grouped locations…" width="w-64" contentClassName="max-h-[24rem]!">
             {STICKY_RECORDS.map(rec => (
               <DropdownItem key={rec.id} group={rec.group} onClick={() => { setPlainPick(rec.label); setSubmenuOpen(false); }}>
                 {rec.label}

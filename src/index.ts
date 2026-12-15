@@ -80,6 +80,22 @@ export type { NumberInputProps } from './NumberInput';
 export { clampNumber, steppedValue, scrubbedValue, SCRUB_PX_PER_STEP } from './numberInputMath';
 export { default as CardSection } from './CardSection';
 export type { CardSectionProps } from './CardSection';
+export { default as DragGrip } from './DragGrip';
+export type { DragGripProps } from './DragGrip';
+export { useVerticalDragReorder } from './useVerticalDragReorder';
+export type {
+  VerticalDragReorderRow,
+  VerticalDragGripProps,
+  UseVerticalDragReorderOptions,
+  UseVerticalDragReorderResult,
+} from './useVerticalDragReorder';
+export {
+  DRAG_ACTIVATION_DISTANCE,
+  isDragActivated,
+  nearestDragTarget,
+  verticalDragTransforms,
+} from './dragReorder';
+export type { DragReorderGeometryRow, DragRowTransform } from './dragReorder';
 
 export { MorphSearchField } from './MorphSearchField';
 export type { MorphSearchFieldProps, MorphFieldAction } from './MorphSearchField';
@@ -120,6 +136,12 @@ export {
   revealGlideColumns,
   showAllGlideColumns,
   moveGlideColumn,
+  reorderGlideColumn,
+  glideColumnZones,
+  glideColumnZoneOfKey,
+  glideColumnZoneKeys,
+  glideColumnReorderTargetIndex,
+  nextGlideColumnMove,
   setGlideColumnFrozen,
   resetGlideColumnOrder,
 } from './glide/columns';
@@ -154,6 +176,8 @@ export type {
   GlideColumnViewState,
   GlideColumnViewActions,
   GlideColumnViewModel,
+  GlideColumnZone,
+  GlideColumnZoneGroup,
 } from './glide/columns';
 export type { GlideColumnGroup, GlideColumnStoreScope } from './glide/columnStore';
 export { GlideViewMenu } from './glide/ViewMenu';

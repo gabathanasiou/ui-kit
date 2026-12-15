@@ -39,3 +39,9 @@ export declare function parseClipboardGrid(text: string): string[][];
  * selection needs no change.
  */
 export declare function remapGlideSelectionAfterRows(selection: GridSelection | null | undefined, prevRowKeys: readonly string[], nextRowKeys: readonly string[]): GridSelection | null;
+/** Map Glide's header column-drag indices to stable column keys. Returns null
+ *  for out-of-range indices or a no-op drop onto the same column. */
+export declare function resolveColumnMoveKeys(keys: readonly string[], startIndex: number, endIndex: number): {
+    fromKey: string;
+    toKey: string;
+} | null;

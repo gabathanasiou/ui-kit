@@ -178,8 +178,9 @@ export interface DropdownMenuProps {
      *  stacked app modal — the kit menu default z-[200] sits under a modal's
      *  z-[10000]). */
     contentClassName?: string;
-    /** Per-menu height cap in px (the positioner clamps to the room available
-     *  on the chosen side; this is the ceiling). Default 384. */
+    /** Per-menu height cap in px (the positioner still clamps to the room
+     *  available on the chosen side). When omitted the menu may use all
+     *  available visual-viewport height — no fixed 384px ceiling. */
     maxMenuHeight?: number;
     /** Trigger-anchored scale+fade morph (the modal FLIP language; default
      *  true). prefers-reduced-motion and morph={false} skip it entirely. */

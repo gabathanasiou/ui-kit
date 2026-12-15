@@ -93,7 +93,8 @@ The behavior sections below assume those shapes.
   The value uses Glide's own `drawTextCell` (same metrics/padding/baseline),
   clipped before the lane.
 - **`kitGlyphCell`** — a painted button with NO DOM box. Icon-only (trash /
-  plus / chevron / check / info / lock / unlock); the lane is a pixel strip at the right edge (factory
+  plus / chevron / check / info / lock / unlock — the unlocked padlock lifts its
+  shackle clear of the body with an unmistakable open gap); the lane is a pixel strip at the right edge (factory
   default `GLYPH_LANE = 28`) or `'full'` for a dedicated action column.
   Full-target hover fill (`hoverBg` or the tone's tint), a ~90ms painted press
   flash, `pointer` over the target, `readonly: true`. The action fires exactly
@@ -548,7 +549,23 @@ purple hue under the selection wash, default cells keep the opaque
   field cannot be hidden; a corrupted empty layout falls back to the default.
   Presets store visibility/order/frozen + width snapshots locally, outside
   project data, undo and sync.
-- **Hidden search hits**: the manager searches hidden fields too; matches show
-  **Reveal** / **Reveal N hidden matches**, reconciling selection by stable
-  key. `remapGlideSpan` maps host merged spans into the visible order.
-- **Playground**: `#glide` → `glide-column-view-demo`.
+- **Merged Columns page (RM-433)**: ONE **Columns** page inside Manage columns…
+  merges the old Columns checklist and Order tab into the Order interface:
+  grouped **Always** (locked) / **Frozen** (identity) / **Columns** zones, grip
+  drag (ArrowUp/Down keyboard + Escape cancel, no visible up/down buttons), and
+  a visibility checkbox on every non-locked row. Hidden fields stay listed
+  muted **in place** in the same order (they reorder in the rest zone too);
+  check/uncheck shows or hides a row where it sits. Locked/pinned rows have no
+  grip, no checkbox and stay fixed leading. Search filters every field including
+  hidden matches (hidden rows are already inline, so the old **Reveal** /
+  **Reveal hidden matches** flow is gone; `revealGlideColumns`/`revealColumns`
+  stay exported for API compatibility); Show all columns stays. Visibility
+  changes have no local undo — layouts remain personal local preferences
+  outside project data/undo/sync. The **Presets** tab is list-only (apply /
+  rename / delete); the **Save current layout as…** form lives on the Columns
+  page, always available while that tab is open. View menu item and dialog
+  title match as **Manage columns…**. `remapGlideSpan` maps host merged spans
+  into the visible order.
+- **Playground**: `#glide` → `glide-column-view-demo` (locked + identity +
+  normal fields; merged Columns page, hidden rows, drag/keyboard/Escape, Save
+  as, list-only Presets tab).

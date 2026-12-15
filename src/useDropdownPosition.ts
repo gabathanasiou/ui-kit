@@ -56,8 +56,9 @@ export interface UseDropdownPositionOptions {
   gap?: number;
   /** Viewport padding kept clear around the panel. Default 8. */
   padding?: number;
-  /** Per-surface height cap (e.g. 256 for the compact category menus).
-   *  Default 384. */
+  /** Optional per-surface height cap in px (e.g. 256 for compact category
+   *  menus). When omitted the panel uses all available room on the chosen
+   *  side of the visible viewport (never a fixed 384px ceiling). */
   maxHeight?: number;
   /** Smallest height the panel may be clamped to before it stays usable.
    *  Default 32. */
@@ -65,6 +66,9 @@ export interface UseDropdownPositionOptions {
   onPosition: (pos: DropdownPanelPos) => void;
 }
 
+/** Legacy default ceiling kept for API compatibility. The positioner no
+ *  longer applies this as a default cap: surfaces size to the available
+ *  visual-viewport room unless they pass an explicit `maxHeight`. */
 export const DROPDOWN_MAX_HEIGHT = 384;
 
 /** The visible viewport in layout-viewport coordinates (menuMetrics — the one
@@ -117,7 +121,11 @@ export function useDropdownPosition({
         width: Math.max(0, rawBoundary.width - safe.left - safe.right),
         height: Math.max(0, rawBoundary.height - safe.top - safe.bottom),
       };
-      const cap = maxHeight ?? DROPDOWN_MAX_HEIGHT;
+      /* No fixed default ceiling (RM-433 follow-up): an uncapped surface may
+         grow to the room available on the chosen side of the visual viewport;
+         `size` below still clamps it to that room. Explicit per-surface caps
+         (maxMenuHeight / maxHeight props) keep winning. */
+      const cap = maxHeight ?? Number.POSITIVE_INFINITY;
       const floor = Math.min(minHeight, cap);
 
       /* Natural content height. `scrollHeight` reports the FULL content even

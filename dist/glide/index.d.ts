@@ -7,7 +7,7 @@ export { textCell, seededTextCell, staticCell, actionGlyphCell, isSeededNoop, bu
 export type { TextCellOptions, CutCommit } from './cells';
 export { GLIDE_SELECTION_WASH_ALPHA, glideSelectionWash, withGlideCellTint, withGlideRoleSurface, } from './cellTint';
 export type { GlideCellTint, GlideCellTintOptions } from './cellTint';
-export { effectiveGridRange, expandRangeFill, planGridPaste, planGridClear, parseClipboardGrid, remapGlideSelectionAfterRows, } from './gridModel';
+export { effectiveGridRange, expandRangeFill, planGridPaste, planGridClear, parseClipboardGrid, remapGlideSelectionAfterRows, resolveColumnMoveKeys, } from './gridModel';
 export type { PlannedEdit } from './gridModel';
 export { kitBadgeCell, kitFieldCell, kitCellRenderers, KIT_GLIDE_RENDERERS, } from './customCells';
 export type { KitButtonIcon, KitButtonVariant, KitBadgeCell, KitBadgeCellData, KitFieldCell, KitFieldCellData, } from './customCells';

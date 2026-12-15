@@ -79,6 +79,10 @@ const RULES = [
   { g: 'src/Button.tsx', s: [...MENUS, 'seg', 'header-tabs', ...TOUCH] },
   { g: 'src/slidingPill.ts', s: ['seg', 'header-tabs'] },
   { g: 'src/Checkbox.tsx', s: ['dialog', 'theme-lab', ...TOUCH] },
+  // shared drag grip / vertical drag-reorder geometry (RM-433)
+  { g: 'src/DragGrip.tsx', s: [...GRID, ...TOUCH] },
+  { g: 'src/dragReorder.ts', s: GRID },
+  { g: 'src/useVerticalDragReorder.ts', s: [...GRID, ...TOUCH] },
   { g: 'src/RadioList.tsx', s: ['theme-lab', ...TOUCH] },
   { g: 'src/styles/**', s: ['theme-lab', ...TOUCH] },
   // switches / track chrome

@@ -192,3 +192,17 @@ export function remapGlideSelectionAfterRows(
   };
   return next;
 }
+/** Map Glide's header column-drag indices to stable column keys. Returns null
+ *  for out-of-range indices or a no-op drop onto the same column. */
+export function resolveColumnMoveKeys(
+  keys: readonly string[],
+  startIndex: number,
+  endIndex: number,
+): { fromKey: string; toKey: string } | null {
+  if (!Number.isInteger(startIndex) || !Number.isInteger(endIndex)) return null;
+  const fromKey = keys[startIndex];
+  const toKey = keys[endIndex];
+  if (!fromKey || !toKey || fromKey === toKey) return null;
+  return { fromKey, toKey };
+}
+

@@ -93,22 +93,29 @@ export function drawIcon(
     ctx.restore();
     return;
   } else if (icon === 'lock' || icon === 'unlock') {
-    // Padlock body + shackle. `unlock` lifts/opens the shackle's right leg.
+    // Padlock body + shackle. `lock` closes both legs onto the body. `unlock`
+    // is unmistakably OPEN: the shackle is lifted clear of the body and its
+    // free right leg ends at the arc's right tangent, leaving a large visible
+    // gap above the body (not a nearly-closed arc with a short stub).
     const bodyTop = y + size * 0.48;
     ctx.strokeRect(x + size * 0.22, bodyTop, size * 0.56, size * 0.36);
     ctx.beginPath();
-    const shackleY = y + size * 0.34;
-    const r = size * 0.16;
     if (icon === 'lock') {
+      const shackleY = y + size * 0.34;
+      const r = size * 0.16;
       ctx.moveTo(cx - r, bodyTop);
       ctx.lineTo(cx - r, shackleY);
       ctx.arc(cx, shackleY, r, Math.PI, 0, false);
       ctx.lineTo(cx + r, bodyTop);
     } else {
+      const shackleY = y + size * 0.27;
+      const r = size * 0.15;
       ctx.moveTo(cx - r, bodyTop);
       ctx.lineTo(cx - r, shackleY);
       ctx.arc(cx, shackleY, r, Math.PI, 0, false);
-      ctx.lineTo(cx + r, shackleY + size * 0.08);
+      // Free right leg: lifted clear (gap = bodyTop - shackleY = 0.21 * size)
+      // and it does NOT dip down toward the body.
+      ctx.lineTo(cx + r, shackleY - size * 0.02);
     }
     ctx.stroke();
     ctx.beginPath();

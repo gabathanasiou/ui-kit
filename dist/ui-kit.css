@@ -1942,6 +1942,63 @@ select,
   border-radius: 3px;
 }
 
+/* Menu overflow cue (RM-433 follow-up): a sticky fade + chevron at the clipped
+   edge of a scrolling DropdownMenu. Overlay scrollbars on macOS/iPadOS can stay
+   invisible, so a clipped list needs an explicit "more below / above" cue. The
+   element is height 22 with an equal negative margin (zero flow height), so it
+   never changes the menu's natural size or adds to scrollHeight. */
+.ui-menu-scroll-cue {
+  position: sticky;
+  bottom: 0;
+  z-index: 6;
+  display: block;
+  flex: 0 0 auto;
+  height: 22px;
+  margin-top: -22px;
+  pointer-events: none;
+  opacity: 1;
+  transition: opacity 120ms ease;
+}
+.ui-menu-scroll-cue--top {
+  top: 0;
+  bottom: auto;
+  margin-top: 0;
+  margin-bottom: -22px;
+}
+.ui-menu-scroll-cue[data-show="false"] {
+  opacity: 0;
+}
+.ui-menu-scroll-cue::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top, var(--ui-menu-bg) 10%, transparent);
+}
+.ui-menu-scroll-cue--top::before {
+  background: linear-gradient(to bottom, var(--ui-menu-bg) 10%, transparent);
+}
+.ui-menu-scroll-cue::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 6px;
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid var(--ui-text-muted);
+  border-bottom: 1.5px solid var(--ui-text-muted);
+  transform: translateX(-50%) rotate(45deg);
+}
+.ui-menu-scroll-cue--top::after {
+  top: 6px;
+  bottom: auto;
+  transform: translateX(-50%) rotate(-135deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-menu-scroll-cue {
+    transition: none;
+  }
+}
+
 /* ── Long-press ring (used by LongPressMenuProvider) ──────────────────── */
 
 .ui-longpress-ring {

@@ -34,6 +34,8 @@ per-column hint on the trailing add row.
 | `disableClipboard` | `false` | Disables paste interception + Cmd/Ctrl C/X/V shortcuts (a grid inside another grid's editor). Context-menu Paste is disabled too; Copy/Cut stay available. |
 | `domCells` | — | `GlideDomCellSpec[]`; real controls pinned over cells. |
 | `headerCells` | — | Column key → real control pinned over the painted header. |
+| `onColumnProposeMove(fromKey, toKey)` | — | Optional header-drag guard: return `false` to reject the proposed drop (e.g. locked/frozen boundary). Receives stable `GlideSheetColumn.key` values. |
+| `onColumnMoved(fromKey, toKey)` | — | Optional header-drag commit; setting it enables dragging column headers. Called ONCE on drop with the source/target `GlideSheetColumn.key` (row-marker gutter excluded) — wire to `reorderColumn(fromKey, toKey)`. The grid repaints when the host returns reordered `columns`. |
 | `overscrollY` | — | Extra scrollable space past the last row (see Bottom space). |
 | `apiRef` | — | Receives the `GlideSheetApi`. |
 | `height` | content height | Fixed px viewport → vertical scroll; omit for a content-height sheet (`data-glide-fit`). |
@@ -195,7 +197,9 @@ const custom = withGlideCellTint(textCell('Custom value'), '#f5f3ff');
 
 `KitGlyphButton` = `{ icon, label, tone?, hoverBg?, onActivate? }`; `icon` =
 `trash | plus | chevron | check | info | lock | unlock`. `label` is the accessible name and
-the press-flash key — keep it unique per row.
+the press-flash key — keep it unique per row. Painted `lock` closes both shackle
+legs onto the body; `unlock` lifts the shackle clear of the body with its free
+right leg left open (a large visible gap) so the two states read unmistakably.
 `GlideSheet` registers `controlCellRenderers`; `isControlCell` /
 `isKitPickerCell` / `isKitGlyphCell` / `isKitGlyphGroupCell` /
 `isKitActionFieldCell` are the guards. `wrapActionFieldActivation(cell, before)`
@@ -309,7 +313,7 @@ subpath):
 
 ## Column settings model + View menu (roadmap 402)
 
-One pure model + one View menu / Manage Columns dialog, shared by full-height
+One pure model + one View menu / Manage columns… dialog, shared by full-height
 and embedded grids. Root exports (`@gabriel/ui-kit`):
 
 ```ts
@@ -317,6 +321,8 @@ import {
   GlideViewMenu, GlideColumnManagerDialog,
   resolveGlideColumns, defaultGlideColumnLayout, snapshotGlideColumnLayout,
   toggleGlideColumn, revealGlideColumns, showAllGlideColumns, moveGlideColumn,
+  reorderGlideColumn, glideColumnZones, glideColumnZoneOfKey, glideColumnZoneKeys,
+  glideColumnReorderTargetIndex, nextGlideColumnMove,
   setGlideColumnFrozen, resetGlideColumnOrder, remapGlideSpan,
   saveGlideColumnPreset, renameGlideColumnPreset, deleteGlideColumnPreset,
   applyGlideColumnPreset, glidePresetWidths, glideColumnPresetList,
@@ -325,6 +331,7 @@ import {
   ALL_COLUMNS_PRESET_ID,
   type GlideColumnSpec, type GlideColumnLayout, type GlideColumnStore,
   type GlideColumnViewModel, type ResolvedGlideColumns,
+  type GlideColumnZone, type GlideColumnZoneGroup,
 } from '@gabriel/ui-kit';
 ```
 
@@ -359,15 +366,40 @@ import {
   `gridKey`). Tolerant `parseGlideColumnStore` / `serializeGlideColumnStore`
   round-trip. Hosts keep this in localStorage outside project data, undo and
   sync, and leave existing width storage keys untouched.
+- **Reorder (RM-433)** `glideColumnZones(resolved)` returns the merged page's
+  `{ zone, label, columns }[]` groups (`Always` / `Frozen` / `Columns`) with
+  hidden rows included in the rest group, in place. `reorderGlideColumn(layout,
+  specs, key, overKey)` moves a column onto another column's slot in ONE layout
+  change: same-zone only; locked/pinned columns and cross-zone targets are
+  no-ops; hidden rest rows reorder in place; `layout.widths` (including hidden
+  widths) are preserved. `glideColumnZoneKeys`, `glideColumnReorderTargetIndex`
+  and `nextGlideColumnMove` expose the fixed numeric destination used by the
+  stepwise fallback. The optional `reorderColumn?(key, overKey)` model action
+  commits in one host call; hosts without it keep working via adjacent
+  `moveColumn` steps toward that fixed destination (terminating at the target
+  order, never oscillating — one final order; use `reorderColumn` for a true
+  single commit, and adjacent drops are single `moveColumn` calls).
 - **UI** `GlideViewMenu({ model, extraItems?, reveal?, compact?, theme?,
   align?, presenceAnchor?, label?, testId? })` renders the standard View
-  trigger + dropdown (Manage columns… + hidden count, Show all, Reset
-  order & widths, built-in All + personal presets, then `extraItems` after a
-  divider for zoom/scroll rows) and owns the dialog.
-  `GlideColumnManagerDialog({ open, onClose, model })` is the searchable grouped
-  checklist (hidden fields included, Reveal / Reveal hidden matches), Order tab
-  (frozen/unfrozen zones, pin toggles, move up/down, locked pinned) and Presets
-  tab (save, apply, rename, delete) with a footer hidden count. `model` is
+  trigger + dropdown (**Manage columns…** + hidden count, Show all columns,
+  Reset order & widths, the `Column views` kit `DropdownSubmenu` holding
+  built-in All + personal presets, then `extraItems` after a divider for
+  zoom/scroll rows) and owns the dialog. The outer trigger label stays stable
+  (`View columns` / visible text `View` + hidden badge) regardless of the
+  active preset. `GlideColumnManagerDialog({ open, onClose, model })` is titled
+  **Manage columns…** and has two tabs: **Columns** (the merged page: grouped
+  Always / Frozen / Columns zones, hidden rows muted in place, visibility
+  checkbox on every non-locked row, no up/down arrow buttons, **grip drag** via
+  the shared `DragGrip` + `useVerticalDragReorder` — 4px activation, same-zone
+  drops only, locked rows have no grip/checkbox, single commit via
+  `reorderColumn` on drop, `touchAction: none` on the grip only so touch
+  scrolling elsewhere works, ArrowUp/ArrowDown on the focused grip as the
+  keyboard alternative, Escape cancels — plus search including hidden matches,
+  Show all columns, Reset order/widths, and the **Save current layout as…**
+  form) and **Presets** (list-only: apply / rename / delete; built-in All has
+  no rename/delete). Footer shows the hidden count. `model` is
   `{ specs, resolved, presets, activePresetId, canResetWidths }` plus
-  `toggleColumn, revealColumns, showAll, moveColumn, setFrozen, resetOrder,
-  resetWidths, savePreset, renamePreset, deletePreset, applyPreset`.
+  `toggleColumn, revealColumns, showAll, moveColumn, reorderColumn?, setFrozen,
+  resetOrder, resetWidths, savePreset, renamePreset, deletePreset, applyPreset`
+  (`revealColumns` remains for compatibility; the manager no longer renders a
+  Reveal flow). Visibility changes have no local undo.

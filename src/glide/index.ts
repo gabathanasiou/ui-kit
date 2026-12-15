@@ -41,6 +41,7 @@ export {
   planGridClear,
   parseClipboardGrid,
   remapGlideSelectionAfterRows,
+  resolveColumnMoveKeys,
 } from './gridModel';
 export type { PlannedEdit } from './gridModel';
 export {

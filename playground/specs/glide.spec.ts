@@ -302,4 +302,186 @@ test.describe('Glide data grid', () => {
     await expect(page.getByTestId('glide-buttons-status')).toHaveText('last: added “Camera”');
     await expect(cell).toContainText('Add: Camera');
   });
+
+  test('column manager: merged Columns page (zones, checkboxes, hidden rows, drag, keyboard, Escape)', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/#glide');
+    const viewButton = page.getByRole('button', { name: /^View columns/ });
+    await expect(viewButton).toHaveAttribute('aria-label', 'View columns');
+    await viewButton.click();
+    await expect(page.getByRole('menuitem', { name: 'Manage columns…' })).toBeVisible();
+    // Presets are grouped in ONE kit submenu; the outer trigger label is stable.
+    const columnViews = page.getByRole('menuitem', { name: 'Column views' });
+    await expect(columnViews).toBeVisible();
+    await columnViews.click();
+    const allPreset = page.getByRole('menuitem', { name: 'All columns', exact: true });
+    await expect(allPreset).toBeVisible();
+    await expect(allPreset).toHaveClass(/ui-item-selected/);
+    await expect(viewButton).toHaveAttribute('aria-label', 'View columns');
+    await page.getByText('ui-kit playground — component zoo').first().click();
+    await expect(page.getByRole('menuitem', { name: 'Manage columns…' })).toHaveCount(0);
+
+    await viewButton.click();
+    await page.getByRole('menuitem', { name: 'Manage columns…' }).click();
+    const dialog = page.getByRole('dialog').filter({ hasText: 'Manage columns' });
+    await expect(dialog).toBeVisible();
+    // ONE Columns page + Presets; the old Order tab is gone.
+    await expect(dialog.getByRole('tab')).toHaveCount(2);
+    await expect(dialog.getByRole('tab', { name: 'Columns' })).toHaveAttribute('aria-selected', 'true');
+    await expect(dialog.getByRole('tab', { name: 'Presets' })).toBeVisible();
+    await expect(dialog.getByRole('tab', { name: 'Order' })).toHaveCount(0);
+    const order = async () => dialog.locator('[data-glide-order-row]').evaluateAll(els => els.map(el => el.getAttribute('data-glide-order-row')));
+    await expect.poll(order).toEqual(['id', 'scene', 'description', 'set', 'cast', 'props', 'notes']);
+
+    // Grouped zones: locked/pinned rows have no grip and no checkbox; no arrow buttons remain.
+    await expect(dialog.locator('[data-glide-zone="locked"]')).toHaveText('Always');
+    await expect(dialog.locator('[data-glide-zone="rest"]')).toHaveText('Columns');
+    const lockedRow = dialog.locator('[data-glide-order-row="id"]');
+    await expect(lockedRow).toContainText('Pinned');
+    await expect(lockedRow.locator('[data-drag-grip]')).toHaveCount(0);
+    await expect(lockedRow.locator('input[type="checkbox"]')).toHaveCount(0);
+    await expect(dialog.getByRole('button', { name: /^Move .* (up|down)$/ })).toHaveCount(0);
+
+    // Visibility checkbox hides a row in place (still listed muted) and shows it again.
+    const notesRow = dialog.locator('[data-glide-order-row="notes"]');
+    await notesRow.locator('label').click();
+    await expect(notesRow).toHaveAttribute('data-column-visible', 'false');
+    await expect(notesRow).toContainText('Hidden');
+    await expect.poll(order).toEqual(['id', 'scene', 'description', 'set', 'cast', 'props', 'notes']);
+    await expect(page.locator('[data-glide-demo-column="notes"]')).toHaveCount(0);
+    await notesRow.locator('label').click();
+    await expect(notesRow).toHaveAttribute('data-column-visible', 'true');
+    await expect(page.locator('[data-glide-demo-column="notes"]')).toHaveCount(1);
+
+    // Search includes hidden matches inline; no obsolete Reveal flow.
+    await notesRow.locator('label').click();
+    const search = dialog.locator('[data-glide-column-search]');
+    await search.fill('Notes');
+    await expect(dialog.locator('[data-glide-order-row]')).toHaveCount(1);
+    await expect(notesRow).toHaveAttribute('data-column-visible', 'false');
+    await expect(dialog.getByRole('button', { name: /Reveal/ })).toHaveCount(0);
+    await notesRow.locator('label').click();
+    await expect(notesRow).toHaveAttribute('data-column-visible', 'true');
+    await expect(page.locator('[data-glide-demo-column="notes"]')).toHaveCount(1);
+    await search.fill('');
+    await expect.poll(order).toEqual(['id', 'scene', 'description', 'set', 'cast', 'props', 'notes']);
+
+    // Show all columns restores hides.
+    await notesRow.locator('label').click();
+    await expect(notesRow).toHaveAttribute('data-column-visible', 'false');
+    await dialog.getByRole('button', { name: 'Show all columns' }).click();
+    await expect(notesRow).toHaveAttribute('data-column-visible', 'true');
+
+    const dragOnto = async (label: string, targetKey: string, hold = false) => {
+      const grip = dialog.getByRole('button', { name: `Drag ${label} to reorder` });
+      await grip.scrollIntoViewIfNeeded();
+      const from = await grip.boundingBox();
+      const target = await dialog.locator(`[data-glide-order-row="${targetKey}"]`).boundingBox();
+      if (!from || !target) throw new Error('missing drag geometry');
+      await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2, { steps: 8 });
+      if (!hold) await page.mouse.up();
+    };
+
+    // Freeze Description -> Frozen zone between Always and Columns.
+    await dialog.getByRole('button', { name: 'Freeze Description' }).click();
+    await expect.poll(order).toEqual(['id', 'description', 'scene', 'set', 'cast', 'props', 'notes']);
+    await expect(dialog.locator('[data-glide-zone="frozen"]')).toHaveText('Frozen');
+    // A frozen row dropped over a rest row never crosses the zone boundary.
+    await dragOnto('Description', 'cast');
+    await expect.poll(order).toEqual(['id', 'description', 'scene', 'set', 'cast', 'props', 'notes']);
+
+    // Single drop reorders within the rest zone.
+    await dragOnto('Props', 'set');
+    await expect.poll(order).toEqual(['id', 'description', 'scene', 'props', 'set', 'cast', 'notes']);
+
+    // Escape cancels an active drag without committing and keeps the modal open.
+    await dragOnto('Notes', 'scene', true);
+    await expect(dialog.locator('[data-glide-order-row="notes"]')).toHaveAttribute('data-dragging', 'true');
+    await page.keyboard.press('Escape');
+    await expect(dialog.locator('[data-glide-order-row="notes"]')).not.toHaveAttribute('data-dragging', 'true');
+    await expect(dialog).toBeVisible();
+    await page.mouse.up();
+    await expect.poll(order).toEqual(['id', 'description', 'scene', 'props', 'set', 'cast', 'notes']);
+
+    // Arrow keys on the focused grip move one step (focus stays).
+    await dialog.getByRole('button', { name: 'Drag Notes to reorder' }).focus();
+    await page.keyboard.press('ArrowUp');
+    await expect.poll(order).toEqual(['id', 'description', 'scene', 'props', 'set', 'notes', 'cast']);
+    await expect(dialog.getByRole('button', { name: 'Drag Notes to reorder' })).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect.poll(order).toEqual(['id', 'description', 'scene', 'props', 'set', 'cast', 'notes']);
+
+    // Hidden ordering: hide Cast (stays in place), drag Notes onto Scene (rest
+    // includes hidden Cast), then drag the hidden Cast row itself — visibility stays off.
+    await dialog.locator('[data-glide-order-row="cast"] label').click();
+    await expect(dialog.locator('[data-glide-order-row="cast"]')).toHaveAttribute('data-column-visible', 'false');
+    await expect.poll(order).toEqual(['id', 'description', 'scene', 'props', 'set', 'cast', 'notes']);
+    await dragOnto('Notes', 'scene');
+    await expect.poll(order).toEqual(['id', 'description', 'notes', 'scene', 'props', 'set', 'cast']);
+    await dragOnto('Cast', 'scene');
+    await expect.poll(order).toEqual(['id', 'description', 'notes', 'cast', 'scene', 'props', 'set']);
+    await expect(dialog.locator('[data-glide-order-row="cast"]')).toHaveAttribute('data-column-visible', 'false');
+    await dialog.locator('[data-glide-order-row="cast"] label').click();
+    await expect(dialog.locator('[data-glide-order-row="cast"]')).toHaveAttribute('data-column-visible', 'true');
+    await expect.poll(order).toEqual(['id', 'description', 'notes', 'cast', 'scene', 'props', 'set']);
+  });
+
+  test('column manager: Save current layout as lives on Columns; Presets tab is list-only', async ({ page }) => {
+    await page.goto('/#glide');
+    await page.getByRole('button', { name: /^View columns/ }).click();
+    await page.getByRole('menuitem', { name: 'Manage columns…' }).click();
+    const dialog = page.getByRole('dialog').filter({ hasText: 'Manage columns' });
+    await expect(dialog).toBeVisible();
+
+    // Columns page carries the save preset form, always visible.
+    await expect(dialog.locator('[data-glide-save-preset]')).toBeVisible();
+    await expect(dialog.getByText('Save current layout as…')).toBeVisible();
+    const nameInput = dialog.getByLabel('Preset name');
+    await expect(nameInput).toBeVisible();
+    // Reserved name validation is preserved.
+    await nameInput.fill('All columns');
+    await dialog.getByRole('button', { name: 'Save preset' }).click();
+    await expect(dialog.getByRole('alert')).toContainText('reserved');
+    // Duplicate save updates in place (one personal row), no error.
+    await nameInput.fill('Booking');
+    await dialog.getByRole('button', { name: 'Save preset' }).click();
+    await expect(nameInput).toHaveValue('');
+    await nameInput.fill('booking');
+    await dialog.getByRole('button', { name: 'Save preset' }).click();
+    await expect(dialog.getByRole('alert')).toHaveCount(0);
+
+    // Presets tab: list + apply/rename/delete only — no save form or layout actions.
+    await dialog.getByRole('tab', { name: 'Presets' }).click();
+    await expect(dialog.getByLabel('Preset name')).toHaveCount(0);
+    await expect(dialog.getByRole('button', { name: 'Save preset' })).toHaveCount(0);
+    await expect(dialog.getByRole('button', { name: 'Show all columns' })).toHaveCount(0);
+    await expect(dialog.locator('[data-glide-preset-row]').filter({ hasText: 'Booking' })).toHaveCount(1);
+    const bookingRow = dialog.locator('[data-glide-preset-row]').filter({ hasText: 'Booking' });
+    await expect(bookingRow.getByRole('button', { name: /^(Apply|Applied)$/ })).toBeVisible();
+    await expect(bookingRow.getByRole('button', { name: 'Rename Booking' })).toBeVisible();
+    await expect(bookingRow.getByRole('button', { name: 'Delete Booking' })).toBeVisible();
+    const builtinRow = dialog.locator('[data-glide-preset-row="all"]');
+    await expect(builtinRow.getByRole('button', { name: /Rename|Delete/ })).toHaveCount(0);
+
+    // Apply works both ways; rename validates the reserved name; valid rename + delete work.
+    await builtinRow.getByRole('button', { name: 'Apply' }).click();
+    await expect(builtinRow).toHaveAttribute('data-preset-active', 'true');
+    await bookingRow.getByRole('button', { name: 'Apply' }).click();
+    await expect(bookingRow).toHaveAttribute('data-preset-active', 'true');
+    await bookingRow.getByRole('button', { name: 'Rename Booking' }).click();
+    const renameInput = dialog.getByLabel('Rename Booking');
+    await renameInput.fill('All columns');
+    await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(dialog.getByRole('alert')).toContainText('reserved');
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await bookingRow.getByRole('button', { name: 'Rename Booking' }).click();
+    await dialog.getByLabel('Rename Booking').fill('Booking 2');
+    await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+    const renamedRow = dialog.locator('[data-glide-preset-row]').filter({ hasText: 'Booking 2' });
+    await expect(renamedRow).toBeVisible();
+    await renamedRow.getByRole('button', { name: 'Delete Booking 2' }).click();
+    await expect(dialog.locator('[data-glide-preset-row]').filter({ hasText: 'Booking' })).toHaveCount(0);
+  });
 });
