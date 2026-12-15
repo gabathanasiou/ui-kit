@@ -24,9 +24,12 @@ export interface GlideColumnManagerDialogProps {
   open: boolean;
   onClose: () => void;
   model: GlideColumnViewModel;
+  /** Follow the host View menu's surface mode (popout/light grids otherwise
+     opened a dark modal over a light sheet — R3 #6). Defaults to ambient. */
+  theme?: 'light' | 'dark';
 }
 
-export function GlideColumnManagerDialog({ open, onClose, model }: GlideColumnManagerDialogProps) {
+export function GlideColumnManagerDialog({ open, onClose, model, theme }: GlideColumnManagerDialogProps) {
   const { specs, resolved, presets, activePresetId, canResetWidths } = model;
   const [tab, setTab] = useState<ManagerTab>('columns');
   const [query, setQuery] = useState('');
@@ -162,6 +165,7 @@ export function GlideColumnManagerDialog({ open, onClose, model }: GlideColumnMa
       title="Manage columns"
       icon={<Columns3 className="w-4 h-4" />}
       width="max-w-[720px]"
+      theme={theme}
       footer={footer}
     >
       <div className="p-4 sm:p-5 space-y-3" data-glide-column-manager data-glide-manager-tab={tab}>

@@ -852,6 +852,7 @@ export default function Modal({
         />
         <RadixDialog.Content
           ref={setContentRef}
+          aria-modal="true"
           onCloseAutoFocus={handleCloseAutoFocus}
           onKeyDown={onKeyDown}
           onInteractOutside={(e) => { if (!dismissOnBackdrop) e.preventDefault(); }}

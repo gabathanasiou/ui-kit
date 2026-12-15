@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import * as RadixDropdownMenu from '@radix-ui/react-dropdown-menu';
 import { Check, ChevronDown, Columns3, Eye, RotateCcw } from 'lucide-react';
 import Button from '../Button';
@@ -59,6 +59,7 @@ export function GlideViewMenu({
   const buttonTheme: 'light' | 'dark' = resolvedTheme === 'dark' ? 'dark' : 'light';
   const [open, setOpen] = useState(false);
   const [managerOpen, setManagerOpen] = useState(false);
+  const menuWrapRef = useRef<HTMLSpanElement>(null);
   const { resolved, presets, activePresetId, canResetWidths } = model;
   const hiddenCount = resolved.hiddenCount;
   const presetsAll = useMemo(() => presetListFor(presets), [presets]);
@@ -76,6 +77,15 @@ export function GlideViewMenu({
     setOpen(false);
     setManagerOpen(true);
   }, []);
+  /* Returning focus to the View trigger before the Manager modal opens makes
+     the modal's focus restore land on the trigger — never on the grid canvas
+     (whose Glide focus handler would auto-select cell 0,0 and re-create a
+     selection after hiding the cursor column — R3 #1). */
+  const focusTriggerBeforeManager = useCallback(() => {
+    const trigger = menuWrapRef.current?.querySelector<HTMLElement>('button, [role="button"]');
+    trigger?.focus();
+    openManager();
+  }, [openManager]);
   const trigger = reveal ? (
     <Button
       theme={buttonTheme}
@@ -108,7 +118,7 @@ export function GlideViewMenu({
   );
 
   return (
-    <span className={`inline-flex ${className}`} data-glide-view-menu={compact ? 'compact' : undefined} data-testid={testId}>
+    <span ref={menuWrapRef} className={`inline-flex ${className}`} data-glide-view-menu={compact ? 'compact' : undefined} data-testid={testId}>
       <DropdownMenu
         open={open}
         onOpenChange={setOpen}
@@ -118,7 +128,7 @@ export function GlideViewMenu({
         trigger={trigger}
       >
         <DropdownItem
-          onClick={openManager}
+          onClick={focusTriggerBeforeManager}
           icon={<Columns3 className="w-3.5 h-3.5 shrink-0" />}
           trailing={hiddenCount > 0 ? (
             <span data-glide-hidden-count className="text-[10px] tabular-nums text-[color:var(--ui-text-faint)]">
@@ -163,7 +173,12 @@ export function GlideViewMenu({
           </>
         ) : null}
       </DropdownMenu>
-      <GlideColumnManagerDialog open={managerOpen} onClose={() => setManagerOpen(false)} model={model} />
+      <GlideColumnManagerDialog
+        open={managerOpen}
+        onClose={() => setManagerOpen(false)}
+        model={model}
+        theme={buttonTheme}
+      />
     </span>
   );
 }
