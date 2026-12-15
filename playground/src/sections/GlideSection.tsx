@@ -2,6 +2,7 @@ import React from 'react';
 import { DemoCard } from '../shell/chrome';
 import { ButtonTypesDemo, CapabilityNotes, CellLayoutsDemo, CellGalleryDemo, CrewCardDemo } from '../glideDemo';
 import { RolesDemo } from '../glideRolesDemo';
+import { ColumnViewDemo } from '../glideColumnManagerDemo';
 
 /* Glide data grid: the canvas spreadsheet primitives. The crew card is the
    Day Manager's real card rebuilt on the kit's GlideSheet; the gallery is the
@@ -9,6 +10,15 @@ import { RolesDemo } from '../glideRolesDemo';
    badge / kit picker). */
 export const GlideSection: React.FC = () => (
   <>
+    <DemoCard
+      wide
+      label="Column manager, View menu & personal presets"
+      hint="Roadmap 402: one shared View menu + searchable grouped Manage Columns dialog (visibility, reveal hidden search hits, ordering with frozen identity columns, reset widths/order, Show all, built-in All + personal presets). The preview updates live as columns are hidden, reordered or frozen."
+      testId="glide-column-view-demo"
+    >
+      <ColumnViewDemo />
+    </DemoCard>
+
     <DemoCard
       wide
       label="Crew card — recreated on Glide"

@@ -107,7 +107,10 @@ Consequences (learned the hard way):
   `svg-search-status`); morph search faces
   `morph-search-icon` / `morph-search-swap` / `morph-search-reveal`
   (+ `morph-search-icon-status`).
-- Glide data grid (`#glide`, experimental): painted control cells
+- Glide data grid (`#glide`, experimental): `glide-column-view-demo`
+  (`glide-column-view-status`, `glide-column-view-trigger`) is the roadmap 402
+  View menu / Manage Columns / preset demo with a live DOM table preview.
+  Painted control cells
   (`kitPickerCell` / `kitGlyphCell` / `kitGlyphGroupCell`) live on the full page
   `#glide-native-cells` — see Full pages. `glide-roles-demo` is the semantic
   cell-role + live hover-mode demo (`glide-roles`, `glide-roles-hover`,
