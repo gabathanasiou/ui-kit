@@ -569,10 +569,15 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
       columnEditable: editableKeys.has(colDef.key),
       gridReadOnly,
     });
-    // A read-only sheet is enforced per cell: Glide has no grid-level flag.
+    // A read-only sheet is enforced per cell: Glide has no grid-level flag,
+    // and every non-editable role (read-only / calculated / structural /
+    // action) forbids the overlay editor so double-click can never open a
+    // disabled textarea (roadmap 416 R2 visual audit).
     const enforced = gridReadOnly
       ? { ...raw, readonly: true, allowOverlay: false } as GridCell
-      : raw;
+      : role !== 'editable'
+        ? { ...raw, allowOverlay: false } as GridCell
+        : raw;
     const cell = withGlideCellRole(enforced as object, role) as GridCell;
     const hoveredAt = hoveredCellRef.current;
     const hovered = isGlideCellHovered(

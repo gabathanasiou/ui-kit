@@ -156,7 +156,10 @@ the press-flash key — keep it unique per row.
 `isKitActionFieldCell` are the guards. `wrapActionFieldActivation(cell, before)`
 wraps the action to select the cell first; `actionFieldCellText(cell)` reads a
 committed action-field custom cell's text (editors keep the custom kind while
-typing). Pure lane geometry: `CONTROL_LANE = 24`, `ACTION_LANE = 24`,
+typing); `clearActionFieldCell(cell)` backs Delete/Backspace (empties value /
+display / copyData, keeps action + placement). The renderer measures labels on
+demand for click hit-testing (no stale global cache), supports `onDelete` and
+ellipsizes long labels. Pure lane geometry: `CONTROL_LANE = 24`, `ACTION_LANE = 24`,
 `ACTION_LANE_GAP = 4`, `GLYPH_LANE = 28`, `PRESS_MS = 90`,
 `actionFieldLaneGeometry(width, lane, placement, textWidth, opts)` /
 `isActionFieldLaneHit(...)` (trailing vs after-text lane), and
@@ -228,7 +231,7 @@ Three separate things live below the last data row; do not confuse them:
 | Export | Use |
 | --- | --- |
 | `kitPickerCell`, `kitGlyphCell`, `kitGlyphGroupCell`, `kitActionFieldCell` | the four painted control-cell factories |
-| `wrapActionFieldActivation`, `actionFieldCellText` | select-before-act wrapper + committed-text extractor for the in-cell action lane |
+| `wrapActionFieldActivation`, `actionFieldCellText`, `clearActionFieldCell` | select-before-act wrapper, committed-text extractor and Delete-clear helper for the in-cell action lane |
 | `controlCellRenderers` | register on the host's `DataEditor` (`customRenderers`) |
 | `isControlCell`, `isKitPickerCell`, `isKitGlyphCell`, `isKitGlyphGroupCell`, `isKitActionFieldCell` | guards for host hit-testing/press-repaint |
 | `CONTROL_LANE` (24), `ACTION_LANE` (24), `ACTION_LANE_GAP` (4), `GLYPH_LANE` (28), `PRESS_MS` (90), `actionFieldLaneGeometry`, `isActionFieldLaneHit`, `isControlHit` | pure lane geometry (`localX` → in-lane?; trailing vs after-text placement) |

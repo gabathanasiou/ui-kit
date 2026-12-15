@@ -137,6 +137,9 @@ export declare function isKitActionFieldCell(cell: unknown): cell is KitActionFi
 export declare function wrapActionFieldActivation<T extends KitActionFieldCell>(cell: T, beforeActivate: () => void): T;
 /** The edited text of an action-field cell (for grid-host commit extraction). */
 export declare function actionFieldCellText(cell: unknown): string | undefined;
+/** A cleared action-field cell (Delete/Backspace): empty value/display/copy,
+ *  keeping the action payload, lane and placement intact. */
+export declare function clearActionFieldCell<T extends KitActionFieldCell>(cell: T): T;
 export declare function isKitPickerCell(cell: unknown): cell is KitPickerCell;
 export declare function isKitGlyphCell(cell: unknown): cell is KitGlyphCell;
 export declare function isKitGlyphGroupCell(cell: unknown): cell is KitGlyphGroupCell;

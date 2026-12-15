@@ -41,6 +41,10 @@ describe('isControlHit', () => {
     const long = actionFieldLaneGeometry(740, ACTION_LANE, 'after-text', 2000, { padding: 8 });
     expect(long.laneStart).toBe(740 - ACTION_LANE);
     expect(long.bodyWidth).toBe(740 - ACTION_LANE);
+    // The full painted lane rectangle (including both edges) is clickable.
+    expect(isActionFieldLaneHit(long.laneStart, 740, ACTION_LANE, 'after-text', 2000, { padding: 8 })).toBe(true);
+    expect(isActionFieldLaneHit(long.laneStart + long.laneWidth, 740, ACTION_LANE, 'after-text', 2000, { padding: 8 })).toBe(true);
+    expect(isActionFieldLaneHit(long.laneStart + long.laneWidth + 0.5, 740, ACTION_LANE, 'after-text', 2000, { padding: 8 })).toBe(false);
     // Trailing stays at the right edge regardless of label width.
     const trailing = actionFieldLaneGeometry(740, ACTION_LANE, 'trailing', 120, { padding: 8 });
     expect(trailing.laneStart).toBe(740 - ACTION_LANE);

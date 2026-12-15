@@ -6,7 +6,7 @@
  * kit chrome: `@glideapps/glide-data-grid` stays EXTERNAL, so the host's
  * (single) grid runtime is the one the renderers paint into.
  */
-export { kitPickerCell, kitGlyphCell, kitGlyphGroupCell, kitActionFieldCell, controlCellRenderers, isControlCell, isKitGlyphCell, isKitGlyphGroupCell, isKitPickerCell, isKitActionFieldCell, wrapActionFieldActivation, actionFieldCellText, pressControlCell, } from './controlCells';
+export { kitPickerCell, kitGlyphCell, kitGlyphGroupCell, kitActionFieldCell, controlCellRenderers, isControlCell, isKitGlyphCell, isKitGlyphGroupCell, isKitPickerCell, isKitActionFieldCell, wrapActionFieldActivation, actionFieldCellText, clearActionFieldCell, pressControlCell, } from './controlCells';
 export type { KitGlyphButton, KitGlyphCell, KitGlyphCellData, KitGlyphGroupCell, KitGlyphGroupCellData, KitGlyphIcon, KitGlyphTone, KitPickerCell, KitPickerCellData, KitActionFieldCell, KitActionFieldCellData, KitActionFieldCellOptions, } from './controlCells';
 export { ACTION_LANE, ACTION_LANE_GAP, CONTROL_LANE, GLYPH_LANE, PRESS_MS, actionFieldLaneGeometry, isActionFieldLaneHit, isControlHit, } from './controlGeometry';
 export type { ActionFieldLaneGeometry, ActionFieldPlacement, ControlLane } from './controlGeometry';

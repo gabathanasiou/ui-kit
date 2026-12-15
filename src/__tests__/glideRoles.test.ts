@@ -15,6 +15,7 @@ import { remapGlideSelectionAfterRows } from '../glide/gridModel';
 import { actionGlyphCell, staticCell, textCell } from '../glide/cells';
 import {
   actionFieldCellText,
+  clearActionFieldCell,
   isKitActionFieldCell,
   kitActionFieldCell,
   wrapActionFieldActivation,
@@ -154,6 +155,23 @@ describe('kitActionFieldCell — in-cell action lane (roadmap 416)', () => {
     // Locked editable line: explicit none → readonly rules give read-only.
     const lockedLine = kitActionFieldCell({ value: 'Line', readonly: true, action: { icon: 'info', label: 'Line details' } });
     expect(resolveGlideCellRole(lockedLine, { columnEditable: true })).toBe('read-only');
+  });
+
+  it('clears value/display/copy on Delete while keeping the action payload + placement', () => {
+    const cell = kitActionFieldCell({
+      value: 'Line description',
+      readonly: false,
+      action: { icon: 'info', label: 'Line details', onActivate: () => {} },
+    });
+    const cleared = clearActionFieldCell(cell);
+    expect(cleared.data.value).toBe('');
+    expect(cleared.data.displayValue).toBe('');
+    expect(cleared.copyData).toBe('');
+    expect(cleared.data.action?.label).toBe('Line details');
+    expect(cleared.data.actionPlacement).toBe('trailing');
+    expect(actionFieldCellText(cleared)).toBe('');
+    // Original untouched.
+    expect(cell.data.value).toBe('Line description');
   });
 
   it('wraps activation so the host selects the cell before the action runs', () => {

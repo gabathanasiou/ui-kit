@@ -19,6 +19,7 @@ export {
   isKitActionFieldCell,
   wrapActionFieldActivation,
   actionFieldCellText,
+  clearActionFieldCell,
   pressControlCell,
 } from './controlCells';
 export type {

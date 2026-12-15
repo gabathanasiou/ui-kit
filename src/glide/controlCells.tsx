@@ -246,6 +246,20 @@ export function actionFieldCellText(cell: unknown): string | undefined {
   return isKitActionFieldCell(cell) ? cell.data.value : undefined;
 }
 
+/** A cleared action-field cell (Delete/Backspace): empty value/display/copy,
+ *  keeping the action payload, lane and placement intact. */
+export function clearActionFieldCell<T extends KitActionFieldCell>(cell: T): T {
+  return {
+    ...cell,
+    copyData: '',
+    data: {
+      ...cell.data,
+      value: '',
+      displayValue: '',
+    },
+  } as T;
+}
+
 /* ── Cell guards (the host resolves a cell by kind) ─────────────────────── */
 
 type ControlKind = 'kit-picker' | 'kit-glyph' | 'kit-glyph-group';
@@ -487,14 +501,39 @@ const kitGlyphRenderer: CustomRenderer<KitGlyphCell> = {
   },
 };
 
-/* The lane's after-text position depends on the measured label width; draw
- * records it so `onClick` (which has no canvas context) hit-tests the exact
- * same rectangle. Keyed by row + accessible label (unique per row, same key
- * family as the press flash); draw runs before any click and refreshes it. */
-const MEASURED_ACTION_LABELS = new Map<string, number>();
+/* Shared measurement context for action-field click hit-testing: geometry is
+ * recomputed from the cell + current theme (no process-global label cache, so
+ * rename / column resize / font / zoom can never leave a stale lane). */
+let actionMeasureCtx: CanvasRenderingContext2D | null | undefined;
 
-function actionLabelKey(row: number, label: string): string {
-  return `${label}#${row}`;
+function measureActionFieldText(theme: Theme & { baseFontFull?: string }, text: string): number {
+  if (!text || typeof document === 'undefined') return 0;
+  if (actionMeasureCtx === undefined) actionMeasureCtx = document.createElement('canvas').getContext('2d');
+  if (!actionMeasureCtx) return 0;
+  actionMeasureCtx.font = theme.baseFontFull ?? `${theme.baseFontStyle} ${theme.fontFamily}`;
+  return actionMeasureCtx.measureText(text).width;
+}
+
+function actionFieldText(data: KitActionFieldCellData): string {
+  const painted = data.displayValue !== undefined ? data.displayValue : data.value;
+  return painted || data.placeholder || '';
+}
+
+/** Ellipsize a painted action-field label so long text clips with `…` before
+ *  the lane instead of cutting mid-word (geometry/hit-test unchanged). */
+function fitActionFieldText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string {
+  if (!text || maxWidth <= 0) return '';
+  if (ctx.measureText(text).width <= maxWidth) return text;
+  const ellipsis = '…';
+  if (ctx.measureText(ellipsis).width > maxWidth) return '';
+  let lo = 0;
+  let hi = text.length;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (ctx.measureText(`${text.slice(0, mid)}${ellipsis}`).width <= maxWidth) lo = mid;
+    else hi = mid - 1;
+  }
+  return lo > 0 ? `${text.slice(0, lo).replace(/\s+$/, '')}${ellipsis}` : ellipsis;
 }
 
 const kitActionFieldRenderer: CustomRenderer<KitActionFieldCell> = {
@@ -511,30 +550,35 @@ const kitActionFieldRenderer: CustomRenderer<KitActionFieldCell> = {
     const placement = data.actionPlacement ?? 'trailing';
     const padding = theme.cellHorizontalPadding ?? 8;
     const painted = data.displayValue !== undefined ? data.displayValue : data.value;
-    const text = painted || data.placeholder || '';
+    const text = actionFieldText(data);
     const hoverActive = (theme as { glideHoverMode?: string }).glideHoverMode !== 'none';
 
-    ctx.save();
-    ctx.font = theme.baseFontFull;
-    const textWidth = text ? ctx.measureText(text).width : 0;
-    ctx.restore();
-
-    if (action) {
-      if (MEASURED_ACTION_LABELS.size > 600) MEASURED_ACTION_LABELS.clear();
-      MEASURED_ACTION_LABELS.set(actionLabelKey(args.row, action.label), textWidth);
+    // Measure once for the label (after-text lane geometry + ellipsis);
+    // trailing lanes use the fixed right-edge lane geometry.
+    let textWidth = 0;
+    if (text) {
+      ctx.save();
+      ctx.font = theme.baseFontFull;
+      textWidth = ctx.measureText(text).width;
+      ctx.restore();
     }
     const geometry = action
-      ? actionFieldLaneGeometry(rect.width, laneSpec, placement, textWidth, { padding, gap: ACTION_LANE_GAP })
+      ? actionFieldLaneGeometry(rect.width, laneSpec, placement, placement === 'after-text' ? textWidth : 0, { padding, gap: ACTION_LANE_GAP })
       : { laneStart: rect.width, laneWidth: 0, bodyWidth: rect.width };
     const bodyWidth = geometry.bodyWidth;
     const lane: Rect = { x: rect.x + geometry.laneStart, y: rect.y, width: geometry.laneWidth, height: rect.height };
     const inLane = !!action && hoverX !== undefined
-      && isActionFieldLaneHit(hoverX, rect.width, laneSpec, placement, textWidth, { padding, gap: ACTION_LANE_GAP });
+      && isActionFieldLaneHit(hoverX, rect.width, laneSpec, placement, placement === 'after-text' ? textWidth : 0, { padding, gap: ACTION_LANE_GAP });
     const flash = action ? pressAmount(args.row, action.label, args.frameTime, args.requestAnimationFrame) : 0;
 
     // The value keeps the same metrics/padding/alignment as the plain text
     // cell, clipped before the action lane so long text never sits under it.
     if (bodyWidth > 0) {
+      const maxTextWidth = Math.max(0, bodyWidth - padding - ACTION_LANE_GAP);
+      ctx.save();
+      ctx.font = theme.baseFontFull;
+      const fitted = fitActionFieldText(ctx, text, maxTextWidth);
+      ctx.restore();
       ctx.save();
       ctx.beginPath();
       ctx.rect(rect.x, rect.y, bodyWidth, rect.height);
@@ -545,7 +589,7 @@ const kitActionFieldRenderer: CustomRenderer<KitActionFieldCell> = {
           rect: { ...rect, width: bodyWidth },
           theme: painted ? theme : { ...theme, textDark: theme.textLight },
         },
-        text,
+        fitted,
         cell.contentAlign,
       );
       ctx.restore();
@@ -586,13 +630,12 @@ const kitActionFieldRenderer: CustomRenderer<KitActionFieldCell> = {
     if (!action) return undefined;
     const laneSpec = data.lane ?? ACTION_LANE;
     const placement = data.actionPlacement ?? 'trailing';
-    const measured = MEASURED_ACTION_LABELS.get(actionLabelKey(location[1], action.label));
-    const hit = measured === undefined
-      ? isControlHit(posX, bounds.width, laneSpec)
-      : isActionFieldLaneHit(posX, bounds.width, laneSpec, placement, measured, {
+    const hit = placement === 'after-text'
+      ? isActionFieldLaneHit(posX, bounds.width, laneSpec, placement, measureActionFieldText(theme, actionFieldText(data)), {
         padding: theme.cellHorizontalPadding ?? 8,
         gap: ACTION_LANE_GAP,
-      });
+      })
+      : isControlHit(posX, bounds.width, laneSpec);
     if (!hit) return undefined;
     PRESSED.set(pressKey(location[1], action.label), performance.now());
     action.onActivate?.();
@@ -601,6 +644,7 @@ const kitActionFieldRenderer: CustomRenderer<KitActionFieldCell> = {
     preventDefault();
     return undefined;
   },
+  onDelete: cell => clearActionFieldCell(cell),
 };
 
 const kitGlyphGroupRenderer: CustomRenderer<KitGlyphGroupCell> = {

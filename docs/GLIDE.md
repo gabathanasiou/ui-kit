@@ -112,12 +112,18 @@ The behavior sections below assume those shapes.
   keyboard focus or span repaint. Only a click in the lane calls `action.onActivate`
   (body clicks still select; and body/keyboard editing stays the host's text
   editor). `copyData`/`value` hold the text only — the lane is never clipboard
-  data. Supports `role`, `span`, `readonly` (`allowOverlay` defaults to
-  `!readonly`) and emulates `textCell`'s editable/read-only rules; hosts wrap its
+  data; long labels ellipsize with `…` before the lane. Delete/Backspace clears
+  an editable action-field cell (`onDelete` → `clearActionFieldCell`: empty
+  value/display/copy, action/lane/placement kept). Supports `role`, `span`,
+  `readonly` (`allowOverlay` defaults to `!readonly`) and emulates `textCell`'s
+  editable/read-only rules (non-editable roles always force `allowOverlay:
+  false`, so double-click never opens a disabled overlay); hosts wrap its
   action with `wrapActionFieldActivation(cell, selectCell)` so a lane click
   selects that row/cell BEFORE opening details, and read the committed text via
   `actionFieldCellText(editedCell)` when the overlay editor keeps the custom cell
-  kind while typing. Keyboard: **Alt+Enter** on an editable action-field cell
+  kind while typing. Click hit-testing measures the label from the cell + theme
+  on demand (no global row/label cache, so rename/resize/font/zoom cannot stale
+  the lane). Keyboard: **Alt+Enter** on an editable action-field cell
   opens its action; Enter/Space/double-click on a non-editable (structural /
   locked) one does. **Placement:** editable/plain rows use the standard
   trailing lane (`actionPlacement: 'trailing'`); `role: 'structural'` heading
@@ -197,9 +203,11 @@ outline, no blue slab and no fill handle.
 The fork patch (patch 10) paints from `cell.glideRole`/column `glideRole` and
 theme `glideHoverMode`; action cells keep a muted keyboard focus outline (no
 data fill/fill handle) and cells with `glideActionLabel` announce
-`Action: <label>` in the hidden ARIA mirror. `glide-controls` publishes the
-pure role/hover helpers and `remapGlideSelectionAfterRows` so Lemon's adapters
-share the exact rules.
+`Action: <label>` in the hidden ARIA mirror. Merged-span hover coordinates/bounds
+expand to the whole span (matching click expansion), and moving the pointer over
+an overlay/modal clears stale hover paint. `glide-controls` publishes the pure
+role/hover helpers and `remapGlideSelectionAfterRows` so Lemon's adapters share
+the exact rules.
 
 ## Real DOM headers (`headerCells`)
 
