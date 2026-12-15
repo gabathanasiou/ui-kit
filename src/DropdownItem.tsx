@@ -119,31 +119,35 @@ export default function DropdownItem({
   return (
     <>
       {showGroup && (
-        <div
-          data-menu-group={groupLabel}
-          role="presentation"
-          className={`ui-label shrink-0 select-none font-semibold uppercase tracking-wider ${selection && groupSelectable.length > 0 ? '' : 'pointer-events-none'}`}
-          style={groupSize}
-        >
-          {selection && groupSelectable.length > 0 ? (
-            <span className="flex items-center gap-2">
-              <button
-                type="button"
-                tabIndex={-1}
-                aria-label={`Select all ${groupLabel}`}
-                onMouseDown={e => e.preventDefault()}
-                onClick={() => selection.toggleGroup(groupSelectable)}
-                className="flex shrink-0 cursor-pointer items-center justify-center rounded pointer-events-auto"
-              >
-                <SelectionCheck
-                  checked={groupState === 'all'}
-                  indeterminate={groupState === 'some'}
-                  indicator={selection.indicator}
-                />
-              </button>
-              <span className="flex-1 truncate">{groupLabel}</span>
-            </span>
-          ) : groupLabel}
+        /* Sticky wrapper: visual only — header keeps its exact look/hover and
+           the Radix Item stays its sibling (keyboard order untouched). */
+        <div data-sticky-header>
+          <div
+            data-menu-group={groupLabel}
+            role="presentation"
+            className={`ui-label shrink-0 select-none font-semibold uppercase tracking-wider ${selection && groupSelectable.length > 0 ? '' : 'pointer-events-none'}`}
+            style={groupSize}
+          >
+            {selection && groupSelectable.length > 0 ? (
+              <span className="flex items-center gap-2">
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  aria-label={`Select all ${groupLabel}`}
+                  onMouseDown={e => e.preventDefault()}
+                  onClick={() => selection.toggleGroup(groupSelectable)}
+                  className="flex shrink-0 cursor-pointer items-center justify-center rounded pointer-events-auto"
+                >
+                  <SelectionCheck
+                    checked={groupState === 'all'}
+                    indeterminate={groupState === 'some'}
+                    indicator={selection.indicator}
+                  />
+                </button>
+                <span className="flex-1 truncate">{groupLabel}</span>
+              </span>
+            ) : groupLabel}
+          </div>
         </div>
       )}
       <RadixDropdownMenu.Item
