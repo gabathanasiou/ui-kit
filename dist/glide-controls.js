@@ -1,65 +1,65 @@
-import { GridCellKind as w, drawTextCell as Q, CompactSelection as B } from "@glideapps/glide-data-grid";
-function F(t) {
+import { GridCellKind as k, drawTextCell as K, CompactSelection as Y } from "@glideapps/glide-data-grid";
+function L(t) {
   const n = t.bgCell.replace("#", "");
   if (n.length !== 6) return t.textDark === "#ffffff";
   const e = parseInt(n, 16);
   return (0.2126 * (e >> 16 & 255) + 0.7152 * (e >> 8 & 255) + 0.0722 * (e & 255)) / 255 < 0.5;
 }
-function H(t, n, e, i, o, l) {
-  t.save(), t.strokeStyle = l, t.lineWidth = Math.max(1.25, o / 10), t.lineCap = "round", t.lineJoin = "round";
-  const r = o / 2, a = e + r, c = i + r;
+function O(t, n, e, i, o, r) {
+  t.save(), t.strokeStyle = r, t.lineWidth = Math.max(1.25, o / 10), t.lineCap = "round", t.lineJoin = "round";
+  const a = o / 2, l = e + a, u = i + a;
   if (t.beginPath(), n === "plus")
-    t.moveTo(e + o * 0.15, c), t.lineTo(e + o * 0.85, c), t.moveTo(a, i + o * 0.15), t.lineTo(a, i + o * 0.85);
+    t.moveTo(e + o * 0.15, u), t.lineTo(e + o * 0.85, u), t.moveTo(l, i + o * 0.15), t.lineTo(l, i + o * 0.85);
   else if (n === "trash") {
-    const d = i + o * 0.28;
-    t.moveTo(e + o * 0.16, d), t.lineTo(e + o * 0.84, d), t.moveTo(e + o * 0.3, d), t.lineTo(e + o * 0.34, i + o * 0.14), t.lineTo(e + o * 0.66, i + o * 0.14), t.lineTo(e + o * 0.7, d), t.moveTo(e + o * 0.26, d), t.lineTo(e + o * 0.32, i + o * 0.86), t.lineTo(e + o * 0.68, i + o * 0.86), t.lineTo(e + o * 0.74, d);
+    const c = i + o * 0.28;
+    t.moveTo(e + o * 0.16, c), t.lineTo(e + o * 0.84, c), t.moveTo(e + o * 0.3, c), t.lineTo(e + o * 0.34, i + o * 0.14), t.lineTo(e + o * 0.66, i + o * 0.14), t.lineTo(e + o * 0.7, c), t.moveTo(e + o * 0.26, c), t.lineTo(e + o * 0.32, i + o * 0.86), t.lineTo(e + o * 0.68, i + o * 0.86), t.lineTo(e + o * 0.74, c);
   } else if (n === "chevron")
-    t.moveTo(e + o * 0.35, i + o * 0.24), t.lineTo(e + o * 0.62, c), t.lineTo(e + o * 0.35, i + o * 0.76);
+    t.moveTo(e + o * 0.35, i + o * 0.24), t.lineTo(e + o * 0.62, u), t.lineTo(e + o * 0.35, i + o * 0.76);
   else if (n === "search") {
-    const d = o * 0.28;
-    t.arc(a - o * 0.06, c - o * 0.06, d, 0, Math.PI * 2), t.moveTo(a + d * 0.45, c + d * 0.45), t.lineTo(e + o * 0.86, i + o * 0.86);
+    const c = o * 0.28;
+    t.arc(l - o * 0.06, u - o * 0.06, c, 0, Math.PI * 2), t.moveTo(l + c * 0.45, u + c * 0.45), t.lineTo(e + o * 0.86, i + o * 0.86);
   } else if (n === "info") {
-    const d = o * 0.42;
-    t.arc(a, c, d, 0, Math.PI * 2), t.stroke(), t.beginPath(), t.moveTo(a, c - d * 0.12), t.lineTo(a, c + d * 0.55), t.stroke(), t.beginPath(), t.moveTo(a, c - d * 0.52), t.lineTo(a, c - d * 0.46), t.stroke(), t.restore();
+    const c = o * 0.42;
+    t.arc(l, u, c, 0, Math.PI * 2), t.stroke(), t.beginPath(), t.moveTo(l, u - c * 0.12), t.lineTo(l, u + c * 0.55), t.stroke(), t.beginPath(), t.moveTo(l, u - c * 0.52), t.lineTo(l, u - c * 0.46), t.stroke(), t.restore();
     return;
   } else if (n === "lock" || n === "unlock") {
-    const d = i + o * 0.48;
-    t.strokeRect(e + o * 0.22, d, o * 0.56, o * 0.36), t.beginPath();
-    const h = i + o * 0.34, u = o * 0.16;
-    n === "lock" ? (t.moveTo(a - u, d), t.lineTo(a - u, h), t.arc(a, h, u, Math.PI, 0, !1), t.lineTo(a + u, d)) : (t.moveTo(a - u, d), t.lineTo(a - u, h), t.arc(a, h, u, Math.PI, 0, !1), t.lineTo(a + u, h + o * 0.08)), t.stroke(), t.beginPath(), t.moveTo(a, d + o * 0.11), t.lineTo(a, d + o * 0.25), t.stroke(), t.restore();
+    const c = i + o * 0.48;
+    t.strokeRect(e + o * 0.22, c, o * 0.56, o * 0.36), t.beginPath();
+    const d = i + o * 0.34, s = o * 0.16;
+    n === "lock" ? (t.moveTo(l - s, c), t.lineTo(l - s, d), t.arc(l, d, s, Math.PI, 0, !1), t.lineTo(l + s, c)) : (t.moveTo(l - s, c), t.lineTo(l - s, d), t.arc(l, d, s, Math.PI, 0, !1), t.lineTo(l + s, d + o * 0.08)), t.stroke(), t.beginPath(), t.moveTo(l, c + o * 0.11), t.lineTo(l, c + o * 0.25), t.stroke(), t.restore();
     return;
   } else
-    t.moveTo(e + o * 0.18, c), t.lineTo(e + o * 0.42, i + o * 0.74), t.lineTo(e + o * 0.84, i + o * 0.28);
+    t.moveTo(e + o * 0.18, u), t.lineTo(e + o * 0.42, i + o * 0.74), t.lineTo(e + o * 0.84, i + o * 0.28);
   t.stroke(), t.restore();
 }
-const D = 24, I = 24, A = 4;
-function Z(t, n, e, i, o = {}) {
-  const l = Math.max(0, t);
-  if (n === "full") return { laneStart: 0, laneWidth: l, bodyWidth: 0 };
-  const r = Math.min(l, Math.max(0, n)), a = o.padding ?? 8, c = o.gap ?? A, d = Math.max(0, l - r);
+const $ = 24, N = 24, F = 4;
+function X(t, n, e, i, o = {}) {
+  const r = Math.max(0, t);
+  if (n === "full") return { laneStart: 0, laneWidth: r, bodyWidth: 0 };
+  const a = Math.min(r, Math.max(0, n)), l = o.padding ?? 8, u = o.gap ?? F, c = Math.max(0, r - a);
   if (e === "after-text") {
-    const u = Math.min(d, Math.max(0, a + Math.max(0, i) + c));
-    return { laneStart: u, laneWidth: r, bodyWidth: u };
+    const s = Math.min(c, Math.max(0, l + Math.max(0, i) + u));
+    return { laneStart: s, laneWidth: a, bodyWidth: s };
   }
-  const h = d;
-  return { laneStart: h, laneWidth: r, bodyWidth: h };
+  const d = c;
+  return { laneStart: d, laneWidth: a, bodyWidth: d };
 }
-function q(t, n, e, i, o, l = {}) {
+function j(t, n, e, i, o, r = {}) {
   if (!Number.isFinite(t) || n <= 0) return !1;
-  const r = Z(n, e, i, o, l);
-  return t >= r.laneStart && t <= r.laneStart + r.laneWidth;
+  const a = X(n, e, i, o, r);
+  return t >= a.laneStart && t <= a.laneStart + a.laneWidth;
 }
-const K = 28, Y = 90;
+const z = 28, J = 90;
 function T(t, n, e) {
   if (e === "full") return t >= 0 && t <= n;
   if (!Number.isFinite(t) || n <= 0) return !1;
   const i = n - Math.max(0, e);
   return t >= i && t <= n;
 }
-function kt(t) {
+function Tt(t) {
   const { align: n, ...e } = t;
   return {
-    kind: w.Custom,
+    kind: k.Custom,
     allowOverlay: !0,
     readonly: !1,
     glideRole: "editable",
@@ -68,56 +68,56 @@ function kt(t) {
     data: { kind: "kit-picker", ...e }
   };
 }
-const wt = ["trash", "plus", "chevron", "check", "info", "lock", "unlock"];
-function Mt(t) {
+const At = ["trash", "plus", "chevron", "check", "info", "lock", "unlock"];
+function St(t) {
   return {
-    kind: w.Custom,
+    kind: k.Custom,
     allowOverlay: !1,
     readonly: !0,
     glideRole: "action",
     copyData: t.label,
-    data: { kind: "kit-glyph", lane: K, ...t }
+    data: { kind: "kit-glyph", lane: z, ...t }
   };
 }
-function yt(t) {
+function Ft(t) {
   return {
-    kind: w.Custom,
+    kind: k.Custom,
     allowOverlay: !1,
     readonly: !0,
     glideRole: "action",
     copyData: t.buttons.map((n) => n.label).join(" / "),
-    data: { kind: "kit-glyph-group", lane: K, ...t }
+    data: { kind: "kit-glyph-group", lane: z, ...t }
   };
 }
-function Tt(t) {
-  const { align: n, readonly: e = !1, allowOverlay: i, role: o, span: l, cursor: r, themeOverride: a, action: c, lane: d, actionPlacement: h, ...u } = t, f = h ?? (o === "structural" ? "after-text" : "trailing");
+function Pt(t) {
+  const { align: n, readonly: e = !1, allowOverlay: i, role: o, span: r, cursor: a, themeOverride: l, action: u, lane: c, actionPlacement: d, ...s } = t, f = d ?? (o === "structural" ? "after-text" : "trailing");
   return {
-    kind: w.Custom,
+    kind: k.Custom,
     allowOverlay: i ?? !e,
     readonly: e,
-    copyData: u.value,
+    copyData: s.value,
     contentAlign: n,
-    cursor: r,
-    themeOverride: a,
-    ...l ? { span: l } : {},
+    cursor: a,
+    themeOverride: l,
+    ...r ? { span: r } : {},
     ...o ? { glideRole: o } : {},
-    ...c ? { glideActionLabel: c.label } : {},
+    ...u ? { glideActionLabel: u.label } : {},
     data: {
       kind: "kit-action-field",
-      value: u.value,
-      ...u.displayValue !== void 0 ? { displayValue: u.displayValue } : {},
-      ...u.placeholder !== void 0 ? { placeholder: u.placeholder } : {},
-      ...c ? { action: c } : {},
-      lane: d ?? I,
+      value: s.value,
+      ...s.displayValue !== void 0 ? { displayValue: s.displayValue } : {},
+      ...s.placeholder !== void 0 ? { placeholder: s.placeholder } : {},
+      ...u ? { action: u } : {},
+      lane: c ?? N,
       actionPlacement: f
     }
   };
 }
-function X(t) {
+function tt(t) {
   var n;
   return ((n = t == null ? void 0 : t.data) == null ? void 0 : n.kind) === "kit-action-field";
 }
-function Ct(t, n) {
+function Ht(t, n) {
   const e = t.data.action;
   return e ? {
     ...t,
@@ -133,10 +133,10 @@ function Ct(t, n) {
     }
   } : t;
 }
-function bt(t) {
-  return X(t) ? t.data.value : void 0;
+function Gt(t) {
+  return tt(t) ? t.data.value : void 0;
 }
-function ot(t) {
+function at(t) {
   return {
     ...t,
     copyData: "",
@@ -147,269 +147,269 @@ function ot(t) {
     }
   };
 }
-function L(t) {
+function R(t) {
   var e;
   const n = (e = t == null ? void 0 : t.data) == null ? void 0 : e.kind;
   return n === "kit-picker" || n === "kit-glyph" || n === "kit-glyph-group" ? n : void 0;
 }
-function it(t) {
-  return L(t) === "kit-picker";
+function lt(t) {
+  return R(t) === "kit-picker";
 }
-function rt(t) {
-  return L(t) === "kit-glyph";
+function ct(t) {
+  return R(t) === "kit-glyph";
 }
-function at(t) {
-  return L(t) === "kit-glyph-group";
+function dt(t) {
+  return R(t) === "kit-glyph-group";
 }
-function At(t) {
-  return L(t) !== void 0;
+function Lt(t) {
+  return R(t) !== void 0;
 }
-const y = /* @__PURE__ */ new Map();
-function C(t, n) {
+const C = /* @__PURE__ */ new Map();
+function A(t, n) {
   return `${n ?? ""}#${t}`;
 }
-function St(t, n) {
-  y.set(C(t[1], n), performance.now());
+function Ot(t, n) {
+  C.set(A(t[1], n), performance.now());
 }
-function G(t, n, e, i) {
-  const o = C(t, n), l = y.get(o);
-  if (l === void 0) return 0;
-  const r = e - l;
-  return r >= Y || r < -1e3 ? (y.delete(o), 0) : (i(), 1 - Math.max(0, r) / Y);
+function E(t, n, e, i) {
+  const o = A(t, n), r = C.get(o);
+  if (r === void 0) return 0;
+  const a = e - r;
+  return a >= J || a < -1e3 ? (C.delete(o), 0) : (i(), 1 - Math.max(0, a) / J);
 }
-function _(t, n) {
+function W(t, n) {
   const e = n === "full" ? t.width : Math.min(t.width, Math.max(0, n));
   return { x: t.x + t.width - e, y: t.y, width: e, height: t.height };
 }
-function lt(t, n) {
+function ut(t, n) {
   return /^#[0-9a-f]{6}$/i.test(t) ? `${t}${Math.round(Math.max(0, Math.min(1, n)) * 255).toString(16).padStart(2, "0")}` : t;
 }
-function R(t, n, e) {
-  return t === "danger" ? e ? "rgba(248,113,113,0.24)" : "rgba(220,38,38,0.14)" : t === "accent" ? lt(n.accentColor, 0.14) : e ? "rgba(255,255,255,0.10)" : "rgba(0,0,0,0.055)";
+function D(t, n, e) {
+  return t === "danger" ? e ? "rgba(248,113,113,0.24)" : "rgba(220,38,38,0.14)" : t === "accent" ? ut(n.accentColor, 0.14) : e ? "rgba(255,255,255,0.10)" : "rgba(0,0,0,0.055)";
 }
-const P = 1;
-function S(t, n, e, i = 1) {
-  const o = n.width - P * 2, l = n.height - P * 2;
-  o <= 0 || l <= 0 || (t.save(), t.globalAlpha = i, t.fillStyle = e, t.fillRect(n.x + P, n.y + P, o, l), t.restore());
+const H = 1;
+function P(t, n, e, i = 1) {
+  const o = n.width - H * 2, r = n.height - H * 2;
+  o <= 0 || r <= 0 || (t.save(), t.globalAlpha = i, t.fillStyle = e, t.fillRect(n.x + H, n.y + H, o, r), t.restore());
 }
-function E(t, n, e, i) {
-  i <= 0 || S(t, n, e ? "#ffffff" : "#000000", (e ? 0.16 : 0.1) * i);
+function I(t, n, e, i) {
+  i <= 0 || P(t, n, e ? "#ffffff" : "#000000", (e ? 0.16 : 0.1) * i);
 }
-function W(t, n, e, i) {
+function V(t, n, e, i) {
   return t === "danger" ? e ? i ? "#fca5a5" : "#f87171" : i ? "#b91c1c" : "#dc2626" : t === "accent" ? n.accentColor : i ? n.textDark : n.textMedium;
 }
-function j(t, n, e, i) {
+function U(t, n, e, i) {
   if (i === void 0 || e <= 0 || n <= 0 || i < t || i > t + n) return -1;
   const o = n / e;
   return o <= 0 ? -1 : Math.min(e - 1, Math.max(0, Math.floor((i - t) / o)));
 }
-function J(t, n) {
+function Q(t, n) {
   return n === "full" ? 0 : t - Math.min(t, Math.max(0, n));
 }
-function dt(t, n, e) {
+function st(t, n, e) {
   const i = t.width / n;
   return { x: t.x + i * e, y: t.y, width: i, height: t.height };
 }
-const ct = {
-  kind: w.Custom,
-  isMatch: it,
+const ht = {
+  kind: k.Custom,
+  isMatch: lt,
+  needsHover: !0,
+  needsHoverPosition: !0,
+  draw: (t, n) => {
+    var p;
+    const { ctx: e, rect: i, theme: o, hoverX: r } = t, a = n.data, l = L(o), u = W(i, $), c = Math.max(0, i.width - u.width), d = r !== void 0 && T(r, i.width, $), s = o.glideHoverMode !== "none", f = d && s, m = E(t.row, a.label, t.frameTime, t.requestAnimationFrame);
+    if (c > 0) {
+      e.save(), e.beginPath(), e.rect(i.x, i.y, c, i.height), e.clip();
+      const M = a.value || a.placeholder || "";
+      K(
+        {
+          ...t,
+          rect: { ...i, width: c },
+          // A placeholder is the grid's faint text, not the value colour.
+          theme: a.value ? o : { ...o, textDark: o.textLight }
+        },
+        M,
+        n.contentAlign
+      ), e.restore();
+    }
+    f && P(e, u, a.hoverBg ?? D("neutral", o, l)), I(e, u, l, m);
+    const h = Math.max(10, Math.min(14, i.height - 14)), g = u.x + u.width / 2, v = i.y + i.height / 2;
+    e.save(), e.translate(g, v), e.rotate(Math.PI / 2), O(e, "chevron", -h / 2, -h / 2, h, f ? o.textDark : o.textMedium), e.restore(), r !== void 0 && ((p = t.overrideCursor) == null || p.call(t, d ? "pointer" : "default"));
+  },
+  onClick: ({ cell: t, posX: n, bounds: e, preventDefault: i, location: o }) => {
+    var r, a;
+    T(n, e.width, $) && (C.set(A(o[1], t.data.label), performance.now()), (a = (r = t.data).onOpen) == null || a.call(r), i());
+  }
+}, ft = {
+  kind: k.Custom,
+  isMatch: ct,
   needsHover: !0,
   needsHoverPosition: !0,
   draw: (t, n) => {
     var g;
-    const { ctx: e, rect: i, theme: o, hoverX: l } = t, r = n.data, a = F(o), c = _(i, D), d = Math.max(0, i.width - c.width), h = l !== void 0 && T(l, i.width, D), u = o.glideHoverMode !== "none", f = h && u, m = G(t.row, r.label, t.frameTime, t.requestAnimationFrame);
-    if (d > 0) {
-      e.save(), e.beginPath(), e.rect(i.x, i.y, d, i.height), e.clip();
-      const k = r.value || r.placeholder || "";
-      Q(
-        {
-          ...t,
-          rect: { ...i, width: d },
-          // A placeholder is the grid's faint text, not the value colour.
-          theme: r.value ? o : { ...o, textDark: o.textLight }
-        },
-        k,
-        n.contentAlign
-      ), e.restore();
-    }
-    f && S(e, c, r.hoverBg ?? R("neutral", o, a)), E(e, c, a, m);
-    const s = Math.max(10, Math.min(14, i.height - 14)), v = c.x + c.width / 2, p = i.y + i.height / 2;
-    e.save(), e.translate(v, p), e.rotate(Math.PI / 2), H(e, "chevron", -s / 2, -s / 2, s, f ? o.textDark : o.textMedium), e.restore(), l !== void 0 && ((g = t.overrideCursor) == null || g.call(t, h ? "pointer" : "default"));
-  },
-  onClick: ({ cell: t, posX: n, bounds: e, preventDefault: i, location: o }) => {
-    var l, r;
-    T(n, e.width, D) && (y.set(C(o[1], t.data.label), performance.now()), (r = (l = t.data).onOpen) == null || r.call(l), i());
-  }
-}, ut = {
-  kind: w.Custom,
-  isMatch: rt,
-  needsHover: !0,
-  needsHoverPosition: !0,
-  draw: (t, n) => {
-    var v;
-    const { ctx: e, rect: i, theme: o, hoverX: l } = t, r = n.data, a = F(o), c = r.lane ?? "full", d = _(i, c), h = l !== void 0 && T(l, i.width, c), u = o.glideHoverMode !== "none", f = h && u || t.highlighted && u, m = G(t.row, r.label, t.frameTime, t.requestAnimationFrame);
-    f && S(e, d, r.hoverBg ?? R(r.tone, o, a)), E(e, d, a, m);
-    const s = Math.max(12, Math.min(16, i.height - 12));
-    H(
+    const { ctx: e, rect: i, theme: o, hoverX: r } = t, a = n.data, l = L(o), u = a.lane ?? "full", c = W(i, u), d = r !== void 0 && T(r, i.width, u), s = o.glideHoverMode !== "none", f = d && s || t.highlighted && s, m = E(t.row, a.label, t.frameTime, t.requestAnimationFrame);
+    f && P(e, c, a.hoverBg ?? D(a.tone, o, l)), I(e, c, l, m);
+    const h = Math.max(12, Math.min(16, i.height - 12));
+    O(
       e,
-      r.icon,
-      d.x + (d.width - s) / 2,
-      i.y + (i.height - s) / 2,
-      s,
-      W(r.tone, o, a, f)
-    ), l !== void 0 && ((v = t.overrideCursor) == null || v.call(t, h ? "pointer" : "default"));
+      a.icon,
+      c.x + (c.width - h) / 2,
+      i.y + (i.height - h) / 2,
+      h,
+      V(a.tone, o, l, f)
+    ), r !== void 0 && ((g = t.overrideCursor) == null || g.call(t, d ? "pointer" : "default"));
   },
   onSelect: ({ preventDefault: t }) => {
     t();
   },
   onClick: ({ cell: t, posX: n, bounds: e, preventDefault: i, location: o }) => {
-    var r, a;
-    const l = t.data.lane ?? "full";
-    T(n, e.width, l) && (y.set(C(o[1], t.data.label), performance.now()), (a = (r = t.data).onActivate) == null || a.call(r), i());
+    var a, l;
+    const r = t.data.lane ?? "full";
+    T(n, e.width, r) && (C.set(A(o[1], t.data.label), performance.now()), (l = (a = t.data).onActivate) == null || l.call(a), i());
   }
 };
-let b;
-function ht(t, n) {
-  return !n || typeof document > "u" || (b === void 0 && (b = document.createElement("canvas").getContext("2d")), !b) ? 0 : (b.font = t.baseFontFull ?? `${t.baseFontStyle} ${t.fontFamily}`, b.measureText(n).width);
+let S;
+function mt(t, n) {
+  return !n || typeof document > "u" || (S === void 0 && (S = document.createElement("canvas").getContext("2d")), !S) ? 0 : (S.font = t.baseFontFull ?? `${t.baseFontStyle} ${t.fontFamily}`, S.measureText(n).width);
 }
-function U(t) {
+function Z(t) {
   return (t.displayValue !== void 0 ? t.displayValue : t.value) || t.placeholder || "";
 }
-function st(t, n, e) {
+function gt(t, n, e) {
   if (!n || e <= 0) return "";
   if (t.measureText(n).width <= e) return n;
   const i = "…";
   if (t.measureText(i).width > e) return "";
-  let o = 0, l = n.length;
-  for (; o < l; ) {
-    const r = Math.ceil((o + l) / 2);
-    t.measureText(`${n.slice(0, r)}${i}`).width <= e ? o = r : l = r - 1;
+  let o = 0, r = n.length;
+  for (; o < r; ) {
+    const a = Math.ceil((o + r) / 2);
+    t.measureText(`${n.slice(0, a)}${i}`).width <= e ? o = a : r = a - 1;
   }
   return o > 0 ? `${n.slice(0, o).replace(/\s+$/, "")}${i}` : i;
 }
-const ft = {
-  kind: w.Custom,
-  isMatch: X,
+const vt = {
+  kind: k.Custom,
+  isMatch: tt,
   needsHover: !0,
   needsHoverPosition: !0,
   draw: (t, n) => {
-    var V;
-    const { ctx: e, rect: i, theme: o, hoverX: l } = t, r = n.data, a = F(o), c = r.action, d = r.lane ?? I, h = r.actionPlacement ?? "trailing", u = o.cellHorizontalPadding ?? 8, f = r.displayValue !== void 0 ? r.displayValue : r.value, m = U(r), s = o.glideHoverMode !== "none";
-    let v = 0;
-    m && (e.save(), e.font = o.baseFontFull, v = e.measureText(m).width, e.restore());
-    const p = c ? Z(i.width, d, h, h === "after-text" ? v : 0, { padding: u, gap: A }) : { laneStart: i.width, laneWidth: 0, bodyWidth: i.width }, g = p.bodyWidth, k = { x: i.x + p.laneStart, y: i.y, width: p.laneWidth, height: i.height }, M = !!c && l !== void 0 && q(l, i.width, d, h, h === "after-text" ? v : 0, { padding: u, gap: A }), x = c ? G(t.row, c.label, t.frameTime, t.requestAnimationFrame) : 0;
-    if (g > 0) {
-      const et = Math.max(0, g - u - A);
+    var q;
+    const { ctx: e, rect: i, theme: o, hoverX: r } = t, a = n.data, l = L(o), u = a.action, c = a.lane ?? N, d = a.actionPlacement ?? "trailing", s = o.cellHorizontalPadding ?? 8, f = a.displayValue !== void 0 ? a.displayValue : a.value, m = Z(a), h = o.glideHoverMode !== "none";
+    let g = 0;
+    m && (e.save(), e.font = o.baseFontFull, g = e.measureText(m).width, e.restore());
+    const v = u ? X(i.width, c, d, d === "after-text" ? g : 0, { padding: s, gap: F }) : { laneStart: i.width, laneWidth: 0, bodyWidth: i.width }, p = v.bodyWidth, M = { x: i.x + v.laneStart, y: i.y, width: v.laneWidth, height: i.height }, w = !!u && r !== void 0 && j(r, i.width, c, d, d === "after-text" ? g : 0, { padding: s, gap: F }), et = u ? E(t.row, u.label, t.frameTime, t.requestAnimationFrame) : 0;
+    if (p > 0) {
+      const it = Math.max(0, p - s - F);
       e.save(), e.font = o.baseFontFull;
-      const nt = st(e, m, et);
-      e.restore(), e.save(), e.beginPath(), e.rect(i.x, i.y, g, i.height), e.clip(), Q(
+      const rt = gt(e, m, it);
+      e.restore(), e.save(), e.beginPath(), e.rect(i.x, i.y, p, i.height), e.clip(), K(
         {
           ...t,
-          rect: { ...i, width: g },
+          rect: { ...i, width: p },
           theme: f ? o : { ...o, textDark: o.textLight }
         },
-        nt,
+        rt,
         n.contentAlign
       ), e.restore();
     }
-    if (!c) return;
-    const N = M && s || t.highlighted && s;
-    N && S(e, k, c.hoverBg ?? R(c.tone, o, a)), E(e, k, a, x);
-    const O = Math.max(10, Math.min(14, i.height - 14)), z = k.x + k.width / 2, tt = i.y + i.height / 2;
-    e.save(), e.translate(z, tt), c.icon === "chevron" && e.rotate(Math.PI / 2), H(
+    if (!u) return;
+    const x = w && h || t.highlighted && h;
+    x && P(e, M, u.hoverBg ?? D(u.tone, o, l)), I(e, M, l, et);
+    const _ = Math.max(10, Math.min(14, i.height - 14)), nt = M.x + M.width / 2, ot = i.y + i.height / 2;
+    e.save(), e.translate(nt, ot), u.icon === "chevron" && e.rotate(Math.PI / 2), O(
       e,
-      c.icon,
-      -O / 2,
-      -O / 2,
-      O,
-      W(c.tone, o, a, N)
-    ), e.restore(), l !== void 0 && ((V = t.overrideCursor) == null || V.call(t, M ? "pointer" : "default"));
+      u.icon,
+      -_ / 2,
+      -_ / 2,
+      _,
+      V(u.tone, o, l, x)
+    ), e.restore(), r !== void 0 && ((q = t.overrideCursor) == null || q.call(t, w ? "pointer" : "default"));
   },
-  onClick: ({ cell: t, posX: n, bounds: e, preventDefault: i, location: o, theme: l }) => {
-    var u;
-    const r = t.data, a = r.action;
-    if (!a) return;
-    const c = r.lane ?? I, d = r.actionPlacement ?? "trailing";
-    (d === "after-text" ? q(n, e.width, c, d, ht(l, U(r)), {
-      padding: l.cellHorizontalPadding ?? 8,
-      gap: A
-    }) : T(n, e.width, c)) && (y.set(C(o[1], a.label), performance.now()), (u = a.onActivate) == null || u.call(a), i());
+  onClick: ({ cell: t, posX: n, bounds: e, preventDefault: i, location: o, theme: r }) => {
+    var s;
+    const a = t.data, l = a.action;
+    if (!l) return;
+    const u = a.lane ?? N, c = a.actionPlacement ?? "trailing";
+    (c === "after-text" ? j(n, e.width, u, c, mt(r, Z(a)), {
+      padding: r.cellHorizontalPadding ?? 8,
+      gap: F
+    }) : T(n, e.width, u)) && (C.set(A(o[1], l.label), performance.now()), (s = l.onActivate) == null || s.call(l), i());
   },
-  onDelete: (t) => ot(t)
-}, mt = {
-  kind: w.Custom,
-  isMatch: at,
+  onDelete: (t) => at(t)
+}, pt = {
+  kind: k.Custom,
+  isMatch: dt,
   needsHover: !0,
   needsHoverPosition: !0,
   draw: (t, n) => {
     var m;
-    const { ctx: e, rect: i, theme: o, hoverX: l } = t, r = n.data, a = F(o), c = r.lane ?? "full", d = _(i, c), h = Math.max(1, r.buttons.length), u = o.glideHoverMode !== "none", f = j(J(i.width, c), d.width, h, l);
-    r.buttons.forEach((s, v) => {
-      const p = dt(d, h, v), g = G(t.row, s.label, t.frameTime, t.requestAnimationFrame), k = u && (v === f || t.highlighted && v === 0);
-      k && S(e, p, s.hoverBg ?? R(s.tone, o, a)), E(e, p, a, g);
-      const M = Math.max(10, Math.min(16, Math.min(p.width - 8, i.height - 12)));
-      M <= 0 || H(
+    const { ctx: e, rect: i, theme: o, hoverX: r } = t, a = n.data, l = L(o), u = a.lane ?? "full", c = W(i, u), d = Math.max(1, a.buttons.length), s = o.glideHoverMode !== "none", f = U(Q(i.width, u), c.width, d, r);
+    a.buttons.forEach((h, g) => {
+      const v = st(c, d, g), p = E(t.row, h.label, t.frameTime, t.requestAnimationFrame), M = s && (g === f || t.highlighted && g === 0);
+      M && P(e, v, h.hoverBg ?? D(h.tone, o, l)), I(e, v, l, p);
+      const w = Math.max(10, Math.min(16, Math.min(v.width - 8, i.height - 12)));
+      w <= 0 || O(
         e,
-        s.icon,
-        p.x + (p.width - M) / 2,
-        i.y + (i.height - M) / 2,
-        M,
-        W(s.tone, o, a, k)
+        h.icon,
+        v.x + (v.width - w) / 2,
+        i.y + (i.height - w) / 2,
+        w,
+        V(h.tone, o, l, M)
       );
-    }), l !== void 0 && ((m = t.overrideCursor) == null || m.call(t, f >= 0 ? "pointer" : "default"));
+    }), r !== void 0 && ((m = t.overrideCursor) == null || m.call(t, f >= 0 ? "pointer" : "default"));
   },
   onSelect: ({ preventDefault: t }) => {
     t();
   },
   onClick: ({ cell: t, posX: n, bounds: e, preventDefault: i, location: o }) => {
-    var u;
-    const l = t.data, r = l.lane ?? "full";
-    if (!T(n, e.width, r)) return;
-    const a = J(e.width, r), c = e.width - a, d = j(a, c, Math.max(1, l.buttons.length), n);
-    if (d < 0) return;
-    const h = l.buttons[d];
-    y.set(C(o[1], h.label), performance.now()), (u = h.onActivate) == null || u.call(h), i();
+    var s;
+    const r = t.data, a = r.lane ?? "full";
+    if (!T(n, e.width, a)) return;
+    const l = Q(e.width, a), u = e.width - l, c = U(l, u, Math.max(1, r.buttons.length), n);
+    if (c < 0) return;
+    const d = r.buttons[c];
+    C.set(A(o[1], d.label), performance.now()), (s = d.onActivate) == null || s.call(d), i();
   }
-}, Pt = [
-  ct,
-  ut,
-  mt,
-  ft
-], Ft = [
+}, Rt = [
+  ht,
+  ft,
+  pt,
+  vt
+], Et = [
   "editable",
   "calculated",
   "read-only",
   "structural",
   "action"
-], Ht = ["none", "cell", "row"], vt = "cell";
-function $(t) {
-  return t === "none" || t === "cell" || t === "row" ? t : vt;
+], Dt = ["none", "cell", "row"], Mt = "cell";
+function B(t) {
+  return t === "none" || t === "cell" || t === "row" ? t : Mt;
 }
-function Lt(t) {
-  return $(t) !== "none";
+function It(t) {
+  return B(t) !== "none";
 }
-function Gt(t, n, e, i) {
+function _t(t, n, e, i) {
   if (!n) return !1;
-  const o = $(t);
+  const o = B(t);
   return o === "none" ? !1 : o === "cell" ? n[0] === e && n[1] === i : n[1] === i;
 }
-function pt(t, n) {
+function bt(t, n) {
   const e = t == null ? void 0 : t.glideRole;
   return e === "structural" || e === "action" || e === "calculated" || e === "read-only" ? e : !n.gridReadOnly && n.columnEditable && (t == null ? void 0 : t.readonly) !== !0 ? "editable" : "read-only";
 }
-function Rt(t, n) {
-  return pt(t, n) === "editable";
+function $t(t, n) {
+  return bt(t, n) === "editable";
 }
-function Et(t) {
+function Nt(t) {
   return t === "editable";
 }
-function Ot(t) {
+function Wt(t) {
   return t !== "action";
 }
-function Dt(t) {
+function Vt(t) {
   return t === "editable";
 }
-function It(t) {
+function Bt(t) {
   switch (t) {
     case "calculated":
       return "Calculated value";
@@ -423,92 +423,178 @@ function It(t) {
       return;
   }
 }
-function _t(t, n) {
+function xt(t, n) {
   return { ...t, glideRole: n };
 }
-function Wt(t) {
+function qt(t) {
   const n = t == null ? void 0 : t.glideRole;
   return n === "editable" || n === "calculated" || n === "read-only" || n === "structural" || n === "action" ? n : void 0;
 }
-function $t(t, n) {
-  return { ...t, glideHoverMode: $(n) };
+function Yt(t, n) {
+  return { ...t, glideHoverMode: B(n) };
 }
-function Nt(t, n, e) {
+const kt = 0.18;
+function b(t) {
+  return parseInt(t, 16);
+}
+function y(t) {
+  return Math.max(0, Math.min(255, Math.round(t)));
+}
+function G(t) {
+  return Math.max(0, Math.min(1, t));
+}
+function wt(t, n, e) {
+  const i = (1 - Math.abs(2 * e - 1)) * n, o = (t % 360 + 360) % 360 / 60, r = i * (1 - Math.abs(o % 2 - 1));
+  let a = 0, l = 0, u = 0;
+  o < 1 ? (a = i, l = r) : o < 2 ? (a = r, l = i) : o < 3 ? (l = i, u = r) : o < 4 ? (l = r, u = i) : o < 5 ? (a = r, u = i) : (a = i, u = r);
+  const c = e - i / 2;
+  return [y((a + c) * 255), y((l + c) * 255), y((u + c) * 255)];
+}
+function Ct(t) {
+  const n = t.trim().toLowerCase(), e = /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/.exec(n);
+  if (e) {
+    const d = e[1];
+    return d.length === 3 || d.length === 4 ? {
+      r: b(d[0] + d[0]),
+      g: b(d[1] + d[1]),
+      b: b(d[2] + d[2]),
+      a: d.length === 4 ? G(b(d[3] + d[3]) / 255) : 1
+    } : {
+      r: b(d.slice(0, 2)),
+      g: b(d.slice(2, 4)),
+      b: b(d.slice(4, 6)),
+      a: d.length === 8 ? G(b(d.slice(6, 8)) / 255) : 1
+    };
+  }
+  const i = /^rgba?\(([^)]+)\)$/.exec(n);
+  if (i) {
+    const d = i[1].split(/[\s,/]+/).filter(Boolean).map(Number);
+    if (d.length < 3 || !d.slice(0, 3).every(Number.isFinite)) return null;
+    const s = d.length >= 4 && Number.isFinite(d[3]) ? G(d[3]) : 1;
+    return {
+      r: y(d[0]),
+      g: y(d[1]),
+      b: y(d[2]),
+      a: s
+    };
+  }
+  const o = /^hsla?\(([^)]+)\)$/.exec(n);
+  if (!o) return null;
+  const r = o[1].split(/[\s,/]+/).filter(Boolean).map((d) => parseFloat(d));
+  if (r.length < 3 || !r.slice(0, 3).every(Number.isFinite)) return null;
+  const a = r.length >= 4 && Number.isFinite(r[3]) ? G(r[3]) : 1, [l, u, c] = wt(r[0], Math.max(0, Math.min(1, r[1] / 100)), Math.max(0, Math.min(1, r[2] / 100)));
+  return { r: l, g: u, b: c, a };
+}
+function jt(t, n = 1) {
+  const e = Ct(t);
+  if (!e) return t;
+  const i = Math.max(1, Math.floor(n) || 1), o = e.a >= 1 ? kt : e.a, r = 1 - Math.pow(1 - o, i);
+  return `rgba(${e.r}, ${e.g}, ${e.b}, ${Number(r.toFixed(4))})`;
+}
+function Jt(t, n) {
+  const { bg: e, text: i } = typeof n == "string" ? { bg: n, text: void 0 } : n, o = t.themeOverride ?? {}, r = {
+    ...t,
+    themeOverride: {
+      ...o,
+      bgCell: e,
+      bgCellMedium: e,
+      ...i === void 0 ? {} : { textDark: i }
+    }
+  };
+  return delete r.glideRoleBg, r;
+}
+function Ut(t, n) {
+  const e = t.themeOverride ?? {};
+  return {
+    ...t,
+    themeOverride: {
+      ...e,
+      bgCell: n,
+      bgCellMedium: n
+    },
+    glideRoleBg: !0
+  };
+}
+function Qt(t, n, e) {
   if (!t) return null;
   const i = t.current;
   if (!i) return null;
-  const [o, l] = i.cell;
+  const [o, r] = i.cell;
   if (e.length === 0)
-    return { columns: t.columns, rows: B.empty(), current: void 0 };
-  const r = l >= 0 && l < n.length ? n[l] : void 0;
-  let a = r !== void 0 ? e.indexOf(r) : -1;
-  if (a < 0) {
+    return { columns: t.columns, rows: Y.empty(), current: void 0 };
+  const a = r >= 0 && r < n.length ? n[r] : void 0;
+  let l = a !== void 0 ? e.indexOf(a) : -1;
+  if (l < 0) {
     const m = new Set(e);
-    for (let s = Math.min(l - 1, n.length - 1); s >= 0; s--)
-      if (m.has(n[s])) {
-        a = e.indexOf(n[s]);
+    for (let h = Math.min(r - 1, n.length - 1); h >= 0; h--)
+      if (m.has(n[h])) {
+        l = e.indexOf(n[h]);
         break;
       }
-    if (a < 0) {
-      for (let s = Math.max(0, l + 1); s < n.length; s++)
-        if (m.has(n[s])) {
-          a = e.indexOf(n[s]);
+    if (l < 0) {
+      for (let h = Math.max(0, r + 1); h < n.length; h++)
+        if (m.has(n[h])) {
+          l = e.indexOf(n[h]);
           break;
         }
     }
-    a < 0 && (a = Math.min(Math.max(0, l), e.length - 1));
+    l < 0 && (l = Math.min(Math.max(0, r), e.length - 1));
   }
-  const c = Math.max(0, o), d = i.range;
-  if (a === l && d.width === 1 && d.height === 1 && d.x === c && d.y === l && i.rangeStack.length === 0) return null;
-  const u = t.rows.length > 0 ? B.empty() : t.rows;
+  const u = Math.max(0, o), c = i.range;
+  if (l === r && c.width === 1 && c.height === 1 && c.x === u && c.y === r && i.rangeStack.length === 0) return null;
+  const s = t.rows.length > 0 ? Y.empty() : t.rows;
   return {
     columns: t.columns,
-    rows: u,
+    rows: s,
     current: {
-      cell: [c, a],
-      range: { x: c, y: a, width: 1, height: 1 },
+      cell: [u, l],
+      range: { x: u, y: l, width: 1, height: 1 },
       rangeStack: []
     }
   };
 }
 export {
-  I as ACTION_LANE,
-  A as ACTION_LANE_GAP,
-  D as CONTROL_LANE,
-  vt as DEFAULT_GLIDE_HOVER_MODE,
-  Ft as GLIDE_CELL_ROLES,
-  Ht as GLIDE_HOVER_MODES,
-  K as GLYPH_LANE,
-  wt as KIT_GLYPH_ICONS,
-  Y as PRESS_MS,
-  bt as actionFieldCellText,
-  Z as actionFieldLaneGeometry,
-  ot as clearActionFieldCell,
-  Pt as controlCellRenderers,
-  Wt as glideCellRoleOf,
-  Lt as glideHoverIsActive,
-  Et as glideRoleAcceptsWrites,
-  Dt as glideRoleAllowsFill,
-  It as glideRoleDescription,
-  Ot as glideRoleShowsDataFocus,
-  q as isActionFieldLaneHit,
-  At as isControlCell,
+  N as ACTION_LANE,
+  F as ACTION_LANE_GAP,
+  $ as CONTROL_LANE,
+  Mt as DEFAULT_GLIDE_HOVER_MODE,
+  Et as GLIDE_CELL_ROLES,
+  Dt as GLIDE_HOVER_MODES,
+  kt as GLIDE_SELECTION_WASH_ALPHA,
+  z as GLYPH_LANE,
+  At as KIT_GLYPH_ICONS,
+  J as PRESS_MS,
+  Gt as actionFieldCellText,
+  X as actionFieldLaneGeometry,
+  at as clearActionFieldCell,
+  Rt as controlCellRenderers,
+  qt as glideCellRoleOf,
+  It as glideHoverIsActive,
+  Nt as glideRoleAcceptsWrites,
+  Vt as glideRoleAllowsFill,
+  Bt as glideRoleDescription,
+  Wt as glideRoleShowsDataFocus,
+  jt as glideSelectionWash,
+  j as isActionFieldLaneHit,
+  Lt as isControlCell,
   T as isControlHit,
-  Rt as isGlideCellEditable,
-  Gt as isGlideCellHovered,
-  X as isKitActionFieldCell,
-  rt as isKitGlyphCell,
-  at as isKitGlyphGroupCell,
-  it as isKitPickerCell,
-  Tt as kitActionFieldCell,
-  Mt as kitGlyphCell,
-  yt as kitGlyphGroupCell,
-  kt as kitPickerCell,
-  $ as normalizeGlideHoverMode,
-  St as pressControlCell,
-  Nt as remapGlideSelectionAfterRows,
-  pt as resolveGlideCellRole,
-  _t as withGlideCellRole,
-  $t as withGlideHoverMode,
-  Ct as wrapActionFieldActivation
+  $t as isGlideCellEditable,
+  _t as isGlideCellHovered,
+  tt as isKitActionFieldCell,
+  ct as isKitGlyphCell,
+  dt as isKitGlyphGroupCell,
+  lt as isKitPickerCell,
+  Pt as kitActionFieldCell,
+  St as kitGlyphCell,
+  Ft as kitGlyphGroupCell,
+  Tt as kitPickerCell,
+  B as normalizeGlideHoverMode,
+  Ot as pressControlCell,
+  Qt as remapGlideSelectionAfterRows,
+  bt as resolveGlideCellRole,
+  xt as withGlideCellRole,
+  Jt as withGlideCellTint,
+  Yt as withGlideHoverMode,
+  Ut as withGlideRoleSurface,
+  Ht as wrapActionFieldActivation
 };

@@ -25,8 +25,11 @@ export type RevealBlock = 'nearest' | 'center';
  *   or closer to an edge than its own `scroll-margin-block` (`.ui-item` = 16px)
  *   — the keyboard/arrow case, and the "correct once the panel reports its
  *   final height" pass. A row already inside the band with breathing room
- *   never moves.
+ *   never moves. Pinned sticky headers (`[data-sticky-header]`) are the top
+ *   edge of the visible band: a revealed row is never left underneath one.
+ *   When the row IS a sticky header, it is never its own occluder (no jump).
  * - `center`: puts the row mid-list — the current-value anchor of a picker.
+ *   Centered rows are clamped below any pinned sticky header.
  *
  * Never scrolls the page or an enclosing modal: when no scroller is found the
  * call is a no-op. Pass `scroller` explicitly when the surface owns one and

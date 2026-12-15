@@ -13,4 +13,6 @@ export { ACTION_LANE, ACTION_LANE_GAP, CONTROL_LANE, GLYPH_LANE, PRESS_MS, actio
 export type { ActionFieldLaneGeometry, ActionFieldPlacement, ControlLane } from './controlGeometry';
 export { GLIDE_CELL_ROLES, GLIDE_HOVER_MODES, DEFAULT_GLIDE_HOVER_MODE, normalizeGlideHoverMode, glideHoverIsActive, isGlideCellHovered, resolveGlideCellRole, isGlideCellEditable, glideRoleAcceptsWrites, glideRoleShowsDataFocus, glideRoleAllowsFill, glideRoleDescription, withGlideCellRole, glideCellRoleOf, withGlideHoverMode, } from './roles';
 export type { GlideCellRole, GlideHoverMode, GlideRoleCarrier, GlideCellRoleContext, } from './roles';
+export { GLIDE_SELECTION_WASH_ALPHA, glideSelectionWash, withGlideCellTint, withGlideRoleSurface, } from './cellTint';
+export type { GlideCellTint, GlideCellTintOptions } from './cellTint';
 export { remapGlideSelectionAfterRows } from './gridModel';

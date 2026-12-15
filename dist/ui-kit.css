@@ -21,6 +21,10 @@
 
   /* dark (default) — zinc equivalents */
   --ui-menu-bg: rgba(9, 9, 11, 0.95);
+  /* Opaque backing for sticky group/category headers (the menu bg is 95%;
+     scrolling rows must never ghost through a pinned header). */
+  --ui-menu-sticky-bg: #09090b;
+  --ui-menu-sticky-shadow: 0 6px 16px -8px rgba(0, 0, 0, 0.5);
   --ui-menu-border: #27272a;
   --ui-panel-bg: #18181b;
   --ui-panel-border: #27272a;
@@ -196,6 +200,8 @@
   color-scheme: light;
 
   --ui-menu-bg: #ffffff;
+  --ui-menu-sticky-bg: #ffffff;
+  --ui-menu-sticky-shadow: 0 6px 16px -8px rgba(24, 24, 27, 0.18);
   --ui-menu-border: #e4e4e7;
   --ui-panel-bg: #ffffff;
   --ui-panel-border: #e4e4e7;
@@ -347,6 +353,8 @@
   color-scheme: dark;
 
   --ui-menu-bg: rgba(23, 37, 84, 0.95);
+  --ui-menu-sticky-bg: #172554;
+  --ui-menu-sticky-shadow: 0 6px 16px -8px rgba(2, 6, 23, 0.5);
   --ui-menu-border: rgba(255, 255, 255, 0.1);
   --ui-panel-bg: #1e293b;
   --ui-panel-border: rgba(255, 255, 255, 0.1);
@@ -425,6 +433,8 @@
   color-scheme: dark;
 
   --ui-menu-bg: rgba(2, 44, 34, 0.95);
+  --ui-menu-sticky-bg: #022c22;
+  --ui-menu-sticky-shadow: 0 6px 16px -8px rgba(2, 20, 15, 0.5);
   --ui-menu-border: rgba(255, 255, 255, 0.1);
   --ui-panel-bg: #064e3b;
   --ui-panel-border: rgba(255, 255, 255, 0.1);
@@ -859,6 +869,52 @@ select,
   font-family: Helvetica Neue, Helvetica, system-ui, sans-serif;
   user-select: none;
   -webkit-user-select: none;
+}
+
+/* ── Sticky category / group headers ────────────────────────────────────
+   Sticky is VISUAL ONLY: row order, indices and keyboard order stay
+   untouched (the logical cursor lights a header only when it reaches that
+   row — pinned headers are never auto-highlighted). The opaque token sits on
+   the sticky wrapper so the row's own hover/highlight fill stays intact.
+
+   Scroll shapes:
+   - SearchMenu: `[data-search-scroller]` (no padding) — the wrapper pins at
+     its top edge, which is also its normal rest position.
+   - DropdownMenu searchable/selection: `[data-menu-items]` inner scroller
+     (the panel `p-1` padding sits OUTSIDE the scroller) — pins at its top.
+   - DropdownMenu plain + DropdownSubmenu: the `.ui-menu` root scrolls with
+     its own `p-1` top padding. Sticky offsets resolve from the content-box
+     top (4px below the padding-box clip edge), so a 4px strip above a pinned
+     header would show rows sliding past; the `::before` sticky cover (flow
+     height 0) paints the same opaque backing over that strip. */
+.ui-menu [data-sticky-header] {
+  position: sticky;
+  top: var(--ui-submenu-sticky-top, 0px);
+  z-index: 2;
+  background: var(--ui-menu-sticky-bg);
+  box-shadow: none;
+  transition: box-shadow 120ms ease;
+}
+.ui-menu [data-sticky-header][data-stuck] {
+  box-shadow: var(--ui-menu-sticky-shadow);
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-menu [data-sticky-header] {
+    transition: none;
+  }
+}
+.ui-menu[data-ui-fixed]:not(:has(> [data-menu-items])):has([data-sticky-header])::before,
+.ui-menu[data-submenu-content]:has([data-sticky-header])::before {
+  content: '';
+  display: block;
+  position: sticky;
+  top: -4px;
+  z-index: 3;
+  height: 4px;
+  margin-top: -4px;
+  flex: 0 0 auto;
+  pointer-events: none;
+  background: var(--ui-menu-sticky-bg);
 }
 
 /* Coarse pointer: a submenu REPLACES its parent card in place (DropdownSubmenu

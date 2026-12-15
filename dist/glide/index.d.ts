@@ -5,6 +5,8 @@ export type { GlideSheetProps, GlideDomCellSpec, GlideSheetApi } from './GlideSh
 export type { GlideSheetColumn, GlideSheetEdit, GlideRange, } from './types';
 export { textCell, seededTextCell, staticCell, actionGlyphCell, isSeededNoop, buildCopyText, buildCutPlan, } from './cells';
 export type { TextCellOptions, CutCommit } from './cells';
+export { GLIDE_SELECTION_WASH_ALPHA, glideSelectionWash, withGlideCellTint, withGlideRoleSurface, } from './cellTint';
+export type { GlideCellTint, GlideCellTintOptions } from './cellTint';
 export { effectiveGridRange, expandRangeFill, planGridPaste, planGridClear, parseClipboardGrid, remapGlideSelectionAfterRows, } from './gridModel';
 export type { PlannedEdit } from './gridModel';
 export { kitBadgeCell, kitFieldCell, kitCellRenderers, KIT_GLIDE_RENDERERS, } from './customCells';
