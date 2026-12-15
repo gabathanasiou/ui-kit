@@ -220,25 +220,30 @@ test.describe('Glide data grid', () => {
     await expect(page.locator(`[data-glide-dom-cell="0:${start}"]`)).toHaveCount(0);
   });
 
-  test('colored cells: selecting a tinted cell keeps its purple hue while a default cell keeps the opaque accentLight tint', async ({ page }) => {
+  test('colored cells: deliberate tints wash on selection while role surfaces and default cells keep the opaque accentLight tint', async ({ page }) => {
     await page.goto('/#glide');
-    // The specimen is fixed-width (`scrollable`): Value (132px, tinted
-    // editable "Custom value") + Default (132px, static "Default cell"), with
-    // a 28px header and 32px row. Sample the cell body clear of text, border
+    // The specimen is fixed-width (`scrollable`): Value (110px, deliberate
+    // purple tint via withGlideCellTint), Editable (110px, plain editable —
+    // GlideSheet stamps its automatic editableBg role surface with the
+    // glideRoleBg marker) and Default (110px, static default-bg cell), with a
+    // 28px header and 32px row. Sample the cell body clear of text, border
     // lines, the 1px focus ring and the bottom-right fill handle.
-    const PURPLE = { x: 116, y: 44 };
-    const DEFAULT = { x: 248, y: 44 };
-    const cases: { testId: string; tint: Rgb; wash: Rgb; slab: Rgb }[] = [
+    const PURPLE = { x: 96, y: 44 };
+    const EDITABLE = { x: 206, y: 44 };
+    const DEFAULT = { x: 316, y: 44 };
+    const cases: { testId: string; tint: Rgb; wash: Rgb; roleBg: Rgb; slab: Rgb }[] = [
       {
         testId: 'glide-colored-light',
         tint: [245, 243, 255], // #f5f3ff custom purple
         wash: [240, 241, 255], // 18% #dbeafe accentLight over the purple
+        roleBg: [239, 246, 255], // #eff6ff editable role surface (unselected)
         slab: [219, 234, 254], // #dbeafe opaque selection tint (default cells)
       },
       {
         testId: 'glide-colored-dark',
         tint: [35, 29, 51], // #231d33 custom purple
         wash: [40, 35, 54], // 18% #3f3f46 accentLight over the purple
+        roleBg: [39, 39, 42], // #27272a editable role surface (unselected)
         slab: [63, 63, 70], // #3f3f46 opaque selection tint (default cells)
       },
     ];
@@ -246,10 +251,11 @@ test.describe('Glide data grid', () => {
       const canvas = page.getByTestId(c.testId).locator('canvas').first();
       await canvas.scrollIntoViewIfNeeded();
       await expect.poll(async () => colorDistance(await sampleGridPixel(page, c.testId, PURPLE.x, PURPLE.y), c.tint)).toBeLessThan(3);
+      await expect.poll(async () => colorDistance(await sampleGridPixel(page, c.testId, EDITABLE.x, EDITABLE.y), c.roleBg)).toBeLessThan(3);
       const box = await canvas.boundingBox();
       if (!box) throw new Error(`no canvas for ${c.testId}`);
 
-      // Select the tinted cell: its own purple stays visible under the wash.
+      // Select the deliberately tinted cell: its own purple stays visible under the wash.
       await page.mouse.click(box.x + PURPLE.x, box.y + PURPLE.y);
       await page.mouse.move(0, 0);
       await expect.poll(async () => colorDistance(await sampleGridPixel(page, c.testId, PURPLE.x, PURPLE.y), c.wash)).toBeLessThan(3);
@@ -264,12 +270,22 @@ test.describe('Glide data grid', () => {
       expect(purpleSelected[2]).toBeGreaterThan(purpleSelected[1]);
       expect(purpleSelected[2] - purpleSelected[0]).toBeLessThan(25);
 
-      // Select the normal default-bg cell: it keeps the existing opaque tint.
+      // Select the plain editable role-surface cell: the glideRoleBg marker
+      // keeps the legacy opaque accentLight tint both while hovered and after
+      // the pointer leaves (no wash over editableBg / editableHoverBg).
+      await page.mouse.click(box.x + EDITABLE.x, box.y + EDITABLE.y);
+      await expect.poll(async () => colorDistance(await sampleGridPixel(page, c.testId, EDITABLE.x, EDITABLE.y), c.slab)).toBeLessThan(2);
+      await page.mouse.move(0, 0);
+      await expect.poll(async () => colorDistance(await sampleGridPixel(page, c.testId, EDITABLE.x, EDITABLE.y), c.slab)).toBeLessThan(2);
+
+      // Select the normal default-bg cell: it also keeps the opaque tint.
       await page.mouse.click(box.x + DEFAULT.x, box.y + DEFAULT.y);
       await page.mouse.move(0, 0);
       await expect.poll(async () => colorDistance(await sampleGridPixel(page, c.testId, DEFAULT.x, DEFAULT.y), c.slab)).toBeLessThan(2);
-      // The tinted cell is unselected again — its own purple back untouched.
+      // The tinted cell is unselected again — its own purple back untouched —
+      // and the unselected editable cell is back on its editableBg surface.
       await expect.poll(async () => colorDistance(await sampleGridPixel(page, c.testId, PURPLE.x, PURPLE.y), c.tint)).toBeLessThan(3);
+      await expect.poll(async () => colorDistance(await sampleGridPixel(page, c.testId, EDITABLE.x, EDITABLE.y), c.roleBg)).toBeLessThan(3);
     }
   });
 

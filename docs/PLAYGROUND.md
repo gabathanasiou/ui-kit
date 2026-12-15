@@ -119,10 +119,12 @@ Consequences (learned the hard way):
   keeping a muted keyboard focus outline; painting is a manual check).
   `glide-colored-cells-demo` is the colour-aware selection specimen — light
   (`glide-colored-light`) and dark (`glide-colored-dark`) sheets each hold a
-  purple `withGlideCellTint` "Custom value" cell beside a static default
+  purple `withGlideCellTint` "Custom value" cell, a plain editable "Editable"
+  cell (automatic role surface stamped via `withGlideRoleSurface`) and a static
   "Default cell"; selecting the purple one keeps its hue under the low-alpha
-  wash, selecting the default keeps the opaque `accentLight` slab (pixel
-  regression in `glide.spec.ts`, both projects). `glide-crew-demo` (the crew card —
+  wash, while the editable role-surface cell and default cell keep the opaque
+  `accentLight` slab (pixel regression in `glide.spec.ts`, both projects).
+  `glide-crew-demo` (the crew card —
   `glide-crew-status` / `-commits` / `-undo` / `-include` / `-report-to` /
   `-precall` / `-add-role`; Person/Report-To are native picker cells with a
   passthrough DOM chevron (`glide-crew-person-open-<id>` /
