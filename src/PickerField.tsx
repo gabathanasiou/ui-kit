@@ -4,6 +4,8 @@ import Button from './Button';
 import SearchMenu, { type SearchMenuHandle } from './SearchMenu';
 import type { SearchMenuGroup, SearchMenuItem } from './searchMenuModel';
 import { orderByCatalogue, sameSelection } from './selection';
+import { composeEditedMultiText, type RecordEdit } from './recordEdit';
+import { snapshotFocusNeighbors } from './modalFocus';
 import { isImeConfirm } from './ime';
 import {
   formatPickerValues,
@@ -81,6 +83,10 @@ export interface PickerFieldProps {
   renderTrigger?: (ctx: PickerTriggerContext) => React.ReactNode;
   /** Custom row content; the row chrome + selection check stay. */
   renderItem?: (item: PickerItem, checked: boolean) => React.ReactNode;
+  /** Opt-in record editor (roadmap 449): forward a descriptor for a real
+   *  record with a dedicated editor. Opening never toggles/selects/closes;
+   *  the field draft and live query are preserved and reconciled by key. */
+  editRecord?: RecordEdit<PickerItem>;
   badge?: (item: PickerItem) => string | null;
   trailing?: (item: PickerItem) => React.ReactNode;
   /** Element-link anchors (item-key space; labels case-insensitive). */
@@ -170,6 +176,7 @@ export function PickerField({
   formatEditing,
   renderTrigger,
   renderItem,
+  editRecord,
   badge,
   trailing,
   anchoredKeys,
@@ -266,6 +273,15 @@ export function PickerField({
   const textRef = useRef('');
   const draftRef = useRef<string[]>([...values]);
   const valuesKey = values.join('\u0000');
+  const editSuspendedRef = useRef(false);
+  const editRebaseRef = useRef<{
+    liveQuery: string;
+    previousLabels: Map<string, string>;
+    previousText: string;
+  } | null>(null);
+  const [editReconcileTick, setEditReconcileTick] = useState(0);
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
 
   const displayText = useMemo(
     () => formatPickerValues(values, items, resolveBy, display, formatDisplay),
@@ -277,6 +293,55 @@ export function PickerField({
     const joined = next.map(labelOf).join(', ');
     return skipComma ? joined : (next.length ? `${joined}, ` : '');
   }, [formatEditing, items, mode, labelOf, skipComma]);
+
+  /* Record-edit suspension (roadmap 449): opening the shared editor must not
+     look like close/blur (no commit) and returning must rebase labels by key
+     — a renamed record keeps the same ID and is never re-created from an old
+     label. */
+  const handleEditPendingChange = useCallback((pending: boolean) => {
+    if (pending) {
+      editSuspendedRef.current = true;
+      const currentText = textRef.current;
+      const liveQuery = mode === 'multiple' && currentText.trim() && !currentText.trimEnd().endsWith(',')
+        ? lastPickerSegment(currentText)
+        : '';
+      const previousLabels = new Map<string, string>();
+      for (const item of itemsRef.current) previousLabels.set(keyOf(item), item.label);
+      editRebaseRef.current = { liveQuery, previousLabels, previousText: currentText };
+    } else {
+      editSuspendedRef.current = false;
+      setEditReconcileTick(t => t + 1);
+    }
+  }, [mode, keyOf]);
+  const itemsLabelSig = useMemo(
+    () => items.map(item => `${keyOf(item)}\u0001${item.label}`).join('\u0000'),
+    [items, keyOf],
+  );
+  useEffect(() => {
+    const rebase = editRebaseRef.current;
+    if (!rebase || editSuspendedRef.current || !open) return;
+    if (mode === 'multiple') {
+      const keys = orderByCatalogue(draftRef.current, itemKeys);
+      const base = keys.length
+        ? `${keys.map(key => labelOf(key)).join(', ')}${skipComma ? '' : ', '}`
+        : '';
+      const nextText = composeEditedMultiText(base, rebase.liveQuery, skipComma);
+      if (nextText !== textRef.current) {
+        textRef.current = nextText;
+        setText(nextText);
+      }
+    } else {
+      const key = draftRef.current[0];
+      if (key) {
+        const prevLabel = rebase.previousLabels.get(key);
+        const nextLabel = labelOf(key);
+        if (prevLabel !== undefined && textRef.current === prevLabel && nextLabel !== prevLabel) {
+          textRef.current = nextLabel;
+          setText(nextLabel);
+        }
+      }
+    }
+  }, [itemsLabelSig, editReconcileTick, open, mode, itemKeys, labelOf, skipComma]);
 
   /** Keep the closed field in sync with the committed value. */
   useEffect(() => {
@@ -290,6 +355,7 @@ export function PickerField({
   const openPicker = useCallback(() => {
     if (open || readOnly || disabled) return;
     cancelledRef.current = false;
+    editRebaseRef.current = null;
     editingRef.current = true;
     const nextText = editingText(values);
     textRef.current = nextText;
@@ -438,7 +504,9 @@ export function PickerField({
   }, [onCreateItem, allowFreeText, items, keyOf]);
 
   const commit = useCallback((exit = true, returnFocus = false) => {
+    if (editSuspendedRef.current) return;
     if (!editingRef.current) return;
+    editRebaseRef.current = null;
     if (returnFocus && appearance === 'morph') restoreTriggerFocusRef.current = true;
     editingRef.current = false;
     if (readOnly || disabled) return;
@@ -472,11 +540,14 @@ export function PickerField({
      is the COMMIT edge for a value field (the panel can close before the
      input's blur, so blur alone is not enough). */
   const handlePanelOpenChange = useCallback((next: boolean) => {
+    if (editSuspendedRef.current) return;
     setOpen(next);
     if (!next) commit();
   }, [commit]);
 
   const cancel = useCallback(() => {
+    if (editSuspendedRef.current) return;
+    editRebaseRef.current = null;
     if (appearance === 'morph' && open) restoreTriggerFocusRef.current = true;
     cancelledRef.current = true;
     editingRef.current = false;
@@ -501,6 +572,12 @@ export function PickerField({
     if (!win) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
+      if (editSuspendedRef.current) return;
+      /* Escape on the external edit action returns to the field inside the
+         button's own handler; it is not a picker cancel. */
+      const active = doc.activeElement;
+      const target = event.target as Element | null;
+      if (active?.closest?.('[data-search-edit]') || target?.closest?.('[data-search-edit]')) return;
       event.preventDefault();
       event.stopImmediatePropagation();
       cancel();
@@ -510,6 +587,7 @@ export function PickerField({
   }, [open, cancel]);
 
   const onDraftChange = useCallback((keys: string[]) => {
+    editRebaseRef.current = null;
     /* Keep the field text in catalogue order (unknown/create values last) so
        editing and the committed value read the same. */
     const ordered = orderByCatalogue(keys, itemKeys);
@@ -522,6 +600,8 @@ export function PickerField({
   }, [itemKeys, editingText]);
 
   const onSelect = useCallback((item: SearchMenuItem) => {
+    if (editSuspendedRef.current) return;
+    editRebaseRef.current = null;
     const key = item.id;
     if (appearance === 'morph') restoreTriggerFocusRef.current = true;
     editingRef.current = false;
@@ -537,6 +617,7 @@ export function PickerField({
   }, [labelOf, commitValues, onExit, appearance]);
 
   const onKeyDown = (event: React.KeyboardEvent) => {
+    if (editSuspendedRef.current) return;
     if (event.key === 'Escape') {
       event.preventDefault();
       cancel();
@@ -578,6 +659,23 @@ export function PickerField({
       onExit?.();
       return;
     }
+    if (editRecord && event.key === 'F2') {
+      event.preventDefault();
+      event.stopPropagation();
+      if (open) searchRef.current?.focusEditHighlighted();
+      return;
+    }
+    if (editRecord && event.key === 'Enter' && event.altKey) {
+      if (isImeConfirm(event)) {
+        event.preventDefault();
+        return;
+      }
+      if (open && searchRef.current?.editHighlighted()) {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+    }
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
       if (!open) {
@@ -603,6 +701,8 @@ export function PickerField({
   };
 
   const onInputChange = (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+    if (editSuspendedRef.current) return;
+    editRebaseRef.current = null;
     const next = uppercase ? event.target.value.toUpperCase() : event.target.value;
     textRef.current = next;
     setText(next);
@@ -627,7 +727,12 @@ export function PickerField({
     }
   };
 
-  const onInputBlur = () => {
+  const onInputBlur = (event?: React.FocusEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+    if (editSuspendedRef.current) return;
+    /* F2 moves focus from the field to the external edit action button; that
+       is still inside the picker session, not a close/commit edge. */
+    const next = event?.relatedTarget as Element | null;
+    if (next?.closest?.('[data-search-edit]') || next?.closest?.('[data-search-edit-layer]')) return;
     if (!editingRef.current) return;
     if (cancelledRef.current) {
       cancelledRef.current = false;
@@ -636,7 +741,40 @@ export function PickerField({
     commit();
   };
 
-  const renderRow = useCallback((item: SearchMenuItem, state: { checked: boolean; disabled: boolean }) => {
+  const handleEditTabExit = useCallback((shiftKey: boolean) => {
+    const input = inputRef.current;
+    const neighbors = input ? snapshotFocusNeighbors(input) : { next: [] as HTMLElement[], prev: [] as HTMLElement[] };
+    const pickHighlighted = () => {
+      if (mode === 'single' && open) {
+        suppressExitRef.current = true;
+        const picked = searchRef.current?.activateHighlighted();
+        suppressExitRef.current = false;
+        return !!picked;
+      }
+      return false;
+    };
+    if (onTabExit) {
+      if (pickHighlighted()) {
+        onTabExit(input ?? undefined);
+        return;
+      }
+      if (open) commit(false, true);
+      onTabExit(input ?? undefined);
+      return;
+    }
+    if (pickHighlighted()) {
+      onExit?.();
+      const target = shiftKey ? neighbors.prev[0] : neighbors.next[0];
+      target?.focus();
+      return;
+    }
+    if (open) commit(false, true);
+    onExit?.();
+    const target = shiftKey ? neighbors.prev[0] : neighbors.next[0];
+    target?.focus();
+  }, [mode, open, onTabExit, commit, onExit]);
+
+  const renderRow = useCallback((item: SearchMenuItem, state: { checked: boolean; disabled: boolean; editSlot?: React.ReactNode }) => {
     const original = itemByKey.get(item.id);
     if (!original) {
       /* Synthetic create row (the typed value the catalogue does not know). */
@@ -653,10 +791,16 @@ export function PickerField({
     const rowBadge = badge?.(original) ?? original.badge ?? null;
     return (
       <>
-        {renderItem ? renderItem(original, state.checked) : (
+        {renderItem ? (
+          <>
+            {renderItem(original, state.checked)}
+            {state.editSlot}
+          </>
+        ) : (
           <>
             {original.icon && <span className="shrink-0 [&>svg]:h-3.5 [&>svg]:w-3.5">{original.icon}</span>}
             <span className="flex-1 truncate">{original.label}</span>
+            {state.editSlot}
             {rowBadge && <span className="shrink-0 text-[10px] text-[color:var(--ui-text-faint)]">{rowBadge}</span>}
             {trailing?.(original)}
           </>
@@ -708,6 +852,12 @@ export function PickerField({
       expandableGroups={groups.length > 0 && browse === 'accordion'}
       groupExpandMode="single"
       renderItem={renderRow}
+      editRecord={editRecord ? (item) => {
+        const original = itemByKey.get(item.id);
+        return original ? editRecord(original) : undefined;
+      } : undefined}
+      onEditPendingChange={handleEditPendingChange}
+      onEditExitTab={handleEditTabExit}
       emptyTitle={loading ? 'Searching…' : emptyTitle}
       emptyHint={loading ? 'Fetching matching records.' : emptyHint}
       theme={theme}
@@ -741,6 +891,7 @@ export function PickerField({
     onKeyDown,
     autoComplete: 'off',
     spellCheck: false,
+    ...(editRecord ? { 'aria-keyshortcuts': 'Alt+Enter F2' } : {}),
   };
 
   const chipPadY = coarsePx(5, 7, scale);

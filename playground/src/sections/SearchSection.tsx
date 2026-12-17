@@ -2,7 +2,7 @@ import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   Button, DropdownMenu, DropdownItem, DropdownSubmenu, SearchMenu, PickerField, MorphSearchField, MorphActionField, Seg, Checkbox, useInputSize,
 } from '../../../src/index';
-import type { SearchMenuItem, MorphFieldAction } from '../../../src/index';
+import type { SearchMenuItem, MorphFieldAction, RecordEdit, RecordEditOutcome, PickerItem } from '../../../src/index';
 import { Filter, MapPin, Plus, Search } from 'lucide-react';
 import {
   ACCORDION_PREVIEW_LOCATIONS, ACCORDION_PREVIEW_LOCATION_GROUPS, ACCORDION_PREVIEW_ROLES, ACCORDION_PREVIEW_ROLE_GROUPS,
@@ -434,6 +434,112 @@ function MultipleSearchDemo() {
 }
 
 /* ── PickerField — the value layer (roadmap 322, phase 5) ─────────────────── */
+
+function RecordEditDemo() {
+  /* Roadmap 449 kit fixture: a multi-value PickerField with opt-in record
+     edit descriptors. Tick/draft semantics stay normal; the lane opens the
+     shared editor (here a small modal) without selecting, toggling or
+     closing the picker. Saving renames by stable id; Cancel/Fail must keep
+     the draft and leave the panel open. */
+  const [items, setItems] = React.useState<PickerItem[]>([
+    { id: 'pension', label: 'Pension' },
+    { id: 'health', label: 'Health' },
+    { id: 'overtime', label: 'Overtime' },
+    { id: 'locked', label: 'Locked', disabled: true },
+  ]);
+  const [values, setValues] = React.useState<string[]>(['pension']);
+  const [commits, setCommits] = React.useState(0);
+  const [openCount, setOpenCount] = React.useState(0);
+  const [editor, setEditor] = React.useState<{
+    itemId: string;
+    name: string;
+    resolve: (outcome: RecordEditOutcome) => void;
+  } | null>(null);
+
+  const editRecord = useCallback<RecordEdit<PickerItem>>((item) => {
+    if (item.id === 'locked') return undefined;
+    return {
+      label: `Edit shared fringe: ${item.label}`,
+      open: () => new Promise<RecordEditOutcome>((resolve) => {
+        setOpenCount(n => n + 1);
+        setEditor({ itemId: item.id, name: item.label, resolve });
+      }),
+    };
+  }, []);
+
+  const finish = (outcome: RecordEditOutcome) => {
+    if (!editor) return;
+    if (outcome === 'saved' && editor.name.trim()) {
+      const name = editor.name.trim();
+      setItems(prev => prev.map(item => (item.id === editor.itemId ? { ...item, label: name } : item)));
+    }
+    const resolve = editor.resolve;
+    setEditor(null);
+    resolve(outcome);
+  };
+
+  return (
+    <div className="pg-stack" data-testid="picker-edit-demo" style={{ maxWidth: 420 }}>
+      <span className="label">Fringes — multi, edit shared records without leaving the picker</span>
+      <PickerField
+        appearance="chip"
+        mode="multiple"
+        values={values}
+        onChange={next => { setValues(next); setCommits(c => c + 1); }}
+        items={items}
+        editRecord={editRecord}
+        placeholder="Add fringes…"
+        panelWidth={320}
+      />
+      <span className="label" data-testid="picker-edit-values">values: {values.join(', ') || '—'}</span>
+      <span className="label" data-testid="picker-edit-stats">commits: {commits} · opens: {openCount}</span>
+      <button type="button" data-testid="picker-edit-next" className="label" style={{ alignSelf: 'flex-start' }}>
+        Next field after picker
+      </button>
+      <span className="label">Standalone SearchMenu — same editRecord contract</span>
+      <div data-testid="search-edit-demo" className="w-72">
+        <SearchMenu
+          mode="inline"
+          items={items.filter(item => !item.disabled).map(item => ({ id: item.id, label: item.label }))}
+          browseAll
+          placeholder="Standalone search…"
+          editRecord={editRecord}
+          onSelect={() => {}}
+        />
+      </div>
+      {editor && (
+        <div
+          role="dialog"
+          aria-label="Edit shared fringe"
+          data-testid="record-edit-dialog"
+          style={{ position: 'fixed', inset: 0, zIndex: 20000, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(0,0,0,0.35)' }}
+        >
+          <div className="pg-stack" style={{ background: '#fff', color: '#111', padding: 16, borderRadius: 10, minWidth: 280 }}>
+            <span className="label">Edit shared fringe (applies to every line)</span>
+            <input
+              data-testid="record-edit-name"
+              value={editor.name}
+              onChange={e => setEditor(prev => (prev ? { ...prev, name: e.target.value } : prev))}
+              onKeyDown={e => {
+                if (e.key === 'Escape') {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  finish('cancelled');
+                }
+              }}
+              autoFocus
+            />
+            <div className="row" style={{ margin: 0, gap: 8 }}>
+              <button type="button" data-testid="record-edit-save" onClick={() => finish('saved')}>Save</button>
+              <button type="button" data-testid="record-edit-cancel" onClick={() => finish('cancelled')}>Cancel</button>
+              <button type="button" data-testid="record-edit-fail" onClick={() => finish('unavailable')}>Unavailable</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
 
 function PickerFieldDemo() {
   const [castItems, setCastItems] = useState(PICKER_CAST);
@@ -1165,6 +1271,13 @@ export function SearchSection() {
         hint="The EntityDropdown replacement: chip / inline / wrap / morph faces; cast ids → names, name-keyed props, grouped locations; typed create; async; names/chips/count triggers. Escape cancels, blur/Tab commits."
       >
         <PickerFieldDemo />
+      </DemoCard>
+      <DemoCard
+        wide
+        label="Record edit — shared-definition lane (RM-449)"
+        hint="PickerField opt-in editRecord: hover/keyboard highlights reveal the neutral info lane; opening the editor suspends blur/close commits, never toggles the row, and rebases a rename by stable ID while keeping the draft and live query."
+      >
+        <RecordEditDemo />
       </DemoCard>
       <DemoCard
         wide

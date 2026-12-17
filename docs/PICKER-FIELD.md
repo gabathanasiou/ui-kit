@@ -175,7 +175,48 @@ The app keeps a thin `EntityDropdown` adapter for cast Board IDs, name-keyed
 categories, `addNewElement` + the naming modal, and `useLinkedEditGuard`. The
 legacy `EntityDropdown mode="select"` maps to PickerField `mode="single"`.
 
-## 9. Limits
+## 9. Record edit (roadmap 449, kit P1 — opt-in)
+
+`SearchMenuProps.editRecord?: RecordEdit<SearchMenuItem>` and
+`PickerFieldProps.editRecord?: RecordEdit<PickerItem>` add one neutral action
+lane beside a record's name for a record that has a dedicated editor:
+
+```ts
+type RecordEditOutcome = 'saved' | 'cancelled' | 'unavailable';
+type RecordEdit<T> = (record: T) => { label: string; open: () => Promise<RecordEditOutcome> } | undefined;
+```
+
+- **The row still assigns/toggles.** Opening the editor never selects, toggles,
+  closes or commits. `label` is the full accessible command ("Edit shared
+  fringe: Health"); the button has `aria-haspopup="dialog"`.
+- **Eligibility:** real, enabled records only (`disabled`, `tone: 'create'`,
+  `checkable: false` are filtered). Returning `undefined` opts a record out;
+  never put trash or delete in a picker-launched editor.
+- **Lane:** reserved fixed slot immediately after the name; neutral info glyph
+  (never red). Fine pointer reveals on the highlighted row; coarse pointers show
+  persistent lanes for every eligible visible row (larger target). The button is
+  a DOM sibling **outside** `role="listbox"` (listbox options have no
+  interactive descendants), aligned over the slot. Alt+Enter edits the
+  highlighted record; F2 moves focus to its action button; Enter/Space
+  activates; Escape returns to the field; Tab exits like the field. The panel
+  shows `Alt+Enter edit · F2 actions` when editing is available.
+- **Suspension:** the kit notifies `onEditPendingChange(true)` synchronously
+  before calling `open()`; PickerField holds its blur/close/commit paths and
+  hides/inerts the panel while the editor is open. `open()` must resolve on
+  every exit (rejection/throw is treated as `unavailable`). Focus returns to
+  the originating field if it still exists.
+- **Rename by ID:** PickerField rebases the field text from the latest `items`
+  labels after the editor closes, keeping the draft keys and any unmatched live
+  query segment; a renamed checked record keeps its key, no duplicate is
+  created and no extra commit fires when keys are unchanged.
+- **Coarse gestures:** the lane uses `useCoarseItemTap` (pointerup activation,
+  14px drag slop, ghost-click suppression) and never opens on pointerdown.
+- **App ownership:** the app supplies identity, permissions, lock gates, the
+  real editor, consequences and undo. Kit owns layout, gesture arbitration,
+  focus, suspension and accessible semantics. `DropdownItem.rightAction` is not
+  equivalent (no independent keyboard stop/suspension).
+
+## 10. Limits
 
 No submenus, no inline rename, no second panel, no stored comma format. Sets
 are anchor-only; notes are not linkable. One panel = SearchMenu.

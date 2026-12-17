@@ -1,5 +1,6 @@
 import React from 'react';
 import { type DropdownTheme } from './DropdownMenu';
+import { type RecordEdit } from './recordEdit';
 import type { MorphFieldAction } from './morphFieldTypes';
 import { type SearchMenuGroup, type SearchMenuItem } from './searchMenuModel';
 import type { MultipleSelectionProps } from './selection';
@@ -33,6 +34,13 @@ export interface SearchMenuHandle {
     selectAll: () => void;
     /** Replace the multi-select draft (a live field syncing its edited text). */
     setSelection: (ids: string[]) => void;
+    /** Open the record editor for the highlighted eligible record (Alt+Enter).
+     *  Returns false when the highlight is not an editable record. */
+    editHighlighted: () => boolean;
+    /** Move focus to the highlighted record's edit action button (F2). */
+    focusEditHighlighted: () => boolean;
+    /** True while a record editor session is open/suspended. */
+    isEditing: () => boolean;
 }
 export interface SearchMenuEmptyAction {
     /** Row label; a function receives the current query. */
@@ -157,16 +165,29 @@ export interface SearchMenuProps {
         toggle: () => void;
     }) => React.ReactNode;
     /** Custom record row content — replaces the default icon/label/detail face.
-     *  The row chrome, selection check and disabled state stay. */
+     *  The row chrome, selection check and disabled state stay. Render
+     *  `state.editSlot` immediately after the name to align the opt-in edit lane. */
     renderItem?: (item: SearchMenuItem, state: {
         checked: boolean;
         disabled: boolean;
+        editSlot?: React.ReactNode;
     }) => React.ReactNode;
+    /** Opt-in record editor hook (roadmap 449): return an action only for a
+     *  real record with a dedicated editor. The row still selects/toggles; the
+     *  action lane opens the editor without selecting, closing or committing.
+     *  Create rows, disabled hits and non-records are filtered out. */
+    editRecord?: RecordEdit<SearchMenuItem>;
+    /** Notified synchronously when a record editor opens/closes so a controlled
+     *  host can suspend blur/close/draft commits (PickerField wires this). */
+    onEditPendingChange?: (pending: boolean) => void;
+    /** Tab from the edit action button (F2 transfer): a controlled host commits/
+     *  exits the field like its own input Tab path. */
+    onEditExitTab?: (shiftKey: boolean) => void;
     /** Value fields: open with NO row lit (Enter then commits the typed text);
      *  typing still lights the first match. Default true. */
     highlightOnOpen?: boolean;
     /** Imperative panel controls for a caller that owns the field. */
     ref?: React.Ref<SearchMenuHandle>;
 }
-export declare function SearchMenu({ items, groups, mode, triggerLabel, triggerIcon, leadingIcon, triggerVariant, triggerClassName, placeholder, query: controlledQuery, onQueryChange, onSelect, onSelectGroup, onClose, closeOnSelect, openOnFocus, expandableGroups, browseExpanded, groupExpandMode, browseAll, selectedId, autoFocus, collapsedWidth, expandedWidth, panelWidth, panelMinWidth, keepAllRows, maxMenuHeight, theme, morph, emptyTitle, emptyHint, renderEmpty, emptyActions, leadingActions, hideLeadingOnEmpty, footerActions, fieldActions, multiple, open: controlledOpen, onOpenChange, hideTrigger, anchorRef, portalTarget: portalTargetProp, renderTrigger, renderItem: renderItemProp, highlightOnOpen, ref, }: SearchMenuProps): React.JSX.Element;
+export declare function SearchMenu({ items, groups, mode, triggerLabel, triggerIcon, leadingIcon, triggerVariant, triggerClassName, placeholder, query: controlledQuery, onQueryChange, onSelect, onSelectGroup, onClose, closeOnSelect, openOnFocus, expandableGroups, browseExpanded, groupExpandMode, browseAll, selectedId, autoFocus, collapsedWidth, expandedWidth, panelWidth, panelMinWidth, keepAllRows, maxMenuHeight, theme, morph, emptyTitle, emptyHint, renderEmpty, emptyActions, leadingActions, hideLeadingOnEmpty, footerActions, fieldActions, multiple, open: controlledOpen, onOpenChange, hideTrigger, anchorRef, portalTarget: portalTargetProp, renderTrigger, renderItem: renderItemProp, editRecord, onEditPendingChange, onEditExitTab, highlightOnOpen, ref, }: SearchMenuProps): React.JSX.Element;
 export default SearchMenu;

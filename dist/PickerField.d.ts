@@ -1,5 +1,6 @@
 import React from 'react';
 import type { SearchMenuGroup } from './searchMenuModel';
+import { type RecordEdit } from './recordEdit';
 import { type PickerDisplay, type PickerItem, type PickerResolveBy } from './pickerModel';
 import type { DropdownTheme } from './DropdownMenu';
 /**
@@ -52,6 +53,10 @@ export interface PickerFieldProps {
     renderTrigger?: (ctx: PickerTriggerContext) => React.ReactNode;
     /** Custom row content; the row chrome + selection check stay. */
     renderItem?: (item: PickerItem, checked: boolean) => React.ReactNode;
+    /** Opt-in record editor (roadmap 449): forward a descriptor for a real
+     *  record with a dedicated editor. Opening never toggles/selects/closes;
+     *  the field draft and live query are preserved and reconciled by key. */
+    editRecord?: RecordEdit<PickerItem>;
     badge?: (item: PickerItem) => string | null;
     trailing?: (item: PickerItem) => React.ReactNode;
     /** Element-link anchors (item-key space; labels case-insensitive). */
@@ -125,5 +130,5 @@ export interface PickerFieldProps {
      *  it is selected. The key must resolve to a `hidden` PickerItem. */
     groupToken?: (groupKey: string) => string | undefined;
 }
-export declare function PickerField({ values, onChange, items, groups, resolveBy, mode, appearance, display, formatDisplay, formatEditing, renderTrigger, renderItem, badge, trailing, anchoredKeys, anchoredLabel, placeholder, readOnly, inputReadOnly, disabled, autoFocus, defaultOpen, selectAllOnOpen, uppercase, allowFreeText, theme: themeProp, className, style, panelWidth, panelMinWidth, initialQuery, keepAllRows, maxMenuHeight, portalTarget, autoGrow, skipComma, collapsedWidth, expandedWidth, createLabel, onCreateItem, onExit, onEscape, onTabExit, loadItems, emptyTitle, emptyHint, sortItems, max, disabledIds, indicator, browse, groupToken, }: PickerFieldProps): React.JSX.Element;
+export declare function PickerField({ values, onChange, items, groups, resolveBy, mode, appearance, display, formatDisplay, formatEditing, renderTrigger, renderItem, editRecord, badge, trailing, anchoredKeys, anchoredLabel, placeholder, readOnly, inputReadOnly, disabled, autoFocus, defaultOpen, selectAllOnOpen, uppercase, allowFreeText, theme: themeProp, className, style, panelWidth, panelMinWidth, initialQuery, keepAllRows, maxMenuHeight, portalTarget, autoGrow, skipComma, collapsedWidth, expandedWidth, createLabel, onCreateItem, onExit, onEscape, onTabExit, loadItems, emptyTitle, emptyHint, sortItems, max, disabledIds, indicator, browse, groupToken, }: PickerFieldProps): React.JSX.Element;
 export default PickerField;

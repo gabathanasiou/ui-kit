@@ -1395,3 +1395,198 @@ test('sticky category headers: grouped DropdownMenu pins in plain, searchable an
   expect(subGeo).not.toBeNull();
   expect(subGeo!.clear).toBe(true);
 });
+
+/* ── RM-449 kit P1: opt-in record editing from SearchMenu / PickerField ─── */
+
+const demo = (page: Page) => page.getByTestId('picker-edit-demo');
+const picker = (page: Page) => demo(page).locator('[data-picker-field]').first();
+const panel = (page: Page) => page.locator('[data-search-panel]');
+const dialog = (page: Page) => page.getByTestId('record-edit-dialog');
+
+async function openPicker(page: Page) {
+  await page.goto('/');
+  const input = picker(page).locator('input');
+  await input.scrollIntoViewIfNeeded();
+  await input.click();
+  await expect(panel(page)).toBeVisible();
+  return input;
+}
+
+/** Move the keyboard highlight to a known record (robust to the session's
+ *  current highlight, which can be a mouse hover or a resumed pick). */
+async function highlightWithArrows(page: Page, id: string) {
+  for (let i = 0; i < 8; i += 1) {
+    const lit = panel(page).locator('.ui-item-highlighted');
+    const current = (await lit.count()) > 0 ? await lit.first().getAttribute('data-search-item') : null;
+    if (current === id) return;
+    await page.keyboard.press('ArrowDown');
+  }
+  await expect(panel(page).locator('.ui-item-highlighted')).toHaveAttribute('data-search-item', id);
+}
+
+test('record edit: draft preserved, rename by ID, shortcuts and focus return', async ({ page }) => {
+  const input = await openPicker(page);
+  const editLayerIsOutsideListbox = await page.locator('[role="listbox"] [data-search-edit]').count();
+  expect(editLayerIsOutsideListbox).toBe(0);
+
+  // Tick Health into the draft (the committed value changes only on close).
+  await panel(page).locator('[data-search-item="health"]').click();
+  await expect(panel(page).locator('[data-search-item="health"]')).toHaveAttribute('aria-selected', 'true');
+  await expect(panel(page).locator('[data-search-item="pension"]')).toHaveAttribute('aria-selected', 'true');
+  await expect(demo(page).getByTestId('picker-edit-values')).toHaveText('values: pension');
+
+  // Hover highlights the row and reveals the neutral lane; disabled rows never get one.
+  // Move the pointer off the panel first so the click's hover doesn't mask mouseenter.
+  await input.hover();
+  const healthRow = panel(page).locator('[data-search-item="health"]');
+  await healthRow.hover();
+  const healthEdit = panel(page).locator('[data-search-edit="health"]');
+  await expect(healthEdit).toBeVisible();
+  await expect(healthEdit).toHaveAttribute('aria-haspopup', 'dialog');
+  await expect(healthEdit).toHaveAttribute('aria-label', 'Edit shared fringe: Health');
+  await expect(panel(page).locator('[data-search-edit-hint]')).toContainText('Alt+Enter');
+  await expect(panel(page).locator('[data-search-edit="locked"]')).toHaveCount(0);
+
+  // Edit an unchecked row → Cancel must keep the draft and leave the picker open.
+  const overtimeRow = panel(page).locator('[data-search-item="overtime"]');
+  await overtimeRow.hover();
+  await panel(page).locator('[data-search-edit="overtime"]').click();
+  await expect(dialog(page)).toBeVisible();
+  await expect(panel(page)).toHaveAttribute('data-search-editing', '');
+  await page.getByTestId('record-edit-cancel').click();
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(panel(page)).toBeVisible();
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue('Pension, Health, ');
+  await expect(panel(page).locator('[data-search-item="health"]')).toHaveAttribute('aria-selected', 'true');
+  await expect(panel(page).locator('[data-search-item="overtime"]')).toHaveAttribute('aria-selected', 'false');
+
+  // Edit the same unchecked row → Save renames by ID; it still is not selected.
+  await overtimeRow.hover();
+  await panel(page).locator('[data-search-edit="overtime"]').click();
+  await page.getByTestId('record-edit-name').fill('Extra');
+  await page.getByTestId('record-edit-save').click();
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(panel(page)).toBeVisible();
+  await expect(input).toBeFocused();
+  await expect(panel(page).locator('[data-search-item="overtime"]')).toContainText('Extra');
+  await expect(panel(page).locator('[data-search-item="overtime"]')).toHaveAttribute('aria-selected', 'false');
+  await expect(input).toHaveValue('Pension, Health, ');
+
+  // Availability failure/unavailable is a normal exit: picker + draft survive.
+  await overtimeRow.hover();
+  await panel(page).locator('[data-search-edit="overtime"]').click();
+  await page.getByTestId('record-edit-fail').click();
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(panel(page)).toBeVisible();
+  await expect(input).toBeFocused();
+
+  // Rename a CHECKED record: the key stays the same, no duplicate, no extra commit.
+  await healthRow.hover();
+  await panel(page).locator('[data-search-edit="health"]').click();
+  await page.getByTestId('record-edit-name').fill('Medical');
+  await page.getByTestId('record-edit-save').click();
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(panel(page)).toBeVisible();
+  await expect(input).toBeFocused();
+  await expect(panel(page).locator('[data-search-item="health"]')).toContainText('Medical');
+  await expect(panel(page).locator('[data-search-item="health"]')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('[data-search-item="health"]')).toHaveCount(1);
+  await expect(input).toHaveValue('Pension, Medical, ');
+
+  // F2 focuses the highlighted row's edit action; Tab exits like the field (one commit, same keys).
+  await input.focus();
+  await highlightWithArrows(page, 'health');
+  await page.keyboard.press('F2');
+  await expect(panel(page).locator('[data-search-edit="health"]')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(panel(page)).toHaveCount(0);
+  await expect(demo(page).getByTestId('picker-edit-next')).toBeFocused();
+  await expect(demo(page).getByTestId('picker-edit-values')).toHaveText('values: pension, health');
+  await expect(demo(page).getByTestId('picker-edit-stats')).toHaveText('commits: 1 · opens: 4');
+  await expect(picker(page).locator('input')).toHaveValue('pension, health');
+  await expect(picker(page)).toContainText('Pension, Medical');
+
+  // F2 → Escape returns to the field, keeps the picker open and never opens the editor.
+  await input.click();
+  await expect(panel(page)).toBeVisible();
+  await highlightWithArrows(page, 'pension');
+  await page.keyboard.press('F2');
+  await expect(panel(page).locator('[data-search-edit="pension"]')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(input).toBeFocused();
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(panel(page)).toBeVisible();
+
+  // Alt+Enter edits the highlighted record without selecting it.
+  await page.keyboard.press('Alt+Enter');
+  await expect(dialog(page)).toBeVisible();
+  await page.getByTestId('record-edit-name').fill('Retirement');
+  await page.getByTestId('record-edit-save').click();
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(panel(page)).toBeVisible();
+  await expect(input).toBeFocused();
+  await expect(panel(page).locator('[data-search-item="pension"]')).toContainText('Retirement');
+  await expect(panel(page).locator('[data-search-item="pension"]')).toHaveAttribute('aria-selected', 'true');
+  await expect(input).toHaveValue('Retirement, Medical, ');
+});
+
+test('standalone SearchMenu edit: Alt+Enter/F2 and live query preservation', async ({ page }) => {
+  await page.goto('/');
+  const standalone = page.getByTestId('search-edit-demo');
+  const input = standalone.locator('[data-search-input]');
+  await input.scrollIntoViewIfNeeded();
+  await input.click();
+  await expect(panel(page)).toBeVisible();
+  await expect(panel(page).locator('[data-search-edit="pension"]')).toBeVisible();
+
+  await page.keyboard.press('F2');
+  await expect(panel(page).locator('[data-search-edit="pension"]')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(input).toBeFocused();
+  await expect(panel(page)).toBeVisible();
+
+  // Query narrows to Health while the record is edited; the query stays put.
+  await input.fill('Health');
+  await expect(panel(page).locator('[data-search-item="health"]')).toContainText('Health');
+  await page.keyboard.press('Alt+Enter');
+  await expect(dialog(page)).toBeVisible();
+  await page.getByTestId('record-edit-name').fill('Medical');
+  await page.getByTestId('record-edit-save').click();
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(panel(page)).toBeVisible();
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue('Health');
+  await input.fill('');
+  await expect(panel(page).locator('[data-search-item="health"]')).toContainText('Medical');
+  await expect(panel(page).locator('[data-search-item="health"]')).toBeVisible();
+});
+
+test('coarse pointers show persistent edit lanes and tap opens once', async ({ page }) => {
+  test.skip(test.info().project.name !== 'ipad', 'iPad/coarse pointer only');
+  const input = await openPicker(page);
+  // All eligible record rows show their lane from first paint; disabled rows do not.
+  await expect(panel(page).locator('[data-search-edit]')).toHaveCount(3);
+  for (const id of ['pension', 'health', 'overtime']) {
+    await expect(panel(page).locator(`[data-search-edit="${id}"]`)).toBeVisible();
+  }
+  const box = await panel(page).locator('[data-search-edit="health"]').boundingBox();
+  expect(box?.width ?? 0).toBeGreaterThanOrEqual(32);
+  expect(box?.height ?? 0).toBeGreaterThanOrEqual(32);
+
+  await panel(page).locator('[data-search-edit="health"]').tap();
+  await expect(dialog(page)).toBeVisible();
+  await expect(panel(page)).toHaveAttribute('data-search-editing', '');
+  // Tapping the lane edited the record without toggling/committing it.
+  await page.getByTestId('record-edit-cancel').tap();
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(panel(page)).toBeVisible();
+  await expect(input).toBeFocused();
+  await expect(panel(page).locator('[data-search-item="health"]')).toHaveAttribute('aria-selected', 'false');
+  await expect(input).toHaveValue('Pension, ');
+
+  // A normal row tap still toggles on the first tap.
+  await panel(page).locator('[data-search-item="health"]').tap();
+  await expect(panel(page).locator('[data-search-item="health"]')).toHaveAttribute('aria-selected', 'true');
+  await expect(dialog(page)).toHaveCount(0);
+});

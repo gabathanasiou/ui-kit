@@ -73,6 +73,8 @@ export { MorphActionField } from './MorphActionField';
 export type { MorphActionFieldProps } from './MorphActionField';
 export { SearchMenu } from './SearchMenu';
 export type { SearchMenuProps, SearchMenuMode, SearchMenuEmptyAction, SearchMenuHandle } from './SearchMenu';
+export { canEditRecordItem, resolveRecordEdit, composeEditedMultiText } from './recordEdit';
+export type { RecordEdit, RecordEditAction, RecordEditOutcome } from './recordEdit';
 export { parseSearchTags, matchSearchItem, searchMenuContent, buildSearchMenuRows } from './searchMenuModel';
 export type { SearchMenuItem, SearchMenuGroup, SearchMenuHit, SearchMenuRow } from './searchMenuModel';
 export { PickerField, } from './PickerField';

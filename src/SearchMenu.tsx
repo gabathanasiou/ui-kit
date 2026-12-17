@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, ChevronDown, Plus, Search, X } from 'lucide-react';
+import { Check, ChevronDown, Info, Plus, Search, X } from 'lucide-react';
 import { getDropdownClasses, useAccordionItemIndent, useItemSize, useMenuGroupSize, type DropdownTheme } from './DropdownMenu';
 import { useDropdownPosition } from './useDropdownPosition';
 import { useCurrentDocument, usePortalTarget } from './popout';
@@ -11,7 +11,9 @@ import MorphFieldShell, {
   canRestoreCollapsedTriggerFocus,
   focusCollapsedTrigger,
 } from './MorphFieldShell';
-import { useIconButtonSize } from './device';
+import { IS_COARSE, coarsePx, useCoarseScale, useIconButtonSize } from './device';
+import { useCoarseItemTap } from './coarseItemTap';
+import { canEditRecordItem, resolveRecordEdit, type RecordEdit, type RecordEditAction } from './recordEdit';
 import { revealRowInScroller, useRevealRowOnOpen } from './revealInScroller';
 import { observeStuckStickyHeaders } from './stickyHeaders';
 import type { MorphFieldAction } from './morphFieldTypes';
@@ -59,6 +61,13 @@ export interface SearchMenuHandle {
   selectAll: () => void;
   /** Replace the multi-select draft (a live field syncing its edited text). */
   setSelection: (ids: string[]) => void;
+  /** Open the record editor for the highlighted eligible record (Alt+Enter).
+   *  Returns false when the highlight is not an editable record. */
+  editHighlighted: () => boolean;
+  /** Move focus to the highlighted record's edit action button (F2). */
+  focusEditHighlighted: () => boolean;
+  /** True while a record editor session is open/suspended. */
+  isEditing: () => boolean;
 }
 
 export interface SearchMenuEmptyAction {
@@ -178,14 +187,93 @@ export interface SearchMenuProps {
   /** Expandable mode: replace the collapsed trigger button. */
   renderTrigger?: (ctx: { open: boolean; expanded: boolean; toggle: () => void }) => React.ReactNode;
   /** Custom record row content — replaces the default icon/label/detail face.
-   *  The row chrome, selection check and disabled state stay. */
-  renderItem?: (item: SearchMenuItem, state: { checked: boolean; disabled: boolean }) => React.ReactNode;
+   *  The row chrome, selection check and disabled state stay. Render
+   *  `state.editSlot` immediately after the name to align the opt-in edit lane. */
+  renderItem?: (item: SearchMenuItem, state: { checked: boolean; disabled: boolean; editSlot?: React.ReactNode }) => React.ReactNode;
+  /** Opt-in record editor hook (roadmap 449): return an action only for a
+   *  real record with a dedicated editor. The row still selects/toggles; the
+   *  action lane opens the editor without selecting, closing or committing.
+   *  Create rows, disabled hits and non-records are filtered out. */
+  editRecord?: RecordEdit<SearchMenuItem>;
+  /** Notified synchronously when a record editor opens/closes so a controlled
+   *  host can suspend blur/close/draft commits (PickerField wires this). */
+  onEditPendingChange?: (pending: boolean) => void;
+  /** Tab from the edit action button (F2 transfer): a controlled host commits/
+   *  exits the field like its own input Tab path. */
+  onEditExitTab?: (shiftKey: boolean) => void;
   /** Value fields: open with NO row lit (Enter then commits the typed text);
    *  typing still lights the first match. Default true. */
   highlightOnOpen?: boolean;
   /** Imperative panel controls for a caller that owns the field. */
   ref?: React.Ref<SearchMenuHandle>;
 }
+
+interface RecordEditButtonProps {
+  itemId: string;
+  label: string;
+  box: number;
+  iconSize: number;
+  tabIndex: number;
+  style: React.CSSProperties;
+  buttonRef?: (el: HTMLButtonElement | null) => void;
+  onActivate: () => void;
+  onEscape: () => void;
+  onTab: (shiftKey: boolean) => void;
+}
+
+/** Native button outside the listbox (a DOM sibling of the option rows): a
+ *  listbox option may not contain an interactive descendant. It overlays the
+ *  reserved slot in the row and owns its gesture (coarse pointerup + ghost
+ *  click guard, fine click, keyboard). */
+const RecordEditButton = React.forwardRef<HTMLButtonElement, RecordEditButtonProps>(function RecordEditButton(
+  { itemId, label, box, iconSize, tabIndex, style, buttonRef, onActivate, onEscape, onTab },
+  ref,
+) {
+  const coarse = useCoarseItemTap(() => {}, false);
+  const setRef = useCallback((el: HTMLButtonElement | null) => {
+    buttonRef?.(el);
+    if (typeof ref === 'function') ref(el);
+    else if (ref) (ref as React.MutableRefObject<HTMLButtonElement | null>).current = el;
+  }, [buttonRef, ref]);
+  return (
+    <button
+      ref={setRef}
+      type="button"
+      tabIndex={tabIndex}
+      data-search-edit={itemId}
+      aria-label={label}
+      title={label}
+      aria-haspopup="dialog"
+      aria-keyshortcuts="Alt+Enter"
+      className="ui-press pointer-events-auto flex items-center justify-center rounded text-[color:var(--ui-text-muted)] hover:bg-[var(--ui-card-hover)] hover:text-[color:var(--ui-text-strong)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-accent-focus)]"
+      style={{ width: box, height: box, ...style }}
+      onMouseDown={e => { e.preventDefault(); e.stopPropagation(); }}
+      onPointerDown={e => { e.stopPropagation(); coarse.onPointerDown(e); }}
+      onPointerUp={e => { e.stopPropagation(); coarse.onPointerUp(e); }}
+      onPointerCancel={e => { e.stopPropagation(); coarse.onPointerCancel(); }}
+      onClick={e => {
+        e.preventDefault();
+        e.stopPropagation();
+        coarse.onClick(e);
+        if (coarse.takeGhost()) return;
+        onActivate();
+      }}
+      onKeyDown={e => {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          onEscape();
+        } else if (e.key === 'Tab') {
+          e.preventDefault();
+          e.stopPropagation();
+          onTab(e.shiftKey);
+        }
+      }}
+    >
+      <Info size={iconSize} aria-hidden="true" />
+    </button>
+  );
+});
 
 export function SearchMenu({
   items,
@@ -234,6 +322,9 @@ export function SearchMenu({
   portalTarget: portalTargetProp,
   renderTrigger,
   renderItem: renderItemProp,
+  editRecord,
+  onEditPendingChange,
+  onEditExitTab,
   highlightOnOpen = true,
   ref,
 }: SearchMenuProps) {
@@ -299,6 +390,9 @@ export function SearchMenu({
   const accordionIndent = useAccordionItemIndent();
   const groupSize = useMenuGroupSize();
   const iconBtn = useIconButtonSize();
+  const coarseScale = useCoarseScale();
+  const editLaneBox = IS_COARSE ? Math.max(32, coarsePx(32, 44, coarseScale)) : 20;
+  const editLaneIcon = IS_COARSE ? Math.max(16, coarsePx(16, 20, coarseScale)) : 14;
   const fieldActionCount = (fieldActions?.length || 0) + (query ? 1 : 0);
   const fieldRightPad = 8 + fieldActionCount * (iconBtn.box + 2);
 
@@ -454,7 +548,159 @@ export function SearchMenu({
     ? multiple.commitLabel(selection.count)
     : multiple?.commitLabel ?? `Select ${selection.count}`;
 
+  /* ── Opt-in record edit lane (roadmap 449 P1) ────────────────────────────
+     One durable record editor, opened from a DOM sibling button outside the
+     listbox. The row still assigns; opening the editor never toggles, selects,
+     closes or commits. Suspension lives HERE (the host is notified so it can
+     hold its blur/close path) and focus returns to the originating field. */
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const editingRef = useRef<string | null>(null);
+  const mountedRef = useRef(true);
+  const onEditPendingChangeRef = useRef(onEditPendingChange);
+  onEditPendingChangeRef.current = onEditPendingChange;
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      if (editingRef.current) {
+        editingRef.current = null;
+        onEditPendingChangeRef.current?.(false);
+      }
+    };
+  }, []);
+  const editButtonRefs = useRef(new Map<string, HTMLButtonElement>());
+  const editLayerRef = useRef<HTMLDivElement>(null);
+  const [editRects, setEditRects] = useState<Record<string, { top: number; left: number; width: number; height: number }>>({});
+  const editEligibleRows = useMemo(() => {
+    if (!editRecord || editingId) return [];
+    const out: Array<{ item: SearchMenuItem; rowIndex: number; action: RecordEditAction }> = [];
+    rows.forEach((row, index) => {
+      if (row.kind !== 'item' || row.hidden) return;
+      const item = row.hit.item;
+      if (!canEditRecordItem(item)) return;
+      if (multipleActive && !selection.canToggle(item.id)) return;
+      const action = resolveRecordEdit(item, editRecord);
+      if (!action) return;
+      out.push({ item, rowIndex: leadingOffset + index, action });
+    });
+    return out;
+  }, [editRecord, editingId, rows, leadingOffset, multipleActive, selection]);
+  const lanesToShow = useMemo(
+    () => (IS_COARSE ? editEligibleRows : editEligibleRows.filter(entry => entry.rowIndex === highlighted)),
+    [editEligibleRows, highlighted],
+  );
+  const measureEditLanes = useCallback(() => {
+    const panel = panelRef.current;
+    if (!panel) return;
+    const panelRect = panel.getBoundingClientRect();
+    const wanted = new Set(lanesToShow.map(entry => entry.item.id));
+    const next: Record<string, { top: number; left: number; width: number; height: number }> = {};
+    for (const entry of editEligibleRows) {
+      if (!wanted.has(entry.item.id)) continue;
+      const rowEl = panel.querySelector<HTMLElement>(`[data-search-row="${entry.rowIndex}"]`);
+      if (!rowEl) continue;
+      const slot = rowEl.querySelector<HTMLElement>('[data-search-edit-slot]');
+      const rowRect = rowEl.getBoundingClientRect();
+      const rect = slot ? slot.getBoundingClientRect() : null;
+      next[entry.item.id] = rect
+        ? {
+            top: Math.round(rect.top - panelRect.top),
+            left: Math.round(rect.left - panelRect.left),
+            width: Math.round(rect.width),
+            height: Math.round(rect.height),
+          }
+        : {
+            top: Math.round(rowRect.top - panelRect.top + (rowRect.height - editLaneBox) / 2),
+            left: Math.round(rowRect.right - panelRect.left - editLaneBox - 4),
+            width: editLaneBox,
+            height: editLaneBox,
+          };
+    }
+    setEditRects(prev => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
+  }, [editEligibleRows, lanesToShow, editLaneBox]);
+  useLayoutEffect(() => {
+    if (!open || editingId || !editRecord) return;
+    measureEditLanes();
+  }, [open, editingId, editRecord, measureEditLanes, rows, expandedGroups, highlighted, query, pos.ready, pos.left, pos.top, items, selection.count]);
+  useEffect(() => {
+    if (!open || editingId || !editRecord) return;
+    const scroller = panelRef.current?.querySelector<HTMLElement>('[data-search-scroller]');
+    if (!scroller) return;
+    let raf = 0;
+    const onScrollOrResize = () => {
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        measureEditLanes();
+      });
+    };
+    scroller.addEventListener('scroll', onScrollOrResize, { passive: true });
+    window.addEventListener('resize', onScrollOrResize);
+    return () => {
+      scroller.removeEventListener('scroll', onScrollOrResize);
+      window.removeEventListener('resize', onScrollOrResize);
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, [open, editingId, editRecord, measureEditLanes]);
+  const focusSearchOrigin = useCallback(() => {
+    const anchor = anchorRef?.current ?? rootRef.current;
+    if (!anchor) return;
+    const field = anchor.querySelector<HTMLElement>('[data-search-input], input, textarea, [data-search-trigger]');
+    if (field && field.isConnected && field.getAttribute('tabindex') !== '-1') {
+      field.focus({ preventScroll: true });
+    }
+  }, [anchorRef]);
+  const openRecordEdit = useCallback((itemId: string) => {
+    if (editingRef.current) return;
+    const row = rows.find(r => r.kind === 'item' && !r.hidden && r.hit.item.id === itemId);
+    if (!row || row.kind !== 'item') return;
+    const item = row.hit.item;
+    if (!canEditRecordItem(item)) return;
+    if (multipleActive && !selection.canToggle(item.id)) return;
+    const action = resolveRecordEdit(item, editRecord);
+    if (!action) return;
+    // Suspension is synchronous: the host must hold blur/close commits before
+    // focus moves into the editor.
+    editingRef.current = itemId;
+    setEditingId(itemId);
+    onEditPendingChangeRef.current?.(true);
+    let pending: Promise<unknown>;
+    try {
+      pending = Promise.resolve(action.open());
+    } catch {
+      pending = Promise.resolve('unavailable');
+    }
+    void pending.catch(() => 'unavailable').then(() => {
+      if (!mountedRef.current) return;
+      editingRef.current = null;
+      setEditingId(null);
+      onEditPendingChangeRef.current?.(false);
+      // Restore only if the origin still exists; never steal focus from a
+      // host that deliberately moved it elsewhere while the editor closed.
+      focusSearchOrigin();
+    });
+  }, [rows, multipleActive, selection, editRecord, focusSearchOrigin]);
+  const focusEditButton = useCallback((itemId: string) => {
+    const button = editButtonRefs.current.get(itemId);
+    if (!button || !button.isConnected) return false;
+    button.focus({ preventScroll: true });
+    return true;
+  }, []);
+  const handleEditButtonEscape = useCallback(() => {
+    focusSearchOrigin();
+  }, [focusSearchOrigin]);
+  const handleEditButtonTab = useCallback((shiftKey: boolean) => {
+    if (onEditExitTab) {
+      onEditExitTab(shiftKey);
+      return;
+    }
+    focusSearchOrigin();
+  }, [onEditExitTab, focusSearchOrigin]);
+
   const close = useCallback((restoreFocus = true) => {
+    /* A record editor session is not a close/cancel: the picker and its draft
+       stay suspended until the host resolves the editor promise. */
+    if (editingRef.current) return;
     setOpen(false);
     if (mode === 'expandable') {
       // The collapsed field stays mounted (it cross-fades with the button);
@@ -631,10 +877,17 @@ export function SearchMenu({
     if (!win) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return;
+      if (editingRef.current) return;
       /* Only claim Escape when the keyboard is in this menu's field or its
-         portaled panel — a nested surface above it handles its own Escape. */
+         portaled panel — a nested surface above it handles its own Escape.
+         The edit action button owns its Escape (return to the field, keep the
+         list open), so never treat it as a panel dismiss. */
       const target = event.target as Node | null;
       const active = doc.activeElement;
+      const onEditAction = (node: Node | null) =>
+        !!node && (node instanceof Element || (node as Node).nodeType === 1)
+        && ((node as Element).closest?.('[data-search-edit]') || editLayerRef.current?.contains(node));
+      if (onEditAction(active) || onEditAction(target)) return;
       const owns = (node: Node | null) =>
         !!node && (rootRef.current?.contains(node) || panelRef.current?.contains(node));
       if (!owns(active) && !owns(target)) return;
@@ -652,6 +905,7 @@ export function SearchMenu({
     const doc = rootRef.current?.ownerDocument ?? currentDocument;
     if (!doc) return;
     const onPointerDown = (event: PointerEvent) => {
+      if (editingRef.current) return;
       /* `composedPath()[0]` is the REAL target inside a shadow root — Glide
          renders its overlay editor in one, and document-level listeners see
          the retargeted host, which made clicks on the picker's own field look
@@ -667,6 +921,7 @@ export function SearchMenu({
   }, [open, close, currentDocument, anchorRef]);
 
   const activate = useCallback((row: SearchMenuRow) => {
+    if (editingRef.current) return;
     if (row.kind === 'item') lastActivatedRef.current = row.hit.item.id;
     else if (row.kind === 'group' || row.kind === 'action') lastActivatedRef.current = null;
     if (row.kind === 'group') {
@@ -779,9 +1034,47 @@ export function SearchMenu({
     close,
     selectAll: () => { if (multipleActive) selection.setAll(true); },
     setSelection: (ids: string[]) => { selection.reset(ids); },
-  }), [allRows, highlighted, activate, close, multipleActive, selection]);
+    editHighlighted: () => {
+      if (editingRef.current) return false;
+      const row = highlighted >= 0 ? allRows[highlighted] : undefined;
+      if (!row || row.kind !== 'item' || row.hidden) return false;
+      const item = row.hit.item;
+      if (!canEditRecordItem(item)) return false;
+      if (multipleActive && !selection.canToggle(item.id)) return false;
+      if (!resolveRecordEdit(item, editRecord)) return false;
+      openRecordEdit(item.id);
+      return true;
+    },
+    focusEditHighlighted: () => {
+      const row = highlighted >= 0 ? allRows[highlighted] : undefined;
+      if (!row || row.kind !== 'item' || row.hidden) return false;
+      if (!resolveRecordEdit(row.hit.item, editRecord)) return false;
+      return focusEditButton(row.hit.item.id);
+    },
+    isEditing: () => !!editingRef.current,
+  }), [allRows, highlighted, activate, close, multipleActive, selection, editRecord, openRecordEdit, focusEditButton]);
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (editingRef.current) return;
+    if (editRecord && event.key === 'F2' && open) {
+      const row = highlighted >= 0 ? allRows[highlighted] : undefined;
+      if (row?.kind === 'item' && !row.hidden && resolveRecordEdit(row.hit.item, editRecord)) {
+        event.preventDefault();
+        event.stopPropagation();
+        focusEditButton(row.hit.item.id);
+        return;
+      }
+    }
+    if (editRecord && event.key === 'Enter' && event.altKey && open) {
+      if (isImeConfirm(event)) return;
+      const row = highlighted >= 0 ? allRows[highlighted] : undefined;
+      if (row?.kind === 'item' && !row.hidden && resolveRecordEdit(row.hit.item, editRecord)) {
+        event.preventDefault();
+        event.stopPropagation();
+        openRecordEdit(row.hit.item.id);
+        return;
+      }
+    }
     if (multipleActive && (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'a') {
       event.preventDefault();
       event.stopPropagation();
@@ -830,6 +1123,7 @@ export function SearchMenu({
   };
 
   const onChange = (next: string) => {
+    if (editingRef.current) return;
     if (mode === 'expandable' && !expanded) return;
     setQuery(next);
     if (!open) setOpen(true);
@@ -979,9 +1273,10 @@ export function SearchMenu({
         data-search-input
         role="combobox"
         aria-expanded={open}
-        aria-controls={`${menuId}-panel`}
+        aria-controls={`${menuId}-listbox`}
         aria-activedescendant={activeOptionId}
         aria-autocomplete="list"
+        aria-keyshortcuts={editRecord ? 'Alt+Enter' : undefined}
         onChange={e => onChange(e.target.value)}
         onFocus={() => { if (openOnFocus) openPanel(); }}
         onClick={() => { if (openOnFocus) openPanel(); }}
@@ -1005,9 +1300,10 @@ export function SearchMenu({
         data-search-input
         role="combobox"
         aria-expanded={open}
-        aria-controls={`${menuId}-panel`}
+        aria-controls={`${menuId}-listbox`}
         aria-activedescendant={activeOptionId}
         aria-autocomplete="list"
+        aria-keyshortcuts={editRecord ? 'Alt+Enter' : undefined}
         onChange={e => onChange(e.target.value)}
         onFocus={() => { if (openOnFocus && expanded) openPanel(); }}
         onClick={() => { if (openOnFocus && expanded) openPanel(); }}
@@ -1107,6 +1403,15 @@ export function SearchMenu({
         ? { background: active ? '#d1fae5' : '#ecfdf5', color: active ? '#065f46' : '#047857' }
         : { background: active ? 'rgba(6, 95, 70, 0.7)' : 'rgba(6, 78, 59, 0.4)', color: active ? '#d1fae5' : '#6ee7b7' })
       : undefined;
+    const showEditLane = !!editRecord && row.hit.item.tone !== 'create' && row.hit.item.checkable !== false;
+    const editSlot = showEditLane ? (
+      <span
+        data-search-edit-slot
+        aria-hidden="true"
+        className="pointer-events-none inline-flex shrink-0"
+        style={{ width: editLaneBox, height: editLaneBox }}
+      />
+    ) : undefined;
     return (
       <button
         key={`item:${row.hit.item.id}`}
@@ -1129,12 +1434,13 @@ export function SearchMenu({
         )}
         {renderItemProp ? (
           <span className="flex min-w-0 flex-1 items-center gap-2">
-            {renderItemProp(row.hit.item, { checked, disabled: rowDisabled })}
+            {renderItemProp(row.hit.item, { checked, disabled: rowDisabled, editSlot })}
           </span>
         ) : (
           <>
             {row.hit.item.icon && <span className={`${d.icon} shrink-0`}>{row.hit.item.icon}</span>}
             <span className="flex-1 truncate">{row.hit.item.label}</span>
+            {editSlot}
             {(row.hit.detail || row.hit.item.detail) && (
               <span className="shrink-0 max-w-[55%] truncate text-[10px] text-zinc-400">{row.hit.detail || row.hit.item.detail}</span>
             )}
@@ -1333,15 +1639,16 @@ export function SearchMenu({
     }
   }
 
+  const editLanesReady = editRecord && !editingId && editEligibleRows.length > 0;
   const panel = (open || persisted) ? createPortal(
     <div
       ref={setPanelRef}
       id={`${menuId}-panel`}
       data-search-panel
       data-theme={theme}
-      role="listbox"
-      aria-label={placeholder}
-      aria-multiselectable={multipleActive ? true : undefined}
+      data-search-editing={editingId ? '' : undefined}
+      aria-hidden={editingId ? true : undefined}
+      inert={editingId ? true : undefined}
       onPointerEnter={reveal.engage}
       /* The panel is portaled but React events still bubble through the
          component tree to the host (a stripboard cell, a Scene Sheet row, a
@@ -1367,79 +1674,121 @@ export function SearchMenu({
         width: panelWidth ?? (mode === 'expandable' ? expandedWidth : anchorWidth || undefined),
         minWidth: panelMinWidth,
         maxHeight: pos.maxH,
-        visibility: pos.ready ? 'visible' : 'hidden',
+        visibility: pos.ready && !editingId ? 'visible' : 'hidden',
       }}
     >
-      {showLeading && (
-        <div className="shrink-0 pb-1">
-          {leadingRows.map((row, index) => renderActionRow(row, index))}
-          {rows.length > 0 && <div className={d.separator} />}
-        </div>
-      )}
-      <div data-search-scroller className="overflow-y-auto scrollbar-custom flex flex-col min-h-0">
-        {rows.length === 0 && (
-          <div className="px-3 py-3 text-xs text-zinc-400" data-search-empty>
-            {renderEmpty ? renderEmpty({ query, close }) : <>Type to search…</>}
+      <div
+        id={`${menuId}-listbox`}
+        role="listbox"
+        aria-label={placeholder}
+        aria-multiselectable={multipleActive ? true : undefined}
+        className="flex min-h-0 flex-1 flex-col overflow-hidden"
+      >
+        {showLeading && (
+          <div className="shrink-0 pb-1">
+            {leadingRows.map((row, index) => renderActionRow(row, index))}
+            {rows.length > 0 && <div className={d.separator} />}
           </div>
         )}
-        {blocks.map(block => {
-          if (block.group) {
-            const groupExpanded = expandedGroups.has(block.group.group.key);
-            const items = block.items || [];
-            return (
-              <React.Fragment key={`group:${block.group.group.key}`}>
-                {renderGroupRow(block.group, leadingOffset + (block.index as number))}
-                {browseTree && (
-                  <div
-                    data-search-group-items={block.group.group.key}
-                    aria-hidden={!groupExpanded}
-                    className="motion-reduce:transition-none"
-                    style={{
-                      display: 'grid',
-                      gridTemplateRows: groupExpanded ? '1fr' : '0fr',
-                      opacity: groupExpanded ? 1 : 0,
-                      transition: skipGroupAnim
-                        ? 'none'
-                        : 'grid-template-rows 220ms cubic-bezier(0.32, 0.72, 0, 1), opacity 150ms ease',
-                    }}
-                  >
-                    <div className="overflow-hidden flex flex-col">
-                      {items.map(item => renderItemRow(item.row, leadingOffset + item.index, true))}
+        <div data-search-scroller className="overflow-y-auto scrollbar-custom flex flex-col min-h-0">
+          {rows.length === 0 && (
+            <div className="px-3 py-3 text-xs text-zinc-400" data-search-empty>
+              {renderEmpty ? renderEmpty({ query, close }) : <>Type to search…</>}
+            </div>
+          )}
+          {blocks.map(block => {
+            if (block.group) {
+              const groupExpanded = expandedGroups.has(block.group.group.key);
+              const items = block.items || [];
+              return (
+                <React.Fragment key={`group:${block.group.group.key}`}>
+                  {renderGroupRow(block.group, leadingOffset + (block.index as number))}
+                  {browseTree && (
+                    <div
+                      data-search-group-items={block.group.group.key}
+                      aria-hidden={!groupExpanded}
+                      className="motion-reduce:transition-none"
+                      style={{
+                        display: 'grid',
+                        gridTemplateRows: groupExpanded ? '1fr' : '0fr',
+                        opacity: groupExpanded ? 1 : 0,
+                        transition: skipGroupAnim
+                          ? 'none'
+                          : 'grid-template-rows 220ms cubic-bezier(0.32, 0.72, 0, 1), opacity 150ms ease',
+                      }}
+                    >
+                      <div className="overflow-hidden flex flex-col">
+                        {items.map(item => renderItemRow(item.row, leadingOffset + item.index, true))}
+                      </div>
                     </div>
-                  </div>
-                )}
-                {!browseTree && items.map(item => renderItemRow(item.row, leadingOffset + item.index, true))}
-              </React.Fragment>
-            );
-          }
-          const row = block.row as SearchMenuRow;
-          const rowIndex = leadingOffset + (block.index as number);
-          if (row.kind === 'empty') return renderEmptyRow();
-          if (row.kind === 'action') return renderActionRow(row, rowIndex);
-          if (row.kind === 'item') return renderItemRow(row, rowIndex);
-          return null;
-        })}
+                  )}
+                  {!browseTree && items.map(item => renderItemRow(item.row, leadingOffset + item.index, true))}
+                </React.Fragment>
+              );
+            }
+            const row = block.row as SearchMenuRow;
+            const rowIndex = leadingOffset + (block.index as number);
+            if (row.kind === 'empty') return renderEmptyRow();
+            if (row.kind === 'action') return renderActionRow(row, rowIndex);
+            if (row.kind === 'item') return renderItemRow(row, rowIndex);
+            return null;
+          })}
+        </div>
+        {footerRows.length > 0 && (
+          <div className="shrink-0">
+            <div className={d.separator} />
+            {footerRows.map((row, index) => renderActionRow(row, leadingOffset + rows.length + index))}
+          </div>
+        )}
+        {multipleActive && multiple?.footer !== false && (
+          <SelectionFooter
+            count={selection.count}
+            max={multiple?.max}
+            hiddenCount={multiple?.hiddenNote === false ? 0 : selection.hiddenCount}
+            clear={multiple?.clear !== false}
+            theme={theme}
+            onClear={selection.clear}
+            hero={multiple?.mode === 'live' ? undefined : {
+              label: heroLabel,
+              onClick: () => { selection.commit(); close(); },
+              disabled: selection.count === 0,
+            }}
+          />
+        )}
       </div>
-      {footerRows.length > 0 && (
-        <div className="shrink-0">
-          <div className={d.separator} />
-          {footerRows.map((row, index) => renderActionRow(row, leadingOffset + rows.length + index))}
+      {editLanesReady && (
+        <div
+          data-search-edit-hint
+          className="shrink-0 border-t border-[color:var(--ui-border)] px-2 pt-1 pb-0.5 text-[10px] text-[color:var(--ui-text-muted)]"
+        >
+          Alt+Enter edit · F2 actions
         </div>
       )}
-      {multipleActive && multiple?.footer !== false && (
-        <SelectionFooter
-          count={selection.count}
-          max={multiple?.max}
-          hiddenCount={multiple?.hiddenNote === false ? 0 : selection.hiddenCount}
-          clear={multiple?.clear !== false}
-          theme={theme}
-          onClear={selection.clear}
-          hero={multiple?.mode === 'live' ? undefined : {
-            label: heroLabel,
-            onClick: () => { selection.commit(); close(); },
-            disabled: selection.count === 0,
-          }}
-        />
+      {editLanesReady && (
+        <div ref={editLayerRef} data-search-edit-layer className="pointer-events-none absolute inset-0 z-10">
+          {lanesToShow.map(({ item, action }) => {
+            const rect = editRects[item.id];
+            if (!rect) return null;
+            return (
+              <RecordEditButton
+                key={item.id}
+                itemId={item.id}
+                label={action.label}
+                box={editLaneBox}
+                iconSize={editLaneIcon}
+                tabIndex={IS_COARSE ? 0 : -1}
+                buttonRef={el => {
+                  if (el) editButtonRefs.current.set(item.id, el);
+                  else editButtonRefs.current.delete(item.id);
+                }}
+                style={{ position: 'absolute', top: rect.top, left: rect.left, width: Math.max(rect.width, editLaneBox), height: Math.max(rect.height, editLaneBox) }}
+                onActivate={() => openRecordEdit(item.id)}
+                onEscape={handleEditButtonEscape}
+                onTab={handleEditButtonTab}
+              />
+            );
+          })}
+        </div>
       )}
     </div>,
     portalTargetProp ?? popoutPortalTarget ?? currentDocument?.body ?? document.body,

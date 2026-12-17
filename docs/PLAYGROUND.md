@@ -100,6 +100,8 @@ Consequences (learned the hard way):
   `sticky-dropdown-submenu` (+ `sticky-submenu-trigger`) /
   `sticky-headers-status`; accordion preview `accordion-preview-single` /
   `accordion-preview-multi` (+ `-status`); PickerField `picker-field-demo` / `picker-commits`,
+  record-edit fixture `picker-edit-demo` (values/stats/next, `search-edit-demo`),
+  `record-edit-dialog` (Save/Cancel/Unavailable),
   `picker-cast` (+ `-status`), `picker-props`, `picker-location`, `picker-roles`,
   `picker-inline`, `picker-wrap`, `picker-async` (+ `-status`), and the dropdown
   BUTTON face `picker-dropdown-button` / `picker-dropdown-custom` /
