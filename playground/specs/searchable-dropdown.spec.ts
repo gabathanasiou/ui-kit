@@ -1590,3 +1590,93 @@ test('coarse pointers show persistent edit lanes and tap opens once', async ({ p
   await expect(panel(page).locator('[data-search-item="health"]')).toHaveAttribute('aria-selected', 'true');
   await expect(dialog(page)).toHaveCount(0);
 });
+
+test('record edit: no-comma picker keeps committed keys on cancel and rename', async ({ page }) => {
+  await page.goto('/');
+  const skip = page.getByTestId('picker-edit-skipcomma');
+  const input = skip.locator('input');
+  await input.scrollIntoViewIfNeeded();
+  await input.click();
+  await expect(panel(page)).toBeVisible();
+  await expect(input).toHaveValue('Health');
+  await page.keyboard.press('ArrowDown');
+  await highlightWithArrows(page, 'health');
+  await page.keyboard.press('Alt+Enter');
+  await expect(dialog(page)).toBeVisible();
+  await page.getByTestId('record-edit-cancel').click();
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(panel(page)).toBeVisible();
+  await expect(input).toHaveValue('Health');
+
+  await highlightWithArrows(page, 'health');
+  await page.keyboard.press('Alt+Enter');
+  await page.getByTestId('record-edit-name').fill('Medical');
+  await page.getByTestId('record-edit-save').click();
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(input).toHaveValue('Medical');
+  await page.keyboard.press('Tab');
+  // Closed chip shows the stored key; the edit renamed the shared label only,
+  // so no value change and no extra commit.
+  await expect(input).toHaveValue('health');
+  await expect(skip.getByTestId('picker-edit-skip-status')).toHaveText('skip values: health · commits: 0');
+});
+
+test('record edit: duplicate-label rename preserves both checked keys', async ({ page }) => {
+  const input = await openPicker(page);
+  await panel(page).locator('[data-search-item="health"]').click();
+  await expect(panel(page).locator('[data-search-item="health"]')).toHaveAttribute('aria-selected', 'true');
+  await input.hover();
+  await panel(page).locator('[data-search-item="health"]').hover();
+  await panel(page).locator('[data-search-edit="health"]').click();
+  await page.getByTestId('record-edit-name').fill('Pension');
+  await page.getByTestId('record-edit-save').click();
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(panel(page)).toBeVisible();
+  await expect(input).toHaveValue('Pension, Pension, ');
+  await page.keyboard.press('Tab');
+  await expect(input).toHaveValue('pension, health');
+  await expect(demo(page).getByTestId('picker-edit-values')).toHaveText('values: pension, health');
+  await expect(demo(page).getByTestId('picker-edit-stats')).toHaveText('commits: 1 · opens: 1');
+});
+
+test('record edit: single-mode rename updates the filter; button face restores focus', async ({ page }) => {
+  await page.goto('/');
+  const single = page.getByTestId('picker-edit-single');
+  const singleInput = single.locator('input');
+  await singleInput.scrollIntoViewIfNeeded();
+  await singleInput.click();
+  await expect(panel(page)).toBeVisible();
+  await singleInput.fill('Health');
+  await expect(panel(page).locator('[data-search-item="health"]')).toBeVisible();
+  await page.keyboard.press('Alt+Enter');
+  await expect(dialog(page)).toBeVisible();
+  await page.getByTestId('record-edit-name').fill('Medical');
+  await page.getByTestId('record-edit-save').click();
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(panel(page)).toBeVisible();
+  await expect(singleInput).toBeFocused();
+  await expect(singleInput).toHaveValue('Medical');
+  await expect(panel(page).locator('[data-search-item="health"]')).toContainText('Medical');
+  await expect(panel(page).locator('[data-search-item="health"]')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(panel(page)).toHaveCount(0);
+  await expect(single.getByTestId('picker-edit-single-status')).toHaveText('single values: health · commits: 0');
+
+  const button = page.getByTestId('picker-edit-button');
+  const trigger = button.locator('[data-search-trigger]');
+  await trigger.click();
+  await expect(panel(page)).toBeVisible();
+  await page.keyboard.press('ArrowDown');
+  await expect(panel(page).locator('.ui-item-highlighted')).toHaveAttribute('data-search-item', 'pension');
+  await page.keyboard.press('F2');
+  await expect(panel(page).locator('[data-search-edit="pension"]')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(trigger).toBeFocused();
+  await expect(panel(page)).toBeVisible();
+  await page.keyboard.press('Alt+Enter');
+  await expect(dialog(page)).toBeVisible();
+  await page.getByTestId('record-edit-cancel').click();
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  await expect(panel(page)).toBeVisible();
+});

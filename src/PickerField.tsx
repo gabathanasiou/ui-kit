@@ -276,12 +276,23 @@ export function PickerField({
   const editSuspendedRef = useRef(false);
   const editRebaseRef = useRef<{
     liveQuery: string;
-    previousLabels: Map<string, string>;
     previousText: string;
+    previousSingleDisplay: string | null;
+    previousSingleQuery: string;
   } | null>(null);
+  /* The last text PickerField itself generated from draft keys (+ optional
+   * live query). While the text still matches, commit uses those keys rather
+   * than re-resolving labels — a renamed/duplicate label can never swap or
+   * drop a stored key. */
+  const derivedTextRef = useRef<string | null>(null);
+  const derivedKeysRef = useRef<string[] | null>(null);
+  const derivedQueryRef = useRef('');
   const [editReconcileTick, setEditReconcileTick] = useState(0);
+  const [editPending, setEditPending] = useState(false);
   const itemsRef = useRef(items);
   itemsRef.current = items;
+  const singleQueryRef = useRef(singleQuery);
+  singleQueryRef.current = singleQuery;
 
   const displayText = useMemo(
     () => formatPickerValues(values, items, resolveBy, display, formatDisplay),
@@ -302,17 +313,31 @@ export function PickerField({
     if (pending) {
       editSuspendedRef.current = true;
       const currentText = textRef.current;
-      const liveQuery = mode === 'multiple' && currentText.trim() && !currentText.trimEnd().endsWith(',')
-        ? lastPickerSegment(currentText)
-        : '';
-      const previousLabels = new Map<string, string>();
-      for (const item of itemsRef.current) previousLabels.set(keyOf(item), item.label);
-      editRebaseRef.current = { liveQuery, previousLabels, previousText: currentText };
+      let liveQuery = '';
+      if (mode === 'multiple' && currentText.trim() && !currentText.trimEnd().endsWith(',')) {
+        const trailing = lastPickerSegment(currentText);
+        // A trailing segment that resolves to a key already in the draft is a
+        // committed value (skipComma opens without a trailing comma), not a
+        // live query. Only genuinely unmatched text is preserved as a query.
+        const trailingKey = resolvePickerSegment(trailing, itemsRef.current, resolveBy);
+        if (!draftRef.current.includes(trailingKey)) liveQuery = trailing;
+      }
+      const previousSingleDisplay = mode === 'single' && draftRef.current[0]
+        ? editingText([draftRef.current[0]])
+        : null;
+      editRebaseRef.current = {
+        liveQuery,
+        previousText: currentText,
+        previousSingleDisplay,
+        previousSingleQuery: mode === 'single' ? singleQueryRef.current : '',
+      };
     } else {
       editSuspendedRef.current = false;
+      setEditPending(false);
       setEditReconcileTick(t => t + 1);
     }
-  }, [mode, keyOf]);
+    if (pending) setEditPending(true);
+  }, [mode, resolveBy, editingText]);
   const itemsLabelSig = useMemo(
     () => items.map(item => `${keyOf(item)}\u0001${item.label}`).join('\u0000'),
     [items, keyOf],
@@ -322,26 +347,35 @@ export function PickerField({
     if (!rebase || editSuspendedRef.current || !open) return;
     if (mode === 'multiple') {
       const keys = orderByCatalogue(draftRef.current, itemKeys);
-      const base = keys.length
-        ? `${keys.map(key => labelOf(key)).join(', ')}${skipComma ? '' : ', '}`
-        : '';
+      const base = keys.length ? editingText(keys) : '';
       const nextText = composeEditedMultiText(base, rebase.liveQuery, skipComma);
       if (nextText !== textRef.current) {
         textRef.current = nextText;
         setText(nextText);
       }
+      if (nextText === textRef.current) {
+        derivedTextRef.current = nextText;
+        derivedKeysRef.current = keys;
+        derivedQueryRef.current = rebase.liveQuery;
+      }
+      if (nextText !== rebase.previousText) editRebaseRef.current = null;
     } else {
       const key = draftRef.current[0];
-      if (key) {
-        const prevLabel = rebase.previousLabels.get(key);
-        const nextLabel = labelOf(key);
-        if (prevLabel !== undefined && textRef.current === prevLabel && nextLabel !== prevLabel) {
-          textRef.current = nextLabel;
-          setText(nextLabel);
+      if (!key || rebase.previousSingleDisplay === null) return;
+      const nextText = editingText([key]);
+      if (textRef.current === rebase.previousSingleDisplay) {
+        if (nextText !== textRef.current) {
+          textRef.current = nextText;
+          setText(nextText);
+          if (rebase.previousSingleQuery.trim()) setSingleQuery(nextText);
+          editRebaseRef.current = null;
         }
+        derivedTextRef.current = nextText;
+        derivedKeysRef.current = [key];
+        derivedQueryRef.current = '';
       }
     }
-  }, [itemsLabelSig, editReconcileTick, open, mode, itemKeys, labelOf, skipComma]);
+  }, [itemsLabelSig, editReconcileTick, open, mode, itemKeys, editingText, skipComma]);
 
   /** Keep the closed field in sync with the committed value. */
   useEffect(() => {
@@ -362,6 +396,9 @@ export function PickerField({
     draftRef.current = [...values];
     setDraft([...values]);
     setText(nextText);
+    derivedTextRef.current = nextText;
+    derivedKeysRef.current = [...values];
+    derivedQueryRef.current = '';
     setSingleQuery(seedQuery);
     setSeedQuery('');
     setOpen(true);
@@ -516,18 +553,42 @@ export function PickerField({
     }
     const currentText = textRef.current;
     const known = new Set(itemKeys);
+    const derivedMatches = derivedTextRef.current === currentText && !!derivedKeysRef.current;
     const next = mode === 'single'
       ? (() => {
+          if (derivedMatches && derivedKeysRef.current) {
+            const key = derivedKeysRef.current[0] ?? '';
+            if (!key) return allowFreeText ? [] : values;
+            if (!allowFreeText && !known.has(key)) return values;
+            return [key];
+          }
           const segment = currentText.trim();
           if (!segment) return allowFreeText ? [] : values;
           const key = resolvePickerSegment(segment, items, resolveBy);
           if (!allowFreeText && !known.has(key)) return values;
           return [key];
         })()
-      : orderByCatalogue(
-          resolveMultiCommit(currentText, items, resolveBy, values, allowFreeText),
-          itemKeys,
-        );
+      : (() => {
+          if (derivedMatches && derivedKeysRef.current) {
+            const keys = [...derivedKeysRef.current];
+            const query = derivedQueryRef.current.trim();
+            if (query) keys.push(resolvePickerSegment(query, items, resolveBy));
+            const deduped = Array.from(new Set(keys.filter(Boolean)));
+            let resolved = orderByCatalogue(deduped, itemKeys);
+            if (!allowFreeText) {
+              const filtered = resolved.filter(key => known.has(key));
+              resolved = filtered.length === 0 && currentText.trim() !== '' && deduped.length > 0 ? [...values] : filtered;
+            }
+            return resolved;
+          }
+          return orderByCatalogue(
+            resolveMultiCommit(currentText, items, resolveBy, values, allowFreeText),
+            itemKeys,
+          );
+        })();
+    derivedTextRef.current = null;
+    derivedKeysRef.current = null;
+    derivedQueryRef.current = '';
     draftRef.current = next;
     setDraft(next);
     setSingleQuery('');
@@ -556,6 +617,9 @@ export function PickerField({
     draftRef.current = [...values];
     setDraft([...values]);
     setText(nextText);
+    derivedTextRef.current = nextText;
+    derivedKeysRef.current = [...values];
+    derivedQueryRef.current = '';
     setSingleQuery('');
     setOpen(false);
     onEscape?.();
@@ -594,6 +658,9 @@ export function PickerField({
     const nextText = editingText(ordered);
     draftRef.current = ordered;
     textRef.current = nextText;
+    derivedTextRef.current = nextText;
+    derivedKeysRef.current = ordered;
+    derivedQueryRef.current = '';
     setDraft(ordered);
     caretEndRef.current = true;
     setText(nextText);
@@ -608,6 +675,9 @@ export function PickerField({
     const nextText = labelOf(key);
     draftRef.current = [key];
     textRef.current = nextText;
+    derivedTextRef.current = nextText;
+    derivedKeysRef.current = [key];
+    derivedQueryRef.current = '';
     setDraft([key]);
     setText(nextText);
     setSingleQuery('');
@@ -659,10 +729,10 @@ export function PickerField({
       onExit?.();
       return;
     }
-    if (editRecord && event.key === 'F2') {
+    if (editRecord && event.key === 'F2' && open) {
       event.preventDefault();
       event.stopPropagation();
-      if (open) searchRef.current?.focusEditHighlighted();
+      searchRef.current?.focusEditHighlighted();
       return;
     }
     if (editRecord && event.key === 'Enter' && event.altKey) {
@@ -703,6 +773,9 @@ export function PickerField({
   const onInputChange = (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     if (editSuspendedRef.current) return;
     editRebaseRef.current = null;
+    derivedTextRef.current = null;
+    derivedKeysRef.current = null;
+    derivedQueryRef.current = '';
     const next = uppercase ? event.target.value.toUpperCase() : event.target.value;
     textRef.current = next;
     setText(next);
@@ -742,7 +815,7 @@ export function PickerField({
   };
 
   const handleEditTabExit = useCallback((shiftKey: boolean) => {
-    const input = inputRef.current;
+    const input = inputRef.current ?? triggerRef.current;
     const neighbors = input ? snapshotFocusNeighbors(input) : { next: [] as HTMLElement[], prev: [] as HTMLElement[] };
     const pickHighlighted = () => {
       if (mode === 'single' && open) {
@@ -852,7 +925,7 @@ export function PickerField({
       expandableGroups={groups.length > 0 && browse === 'accordion'}
       groupExpandMode="single"
       renderItem={renderRow}
-      editRecord={editRecord ? (item) => {
+      editRecord={editRecord && resolveBy === 'id' ? (item) => {
         const original = itemByKey.get(item.id);
         return original ? editRecord(original) : undefined;
       } : undefined}
@@ -932,9 +1005,10 @@ export function PickerField({
             disabled={disabled}
             onClick={readOnly ? undefined : () => (open ? commit() : openPicker())}
             onKeyDown={onTriggerKeyDown}
+            data-search-trigger
             data-state={open ? 'open' : 'closed'}
             aria-haspopup="listbox"
-            aria-expanded={open}
+            aria-expanded={open && !editPending}
             className="w-full justify-between gap-2"
           >
             {display === 'chips' && faceValues.length > 0 ? (

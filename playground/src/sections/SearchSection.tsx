@@ -449,6 +449,10 @@ function RecordEditDemo() {
   ]);
   const [values, setValues] = React.useState<string[]>(['pension']);
   const [commits, setCommits] = React.useState(0);
+  const [skipValues, setSkipValues] = React.useState<string[]>(['health']);
+  const [skipCommits, setSkipCommits] = React.useState(0);
+  const [singleValues, setSingleValues] = React.useState<string[]>(['health']);
+  const [singleCommits, setSingleCommits] = React.useState(0);
   const [openCount, setOpenCount] = React.useState(0);
   const [editor, setEditor] = React.useState<{
     itemId: string;
@@ -496,6 +500,51 @@ function RecordEditDemo() {
       <button type="button" data-testid="picker-edit-next" className="label" style={{ alignSelf: 'flex-start' }}>
         Next field after picker
       </button>
+      <div data-testid="picker-edit-skipcomma">
+        <span className="label">No-comma chip — skipComma opens as raw values</span>
+        <PickerField
+          appearance="chip"
+          mode="multiple"
+          skipComma
+          values={skipValues}
+          onChange={next => { setSkipValues(next); setSkipCommits(c => c + 1); }}
+          items={items}
+          editRecord={editRecord}
+          placeholder="No-comma fringes…"
+          panelWidth={320}
+        />
+        <span className="label" data-testid="picker-edit-skip-status">skip values: {skipValues.join(', ') || '—'} · commits: {skipCommits}</span>
+        <button type="button" data-testid="picker-edit-skip-next" className="label" style={{ alignSelf: 'flex-start' }}>
+          Next field after no-comma picker
+        </button>
+      </div>
+      <div data-testid="picker-edit-single">
+        <span className="label">Single mode — rename updates the live filter</span>
+        <PickerField
+          appearance="chip"
+          mode="single"
+          values={singleValues}
+          onChange={next => { setSingleValues(next); setSingleCommits(c => c + 1); }}
+          items={items}
+          editRecord={editRecord}
+          placeholder="Single fringe…"
+          panelWidth={320}
+        />
+        <span className="label" data-testid="picker-edit-single-status">single values: {singleValues.join(', ') || '—'} · commits: {singleCommits}</span>
+      </div>
+      <div data-testid="picker-edit-button">
+        <span className="label">Button face — focus returns to the trigger</span>
+        <PickerField
+          appearance="button"
+          mode="multiple"
+          values={values}
+          onChange={next => { setValues(next); setCommits(c => c + 1); }}
+          items={items}
+          editRecord={editRecord}
+          placeholder="Button fringes…"
+          panelWidth={320}
+        />
+      </div>
       <span className="label">Standalone SearchMenu — same editRecord contract</span>
       <div data-testid="search-edit-demo" className="w-72">
         <SearchMenu

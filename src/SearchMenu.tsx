@@ -28,6 +28,7 @@ import { useSelection, NO_SELECTION_IDS } from './selection';
 import type { MultipleSelectionProps } from './selection';
 import { SelectionCheck, SelectionFooter } from './SelectionControls';
 import { isImeConfirm } from './ime';
+import { snapshotFocusNeighbors } from './modalFocus';
 
 /**
  * SearchMenu — the shared "deep search" surface (roadmap 172, ui-kit).
@@ -571,20 +572,23 @@ export function SearchMenu({
   const editButtonRefs = useRef(new Map<string, HTMLButtonElement>());
   const editLayerRef = useRef<HTMLDivElement>(null);
   const [editRects, setEditRects] = useState<Record<string, { top: number; left: number; width: number; height: number }>>({});
+  const [editClip, setEditClip] = useState<{ top: number; right: number; bottom: number; left: number } | null>(null);
+  const editableActionForRow = useCallback((row: SearchMenuRow | undefined): { item: SearchMenuItem; action: RecordEditAction } | null => {
+    if (!row || row.kind !== 'item' || row.hidden) return null;
+    const item = row.hit.item;
+    if (!canEditRecordItem(item)) return null;
+    const action = resolveRecordEdit(item, editRecord);
+    return action ? { item, action } : null;
+  }, [editRecord]);
   const editEligibleRows = useMemo(() => {
     if (!editRecord || editingId) return [];
     const out: Array<{ item: SearchMenuItem; rowIndex: number; action: RecordEditAction }> = [];
     rows.forEach((row, index) => {
-      if (row.kind !== 'item' || row.hidden) return;
-      const item = row.hit.item;
-      if (!canEditRecordItem(item)) return;
-      if (multipleActive && !selection.canToggle(item.id)) return;
-      const action = resolveRecordEdit(item, editRecord);
-      if (!action) return;
-      out.push({ item, rowIndex: leadingOffset + index, action });
+      const edit = editableActionForRow(row);
+      if (edit) out.push({ item: edit.item, rowIndex: leadingOffset + index, action: edit.action });
     });
     return out;
-  }, [editRecord, editingId, rows, leadingOffset, multipleActive, selection]);
+  }, [editRecord, editingId, rows, leadingOffset, editableActionForRow]);
   const lanesToShow = useMemo(
     () => (IS_COARSE ? editEligibleRows : editEligibleRows.filter(entry => entry.rowIndex === highlighted)),
     [editEligibleRows, highlighted],
@@ -593,6 +597,27 @@ export function SearchMenu({
     const panel = panelRef.current;
     if (!panel) return;
     const panelRect = panel.getBoundingClientRect();
+    const scroller = panel.querySelector<HTMLElement>('[data-search-scroller]');
+    const scrollerRect = scroller?.getBoundingClientRect() ?? panelRect;
+    // Clip the action layer to the scroll viewport and below any stuck group
+    // header, so coarse lanes never paint over the pinned actions/footer/hint
+    // or over a sticky category header.
+    let clipTop = scrollerRect.top;
+    for (const header of panel.querySelectorAll<HTMLElement>('[data-sticky-header]')) {
+      for (const child of Array.from(header.children) as HTMLElement[]) {
+        const r = child.getBoundingClientRect();
+        if (r.height > 0 && r.top <= scrollerRect.top + 1 && r.bottom > clipTop && r.bottom < scrollerRect.bottom) {
+          clipTop = Math.min(r.bottom, scrollerRect.bottom);
+        }
+      }
+    }
+    const nextClip = {
+      top: Math.round(Math.max(0, clipTop - panelRect.top)),
+      right: Math.round(Math.max(0, panelRect.right - scrollerRect.right)),
+      bottom: Math.round(Math.max(0, panelRect.bottom - scrollerRect.bottom)),
+      left: Math.round(Math.max(0, scrollerRect.left - panelRect.left)),
+    };
+    setEditClip(prev => (JSON.stringify(prev) === JSON.stringify(nextClip) ? prev : nextClip));
     const wanted = new Set(lanesToShow.map(entry => entry.item.id));
     const next: Record<string, { top: number; left: number; width: number; height: number }> = {};
     for (const entry of editEligibleRows) {
@@ -602,19 +627,22 @@ export function SearchMenu({
       const slot = rowEl.querySelector<HTMLElement>('[data-search-edit-slot]');
       const rowRect = rowEl.getBoundingClientRect();
       const rect = slot ? slot.getBoundingClientRect() : null;
-      next[entry.item.id] = rect
-        ? {
-            top: Math.round(rect.top - panelRect.top),
-            left: Math.round(rect.left - panelRect.left),
-            width: Math.round(rect.width),
-            height: Math.round(rect.height),
-          }
-        : {
-            top: Math.round(rowRect.top - panelRect.top + (rowRect.height - editLaneBox) / 2),
-            left: Math.round(rowRect.right - panelRect.left - editLaneBox - 4),
-            width: editLaneBox,
-            height: editLaneBox,
-          };
+      const targetRect = rect ?? {
+        top: rowRect.top + (rowRect.height - editLaneBox) / 2,
+        bottom: rowRect.top + (rowRect.height + editLaneBox) / 2,
+        left: rowRect.right - editLaneBox - 4,
+        width: editLaneBox,
+        height: editLaneBox,
+      };
+      // Rows fully outside the visible scroller (or scrolled under a stuck
+      // header) get no lane; partially visible lanes are clipped by the layer.
+      if (targetRect.bottom <= clipTop || targetRect.top >= scrollerRect.bottom) continue;
+      next[entry.item.id] = {
+        top: Math.round(targetRect.top - panelRect.top),
+        left: Math.round(targetRect.left - panelRect.left),
+        width: Math.round(rect ? targetRect.width : editLaneBox),
+        height: Math.round(rect ? targetRect.height : editLaneBox),
+      };
     }
     setEditRects(prev => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
   }, [editEligibleRows, lanesToShow, editLaneBox]);
@@ -636,29 +664,36 @@ export function SearchMenu({
     };
     scroller.addEventListener('scroll', onScrollOrResize, { passive: true });
     window.addEventListener('resize', onScrollOrResize);
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(onScrollOrResize);
+      observer.observe(scroller);
+      for (const group of panelRef.current?.querySelectorAll<HTMLElement>('[data-search-group-items]') ?? []) {
+        observer.observe(group);
+      }
+    }
     return () => {
       scroller.removeEventListener('scroll', onScrollOrResize);
       window.removeEventListener('resize', onScrollOrResize);
+      observer?.disconnect();
       if (raf) cancelAnimationFrame(raf);
     };
-  }, [open, editingId, editRecord, measureEditLanes]);
-  const focusSearchOrigin = useCallback(() => {
+  }, [open, editingId, editRecord, measureEditLanes, expandedGroups]);
+  const searchOriginField = useCallback((): HTMLElement | null => {
     const anchor = anchorRef?.current ?? rootRef.current;
-    if (!anchor) return;
+    if (!anchor) return null;
     const field = anchor.querySelector<HTMLElement>('[data-search-input], input, textarea, [data-search-trigger]');
-    if (field && field.isConnected && field.getAttribute('tabindex') !== '-1') {
-      field.focus({ preventScroll: true });
-    }
+    return field && field.isConnected && field.getAttribute('tabindex') !== '-1' ? field : null;
   }, [anchorRef]);
+  const focusSearchOrigin = useCallback(() => {
+    searchOriginField()?.focus({ preventScroll: true });
+  }, [searchOriginField]);
   const openRecordEdit = useCallback((itemId: string) => {
     if (editingRef.current) return;
     const row = rows.find(r => r.kind === 'item' && !r.hidden && r.hit.item.id === itemId);
-    if (!row || row.kind !== 'item') return;
-    const item = row.hit.item;
-    if (!canEditRecordItem(item)) return;
-    if (multipleActive && !selection.canToggle(item.id)) return;
-    const action = resolveRecordEdit(item, editRecord);
-    if (!action) return;
+    const edit = editableActionForRow(row);
+    if (!edit) return;
+    const { item, action } = edit;
     // Suspension is synchronous: the host must hold blur/close commits before
     // focus moves into the editor.
     editingRef.current = itemId;
@@ -675,11 +710,18 @@ export function SearchMenu({
       editingRef.current = null;
       setEditingId(null);
       onEditPendingChangeRef.current?.(false);
-      // Restore only if the origin still exists; never steal focus from a
-      // host that deliberately moved it elsewhere while the editor closed.
-      focusSearchOrigin();
+      // Restore only if the origin still exists AND the host has not moved
+      // focus somewhere deliberate (e.g. another field/grid) while closing.
+      const doc = (anchorRef?.current ?? rootRef.current)?.ownerDocument ?? document;
+      const active = doc.activeElement;
+      const activeEl = active instanceof Element ? active : null;
+      const canRestore = !activeEl
+        || activeEl === doc.body
+        || activeEl === doc.documentElement
+        || !!activeEl.closest?.('[role="dialog"], [data-search-panel], [data-search-edit-layer]');
+      if (canRestore) focusSearchOrigin();
     });
-  }, [rows, multipleActive, selection, editRecord, focusSearchOrigin]);
+  }, [rows, editableActionForRow, focusSearchOrigin, anchorRef]);
   const focusEditButton = useCallback((itemId: string) => {
     const button = editButtonRefs.current.get(itemId);
     if (!button || !button.isConnected) return false;
@@ -694,8 +736,14 @@ export function SearchMenu({
       onEditExitTab(shiftKey);
       return;
     }
-    focusSearchOrigin();
-  }, [onEditExitTab, focusSearchOrigin]);
+    const origin = searchOriginField();
+    if (origin) {
+      const neighbors = snapshotFocusNeighbors(origin);
+      const target = shiftKey ? neighbors.prev[0] : neighbors.next[0];
+      if (target) target.focus();
+      else origin.blur();
+    }
+  }, [onEditExitTab, searchOriginField]);
 
   const close = useCallback((restoreFocus = true) => {
     /* A record editor session is not a close/cancel: the picker and its draft
@@ -1036,42 +1084,37 @@ export function SearchMenu({
     setSelection: (ids: string[]) => { selection.reset(ids); },
     editHighlighted: () => {
       if (editingRef.current) return false;
-      const row = highlighted >= 0 ? allRows[highlighted] : undefined;
-      if (!row || row.kind !== 'item' || row.hidden) return false;
-      const item = row.hit.item;
-      if (!canEditRecordItem(item)) return false;
-      if (multipleActive && !selection.canToggle(item.id)) return false;
-      if (!resolveRecordEdit(item, editRecord)) return false;
-      openRecordEdit(item.id);
+      const edit = editableActionForRow(highlighted >= 0 ? allRows[highlighted] : undefined);
+      if (!edit) return false;
+      openRecordEdit(edit.item.id);
       return true;
     },
     focusEditHighlighted: () => {
-      const row = highlighted >= 0 ? allRows[highlighted] : undefined;
-      if (!row || row.kind !== 'item' || row.hidden) return false;
-      if (!resolveRecordEdit(row.hit.item, editRecord)) return false;
-      return focusEditButton(row.hit.item.id);
+      const edit = editableActionForRow(highlighted >= 0 ? allRows[highlighted] : undefined);
+      if (!edit) return false;
+      return focusEditButton(edit.item.id);
     },
     isEditing: () => !!editingRef.current,
-  }), [allRows, highlighted, activate, close, multipleActive, selection, editRecord, openRecordEdit, focusEditButton]);
+  }), [allRows, highlighted, activate, close, editableActionForRow, openRecordEdit, focusEditButton]);
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
     if (editingRef.current) return;
     if (editRecord && event.key === 'F2' && open) {
-      const row = highlighted >= 0 ? allRows[highlighted] : undefined;
-      if (row?.kind === 'item' && !row.hidden && resolveRecordEdit(row.hit.item, editRecord)) {
+      const edit = editableActionForRow(highlighted >= 0 ? allRows[highlighted] : undefined);
+      if (edit) {
         event.preventDefault();
         event.stopPropagation();
-        focusEditButton(row.hit.item.id);
+        focusEditButton(edit.item.id);
         return;
       }
     }
     if (editRecord && event.key === 'Enter' && event.altKey && open) {
       if (isImeConfirm(event)) return;
-      const row = highlighted >= 0 ? allRows[highlighted] : undefined;
-      if (row?.kind === 'item' && !row.hidden && resolveRecordEdit(row.hit.item, editRecord)) {
+      const edit = editableActionForRow(highlighted >= 0 ? allRows[highlighted] : undefined);
+      if (edit) {
         event.preventDefault();
         event.stopPropagation();
-        openRecordEdit(row.hit.item.id);
+        openRecordEdit(edit.item.id);
         return;
       }
     }
@@ -1272,9 +1315,9 @@ export function SearchMenu({
         value={query}
         data-search-input
         role="combobox"
-        aria-expanded={open}
+        aria-expanded={open && !editingId}
         aria-controls={`${menuId}-listbox`}
-        aria-activedescendant={activeOptionId}
+        aria-activedescendant={editingId ? undefined : activeOptionId}
         aria-autocomplete="list"
         aria-keyshortcuts={editRecord ? 'Alt+Enter' : undefined}
         onChange={e => onChange(e.target.value)}
@@ -1299,9 +1342,9 @@ export function SearchMenu({
         value={query}
         data-search-input
         role="combobox"
-        aria-expanded={open}
+        aria-expanded={open && !editingId}
         aria-controls={`${menuId}-listbox`}
-        aria-activedescendant={activeOptionId}
+        aria-activedescendant={editingId ? undefined : activeOptionId}
         aria-autocomplete="list"
         aria-keyshortcuts={editRecord ? 'Alt+Enter' : undefined}
         onChange={e => onChange(e.target.value)}
@@ -1657,6 +1700,9 @@ export function SearchMenu({
       onPointerDown={e => { e.stopPropagation(); reveal.engage(); }}
       onMouseDown={e => e.stopPropagation()}
       onClick={e => e.stopPropagation()}
+      onTransitionEnd={e => {
+        if (e.target instanceof Element && e.target.matches('[data-search-group-items]')) measureEditLanes();
+      }}
       /* A mouse hover lights a row; leaving the list must clear it, or Enter
          (now back in the field) would re-toggle the row under the cursor
          instead of committing the draft. */
@@ -1765,7 +1811,12 @@ export function SearchMenu({
         </div>
       )}
       {editLanesReady && (
-        <div ref={editLayerRef} data-search-edit-layer className="pointer-events-none absolute inset-0 z-10">
+        <div
+          ref={editLayerRef}
+          data-search-edit-layer
+          className="pointer-events-none absolute inset-0 z-10"
+          style={editClip ? { clipPath: `inset(${editClip.top}px ${editClip.right}px ${editClip.bottom}px ${editClip.left}px)` } : undefined}
+        >
           {lanesToShow.map(({ item, action }) => {
             const rect = editRects[item.id];
             if (!rect) return null;

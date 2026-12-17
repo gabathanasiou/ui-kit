@@ -190,14 +190,21 @@ type RecordEdit<T> = (record: T) => { label: string; open: () => Promise<RecordE
   closes or commits. `label` is the full accessible command ("Edit shared
   fringe: Health"); the button has `aria-haspopup="dialog"`.
 - **Eligibility:** real, enabled records only (`disabled`, `tone: 'create'`,
-  `checkable: false` are filtered). Returning `undefined` opts a record out;
-  never put trash or delete in a picker-launched editor.
+  `checkable: false` are filtered; selection `max` does not hide the lane for
+  unchecked rows because editing never changes the draft). Returning `undefined`
+  opts a record out; never put trash or delete in a picker-launched editor.
+  `PickerField` forwards `editRecord` only with stable id keys (`resolveBy="id"`);
+  label-keyed pickers ignore it because renaming a label would change the stored
+  key itself.
 - **Lane:** reserved fixed slot immediately after the name; neutral info glyph
   (never red). Fine pointer reveals on the highlighted row; coarse pointers show
-  persistent lanes for every eligible visible row (larger target). The button is
-  a DOM sibling **outside** `role="listbox"` (listbox options have no
-  interactive descendants), aligned over the slot. Alt+Enter edits the
-  highlighted record; F2 moves focus to its action button; Enter/Space
+  persistent lanes for every eligible row visible in the scroller (scrolled-out
+  rows get no lane; the action layer is clipped to the scroll viewport and
+  below stuck group headers, so it never covers pinned actions/footer/hint).
+  The button is a DOM sibling **outside** `role="listbox"` (listbox options have
+  no interactive descendants), aligned over the slot; with a custom
+  `renderItem` the slot is appended after the custom content. Alt+Enter edits
+  the highlighted record; F2 moves focus to its action button; Enter/Space
   activates; Escape returns to the field; Tab exits like the field. The panel
   shows `Alt+Enter edit · F2 actions` when editing is available.
 - **Suspension:** the kit notifies `onEditPendingChange(true)` synchronously
@@ -206,9 +213,14 @@ type RecordEdit<T> = (record: T) => { label: string; open: () => Promise<RecordE
   every exit (rejection/throw is treated as `unavailable`). Focus returns to
   the originating field if it still exists.
 - **Rename by ID:** PickerField rebases the field text from the latest `items`
-  labels after the editor closes, keeping the draft keys and any unmatched live
-  query segment; a renamed checked record keeps its key, no duplicate is
-  created and no extra commit fires when keys are unchanged.
+  labels (using `formatEditing` when supplied) after the editor closes, keeping
+  the draft keys and any unmatched live query segment (a trailing segment that
+  resolves to an already-drafted key — e.g. `skipComma`'s opening text — is not
+  treated as a query). While the text still matches what PickerField generated
+  from the draft, commit uses the tracked keys rather than re-resolving labels,
+  so a rename to an existing/duplicate label cannot swap or drop keys; no
+  duplicate is created and no extra commit fires when keys are unchanged.
+  Single mode also updates its live filter when the displayed value is renamed.
 - **Coarse gestures:** the lane uses `useCoarseItemTap` (pointerup activation,
   14px drag slop, ghost-click suppression) and never opens on pointerdown.
 - **App ownership:** the app supplies identity, permissions, lock gates, the

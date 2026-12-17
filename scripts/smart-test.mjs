@@ -94,7 +94,7 @@ const RULES = [
   { g: 'src/NumberInput.tsx', s: ['number-input', ...TOUCH] },
   { g: 'src/Tooltip.tsx', s: TOUCH },
   { g: 'src/PickerField.tsx', s: ['searchable-dropdown', 'glide', 'glide-native-cells', ...TOUCH] },
-  { g: 'src/recordEdit.ts', s: SEARCH },
+  { g: 'src/recordEdit.ts', s: ['searchable-dropdown', 'search-menu-morph', 'morph-action-field', 'glide', 'glide-native-cells', ...TOUCH] },
   { g: 'src/coarseItemTap.ts', s: ['dropdown-menu', 'searchable-dropdown', ...TOUCH] },
   { g: 'src/SelectionControls.tsx', s: TOUCH },
   { g: 'src/TabFace.tsx', s: [...TOUCH, 'header-tabs'] },
