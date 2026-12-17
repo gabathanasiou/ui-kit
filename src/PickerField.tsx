@@ -293,6 +293,10 @@ export function PickerField({
   itemsRef.current = items;
   const singleQueryRef = useRef(singleQuery);
   singleQueryRef.current = singleQuery;
+  /* The effective edit gate: label-keyed fields ignore `editRecord` because a
+     label rename changes the stored key itself. Keyboard shortcuts, aria and
+     the forwarded SearchMenu hook all share this one gate. */
+  const editEnabled = !!editRecord && resolveBy === 'id';
 
   const displayText = useMemo(
     () => formatPickerValues(values, items, resolveBy, display, formatDisplay),
@@ -314,13 +318,23 @@ export function PickerField({
       editSuspendedRef.current = true;
       const currentText = textRef.current;
       let liveQuery = '';
-      if (mode === 'multiple' && currentText.trim() && !currentText.trimEnd().endsWith(',')) {
-        const trailing = lastPickerSegment(currentText);
-        // A trailing segment that resolves to a key already in the draft is a
-        // committed value (skipComma opens without a trailing comma), not a
-        // live query. Only genuinely unmatched text is preserved as a query.
-        const trailingKey = resolvePickerSegment(trailing, itemsRef.current, resolveBy);
-        if (!draftRef.current.includes(trailingKey)) liveQuery = trailing;
+      if (mode === 'multiple') {
+        // While the text still matches the generated snapshot (draft keys +
+        // tracked query), that snapshot is the only unambiguous source: a
+        // duplicate label or custom formatEditing text must never be re-parsed
+        // into a spurious live query (e.g. skipComma with the later duplicate
+        // selected — re-resolving its label to the first id would add it on
+        // commit/cancel).
+        if (derivedTextRef.current === currentText && derivedKeysRef.current) {
+          liveQuery = derivedQueryRef.current.trim();
+        } else if (currentText.trim() && !currentText.trimEnd().endsWith(',')) {
+          const trailing = lastPickerSegment(currentText);
+          // A trailing segment that resolves to a key already in the draft is a
+          // committed value (skipComma opens without a trailing comma), not a
+          // live query. Only genuinely unmatched text is preserved as a query.
+          const trailingKey = resolvePickerSegment(trailing, itemsRef.current, resolveBy);
+          if (!draftRef.current.includes(trailingKey)) liveQuery = trailing;
+        }
       }
       const previousSingleDisplay = mode === 'single' && draftRef.current[0]
         ? editingText([draftRef.current[0]])
@@ -729,20 +743,24 @@ export function PickerField({
       onExit?.();
       return;
     }
-    if (editRecord && event.key === 'F2' && open) {
+    if (editEnabled && event.key === 'F2' && open) {
       event.preventDefault();
       event.stopPropagation();
       searchRef.current?.focusEditHighlighted();
       return;
     }
-    if (editRecord && event.key === 'Enter' && event.altKey) {
+    if (editEnabled && event.key === 'Enter' && event.altKey) {
       if (isImeConfirm(event)) {
         event.preventDefault();
         return;
       }
-      if (open && searchRef.current?.editHighlighted()) {
+      if (open) {
+        /* Alt+Enter is the edit shortcut while the edit-enabled panel is open:
+           consume it on a row with no editor too, so it can never fall through
+           to Enter (assign / toggle / create / commit). */
         event.preventDefault();
         event.stopPropagation();
+        searchRef.current?.editHighlighted();
         return;
       }
     }
@@ -773,10 +791,40 @@ export function PickerField({
   const onInputChange = (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     if (editSuspendedRef.current) return;
     editRebaseRef.current = null;
+    const next = uppercase ? event.target.value.toUpperCase() : event.target.value;
+    if (mode === 'multiple') {
+      /* Typing inside the trailing live-query position keeps the tracked
+         draft keys: re-parsing "Pension, Pension, " label-by-label would map
+         both segments to the first Pension and silently drop the second ID.
+         Only when the text through the last comma changed (an edited value
+         segment) do we fall back to re-parsing the text. */
+      const previousText = textRef.current;
+      const previousQuery = derivedQueryRef.current;
+      const previousHasQueryPosition = previousQuery.trim() !== '' || previousText.trimEnd().endsWith(',');
+      const prevComma = previousText.lastIndexOf(',');
+      const nextComma = next.lastIndexOf(',');
+      const queryOnlyEdit = previousHasQueryPosition
+        && prevComma >= 0
+        && prevComma === nextComma
+        && previousText.slice(0, prevComma + 1) === next.slice(0, nextComma + 1);
+      if (queryOnlyEdit && derivedKeysRef.current && derivedTextRef.current === previousText) {
+        const query = lastPickerSegment(next);
+        const keys = derivedKeysRef.current;
+        textRef.current = next;
+        setText(next);
+        derivedTextRef.current = next;
+        derivedQueryRef.current = query;
+        if (!open) {
+          editingRef.current = true;
+          cancelledRef.current = false;
+          setOpen(true);
+        }
+        return;
+      }
+    }
     derivedTextRef.current = null;
     derivedKeysRef.current = null;
     derivedQueryRef.current = '';
-    const next = uppercase ? event.target.value.toUpperCase() : event.target.value;
     textRef.current = next;
     setText(next);
     if (mode === 'single') setSingleQuery(next);
@@ -847,7 +895,7 @@ export function PickerField({
     target?.focus();
   }, [mode, open, onTabExit, commit, onExit]);
 
-  const renderRow = useCallback((item: SearchMenuItem, state: { checked: boolean; disabled: boolean; editSlot?: React.ReactNode }) => {
+  const renderRow = useCallback((item: SearchMenuItem, state: { checked: boolean; disabled: boolean }) => {
     const original = itemByKey.get(item.id);
     if (!original) {
       /* Synthetic create row (the typed value the catalogue does not know). */
@@ -865,15 +913,11 @@ export function PickerField({
     return (
       <>
         {renderItem ? (
-          <>
-            {renderItem(original, state.checked)}
-            {state.editSlot}
-          </>
+          <>{renderItem(original, state.checked)}</>
         ) : (
           <>
             {original.icon && <span className="shrink-0 [&>svg]:h-3.5 [&>svg]:w-3.5">{original.icon}</span>}
             <span className="flex-1 truncate">{original.label}</span>
-            {state.editSlot}
             {rowBadge && <span className="shrink-0 text-[10px] text-[color:var(--ui-text-faint)]">{rowBadge}</span>}
             {trailing?.(original)}
           </>
@@ -925,9 +969,9 @@ export function PickerField({
       expandableGroups={groups.length > 0 && browse === 'accordion'}
       groupExpandMode="single"
       renderItem={renderRow}
-      editRecord={editRecord && resolveBy === 'id' ? (item) => {
+      editRecord={editEnabled ? (item) => {
         const original = itemByKey.get(item.id);
-        return original ? editRecord(original) : undefined;
+        return original ? editRecord!(original) : undefined;
       } : undefined}
       onEditPendingChange={handleEditPendingChange}
       onEditExitTab={handleEditTabExit}
@@ -964,7 +1008,7 @@ export function PickerField({
     onKeyDown,
     autoComplete: 'off',
     spellCheck: false,
-    ...(editRecord ? { 'aria-keyshortcuts': 'Alt+Enter F2' } : {}),
+    ...(editEnabled ? { 'aria-keyshortcuts': 'Alt+Enter F2' } : {}),
   };
 
   const chipPadY = coarsePx(5, 7, scale);

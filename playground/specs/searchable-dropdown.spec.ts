@@ -1481,6 +1481,15 @@ test('record edit: draft preserved, rename by ID, shortcuts and focus return', a
   await expect(panel(page)).toBeVisible();
   await expect(input).toBeFocused();
 
+  // A rejected editor promise is treated as unavailable: no stuck suspension.
+  await overtimeRow.hover();
+  await panel(page).locator('[data-search-edit="overtime"]').click();
+  await page.getByTestId('record-edit-reject').click();
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(panel(page)).toBeVisible();
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue('Pension, Health, ');
+
   // Rename a CHECKED record: the key stays the same, no duplicate, no extra commit.
   await healthRow.hover();
   await panel(page).locator('[data-search-edit="health"]').click();
@@ -1503,7 +1512,7 @@ test('record edit: draft preserved, rename by ID, shortcuts and focus return', a
   await expect(panel(page)).toHaveCount(0);
   await expect(demo(page).getByTestId('picker-edit-next')).toBeFocused();
   await expect(demo(page).getByTestId('picker-edit-values')).toHaveText('values: pension, health');
-  await expect(demo(page).getByTestId('picker-edit-stats')).toHaveText('commits: 1 · opens: 4');
+  await expect(demo(page).getByTestId('picker-edit-stats')).toHaveText('commits: 1 · opens: 5');
   await expect(picker(page).locator('input')).toHaveValue('pension, health');
   await expect(picker(page)).toContainText('Pension, Medical');
 
@@ -1528,6 +1537,15 @@ test('record edit: draft preserved, rename by ID, shortcuts and focus return', a
   await expect(input).toBeFocused();
   await expect(panel(page).locator('[data-search-item="pension"]')).toContainText('Retirement');
   await expect(panel(page).locator('[data-search-item="pension"]')).toHaveAttribute('aria-selected', 'true');
+  await expect(input).toHaveValue('Retirement, Medical, ');
+  await expect(input).toHaveAttribute('aria-keyshortcuts', 'Alt+Enter F2');
+
+  // Alt+Enter on a row with no editor is consumed, never falls through to assign.
+  await highlightWithArrows(page, 'noeditor');
+  await page.keyboard.press('Alt+Enter');
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(panel(page)).toBeVisible();
+  await expect(panel(page).locator('[data-search-item="noeditor"]')).toHaveAttribute('aria-selected', 'false');
   await expect(input).toHaveValue('Retirement, Medical, ');
 });
 
@@ -1560,6 +1578,14 @@ test('standalone SearchMenu edit: Alt+Enter/F2 and live query preservation', asy
   await input.fill('');
   await expect(panel(page).locator('[data-search-item="health"]')).toContainText('Medical');
   await expect(panel(page).locator('[data-search-item="health"]')).toBeVisible();
+
+  // Alt+Enter on a record without an editor is consumed for the open
+  // edit-enabled panel (no fall-through to select/close).
+  await highlightWithArrows(page, 'noeditor');
+  await page.keyboard.press('Alt+Enter');
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(panel(page)).toBeVisible();
+  await expect(input).toHaveValue('');
 });
 
 test('coarse pointers show persistent edit lanes and tap opens once', async ({ page }) => {
@@ -1633,10 +1659,125 @@ test('record edit: duplicate-label rename preserves both checked keys', async ({
   await expect(dialog(page)).toHaveCount(0);
   await expect(panel(page)).toBeVisible();
   await expect(input).toHaveValue('Pension, Pension, ');
+  // Continuing to type a query after the duplicate rename must keep both
+  // tracked IDs: re-parsing the two identical labels would resolve both to
+  // `pension` and silently drop `health`.
+  await page.keyboard.type('Over');
+  await expect(panel(page).locator('[data-search-item="overtime"]')).toBeVisible();
+  await panel(page).locator('[data-search-item="overtime"]').click();
+  await expect(panel(page).locator('[data-search-item="health"]')).toHaveAttribute('aria-selected', 'true');
+  await expect(input).toHaveValue('Pension, Pension, Overtime, ');
   await page.keyboard.press('Tab');
-  await expect(input).toHaveValue('pension, health');
-  await expect(demo(page).getByTestId('picker-edit-values')).toHaveText('values: pension, health');
+  await expect(input).toHaveValue('pension, health, overtime');
+  await expect(demo(page).getByTestId('picker-edit-values')).toHaveText('values: pension, health, overtime');
   await expect(demo(page).getByTestId('picker-edit-stats')).toHaveText('commits: 1 · opens: 1');
+});
+
+test('record edit: skipComma duplicate-label later-only selection stays intact on cancel', async ({ page }) => {
+  await page.goto('/');
+  const skip = page.getByTestId('picker-edit-skipcomma');
+  const input = skip.locator('input');
+  await input.scrollIntoViewIfNeeded();
+  await input.click();
+  await expect(panel(page)).toBeVisible();
+  await expect(input).toHaveValue('Health');
+  await highlightWithArrows(page, 'health');
+  await page.keyboard.press('Alt+Enter');
+  await page.getByTestId('record-edit-name').fill('Pension');
+  await page.getByTestId('record-edit-save').click();
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(input).toHaveValue('Pension');
+
+  // Both rows now share the label; only the later id (`health`) is committed.
+  // Open its editor and cancel: the opening text must not re-resolve to the
+  // first `pension` id as a spurious live query.
+  await highlightWithArrows(page, 'health');
+  await page.keyboard.press('Alt+Enter');
+  await expect(dialog(page)).toBeVisible();
+  await page.getByTestId('record-edit-cancel').click();
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(panel(page)).toBeVisible();
+  await expect(input).toHaveValue('Pension');
+  await page.keyboard.press('Tab');
+  await expect(input).toHaveValue('health');
+  await expect(skip.getByTestId('picker-edit-skip-status')).toHaveText('skip values: health · commits: 0');
+});
+
+test('record edit: max keeps hover/edit access while disabledIds never get lanes', async ({ page }) => {
+  await page.goto('/');
+  const limit = page.getByTestId('search-edit-limit');
+  const input = limit.locator('input');
+  await input.scrollIntoViewIfNeeded();
+  await input.click();
+  await expect(panel(page)).toBeVisible();
+  await expect(limit.getByTestId('search-edit-limit-status')).toHaveText('limit values: pension');
+  const healthRow = panel(page).locator('[data-search-item="health"]');
+  const overtimeRow = panel(page).locator('[data-search-item="overtime"]');
+  // disabledIds is explicit disablement: the row is inert and dimmed even
+  // though the item itself does not carry `disabled`.
+  await expect(healthRow).toHaveClass(/pointer-events-none/);
+  if (test.info().project.name === 'ipad') {
+    await expect(panel(page).locator('[data-search-edit="pension"]')).toBeVisible();
+    await expect(panel(page).locator('[data-search-edit="overtime"]')).toBeVisible();
+    await expect(panel(page).locator('[data-search-edit="health"]')).toHaveCount(0);
+    await overtimeRow.tap({ force: true });
+    await expect(limit.getByTestId('search-edit-limit-status')).toHaveText('limit values: pension');
+    await expect(overtimeRow).toHaveAttribute('aria-selected', 'false');
+    await expect(overtimeRow).toHaveAttribute('aria-disabled', 'true');
+    await panel(page).locator('[data-search-edit="overtime"]').tap();
+    await expect(dialog(page)).toBeVisible();
+    await page.getByTestId('record-edit-cancel').tap();
+    await expect(dialog(page)).toHaveCount(0);
+    await expect(panel(page)).toBeVisible();
+    await expect(input).toBeFocused();
+  } else {
+    // At max an unchecked row stays hoverable (no pointer-events-none) so the
+    // fine-pointer edit lane can be revealed; assignment is still guarded.
+    await expect(overtimeRow).not.toHaveClass(/pointer-events-none/);
+    await overtimeRow.hover();
+    await expect(overtimeRow).toHaveClass(/ui-item-highlighted/);
+    await expect(panel(page).locator('[data-search-edit="overtime"]')).toBeVisible();
+    await overtimeRow.click({ force: true });
+    await expect(limit.getByTestId('search-edit-limit-status')).toHaveText('limit values: pension');
+    await expect(overtimeRow).toHaveAttribute('aria-selected', 'false');
+    await expect(overtimeRow).toHaveAttribute('aria-disabled', 'true');
+    await panel(page).locator('[data-search-edit="overtime"]').click();
+    await expect(dialog(page)).toBeVisible();
+    await page.getByTestId('record-edit-cancel').click();
+    await expect(dialog(page)).toHaveCount(0);
+    await expect(panel(page)).toBeVisible();
+    await expect(input).toBeFocused();
+    // Keyboard-highlighting the disabledIds row never shows an edit lane.
+    await highlightWithArrows(page, 'health');
+    await expect(panel(page).locator('[data-search-edit="health"]')).toHaveCount(0);
+  }
+});
+
+test('record edit: expandable SearchMenu returns focus to the expanded field', async ({ page }) => {
+  await page.goto('/');
+  const expandable = page.getByTestId('search-edit-expandable');
+  const trigger = expandable.locator('[data-search-trigger]');
+  await trigger.scrollIntoViewIfNeeded();
+  await trigger.click();
+  await expect(panel(page)).toBeVisible();
+  const input = expandable.locator('[data-search-input]');
+  await expect(input).toBeFocused();
+  await highlightWithArrows(page, 'pension');
+  await page.keyboard.press('Alt+Enter');
+  await expect(dialog(page)).toBeVisible();
+  await page.getByTestId('record-edit-cancel').click();
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(panel(page)).toBeVisible();
+  await expect(input).toBeFocused();
+  await page.keyboard.press('F2');
+  await expect(panel(page).locator('[data-search-edit="pension"]')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(input).toBeFocused();
+  await expect(panel(page)).toBeVisible();
+  await page.keyboard.press('F2');
+  await expect(panel(page).locator('[data-search-edit="pension"]')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByTestId('search-edit-after')).toBeFocused();
 });
 
 test('record edit: single-mode rename updates the filter; button face restores focus', async ({ page }) => {

@@ -188,9 +188,10 @@ export interface SearchMenuProps {
   /** Expandable mode: replace the collapsed trigger button. */
   renderTrigger?: (ctx: { open: boolean; expanded: boolean; toggle: () => void }) => React.ReactNode;
   /** Custom record row content — replaces the default icon/label/detail face.
-   *  The row chrome, selection check and disabled state stay. Render
-   *  `state.editSlot` immediately after the name to align the opt-in edit lane. */
-  renderItem?: (item: SearchMenuItem, state: { checked: boolean; disabled: boolean; editSlot?: React.ReactNode }) => React.ReactNode;
+   *  The row chrome, selection check and disabled state stay. The opt-in edit
+   *  lane slot is appended automatically after the custom content (never render
+   *  an action glyph yourself). */
+  renderItem?: (item: SearchMenuItem, state: { checked: boolean; disabled: boolean }) => React.ReactNode;
   /** Opt-in record editor hook (roadmap 449): return an action only for a
    *  real record with a dedicated editor. The row still selects/toggles; the
    *  action lane opens the editor without selecting, closing or committing.
@@ -573,13 +574,24 @@ export function SearchMenu({
   const editLayerRef = useRef<HTMLDivElement>(null);
   const [editRects, setEditRects] = useState<Record<string, { top: number; left: number; width: number; height: number }>>({});
   const [editClip, setEditClip] = useState<{ top: number; right: number; bottom: number; left: number } | null>(null);
+  /* Explicit disablement (item.disabled folded by pickers + `disabledIds`) is
+     separate from assignment capacity (`max`): a disabled record is dimmed,
+     inert and never gets an edit lane; an unselected row at capacity stays
+     hoverable (so its fine-pointer edit lane can appear) while assignment is
+     guarded by `selection.canToggle`. */
+  const externallyDisabledIds = useMemo(
+    () => new Set(multiple?.disabledIds ?? []),
+    [multiple?.disabledIds],
+  );
+  const isRowExplicitlyDisabled = useCallback((item: SearchMenuItem): boolean =>
+    !!item.disabled || (multipleActive && externallyDisabledIds.has(item.id)), [multipleActive, externallyDisabledIds]);
   const editableActionForRow = useCallback((row: SearchMenuRow | undefined): { item: SearchMenuItem; action: RecordEditAction } | null => {
     if (!row || row.kind !== 'item' || row.hidden) return null;
     const item = row.hit.item;
-    if (!canEditRecordItem(item)) return null;
+    if (!canEditRecordItem(item) || isRowExplicitlyDisabled(item)) return null;
     const action = resolveRecordEdit(item, editRecord);
     return action ? { item, action } : null;
-  }, [editRecord]);
+  }, [editRecord, isRowExplicitlyDisabled]);
   const editEligibleRows = useMemo(() => {
     if (!editRecord || editingId) return [];
     const out: Array<{ item: SearchMenuItem; rowIndex: number; action: RecordEditAction }> = [];
@@ -682,8 +694,20 @@ export function SearchMenu({
   const searchOriginField = useCallback((): HTMLElement | null => {
     const anchor = anchorRef?.current ?? rootRef.current;
     if (!anchor) return null;
-    const field = anchor.querySelector<HTMLElement>('[data-search-input], input, textarea, [data-search-trigger]');
-    return field && field.isConnected && field.getAttribute('tabindex') !== '-1' ? field : null;
+    const candidates: HTMLElement[] = [];
+    if (inputRef.current) candidates.push(inputRef.current);
+    candidates.push(...Array.from(anchor.querySelectorAll<HTMLElement>('[data-search-input], input, textarea, [data-search-trigger]')));
+    for (const field of candidates) {
+      if (!field.isConnected || field.getAttribute('tabindex') === '-1') continue;
+      if (field.closest('[inert], [hidden], [aria-hidden="true"]')) continue;
+      const view = field.ownerDocument.defaultView;
+      if (view) {
+        const cs = view.getComputedStyle(field);
+        if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+      }
+      return field;
+    }
+    return null;
   }, [anchorRef]);
   const focusSearchOrigin = useCallback(() => {
     searchOriginField()?.focus({ preventScroll: true });
@@ -1100,23 +1124,22 @@ export function SearchMenu({
   const onKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
     if (editingRef.current) return;
     if (editRecord && event.key === 'F2' && open) {
+      if (isImeConfirm(event)) return;
+      event.preventDefault();
+      event.stopPropagation();
       const edit = editableActionForRow(highlighted >= 0 ? allRows[highlighted] : undefined);
-      if (edit) {
-        event.preventDefault();
-        event.stopPropagation();
-        focusEditButton(edit.item.id);
-        return;
-      }
+      if (edit) focusEditButton(edit.item.id);
+      return;
     }
     if (editRecord && event.key === 'Enter' && event.altKey && open) {
       if (isImeConfirm(event)) return;
+      /* The edit shortcut is consumed even on a row without an editor, so it
+         can never fall through to Enter (select / toggle / create / commit). */
+      event.preventDefault();
+      event.stopPropagation();
       const edit = editableActionForRow(highlighted >= 0 ? allRows[highlighted] : undefined);
-      if (edit) {
-        event.preventDefault();
-        event.stopPropagation();
-        openRecordEdit(edit.item.id);
-        return;
-      }
+      if (edit) openRecordEdit(edit.item.id);
+      return;
     }
     if (multipleActive && (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'a') {
       event.preventDefault();
@@ -1319,7 +1342,7 @@ export function SearchMenu({
         aria-controls={`${menuId}-listbox`}
         aria-activedescendant={editingId ? undefined : activeOptionId}
         aria-autocomplete="list"
-        aria-keyshortcuts={editRecord ? 'Alt+Enter' : undefined}
+        aria-keyshortcuts={editRecord ? 'Alt+Enter F2' : undefined}
         onChange={e => onChange(e.target.value)}
         onFocus={() => { if (openOnFocus) openPanel(); }}
         onClick={() => { if (openOnFocus) openPanel(); }}
@@ -1346,7 +1369,7 @@ export function SearchMenu({
         aria-controls={`${menuId}-listbox`}
         aria-activedescendant={editingId ? undefined : activeOptionId}
         aria-autocomplete="list"
-        aria-keyshortcuts={editRecord ? 'Alt+Enter' : undefined}
+        aria-keyshortcuts={editRecord ? 'Alt+Enter F2' : undefined}
         onChange={e => onChange(e.target.value)}
         onFocus={() => { if (openOnFocus && expanded) openPanel(); }}
         onClick={() => { if (openOnFocus && expanded) openPanel(); }}
@@ -1436,9 +1459,11 @@ export function SearchMenu({
     const active = highlighted === rowIndex;
     const singleSelected = !multipleActive && selectedId !== undefined && row.hit.item.id === selectedId;
     const checked = multipleActive ? selection.isSelected(row.hit.item.id) : singleSelected;
-    /* At `max`, unchecked rows are disabled (checked rows stay clickable to
-       uncheck) — the shared selection contract. */
-    const rowDisabled = !!row.hit.item.disabled || (multipleActive && !selection.canToggle(row.hit.item.id));
+    /* Explicit disablement keeps the row inert and dimmed. `max` only blocks
+       ADDING the unchecked row: it stays hoverable/highlightable (so the edit
+       lane can be revealed with a mouse) while activate guards the toggle. */
+    const rowDisabled = isRowExplicitlyDisabled(row.hit.item);
+    const assignmentBlocked = multipleActive && !selection.canToggle(row.hit.item.id);
     /* Create rows wear the emerald add-new face (inline styles so the row's
        hover/highlight tokens cannot paint over them). */
     const toneStyle = row.hit.item.tone === 'create'
@@ -1446,7 +1471,7 @@ export function SearchMenu({
         ? { background: active ? '#d1fae5' : '#ecfdf5', color: active ? '#065f46' : '#047857' }
         : { background: active ? 'rgba(6, 95, 70, 0.7)' : 'rgba(6, 78, 59, 0.4)', color: active ? '#d1fae5' : '#6ee7b7' })
       : undefined;
-    const showEditLane = !!editRecord && row.hit.item.tone !== 'create' && row.hit.item.checkable !== false;
+    const showEditLane = !!editRecord && row.hit.item.tone !== 'create' && row.hit.item.checkable !== false && !rowDisabled;
     const editSlot = showEditLane ? (
       <span
         data-search-edit-slot
@@ -1462,6 +1487,7 @@ export function SearchMenu({
         role="option"
         id={`${menuId}-opt-${rowIndex}`}
         aria-selected={checked}
+        aria-disabled={assignmentBlocked ? true : undefined}
         tabIndex={-1}
         data-search-item={row.hit.item.id}
         data-search-row={rowIndex}
@@ -1470,15 +1496,18 @@ export function SearchMenu({
         onMouseEnter={() => setHighlighted(rowIndex, 'pointer')}
         onClick={() => activate(row)}
         style={{ ...itemSize, ...(indented ? accordionIndent : null), ...row.hit.item.rowStyle, ...toneStyle }}
-        className={`w-full text-left rounded flex items-center gap-2 outline-none cursor-pointer select-none ${d.itemDefault} ${row.hit.item.rowClassName ?? ''} ${singleSelected ? 'ui-item-selected' : ''} ${active ? 'ui-item-highlighted' : ''} ${rowDisabled ? 'opacity-30 pointer-events-none' : ''}`}
+        className={`w-full text-left rounded flex items-center gap-2 outline-none cursor-pointer select-none ${d.itemDefault} ${row.hit.item.rowClassName ?? ''} ${singleSelected ? 'ui-item-selected' : ''} ${active ? 'ui-item-highlighted' : ''} ${rowDisabled ? 'opacity-30 pointer-events-none' : assignmentBlocked ? 'opacity-50' : ''}`}
       >
         {multipleActive && row.hit.item.checkable !== false && (
-          <SelectionCheck checked={checked} disabled={rowDisabled} indicator={multiple?.indicator} />
+          <SelectionCheck checked={checked} disabled={rowDisabled || assignmentBlocked} indicator={multiple?.indicator} />
         )}
         {renderItemProp ? (
-          <span className="flex min-w-0 flex-1 items-center gap-2">
-            {renderItemProp(row.hit.item, { checked, disabled: rowDisabled, editSlot })}
-          </span>
+          <>
+            <span className="flex min-w-0 flex-1 items-center gap-2">
+              {renderItemProp(row.hit.item, { checked, disabled: rowDisabled })}
+            </span>
+            {editSlot}
+          </>
         ) : (
           <>
             {row.hit.item.icon && <span className={`${d.icon} shrink-0`}>{row.hit.item.icon}</span>}

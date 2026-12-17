@@ -122,12 +122,13 @@ const SPEC_CAP = 21;
 //       166 = 165 + the coloured-cell selection pixel regression in glide.spec.ts:
 //       a tinted cell keeps its hue under the low-alpha wash while role surfaces
 //       and default-bg cells keep the opaque accentLight tint, light + dark.)
-// 177 = 171 + roadmap 449: PickerField/SearchMenu opt-in record edit (draft +
+// 180 = 171 + roadmap 449: PickerField/SearchMenu opt-in record edit (draft +
 //       rename-by-ID + shortcuts/focus; standalone live query; coarse persistent
 //       lanes + tap arbitration; skipComma/duplicate-label key preservation;
-//       single-mode filter rebase; button-face focus return) — browser-only
-//       gesture/suspension wiring.
-const TEST_CAP = 177;
+//       single-mode filter rebase; button-face focus return; later-only
+//       duplicate skipComma cancel; max hover/edit vs explicit disabledIds;
+//       expandable focus return) — browser-only gesture/suspension wiring.
+const TEST_CAP = 180;
 
 const specFiles = readdirSync(SPECS_DIR).filter(f => f.endsWith('.spec.ts')).sort();
 

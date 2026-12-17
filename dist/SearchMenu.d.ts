@@ -165,12 +165,12 @@ export interface SearchMenuProps {
         toggle: () => void;
     }) => React.ReactNode;
     /** Custom record row content — replaces the default icon/label/detail face.
-     *  The row chrome, selection check and disabled state stay. Render
-     *  `state.editSlot` immediately after the name to align the opt-in edit lane. */
+     *  The row chrome, selection check and disabled state stay. The opt-in edit
+     *  lane slot is appended automatically after the custom content (never render
+     *  an action glyph yourself). */
     renderItem?: (item: SearchMenuItem, state: {
         checked: boolean;
         disabled: boolean;
-        editSlot?: React.ReactNode;
     }) => React.ReactNode;
     /** Opt-in record editor hook (roadmap 449): return an action only for a
      *  real record with a dedicated editor. The row still selects/toggles; the

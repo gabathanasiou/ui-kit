@@ -189,10 +189,13 @@ type RecordEdit<T> = (record: T) => { label: string; open: () => Promise<RecordE
 - **The row still assigns/toggles.** Opening the editor never selects, toggles,
   closes or commits. `label` is the full accessible command ("Edit shared
   fringe: Health"); the button has `aria-haspopup="dialog"`.
-- **Eligibility:** real, enabled records only (`disabled`, `tone: 'create'`,
-  `checkable: false` are filtered; selection `max` does not hide the lane for
-  unchecked rows because editing never changes the draft). Returning `undefined`
-  opts a record out; never put trash or delete in a picker-launched editor.
+- **Eligibility:** real, enabled records only (`disabled`, `disabledIds`,
+  `tone: 'create'`, `checkable: false` are filtered — an explicitly disabled
+  record is inert and never gets a lane). Selection `max` is assignment
+  capacity, not disablement: an unchecked row at `max` stays hoverable (its
+  toggle is guarded, with `aria-disabled`) so its fine-pointer edit lane still
+  reveals, because editing never changes the draft. Returning `undefined` opts
+  a record out; never put trash or delete in a picker-launched editor.
   `PickerField` forwards `editRecord` only with stable id keys (`resolveBy="id"`);
   label-keyed pickers ignore it because renaming a label would change the stored
   key itself.
@@ -203,24 +206,30 @@ type RecordEdit<T> = (record: T) => { label: string; open: () => Promise<RecordE
   below stuck group headers, so it never covers pinned actions/footer/hint).
   The button is a DOM sibling **outside** `role="listbox"` (listbox options have
   no interactive descendants), aligned over the slot; with a custom
-  `renderItem` the slot is appended after the custom content. Alt+Enter edits
-  the highlighted record; F2 moves focus to its action button; Enter/Space
-  activates; Escape returns to the field; Tab exits like the field. The panel
-  shows `Alt+Enter edit · F2 actions` when editing is available.
+  `renderItem` the slot is appended automatically after the custom content
+  (renderers never place an action glyph themselves). Alt+Enter edits the
+  highlighted record — while the edit-enabled panel is open the shortcut is
+  consumed even on a row without an editor, so it never falls through to Enter;
+  F2 moves focus to its action button; Enter/Space activates; Escape returns to
+  the field; Tab exits like the field. The panel shows
+  `Alt+Enter edit · F2 actions` when editing is available.
 - **Suspension:** the kit notifies `onEditPendingChange(true)` synchronously
   before calling `open()`; PickerField holds its blur/close/commit paths and
   hides/inerts the panel while the editor is open. `open()` must resolve on
   every exit (rejection/throw is treated as `unavailable`). Focus returns to
-  the originating field if it still exists.
+  the originating field if it still exists (preferring the expanded input of an
+  expandable SearchMenu over its inert trigger).
 - **Rename by ID:** PickerField rebases the field text from the latest `items`
   labels (using `formatEditing` when supplied) after the editor closes, keeping
   the draft keys and any unmatched live query segment (a trailing segment that
   resolves to an already-drafted key — e.g. `skipComma`'s opening text — is not
   treated as a query). While the text still matches what PickerField generated
-  from the draft, commit uses the tracked keys rather than re-resolving labels,
-  so a rename to an existing/duplicate label cannot swap or drop keys; no
-  duplicate is created and no extra commit fires when keys are unchanged.
-  Single mode also updates its live filter when the displayed value is renamed.
+  from the draft — including while typing a trailing query — commit and rebase
+  use the tracked keys rather than re-resolving labels, so a rename to an
+  existing/duplicate label cannot swap or drop keys, and a duplicate-label
+  `skipComma` cancel cannot add an unchecked id; no duplicate is created and no
+  extra commit fires when keys are unchanged. Single mode also updates its live
+  filter when the displayed value is renamed.
 - **Coarse gestures:** the lane uses `useCoarseItemTap` (pointerup activation,
   14px drag slop, ghost-click suppression) and never opens on pointerdown.
 - **App ownership:** the app supplies identity, permissions, lock gates, the

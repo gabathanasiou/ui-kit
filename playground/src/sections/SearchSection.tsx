@@ -446,6 +446,7 @@ function RecordEditDemo() {
     { id: 'health', label: 'Health' },
     { id: 'overtime', label: 'Overtime' },
     { id: 'locked', label: 'Locked', disabled: true },
+    { id: 'noeditor', label: 'No editor' },
   ]);
   const [values, setValues] = React.useState<string[]>(['pension']);
   const [commits, setCommits] = React.useState(0);
@@ -453,20 +454,22 @@ function RecordEditDemo() {
   const [skipCommits, setSkipCommits] = React.useState(0);
   const [singleValues, setSingleValues] = React.useState<string[]>(['health']);
   const [singleCommits, setSingleCommits] = React.useState(0);
+  const [limitValues, setLimitValues] = React.useState<string[]>(['pension']);
   const [openCount, setOpenCount] = React.useState(0);
   const [editor, setEditor] = React.useState<{
     itemId: string;
     name: string;
     resolve: (outcome: RecordEditOutcome) => void;
+    reject: (reason?: unknown) => void;
   } | null>(null);
 
   const editRecord = useCallback<RecordEdit<PickerItem>>((item) => {
-    if (item.id === 'locked') return undefined;
+    if (item.id === 'locked' || item.id === 'noeditor') return undefined;
     return {
       label: `Edit shared fringe: ${item.label}`,
-      open: () => new Promise<RecordEditOutcome>((resolve) => {
+      open: () => new Promise<RecordEditOutcome>((resolve, reject) => {
         setOpenCount(n => n + 1);
-        setEditor({ itemId: item.id, name: item.label, resolve });
+        setEditor({ itemId: item.id, name: item.label, resolve, reject });
       }),
     };
   }, []);
@@ -556,6 +559,41 @@ function RecordEditDemo() {
           onSelect={() => {}}
         />
       </div>
+      <span className="label">Multi SearchMenu — max capacity keeps hover/edit; disabledIds never gets lanes</span>
+      <div data-testid="search-edit-limit" className="w-72">
+        <SearchMenu
+          mode="inline"
+          items={items.filter(item => !item.disabled).map(item => ({ id: item.id, label: item.label }))}
+          browseAll
+          placeholder="Limited search…"
+          editRecord={editRecord}
+          onSelect={() => {}}
+          multiple={{
+            selectedIds: limitValues,
+            mode: 'live',
+            onDraftChange: next => setLimitValues(next),
+            onCommit: () => {},
+            max: 1,
+            disabledIds: ['health'],
+          }}
+        />
+        <span className="label" data-testid="search-edit-limit-status">limit values: {limitValues.join(', ') || '—'}</span>
+      </div>
+      <span className="label">Expandable SearchMenu — edit and focus return on the expanded field</span>
+      <div data-testid="search-edit-expandable" className="w-72">
+        <SearchMenu
+          mode="expandable"
+          items={items.filter(item => !item.disabled && item.id !== 'noeditor').map(item => ({ id: item.id, label: item.label }))}
+          browseAll
+          triggerLabel="Expand search"
+          placeholder="Expandable search…"
+          editRecord={editRecord}
+          onSelect={() => {}}
+        />
+        <button type="button" data-testid="search-edit-after" className="label" style={{ alignSelf: 'flex-start' }}>
+          After expandable search
+        </button>
+      </div>
       {editor && (
         <div
           role="dialog"
@@ -582,6 +620,18 @@ function RecordEditDemo() {
               <button type="button" data-testid="record-edit-save" onClick={() => finish('saved')}>Save</button>
               <button type="button" data-testid="record-edit-cancel" onClick={() => finish('cancelled')}>Cancel</button>
               <button type="button" data-testid="record-edit-fail" onClick={() => finish('unavailable')}>Unavailable</button>
+              <button
+                type="button"
+                data-testid="record-edit-reject"
+                onClick={() => {
+                  if (!editor) return;
+                  const reject = editor.reject;
+                  setEditor(null);
+                  reject(new Error('editor failed'));
+                }}
+              >
+                Reject
+              </button>
             </div>
           </div>
         </div>
