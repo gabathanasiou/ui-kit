@@ -455,6 +455,12 @@ function RecordEditDemo() {
   const [singleValues, setSingleValues] = React.useState<string[]>(['health']);
   const [singleCommits, setSingleCommits] = React.useState(0);
   const [limitValues, setLimitValues] = React.useState<string[]>(['pension']);
+  const [typedMaxValues, setTypedMaxValues] = React.useState<string[]>(['pension']);
+  const [typedMaxCommits, setTypedMaxCommits] = React.useState(0);
+  const [typedDisabledValues, setTypedDisabledValues] = React.useState<string[]>(['pension']);
+  const [typedDisabledCommits, setTypedDisabledCommits] = React.useState(0);
+  const [searchSinglePick, setSearchSinglePick] = React.useState('—');
+  const [searchMultiSelected, setSearchMultiSelected] = React.useState<string[]>([]);
   const [openCount, setOpenCount] = React.useState(0);
   const [editor, setEditor] = React.useState<{
     itemId: string;
@@ -593,6 +599,74 @@ function RecordEditDemo() {
         <button type="button" data-testid="search-edit-after" className="label" style={{ alignSelf: 'flex-start' }}>
           After expandable search
         </button>
+      </div>
+      <span className="label">Typed additions — max and disabledIds guard Tab and blur</span>
+      <div data-testid="picker-typed-max">
+        <PickerField
+          appearance="chip"
+          mode="multiple"
+          values={typedMaxValues}
+          onChange={next => { setTypedMaxValues(next); setTypedMaxCommits(c => c + 1); }}
+          items={items.filter(item => !item.disabled)}
+          max={1}
+          allowFreeText={false}
+          placeholder="Max one…"
+          panelWidth={320}
+        />
+        <span className="label" data-testid="picker-typed-max-status">values: {typedMaxValues.join(', ') || '—'} · commits: {typedMaxCommits}</span>
+        <button type="button" data-testid="picker-typed-max-after" className="label" style={{ alignSelf: 'flex-start' }}>
+          After max picker
+        </button>
+      </div>
+      <div data-testid="picker-typed-disabled">
+        <PickerField
+          appearance="chip"
+          mode="multiple"
+          values={typedDisabledValues}
+          onChange={next => { setTypedDisabledValues(next); setTypedDisabledCommits(c => c + 1); }}
+          items={items.filter(item => !item.disabled)}
+          disabledIds={['health']}
+          placeholder="Disabled typed…"
+          panelWidth={320}
+        />
+        <span className="label" data-testid="picker-typed-disabled-status">values: {typedDisabledValues.join(', ') || '—'} · commits: {typedDisabledCommits}</span>
+      </div>
+      <span className="label">Standalone SearchMenu — item.disabled blocks Enter and select-all</span>
+      <div data-testid="search-disabled-item" className="w-72">
+        <SearchMenu
+          mode="inline"
+          items={[
+            { id: 'pension', label: 'Pension' },
+            { id: 'health', label: 'Health', disabled: true },
+            { id: 'overtime', label: 'Overtime' },
+          ]}
+          browseAll
+          placeholder="Disabled item search…"
+          onSelect={item => setSearchSinglePick(item.id)}
+        />
+        <span className="label" data-testid="search-disabled-item-status">single pick: {searchSinglePick}</span>
+      </div>
+      <div data-testid="search-disabled-multi" className="w-72">
+        <SearchMenu
+          mode="inline"
+          items={[
+            { id: 'pension', label: 'Pension', group: 'team' },
+            { id: 'health', label: 'Health', group: 'team', disabled: true },
+            { id: 'overtime', label: 'Overtime', group: 'team' },
+          ]}
+          groups={[{ key: 'team', label: 'Team' }]}
+          expandableGroups
+          browseExpanded
+          multiple={{
+            selectedIds: searchMultiSelected,
+            mode: 'live',
+            onDraftChange: next => setSearchMultiSelected(next),
+            onCommit: () => {},
+          }}
+          placeholder="Disabled group search…"
+          onSelect={() => {}}
+        />
+        <span className="label" data-testid="search-disabled-multi-status">selected: {searchMultiSelected.join(', ') || '—'}</span>
       </div>
       {editor && (
         <div

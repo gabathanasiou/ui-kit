@@ -7,6 +7,7 @@ import {
   pickerItemKey,
   pickerItemLabel,
   pickerSegments,
+  reconcileMultiEdit,
   resolvePickerSegment,
   resolvePickerText,
   resolveMultiCommit,
@@ -134,5 +135,42 @@ describe('formatPickerValues', () => {
 
   it('a custom formatter wins', () => {
     expect(formatPickerValues(['1', '2'], CAST, 'id', 'names', (values) => `${values.length} cast`)).toBe('2 cast');
+  });
+});
+
+describe('reconcileMultiEdit', () => {
+  const DUP = [
+    { id: 'pension', label: 'Pension' },
+    { id: 'health', label: 'Pension' },
+    { id: 'overtime', label: 'Overtime' },
+  ];
+  const resolve = (segment: string) => resolvePickerSegment(segment, DUP);
+
+  it('keeps unchanged duplicate ids while typing, committing or removing separators', () => {
+    const base = 'Pension, Pension, ';
+    expect(reconcileMultiEdit('Pension, Pension, Overtime', base, ['pension', 'health'], resolve))
+      .toEqual({ keys: ['pension', 'health'], query: 'Overtime', usable: true });
+    expect(reconcileMultiEdit('Pension, Pension, Overtime,', base, ['pension', 'health'], resolve))
+      .toEqual({ keys: ['pension', 'health', 'overtime'], query: '', usable: true });
+    expect(reconcileMultiEdit('Pension, Pension', base, ['pension', 'health'], resolve))
+      .toEqual({ keys: ['pension', 'health'], query: '', usable: true });
+  });
+
+  it('maps unchanged segments by index even when a neighbour is edited', () => {
+    const base = 'Pension, Pension, ';
+    expect(reconcileMultiEdit('XPension, Pension, ', base, ['pension', 'health'], resolve))
+      .toEqual({ keys: ['XPension', 'health'], query: '', usable: true });
+    // Once the last segment text changes it is the live query, not that id.
+    expect(reconcileMultiEdit('Pension, Pensions', base, ['pension', 'health'], resolve))
+      .toEqual({ keys: ['pension'], query: 'Pensions', usable: true });
+  });
+
+  it('handles the skipComma opening shape and rejects non-list formatters', () => {
+    expect(reconcileMultiEdit('Pension, ', 'Pension', ['health'], resolve))
+      .toEqual({ keys: ['health'], query: '', usable: true });
+    expect(reconcileMultiEdit('Pension, Over', 'Pension', ['health'], resolve))
+      .toEqual({ keys: ['health'], query: 'Over', usable: true });
+    expect(reconcileMultiEdit('2 selected', '2 selected', ['pension', 'health'], resolve))
+      .toEqual({ keys: [], query: '2 selected', usable: false });
   });
 });

@@ -532,13 +532,21 @@ export function SearchMenu({
       .map(hit => hit.item.id);
   }, [items, groups, query, allItemIds]);
   const visibleIdSet = useMemo(() => new Set(visibleItemIds), [visibleItemIds]);
+  /* Explicitly disabled records (`item.disabled` and standalone
+     `multiple.disabledIds`) are one forbidden set for selection, bulk
+     actions and typed additions — independent of assignment capacity `max`. */
+  const selectionDisabledIds = useMemo(() => {
+    const ids = new Set(multiple?.disabledIds ?? []);
+    for (const item of items) if (item.disabled) ids.add(item.id);
+    return Array.from(ids);
+  }, [items, multiple?.disabledIds]);
   const selection = useSelection({
     mode: multiple?.mode ?? 'draft',
     selectedIds: multiple?.selectedIds ?? NO_SELECTION_IDS,
     itemIds: allItemIds,
     visibleIds: visibleItemIds,
     max: multiple?.max,
-    disabledIds: multiple?.disabledIds,
+    disabledIds: selectionDisabledIds,
     indicator: multiple?.indicator,
     onCommit: multiple?.onCommit,
     onDraftChange: multiple?.onDraftChange,
@@ -994,6 +1002,9 @@ export function SearchMenu({
 
   const activate = useCallback((row: SearchMenuRow) => {
     if (editingRef.current) return;
+    /* Explicitly disabled records are inert for pointer AND keyboard
+       activation (single or multi) — never select, toggle or create. */
+    if (row.kind === 'item' && isRowExplicitlyDisabled(row.hit.item)) return;
     if (row.kind === 'item') lastActivatedRef.current = row.hit.item.id;
     else if (row.kind === 'group' || row.kind === 'action') lastActivatedRef.current = null;
     if (row.kind === 'group') {
@@ -1055,7 +1066,7 @@ export function SearchMenu({
       if (action) action.onClick(query);
       if (closeOnSelect) close();
     }
-  }, [close, closeOnSelect, emptyActions, footerActions, groupsActionable, items, leadingActions, multiple, multipleActive, navigateRows, onSelect, onSelectGroup, query, selection, setHighlighted, toggleGroup, visibleIdSet]);
+  }, [close, closeOnSelect, emptyActions, footerActions, groupsActionable, isRowExplicitlyDisabled, items, leadingActions, multiple, multipleActive, navigateRows, onSelect, onSelectGroup, query, selection, setHighlighted, toggleGroup, visibleIdSet]);
 
   const moveHighlight = (dir: 1 | -1) => {
     if (navigateRows.length === 0) return;
@@ -1487,7 +1498,7 @@ export function SearchMenu({
         role="option"
         id={`${menuId}-opt-${rowIndex}`}
         aria-selected={checked}
-        aria-disabled={assignmentBlocked ? true : undefined}
+        aria-disabled={rowDisabled || assignmentBlocked ? true : undefined}
         tabIndex={-1}
         data-search-item={row.hit.item.id}
         data-search-row={rowIndex}

@@ -14,6 +14,7 @@ import {
   pickerCommittedKeys,
   pickerItemKey,
   pickerItemLabel,
+  reconcileMultiEdit,
   resolvePickerSegment,
   resolveMultiCommit,
   unknownPickerValues,
@@ -298,6 +299,44 @@ export function PickerField({
      the forwarded SearchMenu hook all share this one gate. */
   const editEnabled = !!editRecord && resolveBy === 'id';
 
+  /* Selection limits for values derived from TYPED text (not row taps, which
+     the shared selection model already guards): an addition that is disabled
+     or past `max` is dropped while already-selected values are preserved. */
+  const unavailableSelectionKeys = useMemo(() => new Set<string>([
+    ...(disabledIds ?? []),
+    ...items.filter(item => item.disabled).map(item => keyOf(item)),
+  ]), [disabledIds, items, keyOf]);
+  const filterSelectionLimits = useCallback((candidates: readonly string[], existing: readonly string[]): string[] => {
+    const existingSet = new Set(existing);
+    const unique: string[] = [];
+    const seen = new Set<string>();
+    for (const key of candidates) {
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      unique.push(key);
+    }
+    let remaining = max === undefined ? Infinity : Math.max(0, max - unique.filter(key => existingSet.has(key)).length);
+    const out: string[] = [];
+    for (const key of unique) {
+      if (existingSet.has(key)) {
+        out.push(key);
+        continue;
+      }
+      if (unavailableSelectionKeys.has(key)) continue;
+      if (remaining <= 0) continue;
+      remaining -= 1;
+      out.push(key);
+    }
+    return out;
+  }, [max, unavailableSelectionKeys]);
+  const isTypedSingleKeyAllowed = useCallback((key: string): boolean => {
+    if (!key) return false;
+    if (values.includes(key)) return true;
+    if (unavailableSelectionKeys.has(key)) return false;
+    if (max !== undefined && values.length >= max) return false;
+    return true;
+  }, [values, unavailableSelectionKeys, max]);
+
   const displayText = useMemo(
     () => formatPickerValues(values, items, resolveBy, display, formatDisplay),
     [values, items, resolveBy, display, formatDisplay],
@@ -574,30 +613,40 @@ export function PickerField({
             const key = derivedKeysRef.current[0] ?? '';
             if (!key) return allowFreeText ? [] : values;
             if (!allowFreeText && !known.has(key)) return values;
+            if (!isTypedSingleKeyAllowed(key)) return values;
             return [key];
           }
           const segment = currentText.trim();
           if (!segment) return allowFreeText ? [] : values;
           const key = resolvePickerSegment(segment, items, resolveBy);
           if (!allowFreeText && !known.has(key)) return values;
+          if (!isTypedSingleKeyAllowed(key)) return values;
           return [key];
         })()
       : (() => {
           if (derivedMatches && derivedKeysRef.current) {
-            const keys = [...derivedKeysRef.current];
+            const tracked = derivedKeysRef.current;
+            const keys = [...tracked];
             const query = derivedQueryRef.current.trim();
-            if (query) keys.push(resolvePickerSegment(query, items, resolveBy));
+            if (query) {
+              const added = resolvePickerSegment(query, items, resolveBy);
+              if (added) keys.push(added);
+            }
             const deduped = Array.from(new Set(keys.filter(Boolean)));
             let resolved = orderByCatalogue(deduped, itemKeys);
             if (!allowFreeText) {
               const filtered = resolved.filter(key => known.has(key));
-              resolved = filtered.length === 0 && currentText.trim() !== '' && deduped.length > 0 ? [...values] : filtered;
+              if (filtered.length === 0 && currentText.trim() !== '' && deduped.length > 0) return [...values];
+              resolved = filtered;
             }
-            return resolved;
+            return filterSelectionLimits(resolved, tracked);
           }
-          return orderByCatalogue(
-            resolveMultiCommit(currentText, items, resolveBy, values, allowFreeText),
-            itemKeys,
+          return filterSelectionLimits(
+            orderByCatalogue(
+              resolveMultiCommit(currentText, items, resolveBy, values, allowFreeText),
+              itemKeys,
+            ),
+            values,
           );
         })();
     derivedTextRef.current = null;
@@ -609,7 +658,7 @@ export function PickerField({
     setOpen(false);
     commitValues(next);
     if (exit && !suppressExitRef.current) onExit?.();
-  }, [readOnly, disabled, mode, items, resolveBy, itemKeys, allowFreeText, values, commitValues, onExit, appearance]);
+  }, [readOnly, disabled, mode, items, resolveBy, itemKeys, allowFreeText, values, commitValues, onExit, appearance, filterSelectionLimits, isTypedSingleKeyAllowed]);
 
   /* Outside clicks close through SearchMenu's controlled-open callback — that
      is the COMMIT edge for a value field (the panel can close before the
@@ -792,32 +841,33 @@ export function PickerField({
     if (editSuspendedRef.current) return;
     editRebaseRef.current = null;
     const next = uppercase ? event.target.value.toUpperCase() : event.target.value;
-    if (mode === 'multiple') {
-      /* Typing inside the trailing live-query position keeps the tracked
-         draft keys: re-parsing "Pension, Pension, " label-by-label would map
-         both segments to the first Pension and silently drop the second ID.
-         Only when the text through the last comma changed (an edited value
-         segment) do we fall back to re-parsing the text. */
-      const previousText = textRef.current;
-      const previousQuery = derivedQueryRef.current;
-      const previousHasQueryPosition = previousQuery.trim() !== '' || previousText.trimEnd().endsWith(',');
-      const prevComma = previousText.lastIndexOf(',');
-      const nextComma = next.lastIndexOf(',');
-      const queryOnlyEdit = previousHasQueryPosition
-        && prevComma >= 0
-        && prevComma === nextComma
-        && previousText.slice(0, prevComma + 1) === next.slice(0, nextComma + 1);
-      if (queryOnlyEdit && derivedKeysRef.current && derivedTextRef.current === previousText) {
-        const query = lastPickerSegment(next);
-        const keys = derivedKeysRef.current;
+    const previousText = textRef.current;
+    if (mode === 'multiple' && derivedKeysRef.current && derivedTextRef.current === previousText) {
+      /* Reconcile the edited text against the last generated draft text:
+         unchanged segments keep their tracked ID (duplicate labels never swap
+         or drop an assignment); typing a trailing query preserves its keys; a
+         comma promotes the query; removing the trailing separator keeps the
+         last ID until its text changes. */
+      const previousKeys = derivedKeysRef.current;
+      const baseRaw = editingText(previousKeys);
+      const baseText = uppercase ? baseRaw.toUpperCase() : baseRaw;
+      const reconciled = reconcileMultiEdit(next, baseText, previousKeys, segment => resolvePickerSegment(segment, items, resolveBy));
+      if (reconciled.usable) {
+        const nextKeys = filterSelectionLimits(reconciled.keys, previousKeys);
         textRef.current = next;
         setText(next);
         derivedTextRef.current = next;
-        derivedQueryRef.current = query;
+        derivedKeysRef.current = nextKeys;
+        derivedQueryRef.current = reconciled.query;
         if (!open) {
           editingRef.current = true;
           cancelledRef.current = false;
           setOpen(true);
+        }
+        if (!sameSelection(nextKeys, draftRef.current)) {
+          draftRef.current = nextKeys;
+          setDraft(nextKeys);
+          searchRef.current?.setSelection(nextKeys);
         }
         return;
       }
@@ -841,7 +891,10 @@ export function PickerField({
       /* EntityDropdown parity: the text IS the value, so deleting a segment
          unchecks its row LIVE (and a later toggle can't resurrect it). The
          live query (last segment without a trailing comma) is not a value. */
-      const committed = orderByCatalogue(pickerCommittedKeys(next, items, resolveBy), itemKeys);
+      const committed = filterSelectionLimits(
+        orderByCatalogue(pickerCommittedKeys(next, items, resolveBy), itemKeys),
+        values,
+      );
       draftRef.current = committed;
       setDraft(committed);
       searchRef.current?.setSelection(committed);

@@ -58,6 +58,23 @@ export declare function resolveMultiCommit(text: string, items: readonly PickerI
  *  a trailing comma commits the last segment; otherwise it is the query.
  *  `GEORGE, MARY, ` → both; `GEORGE, MAR` → GEORGE only. */
 export declare function pickerCommittedKeys(text: string, items: readonly PickerItem[], resolveBy?: PickerResolveBy): string[];
+export interface ReconciledMultiEdit {
+    /** Draft keys mapped segment-by-segment (unchanged generated segments keep
+     *  their original key, so duplicate labels never swap or drop an id). */
+    keys: string[];
+    /** Trailing live-query text (a changed/added final segment without a
+     *  trailing comma); never a committed value until a comma promotes it. */
+    query: string;
+    /** False when the generated base text does not map one segment per key
+     *  (e.g. a custom `formatEditing` that is not a comma list). */
+    usable: boolean;
+}
+/** Reconcile an edited multi-select field text against the last text the
+ *  field generated from tracked keys. Each comma-separated segment that still
+ *  matches the generated base at its index keeps its original key; a changed
+ *  final segment without a trailing comma becomes the live query; a comma
+ *  promotes that query into a committed key. */
+export declare function reconcileMultiEdit(nextText: string, baseText: string, previousKeys: readonly string[], resolve: (segment: string) => string): ReconciledMultiEdit;
 /** True when the typed segment names an existing record — the create row is
  *  hidden then. An empty query "matches" (nothing to create). */
 export declare function hasPickerMatch(segment: string, items: readonly PickerItem[], resolveBy?: PickerResolveBy): boolean;

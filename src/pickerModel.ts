@@ -120,6 +120,61 @@ export function pickerCommittedKeys(text: string, items: readonly PickerItem[], 
   return out;
 }
 
+export interface ReconciledMultiEdit {
+  /** Draft keys mapped segment-by-segment (unchanged generated segments keep
+   *  their original key, so duplicate labels never swap or drop an id). */
+  keys: string[];
+  /** Trailing live-query text (a changed/added final segment without a
+   *  trailing comma); never a committed value until a comma promotes it. */
+  query: string;
+  /** False when the generated base text does not map one segment per key
+   *  (e.g. a custom `formatEditing` that is not a comma list). */
+  usable: boolean;
+}
+
+/** Reconcile an edited multi-select field text against the last text the
+ *  field generated from tracked keys. Each comma-separated segment that still
+ *  matches the generated base at its index keeps its original key; a changed
+ *  final segment without a trailing comma becomes the live query; a comma
+ *  promotes that query into a committed key. */
+export function reconcileMultiEdit(
+  nextText: string,
+  baseText: string,
+  previousKeys: readonly string[],
+  resolve: (segment: string) => string,
+): ReconciledMultiEdit {
+  const baseSegments = baseText.split(',').map(segment => segment.trim());
+  const baseNonEmpty = baseSegments.filter(Boolean);
+  if (baseNonEmpty.length !== previousKeys.length) {
+    return { keys: [], query: lastPickerSegment(nextText), usable: false };
+  }
+  const rawSegments = nextText.split(',').map(segment => segment.trim());
+  const endsWithComma = nextText.trimEnd().endsWith(',');
+  let lastNonEmpty = -1;
+  for (let i = 0; i < rawSegments.length; i += 1) {
+    if (rawSegments[i]) lastNonEmpty = i;
+  }
+  const keys: string[] = [];
+  const seen = new Set<string>();
+  let query = '';
+  for (let i = 0; i < rawSegments.length; i += 1) {
+    const segment = rawSegments[i];
+    if (!segment) continue;
+    const isFinalLive = i === lastNonEmpty && !endsWithComma;
+    const unchanged = i < baseSegments.length && baseSegments[i] === segment && i < previousKeys.length;
+    if (isFinalLive && !unchanged) {
+      query = segment;
+      continue;
+    }
+    const key = unchanged ? previousKeys[i] : resolve(segment);
+    if (key && !seen.has(key)) {
+      seen.add(key);
+      keys.push(key);
+    }
+  }
+  return { keys, query, usable: true };
+}
+
 /** True when the typed segment names an existing record — the create row is
  *  hidden then. An empty query "matches" (nothing to create). */
 export function hasPickerMatch(segment: string, items: readonly PickerItem[], resolveBy: PickerResolveBy = 'id'): boolean {

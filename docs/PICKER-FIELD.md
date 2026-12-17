@@ -191,11 +191,14 @@ type RecordEdit<T> = (record: T) => { label: string; open: () => Promise<RecordE
   fringe: Health"); the button has `aria-haspopup="dialog"`.
 - **Eligibility:** real, enabled records only (`disabled`, `disabledIds`,
   `tone: 'create'`, `checkable: false` are filtered — an explicitly disabled
-  record is inert and never gets a lane). Selection `max` is assignment
-  capacity, not disablement: an unchecked row at `max` stays hoverable (its
-  toggle is guarded, with `aria-disabled`) so its fine-pointer edit lane still
-  reveals, because editing never changes the draft. Returning `undefined` opts
-  a record out; never put trash or delete in a picker-launched editor.
+  record is inert for pointer, keyboard Enter and group select-all, and never
+  gets a lane). Selection `max` is assignment capacity, not disablement: an
+  unchecked row at `max` stays hoverable (its toggle is guarded, with
+  `aria-disabled`) so its fine-pointer edit lane still reveals, because editing
+  never changes the draft. Typed additions apply the same `max`/`disabledIds`
+  rules before commit (on Tab/blur and comma promotion) while preserving keys
+  already selected. Returning `undefined` opts a record out; never put trash or
+  delete in a picker-launched editor.
   `PickerField` forwards `editRecord` only with stable id keys (`resolveBy="id"`);
   label-keyed pickers ignore it because renaming a label would change the stored
   key itself.
@@ -224,12 +227,16 @@ type RecordEdit<T> = (record: T) => { label: string; open: () => Promise<RecordE
   the draft keys and any unmatched live query segment (a trailing segment that
   resolves to an already-drafted key — e.g. `skipComma`'s opening text — is not
   treated as a query). While the text still matches what PickerField generated
-  from the draft — including while typing a trailing query — commit and rebase
-  use the tracked keys rather than re-resolving labels, so a rename to an
-  existing/duplicate label cannot swap or drop keys, and a duplicate-label
-  `skipComma` cancel cannot add an unchecked id; no duplicate is created and no
-  extra commit fires when keys are unchanged. Single mode also updates its live
-  filter when the displayed value is renamed.
+  from the draft, edits are reconciled segment-by-segment against that
+  generated text: unchanged segments keep their tracked IDs (through trailing
+  query typing, a typed comma promoting the query, deleting a trailing
+  separator, and edits to an earlier segment), a changed final segment without
+  a trailing comma stays the live query, and commit/rebase use the tracked keys
+  rather than re-resolving labels — so a rename to an existing/duplicate label
+  cannot swap or drop keys, and a duplicate-label `skipComma` cancel cannot add
+  an unchecked id; no duplicate is created and no extra commit fires when keys
+  are unchanged. Single mode also updates its live filter when the displayed
+  value is renamed.
 - **Coarse gestures:** the lane uses `useCoarseItemTap` (pointerup activation,
   14px drag slop, ghost-click suppression) and never opens on pointerdown.
 - **App ownership:** the app supplies identity, permissions, lock gates, the

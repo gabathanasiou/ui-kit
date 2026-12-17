@@ -1673,6 +1673,152 @@ test('record edit: duplicate-label rename preserves both checked keys', async ({
   await expect(demo(page).getByTestId('picker-edit-stats')).toHaveText('commits: 1 · opens: 1');
 });
 
+test('record edit: typed comma, separator removal and earlier edits keep duplicate ids', async ({ page }) => {
+  // Typed comma promotes the query without dropping the other duplicate.
+  let input = await openPicker(page);
+  await panel(page).locator('[data-search-item="health"]').click();
+  await input.hover();
+  await panel(page).locator('[data-search-item="health"]').hover();
+  await panel(page).locator('[data-search-edit="health"]').click();
+  await page.getByTestId('record-edit-name').fill('Pension');
+  await page.getByTestId('record-edit-save').click();
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(input).toHaveValue('Pension, Pension, ');
+  await page.keyboard.type('Overtime,');
+  await expect(input).toHaveValue('Pension, Pension, Overtime,');
+  await page.keyboard.press('Tab');
+  await expect(demo(page).getByTestId('picker-edit-values')).toHaveText('values: pension, health, overtime');
+  await expect(demo(page).getByTestId('picker-edit-stats')).toHaveText('commits: 1 · opens: 1');
+
+  // Removing the trailing separator keeps the tracked duplicate ids.
+  input = await openPicker(page);
+  await panel(page).locator('[data-search-item="health"]').click();
+  await input.hover();
+  await panel(page).locator('[data-search-item="health"]').hover();
+  await panel(page).locator('[data-search-edit="health"]').click();
+  await page.getByTestId('record-edit-name').fill('Pension');
+  await page.getByTestId('record-edit-save').click();
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(input).toHaveValue('Pension, Pension, ');
+  await page.keyboard.press('Backspace');
+  await page.keyboard.press('Backspace');
+  await expect(input).toHaveValue('Pension, Pension');
+  await page.keyboard.press('Tab');
+  await expect(demo(page).getByTestId('picker-edit-values')).toHaveText('values: pension, health');
+  await expect(demo(page).getByTestId('picker-edit-stats')).toHaveText('commits: 1 · opens: 1');
+
+  // Editing an earlier segment keeps the unchanged later duplicate's id.
+  input = await openPicker(page);
+  await panel(page).locator('[data-search-item="health"]').click();
+  await input.hover();
+  await panel(page).locator('[data-search-item="health"]').hover();
+  await panel(page).locator('[data-search-edit="health"]').click();
+  await page.getByTestId('record-edit-name').fill('Pension');
+  await page.getByTestId('record-edit-save').click();
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(input).toHaveValue('Pension, Pension, ');
+  await input.evaluate(el => {
+    const inputEl = el as HTMLInputElement;
+    inputEl.focus();
+    inputEl.setSelectionRange(0, 0);
+  });
+  await page.keyboard.type('X');
+  await expect(input).toHaveValue('XPension, Pension, ');
+  await page.keyboard.press('Tab');
+  await expect(demo(page).getByTestId('picker-edit-values')).toHaveText('values: health, XPension');
+  await expect(demo(page).getByTestId('picker-edit-stats')).toHaveText('commits: 1 · opens: 1');
+});
+
+test('record edit: skipComma duplicate later-only survives a new delimiter and pick', async ({ page }) => {
+  await page.goto('/');
+  const skip = page.getByTestId('picker-edit-skipcomma');
+  const input = skip.locator('input');
+  await input.scrollIntoViewIfNeeded();
+  await input.click();
+  await expect(panel(page)).toBeVisible();
+  await highlightWithArrows(page, 'health');
+  await page.keyboard.press('Alt+Enter');
+  await page.getByTestId('record-edit-name').fill('Pension');
+  await page.getByTestId('record-edit-save').click();
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(input).toHaveValue('Pension');
+  await page.keyboard.type(', ');
+  await expect(input).toHaveValue('Pension, ');
+  await page.keyboard.type('Over');
+  await expect(panel(page).locator('[data-search-item="overtime"]')).toBeVisible();
+  await panel(page).locator('[data-search-item="overtime"]').click();
+  await page.keyboard.press('Tab');
+  await expect(input).toHaveValue('health, overtime');
+  await expect(skip.getByTestId('picker-edit-skip-status')).toHaveText('skip values: health, overtime · commits: 1');
+});
+
+test('typed additions respect max and disabledIds on Tab and blur', async ({ page }) => {
+  await page.goto('/');
+  const maxDemo = page.getByTestId('picker-typed-max');
+  const maxInput = maxDemo.locator('input');
+  await maxInput.scrollIntoViewIfNeeded();
+  await maxInput.click();
+  await expect(panel(page)).toBeVisible();
+  await expect(maxInput).toHaveValue('Pension, ');
+  await page.keyboard.type('Health');
+  await expect(maxInput).toHaveValue('Pension, Health');
+  await page.keyboard.press('Tab');
+  // Native WebKit Tab advances to the next text input (opening its picker);
+  // blur it so this assertion isolates the max commit.
+  await page.evaluate(() => {
+    const el = document.activeElement;
+    if (el instanceof HTMLElement) el.blur();
+  });
+  await expect(panel(page)).toHaveCount(0);
+  await expect(maxInput).toHaveValue('pension');
+  await expect(maxDemo.getByTestId('picker-typed-max-status')).toHaveText('values: pension · commits: 0');
+
+  // Same rejection on blur.
+  await maxInput.click();
+  await expect(panel(page)).toBeVisible();
+  await page.keyboard.type('Health');
+  await maxDemo.getByTestId('picker-typed-max-after').click();
+  await expect(panel(page)).toHaveCount(0);
+  await expect(maxDemo.getByTestId('picker-typed-max-status')).toHaveText('values: pension · commits: 0');
+
+  // `disabledIds` blocks a typed addition even when under `max`.
+  const disabledDemo = page.getByTestId('picker-typed-disabled');
+  const disabledInput = disabledDemo.locator('input');
+  await disabledInput.scrollIntoViewIfNeeded();
+  await disabledInput.click();
+  await expect(panel(page)).toBeVisible();
+  await expect(disabledInput).toHaveValue('Pension, ');
+  await page.keyboard.type('Health');
+  await page.keyboard.press('Tab');
+  await expect(disabledInput).toHaveValue('pension');
+  await expect(disabledDemo.getByTestId('picker-typed-disabled-status')).toHaveText('values: pension · commits: 0');
+});
+
+test('standalone SearchMenu: item.disabled blocks Enter and group select-all', async ({ page }) => {
+  await page.goto('/');
+  const single = page.getByTestId('search-disabled-item');
+  const singleInput = single.locator('[data-search-input]');
+  await singleInput.scrollIntoViewIfNeeded();
+  await singleInput.click();
+  await expect(panel(page)).toBeVisible();
+  await expect(panel(page).locator('[data-search-item="health"]')).toHaveAttribute('aria-disabled', 'true');
+  await highlightWithArrows(page, 'health');
+  await page.keyboard.press('Enter');
+  await expect(single.getByTestId('search-disabled-item-status')).toHaveText('single pick: —');
+  await expect(panel(page)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(panel(page)).toHaveCount(0);
+
+  const multi = page.getByTestId('search-disabled-multi');
+  const multiInput = multi.locator('[data-search-input]');
+  await multiInput.scrollIntoViewIfNeeded();
+  await multiInput.click();
+  await expect(panel(page)).toBeVisible();
+  await expect(panel(page).locator('[data-search-item="health"]')).toHaveAttribute('aria-disabled', 'true');
+  await panel(page).getByRole('button', { name: 'Select all Team' }).click();
+  await expect(multi.getByTestId('search-disabled-multi-status')).toHaveText('selected: pension, overtime');
+});
+
 test('record edit: skipComma duplicate-label later-only selection stays intact on cancel', async ({ page }) => {
   await page.goto('/');
   const skip = page.getByTestId('picker-edit-skipcomma');
