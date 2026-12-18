@@ -61,7 +61,7 @@ per-column hint on the trailing add row.
 | `deselectOnBlur` | `false` | Drop the selection when focus leaves the sheet; the overlay editor counts as inside. |
 | `hoverMode` | `cell` | Decorative hover policy: `none` \| `cell` \| `row` (`DEFAULT_GLIDE_HOVER_MODE = 'cell'`; `row`/`none` are opt-ins). Off removes hover paint only — focus, click, tooltips and touch keep working. |
 | `stickyRowAncestors(topRow, totalRows)` | — | Ordered sticky ancestor row indexes pinned under the column headers (fork patch 15): capped to half the body height, hit-tests/focuses/actions the real rows, mirrors focus/range outlines + dead-end bump, exposes `data-glide-sticky-rows`. |
-| `stickyRowPush(pinnedRow, topRow, totalRows)` | — | Sibling push-out lookup for sticky ancestors (RM-472): return the next sibling row index that pushes `pinnedRow` up as it reaches the band (clamped bottom, earlier pinned rows clip over it, visible-slice hit testing falls through to body rows); omit/null keeps it pinned. |
+| `stickyRowPush(pinnedRow, topRow, totalRows)` | — | Sibling push-out lookup for sticky ancestors (RM-472): return the next sibling row index that pushes `pinnedRow` up as it reaches the band (clamped bottom, earlier pinned rows clip over it, visible-slice hit testing falls through to body rows); omit/null keeps it pinned. External bounds of a clipped pin use its visible slice, and a fully hidden pin falls back to its body row. |
 
 `GlideSheetApi` (via `apiRef`): `openCellEditor(row, colKey)` (the double-click
 path), `getCellBounds(row, colKey)` (viewport rect for lane clicks/anchors),

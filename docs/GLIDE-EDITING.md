@@ -307,9 +307,12 @@ cell options (`textCell({ selectable })`, `kitActionFieldCell`,
   the body height), asks the host on each render so same-count filter/collapse
   changes refresh it, paints those real rows under the column headers with the
   same cell renderers, mirrors their focus/range outlines and dead-end bump
-  offsets, maps pointer/keyboard/imperative bounds to the pinned rows, counts
-  pinned-row damage as in view for immediate flashes, and clears the band when
-  revealing body rows. Pinned rows still horizontally reveal via `scrollTo`.
+  offsets, maps pointer coordinates to the pinned rows (keeping full-row local
+  coordinates for cell renderers), reports keyboard/imperative bounds as the
+  clipped visible slice and falls fully hidden pins back to their body row,
+  counts pinned-row damage as in view for immediate flashes, and clears the
+  band when revealing body rows. Pinned rows still horizontally reveal via
+  `scrollTo`.
   Optional `stickyRowPush(pinnedRow, topRow, totalRows)` (same prop on
   `GlideSheet` / `getStickyRowPush` on the fork) returns the next sibling row
   that pushes a pinned row up as it reaches the band: the pinned row's bottom

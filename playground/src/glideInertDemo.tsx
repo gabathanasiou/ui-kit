@@ -1,6 +1,13 @@
-import React, { useMemo, useState } from 'react';
-import { GlideSheet, kitActionFieldCell, textCell } from '../../src/glide/index';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { GlideSheet, kitActionFieldCell, textCell, type GlideSheetApi } from '../../src/glide/index';
 import type { GridCell } from '@glideapps/glide-data-grid';
+
+interface StickyDemoApi {
+  cellBounds: (row: number, colKey: string) => { x: number; y: number; width: number; height: number } | null;
+}
+declare global {
+  interface Window { __glideStickyDemo?: StickyDemoApi }
+}
 
 /* Roadmap 463 fixture: merged heading spans, an entirely inert row, an inert
    cell inside a selectable row, an inert action control, and normal cells
@@ -154,10 +161,20 @@ function stickyDemoPush(pinnedRow: number): number | undefined {
 
 export function StickyRowsDemo() {
   const [clicked, setClicked] = useState('none');
+  const apiRef = useRef<GlideSheetApi | null>(null);
   const columns = useMemo(() => [
     { key: 'item', label: 'Item', width: 200 },
-    { key: 'amount', label: 'Amount', width: 120 },
+    { key: 'amount', label: 'Amount', width: 400 },
   ], []);
+  useEffect(() => {
+    window.__glideStickyDemo = {
+      cellBounds(row, colKey) {
+        const b = apiRef.current?.getCellBounds(row, colKey);
+        return b ? { x: b.x, y: b.y, width: b.width, height: b.height } : null;
+      },
+    };
+    return () => { delete window.__glideStickyDemo; };
+  }, []);
   return (
     <div className="flex flex-col gap-2" data-testid="sticky-demo-inner">
       <div data-testid="sticky-grid" className="inline-block w-max" style={{ width: 320 }}>
@@ -179,6 +196,7 @@ export function StickyRowsDemo() {
           stickyRowAncestors={stickyDemoAncestors}
           stickyRowPush={stickyDemoPush}
           onCellClick={cell => setClicked(`${cell[0]}:${cell[1]}`)}
+          apiRef={apiRef}
           selectionKey="pg:glide-sticky"
           baseRowHeight={30}
           baseHeaderHeight={30}

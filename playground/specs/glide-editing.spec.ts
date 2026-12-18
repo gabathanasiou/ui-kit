@@ -412,6 +412,10 @@ test('sticky category and account ancestors pin under the headers and stay click
   await expect.poll(() => scroller.evaluate(el => el.scrollHeight > el.clientHeight + 100)).toBe(true);
   await expect(pinned).toHaveAttribute('data-glide-sticky-rows', '0');
   const box = (await grid.locator('canvas').first().boundingBox())!;
+  const cellBounds = (row: number, colKey = 'item') => page.evaluate(([r, k]) => {
+    const api = (window as any).__glideStickyDemo;
+    return api ? api.cellBounds(r, k) as { x: number; y: number; width: number; height: number } | null : null;
+  }, [row, colKey] as const);
   const clickSecondPinned = () => page.mouse.click(box.x + 50, box.y + 30 + 30 + 15);
 
   // 150px scroll lands inside A1 lines (before the next account reaches the
@@ -443,10 +447,29 @@ test('sticky category and account ancestors pin under the headers and stay click
   await expect(page.getByTestId('sticky-clicks')).toHaveText('clicked: 0:1');
   await page.mouse.click(box.x + 50, box.y + 85);
   await expect(page.getByTestId('sticky-clicks')).toHaveText('clicked: 0:7');
+  // External bounds use the painted slice, not the full pushed row: the
+  // account is clipped under category 0, so only y=60..70 is reported.
+  const partial = await cellBounds(1);
+  expect(partial).not.toBeNull();
+  expect(Math.round(partial!.y - box.y)).toBe(60);
+  expect(Math.round(partial!.height)).toBe(10);
+  // Horizontal reveal still scrolls a partially clipped pinned row into view.
+  await page.mouse.click(box.x + 50, box.y + 65);
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(() => scroller.evaluate(el => el.scrollLeft)).toBeGreaterThan(0);
+  await scroller.evaluate(el => { el.scrollLeft = 0; el.dispatchEvent(new Event('scroll')); });
+  await expect.poll(() => scroller.evaluate(el => el.scrollLeft)).toBe(0);
   // Mid-row translateY still computes the smooth pushed geometry.
   await scroller.evaluate(el => { el.scrollTop = 185; el.dispatchEvent(new Event('scroll')); });
   await expect(pinned).toHaveAttribute('data-glide-sticky-rows', '0,1');
   await page.mouse.click(box.x + 50, box.y + 75);
   await expect(page.getByTestId('sticky-clicks')).toHaveText('clicked: 0:7');
-
+  // Fully clipped pins are excluded from the pinned lookup: their bounds fall
+  // back to the offscreen body row instead of overlapping the pinned headers.
+  await scroller.evaluate(el => { el.scrollTop = 190; el.dispatchEvent(new Event('scroll')); });
+  await expect(pinned).toHaveAttribute('data-glide-sticky-rows', '0,1');
+  const hidden = await cellBounds(1);
+  expect(hidden).not.toBeNull();
+  expect(hidden!.y).toBeLessThan(box.y);
+  expect(hidden!.y + hidden!.height).toBeLessThanOrEqual(box.y);
 });
