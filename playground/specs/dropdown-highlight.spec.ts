@@ -139,6 +139,186 @@ test('hovering a clipped edge row does not scroll the list; keyboard still does'
   await expect.poll(async () => content.evaluate(el => el.scrollTop)).toBeLessThan(clipped!.scrollTop);
 });
 
+test('keyboard highlight survives stationary hover while rows move; real movement wins (RM-462)', async ({ page }) => {
+  await page.goto('/');
+  await page.getByTestId('long-trigger').click();
+  const content = menu(page);
+  await expect(content).toBeVisible();
+  const item = (n: number) => page.locator('[role="menu"]').getByRole('menuitem', { name: `Item ${n}`, exact: true });
+  const box = (await item(4).boundingBox())!;
+  const parked = { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) };
+
+  // Pointer hover lights Item 4; keyboard ArrowDown immediately takes over.
+  await page.mouse.move(parked.x, parked.y);
+  await expect(litRows(page)).toHaveCount(1);
+  await expect(litRows(page)).toContainText('Item 4');
+  await page.keyboard.press('ArrowDown');
+  await expect(litRows(page)).toContainText('Item 5');
+
+  // Arrow through enough rows that keyboard reveal scrolls the list while
+  // the cursor stays parked. The row under the cursor changes, but the
+  // keyboard highlight must remain and no hover event may steal it.
+  for (let i = 0; i < 11; i++) await page.keyboard.press('ArrowDown');
+  await expect.poll(async () => content.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+  const afterArrows = await litRows(page).allTextContents();
+  expect(afterArrows).toEqual(['Item 16']);
+  const underPointer = await page.evaluate(({ x, y }) => {
+    const el = document.elementFromPoint(x, y);
+    return el?.closest<HTMLElement>('[data-ei]')?.textContent?.trim() ?? null;
+  }, parked);
+  expect(underPointer).not.toBe('Item 16');
+
+  // Deterministic same-coordinate pointermove replay: the guard caches the
+  // capture-phase decision and must reject the identical coordinates.
+  await page.evaluate(({ x, y }) => {
+    const el = document.elementFromPoint(x, y);
+    el?.dispatchEvent(new PointerEvent('pointermove', {
+      bubbles: true, clientX: x, clientY: y, pointerId: 1, pointerType: 'mouse',
+    }));
+  }, parked);
+  await expect(litRows(page)).toHaveCount(1);
+  await expect(litRows(page)).toContainText('Item 16');
+
+  // Enter activates the keyboard target, not the row under the parked mouse.
+  await page.keyboard.press('Enter');
+  await expect(menu(page)).toHaveCount(0, { timeout: 5000 });
+  await expect(page.getByTestId('long-picked')).toHaveText('Item 16');
+
+  // Reopen: a 1–2px genuine movement inside the parked row takes the
+  // highlight back without scrolling, then keyboard wins again and leaving
+  // the menu does not clear a keyboard-driven highlight.
+  await page.getByTestId('long-trigger').click();
+  await expect(menu(page)).toBeVisible();
+  await page.mouse.move(10, 10);
+  const box2 = (await item(4).boundingBox())!;
+  const parked2 = { x: Math.round(box2.x + box2.width / 2), y: Math.round(box2.y + box2.height / 2) };
+  await page.mouse.move(parked2.x, parked2.y);
+  await expect(litRows(page)).toContainText('Item 4');
+  await page.keyboard.press('ArrowDown');
+  await expect(litRows(page)).toContainText('Item 5');
+  const scrollBefore = await content.evaluate(el => el.scrollTop);
+  await page.mouse.move(parked2.x + 2, parked2.y + 1);
+  await expect(litRows(page)).toHaveCount(1);
+  await expect(litRows(page)).toContainText('Item 4');
+  expect(await content.evaluate(el => el.scrollTop)).toBe(scrollBefore);
+  await page.keyboard.press('ArrowDown');
+  await expect(litRows(page)).toContainText('Item 5');
+  await page.mouse.move(10, 10);
+  await expect(litRows(page)).toHaveCount(1);
+  await expect(litRows(page)).toContainText('Item 5');
+});
+
+test('submenu: ArrowRight/Left keep the keyboard target over a parked cursor (RM-462)', async ({ page, isMobile }) => {
+  test.skip(!!isMobile, 'desktop flyout; coarse replace/Back is covered by touch specs');
+  await page.goto('/');
+  await page.getByTestId('submenu-trigger').click();
+  await expect(menu(page)).toHaveCount(1);
+  const root = menu(page).first();
+  const plain = root.getByRole('menuitem', { name: 'Plain item', exact: true });
+  const more = root.getByRole('menuitem', { name: /More…/ });
+  const plainBox = (await plain.boundingBox())!;
+  const parked = { x: Math.round(plainBox.x + plainBox.width / 2), y: Math.round(plainBox.y + plainBox.height / 2) };
+  await page.mouse.move(parked.x, parked.y);
+  await expect(root.locator('.ui-item-highlighted')).toContainText('Plain item');
+
+  // Keyboard walks to More… and opens the submenu; the child lights its first
+  // item. Closing with ArrowLeft returns the root highlight to More…
+  await page.keyboard.press('ArrowDown');
+  await expect(root.locator('.ui-item-highlighted')).toContainText('More…');
+  await page.keyboard.press('ArrowRight');
+  const sub = menu(page).last();
+  await expect(sub).toBeVisible();
+  await expect(sub.locator('.ui-item-highlighted')).toContainText('Nested A');
+  await page.keyboard.press('ArrowLeft');
+  await expect(menu(page)).toHaveCount(1);
+  await expect(root.locator('.ui-item-highlighted')).toHaveCount(1);
+  await expect(root.locator('.ui-item-highlighted')).toContainText('More…');
+
+  // Parked cursor over Plain item: same-coordinate replay is ignored; 1–2px
+  // real movement within that row takes the highlight back.
+  await page.evaluate(({ x, y }) => {
+    const el = document.elementFromPoint(x, y);
+    el?.dispatchEvent(new PointerEvent('pointermove', {
+      bubbles: true, clientX: x, clientY: y, pointerId: 1, pointerType: 'mouse',
+    }));
+  }, parked);
+  await expect(root.locator('.ui-item-highlighted')).toHaveCount(1);
+  await expect(root.locator('.ui-item-highlighted')).toContainText('More…');
+  await page.mouse.move(parked.x + 1, parked.y + 1);
+  await expect(root.locator('.ui-item-highlighted')).toHaveCount(1);
+  await expect(root.locator('.ui-item-highlighted')).toContainText('Plain item');
+  await expect(menu(page)).toHaveCount(1);
+});
+
+test('long menu: hovering either edge with real movement never scrolls the list (RM-462)', async ({ page }) => {
+  await page.goto('/');
+  await page.getByTestId('long-trigger').click();
+  const content = menu(page);
+  await expect(content).toBeVisible();
+
+  const holdAtEdge = async (edge: 'top' | 'bottom') => {
+    const box = (await content.boundingBox())!;
+    await content.evaluate(el => { el.scrollTop = 120; });
+    const before = await content.evaluate(el => el.scrollTop);
+    await page.evaluate(() => {
+      const scroller = document.querySelector('[role="menu"]') as HTMLElement;
+      const samples: number[] = [];
+      (window as unknown as { __edgeSamples: number[]; __edgeRun: boolean }).__edgeSamples = samples;
+      (window as unknown as { __edgeRun: boolean }).__edgeRun = true;
+      const tick = () => {
+        samples.push(scroller.scrollTop);
+        if ((window as unknown as { __edgeRun: boolean }).__edgeRun) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    const y = edge === 'top' ? box.y + 3 : box.y + box.height - 3;
+    await page.mouse.move(box.x + box.width / 2, y);
+    for (let i = 0; i < 10; i++) {
+      await page.mouse.move(box.x + box.width / 2 + (i % 2 ? 3 : -3), y + (i % 3) - 1);
+    }
+    await page.evaluate(() => new Promise<void>(resolve => {
+      let frames = 0;
+      const tick = () => { if (++frames >= 24) resolve(); else requestAnimationFrame(tick); };
+      requestAnimationFrame(tick);
+    }));
+    const samples = await page.evaluate(() => {
+      (window as unknown as { __edgeRun: boolean }).__edgeRun = false;
+      return (window as unknown as { __edgeSamples: number[] }).__edgeSamples;
+    });
+    expect(samples.length).toBeGreaterThan(0);
+    expect(new Set(samples)).toEqual(new Set([before]));
+    expect(await content.evaluate(el => el.scrollTop)).toBe(before);
+  };
+
+  await holdAtEdge('top');
+  await holdAtEdge('bottom');
+
+  if (test.info().project.name !== 'ipad') {
+    // After wheel input settles, edge movement still must not move the list.
+    const box = (await content.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.wheel(0, 220);
+    const settled = await content.evaluate(el => new Promise<number>(resolve => {
+      let last = el.scrollTop;
+      let stable = 0;
+      let frames = 0;
+      const tick = () => {
+        if (el.scrollTop === last) stable += 1;
+        else { last = el.scrollTop; stable = 0; }
+        if (stable >= 3 || ++frames > 120) resolve(last);
+        else requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    }));
+    await page.mouse.move(box.x + box.width / 2, settled > 0 ? box.y + 4 : box.y + box.height - 4);
+    await page.mouse.move(box.x + box.width / 2 + 2, settled > 0 ? box.y + 5 : box.y + box.height - 5);
+    await page.evaluate(() => new Promise<void>(resolve => {
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+    }));
+    expect(await content.evaluate(el => el.scrollTop)).toBe(settled);
+  }
+});
+
 test('a fixed-width menu at the right viewport edge stays fully inside it', async ({ page }) => {
   /* The Schedule version-manager pattern: w-80 (320px) menu under a trigger
      at the right edge. The viewport clamp must use the CONTENT's width —

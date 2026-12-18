@@ -129,6 +129,76 @@ test('a long filtered list scrolls inside the items scroller with the wheel', as
   expect(Math.abs(r!.y)).toBeGreaterThan(0);
 });
 
+test('scrolling panes: hovering either edge with real movement never auto-scrolls (RM-462)', async ({ page }) => {
+  await page.goto('/');
+
+  const holdEdge = async (scroller: ReturnType<Page['locator']>, edge: 'top' | 'bottom') => {
+    const box = (await scroller.boundingBox())!;
+    const before = await scroller.evaluate(el => el.scrollTop);
+    await scroller.evaluate((el) => {
+      const w = window as unknown as { __edgeSamples: number[]; __edgeRun: boolean };
+      w.__edgeSamples = [];
+      w.__edgeRun = true;
+      const tick = () => {
+        w.__edgeSamples.push(el.scrollTop);
+        if (w.__edgeRun) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    const y = edge === 'top' ? box.y + 3 : box.y + box.height - 3;
+    await page.mouse.move(box.x + box.width / 2, y);
+    for (let i = 0; i < 8; i++) {
+      await page.mouse.move(box.x + box.width / 2 + (i % 2 ? 2 : -2), y + (i % 2));
+    }
+    await page.evaluate(() => new Promise<void>(resolve => {
+      let frames = 0;
+      const tick = () => { if (++frames >= 20) resolve(); else requestAnimationFrame(tick); };
+      requestAnimationFrame(tick);
+    }));
+    const samples = await scroller.evaluate((el) => {
+      const w = window as unknown as { __edgeSamples: number[]; __edgeRun: boolean };
+      w.__edgeRun = false;
+      return w.__edgeSamples;
+    });
+    expect(samples.length).toBeGreaterThan(0);
+    expect(new Set(samples)).toEqual(new Set([before]));
+    expect(await scroller.evaluate(el => el.scrollTop)).toBe(before);
+  };
+
+  // SearchMenu inner scroller (flat value picker opens centered on the value).
+  const flat = page.getByTestId('search-menu-flat-picker');
+  await flat.getByRole('button', { name: /Region/ }).click();
+  const panel = page.locator('[data-search-panel]');
+  await expect(panel).toBeVisible();
+  const panelScroller = panel.locator('[data-search-scroller]');
+  expect(await panelScroller.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+  await holdEdge(panelScroller, 'top');
+  await holdEdge(panelScroller, 'bottom');
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+
+  // Searchable DropdownMenu inner items scroller.
+  await page.getByTestId('searchable-trigger').click();
+  const menuPanel = page.locator('[role="menu"]');
+  await expect(menuPanel).toBeVisible();
+  const items = menuPanel.locator('[data-menu-items]');
+  await items.evaluate(el => { el.scrollTop = 100; });
+  await holdEdge(items, 'top');
+  await holdEdge(items, 'bottom');
+  await page.keyboard.press('Escape');
+  await expect(menuPanel).toHaveCount(0);
+
+  // PickerField (SearchMenu host): long single opens scrolled to its value.
+  const longTz = page.getByTestId('picker-long-single');
+  await longTz.locator('input').click();
+  await expect(panel).toBeVisible();
+  expect(await panelScroller.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+  await holdEdge(panelScroller, 'top');
+  await holdEdge(panelScroller, 'bottom');
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+});
+
 test('clicking a row still selects it', async ({ page }) => {
   await openSearchable(page);
   await searchInput(page).fill('tokyo');
@@ -464,6 +534,93 @@ test('picker with a value: opens already scrolled to it, and the list never move
   await page.locator('[data-search-panel] [data-search-item="tz-44"]').click();
   await expect(searchPanel(page)).toHaveCount(0);
   await expect(page.getByTestId('flat-picker-status')).toHaveText('flat pick: tz-44');
+});
+
+test('SearchMenu: keyboard highlight survives stationary hover after inner scroll; real movement wins (RM-462)', async ({ page }) => {
+  await page.goto('/');
+  const flat = page.getByTestId('search-menu-flat-picker');
+  const panel = page.locator('[data-search-panel]');
+  const input = flat.locator('[data-search-input]');
+  const litItem = panel.locator('[data-search-item].ui-item-highlighted');
+
+  const visibleParked = () => panel.evaluate(el => {
+    const scroller = el.querySelector<HTMLElement>('[data-search-scroller]')!;
+    const sr = scroller.getBoundingClientRect();
+    const rows = [...el.querySelectorAll<HTMLElement>('[data-search-item]')];
+    const row = rows.find(r => {
+      const b = r.getBoundingClientRect();
+      return b.top > sr.top + 12 && b.bottom < sr.bottom - 12 && r.getAttribute('aria-selected') !== 'true';
+    });
+    if (!row) return null;
+    const b = row.getBoundingClientRect();
+    return { id: row.getAttribute('data-search-item')!, x: Math.round(b.left + b.width / 2), y: Math.round(b.top + b.height / 2) };
+  });
+
+  await flat.getByRole('button', { name: /Region/ }).click();
+  await expect(panel).toBeVisible();
+  await expect(panel.locator('[data-search-item="tz-40"]')).toHaveAttribute('aria-selected', 'true');
+  const parked = await visibleParked();
+  expect(parked).not.toBeNull();
+  await page.mouse.move(10, 10);
+  await page.mouse.move(parked!.x, parked!.y);
+  await expect(litItem).toHaveCount(1);
+  await expect(litItem).toHaveAttribute('data-search-item', parked!.id);
+
+  // Keyboard takes over and scrolls the inner scroller as arrows walk rows.
+  await expect(input).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  for (let i = 0; i < 11; i++) await page.keyboard.press('ArrowDown');
+  const scroller = panel.locator('[data-search-scroller]');
+  await expect.poll(() => scroller.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+  const expectedId = await litItem.getAttribute('data-search-item');
+  expect(expectedId).not.toBe(parked!.id);
+  const litId = await litItem.getAttribute('id');
+  await expect(input).toHaveAttribute('aria-activedescendant', litId!);
+
+  // Rows moved under the parked cursor (same visual point, different row);
+  // replaying a same-coordinate pointermove must not claim the highlight.
+  const under = await page.evaluate(({ x, y }) => {
+    const el = document.elementFromPoint(x, y);
+    const row = el?.closest<HTMLElement>('[data-search-item]');
+    row?.dispatchEvent(new PointerEvent('pointermove', {
+      bubbles: true, clientX: x, clientY: y, pointerId: 1, pointerType: 'mouse',
+    }));
+    return row?.getAttribute('data-search-item') ?? null;
+  }, parked!);
+  expect(under).not.toBe(expectedId);
+  await expect(litItem).toHaveCount(1);
+  await expect(litItem).toHaveAttribute('data-search-item', expectedId!);
+  await expect(input).toHaveAttribute('aria-activedescendant', litId!);
+
+  // Enter commits the keyboard-highlighted record, not the row under the mouse.
+  await page.keyboard.press('Enter');
+  await expect(panel).toHaveCount(0);
+  await expect(page.getByTestId('flat-picker-status')).toHaveText(`flat pick: ${expectedId}`);
+
+  // Reopen: genuine 1–2px movement within the parked row wins without
+  // scrolling; keyboard wins again; leaving does not clear keyboard highlight.
+  await flat.getByRole('button', { name: /Region/ }).click();
+  await expect(panel).toBeVisible();
+  await page.mouse.move(10, 10);
+  const parked2 = await visibleParked();
+  expect(parked2).not.toBeNull();
+  await page.mouse.move(parked2!.x, parked2!.y);
+  await expect(litItem).toHaveCount(1);
+  await expect(litItem).toHaveAttribute('data-search-item', parked2!.id);
+  await page.keyboard.press('ArrowDown');
+  const keyboardId = await litItem.getAttribute('data-search-item');
+  expect(keyboardId).not.toBe(parked2!.id);
+  const scrollBefore = await scroller.evaluate(el => el.scrollTop);
+  await page.mouse.move(parked2!.x + 2, parked2!.y + 1);
+  await expect(litItem).toHaveCount(1);
+  await expect(litItem).toHaveAttribute('data-search-item', parked2!.id);
+  expect(await scroller.evaluate(el => el.scrollTop)).toBe(scrollBefore);
+  await page.keyboard.press('ArrowDown');
+  const afterKey = await litItem.getAttribute('data-search-item');
+  expect(afterKey).not.toBe(parked2!.id);
+  await page.mouse.move(5, 5);
+  await expect(litItem).toHaveCount(1);
+  await expect(litItem).toHaveAttribute('data-search-item', afterKey!);
 });
 
 test('SearchMenu expandable: field actions live inside the textbox and keep the panel open', async ({ page }) => {

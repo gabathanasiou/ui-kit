@@ -7,6 +7,7 @@ import { MenuHighlightContext, useMenuHighlightState, useHighlightRow, getDropdo
 import { useCoarseScale, coarsePx } from './device';
 import { revealRowInScroller } from './revealInScroller';
 import { isImeConfirm } from './ime';
+import { useMenuPointerGuard } from './menuInputGuard';
 import type { MenuHighlightApi } from './DropdownMenu';
 
 // Caret-anchored token autocomplete for the rich text editor, adapted to the
@@ -41,6 +42,7 @@ const TokenPopup: React.FC<{
   onApi: (api: MenuHighlightApi) => void;
 }> = ({ props, onApi }) => {
   const api = useMenuHighlightState();
+  useMenuPointerGuard(typeof document !== 'undefined' ? document : null);
   const onApiRef = useRef(onApi);
   onApiRef.current = onApi;
   useEffect(() => { onApiRef.current(api); }, [api]);
@@ -88,7 +90,7 @@ const TokenPopup: React.FC<{
 };
 
 const AutocompleteRow: React.FC<{ item: TokenItem; d: ReturnType<typeof getDropdownClasses>; command: () => void }> = ({ item: f, d, command }) => {
-  const { myIndex, highlighted, setPointer } = useHighlightRow({
+  const { myIndex, highlighted, pointerMove } = useHighlightRow({
     label: () => f.label,
     activate: command,
   });
@@ -100,7 +102,7 @@ const AutocompleteRow: React.FC<{ item: TokenItem; d: ReturnType<typeof getDropd
       aria-selected={highlighted}
       style={rowStyle}
       className={`w-full text-left rounded flex items-center gap-2 outline-none cursor-pointer select-none ${d.itemDefault} ${highlighted ? 'ui-item-highlighted' : ''}`}
-      onPointerEnter={() => setPointer(myIndex)}
+      onPointerMove={pointerMove}
       onClick={command}
     >
       <span className={`${d.icon} shrink-0 flex items-center`}>

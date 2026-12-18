@@ -15,6 +15,7 @@ import { IS_COARSE, coarsePx, useCoarseScale, useIconButtonSize } from './device
 import { useCoarseItemTap } from './coarseItemTap';
 import { canEditRecordItem, resolveRecordEdit, type RecordEdit, type RecordEditAction } from './recordEdit';
 import { revealRowInScroller, useRevealRowOnOpen } from './revealInScroller';
+import { isGenuineMenuPointerMove, useMenuPointerGuard } from './menuInputGuard';
 import { observeStuckStickyHeaders } from './stickyHeaders';
 import type { MorphFieldAction } from './morphFieldTypes';
 import {
@@ -358,6 +359,7 @@ export function SearchMenu({
      the scroller at zero height for the first layout pass. */
   const [skipGroupAnim, setSkipGroupAnim] = useState(false);
   const [highlighted, setHighlightedState] = useState(0);
+  const highlightedRef = useRef(0);
   /** What moved the highlight: a mouse hover must NOT scroll the panel out
    *  from under the cursor, while keyboard/programmatic moves must bring the
    *  row into view (arrowing through a long list would otherwise walk off the
@@ -373,9 +375,19 @@ export function SearchMenu({
    *  new index. Consumed by the next arrow press. */
   const resumeNeighborRef = useRef<{ up: string | null; down: string | null } | null>(null);
   const setHighlighted = useCallback((index: number, source: 'keyboard' | 'pointer' = 'keyboard') => {
-    pointerDrivenRef.current = source === 'pointer';
+    const nextPointer = source === 'pointer';
+    if (highlightedRef.current === index && pointerDrivenRef.current === nextPointer) return;
+    highlightedRef.current = index;
+    pointerDrivenRef.current = nextPointer;
     setHighlightedState(index);
   }, []);
+  /* Hover claims the row only on a genuine mouse/pen coordinate movement.
+     Enter/over events caused by content moving under a parked cursor are
+     ignored, so keyboard/pointer source memory survives scroll/query/layout
+     changes (roadmap 462). */
+  const claimRowPointer = useCallback((index: number, event: React.PointerEvent) => {
+    if (isGenuineMenuPointerMove(event.nativeEvent)) setHighlighted(index, 'pointer');
+  }, [setHighlighted]);
   const rootRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -386,6 +398,7 @@ export function SearchMenu({
   const pendingAnchorRectRef = useRef<{ left: number; top: number; width: number; height: number } | null>(null);
   const anchorRectTimerRef = useRef(0);
   const currentDocument = useCurrentDocument();
+  useMenuPointerGuard(currentDocument);
   const popoutPortalTarget = usePortalTarget();
   const d = getDropdownClasses(theme);
   const itemSize = useItemSize();
@@ -1504,7 +1517,7 @@ export function SearchMenu({
         data-search-row={rowIndex}
         data-search-create={row.hit.item.tone === 'create' ? '' : undefined}
         onMouseDown={e => e.preventDefault()}
-        onMouseEnter={() => setHighlighted(rowIndex, 'pointer')}
+        onPointerMove={e => claimRowPointer(rowIndex, e)}
         onClick={() => activate(row)}
         style={{ ...itemSize, ...(indented ? accordionIndent : null), ...row.hit.item.rowStyle, ...toneStyle }}
         className={`w-full text-left rounded flex items-center gap-2 outline-none cursor-pointer select-none ${d.itemDefault} ${row.hit.item.rowClassName ?? ''} ${singleSelected ? 'ui-item-selected' : ''} ${active ? 'ui-item-highlighted' : ''} ${rowDisabled ? 'opacity-30 pointer-events-none' : assignmentBlocked ? 'opacity-50' : ''}`}
@@ -1618,7 +1631,7 @@ export function SearchMenu({
           data-search-group={row.group.key}
           data-search-row={rowIndex}
           onMouseDown={e => e.preventDefault()}
-          onMouseEnter={() => setHighlighted(rowIndex, 'pointer')}
+          onPointerMove={e => claimRowPointer(rowIndex, e)}
           onClick={() => { if (showChevron) toggleGroup(row.group.key); }}
           style={itemSize}
           className={`w-full rounded flex items-center gap-1 outline-none select-none font-medium ${d.itemDefault} ${active ? 'ui-item-highlighted' : ''}`}
@@ -1677,7 +1690,7 @@ export function SearchMenu({
         data-search-action={row.source || 'empty'}
         data-search-row={rowIndex}
         onMouseDown={e => e.preventDefault()}
-        onMouseEnter={() => setHighlighted(rowIndex, 'pointer')}
+        onPointerMove={e => claimRowPointer(rowIndex, e)}
         onClick={() => activate(row)}
         style={itemSize}
         className={`w-full text-left rounded flex items-center gap-2 outline-none cursor-pointer select-none ${d.itemDefault} ${active ? 'ui-item-highlighted' : ''}`}

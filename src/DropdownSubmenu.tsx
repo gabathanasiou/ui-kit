@@ -7,10 +7,11 @@ import { useDropdownTheme, useDropdownThemeAttrs, SubmenuContext, MenuHighlightC
 import type { MenuHighlightItem } from './DropdownMenu';
 import { IS_COARSE, useCoarseScale, coarsePx } from './device';
 import { isGhostClick } from './coarseItemTap';
-import { usePortalTarget } from './popout';
+import { usePortalTarget, useCurrentDocument } from './popout';
 import { useOverlayMorph, playRectMorph, overlayMorphEnabled } from './overlayMorph';
 import { revealRowInScroller } from './revealInScroller';
 import { observeStuckStickyHeaders } from './stickyHeaders';
+import { isGenuineMenuPointerMove, guardRadixClippedHoverFocus, useMenuPointerGuard } from './menuInputGuard';
 import DropdownItem from './DropdownItem';
 
 
@@ -55,6 +56,8 @@ export default function DropdownSubmenu({ id, label, icon, width, side = 'right'
   const theme = useDropdownTheme();
   const themeAttrs = useDropdownThemeAttrs();
   const portalTarget = usePortalTarget();
+  const currentDocument = useCurrentDocument();
+  useMenuPointerGuard(portalTarget?.ownerDocument ?? currentDocument);
   const subTriggerRef = useRef<HTMLDivElement>(null);
   const subContentRef = useRef<HTMLDivElement>(null);
   const backRef = useRef<HTMLDivElement>(null);
@@ -68,6 +71,10 @@ export default function DropdownSubmenu({ id, label, icon, width, side = 'right'
   const parentFlipToken = useRef(0);
   /* Touch tap on the submenu's row (replace): coordinates for the drag guard. */
   const triggerDownRef = useRef<{ x: number; y: number } | null>(null);
+  /* Clipped-trigger hover fallback: the shared clipped-focus guard cancels
+     Radix's hover timer on clipped rows (WebKit focus scroll); keep its
+     pointer-open timing ourselves for that row. */
+  const clippedHoverTimerRef = useRef<number | null>(null);
   /* Same close-morph contract as DropdownMenu: Radix keeps the sub content
      mounted while the reverse morph plays, then `persisted` drops and it
      unmounts. */
@@ -86,6 +93,10 @@ export default function DropdownSubmenu({ id, label, icon, width, side = 'right'
   useEffect(() => {
     if (subOpen) setPersisted(true);
   }, [subOpen]);
+  useEffect(() => () => {
+    if (clippedHoverTimerRef.current != null) window.clearTimeout(clippedHoverTimerRef.current);
+    clippedHoverTimerRef.current = null;
+  }, []);
 
   const closeSub = () => setChain(c => { const i = c.indexOf(id); return i >= 0 ? c.slice(0, i) : c; });
 
@@ -399,8 +410,28 @@ export default function DropdownSubmenu({ id, label, icon, width, side = 'right'
           data-submenu-header={IS_COARSE ? 'true' : undefined}
           style={SUB_ITEM_STYLE} className={triggerClasses}
           onTouchStart={() => {}}
-          onPointerEnter={() => {
-            if (rootApi && myIndex >= 0) rootApi.setHighlighted(myIndex, 'pointer');
+          onPointerMove={e => {
+            const genuine = isGenuineMenuPointerMove(e.nativeEvent);
+            if (rootApi && myIndex >= 0 && genuine) {
+              rootApi.setHighlighted(myIndex, 'pointer');
+            }
+            /* The capture clipped-focus guard prevented Radix's pointermove
+               default for this clipped trigger; reproduce its 100ms hover
+               open without focusing the row. */
+            if (genuine && e.defaultPrevented && e.pointerType !== 'touch'
+              && !subOpen && !accordion && clippedHoverTimerRef.current == null) {
+              clippedHoverTimerRef.current = window.setTimeout(() => {
+                clippedHoverTimerRef.current = null;
+                setKeyboardOpened(null);
+                setChain(c => c.includes(id) ? c : [...c, id]);
+              }, 100);
+            }
+          }}
+          onPointerLeave={() => {
+            if (clippedHoverTimerRef.current != null) {
+              window.clearTimeout(clippedHoverTimerRef.current);
+              clippedHoverTimerRef.current = null;
+            }
           }}
           onPointerDown={(e) => {
             /* Pen is hover-capable: hover opens the submenu, so a tap would
@@ -463,6 +494,7 @@ export default function DropdownSubmenu({ id, label, icon, width, side = 'right'
         <RadixDropdownMenu.SubContent
           ref={setComposedRef}
           {...themeAttrs}
+          onPointerMoveCapture={guardRadixClippedHoverFocus}
           data-submenu-content
           data-submenu-presentation={touchGeom?.presentation}
           className={contentClasses}

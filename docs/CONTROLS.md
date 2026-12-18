@@ -272,8 +272,33 @@ Any node can be a `DropdownMenu` trigger, including a collapsing icon Button:
   side and clamps to the room actually available there. Pass `maxMenuHeight`
   (or `useDropdownPosition({ maxHeight })`) only for an intentional per-surface
   cap; explicit caps still win and are constrained by the viewport. A scrolling
-  menu shows a sticky fade + chevron cue (`[data-menu-scroll-cue]`) at the
-  clipped top/bottom edge because macOS overlay scrollbars may stay hidden.
+  menu shows a subtle inset edge shadow (`[data-menu-scroll-cue]`, 12px
+  pointer-transparent sticky layer) at the clipped top/bottom edge because
+  macOS overlay scrollbars may stay hidden. It never draws an opaque fade or
+  chevron over the first/last row, so labels, icons and checks stay legible.
+- **Latest genuine input wins (RM-462).** `menuInputGuard.ts` keeps a
+  pointer-coordinate baseline per pointer + owner document (document capture
+  listeners for `pointermove`/`pointerdown`/`pointercancel`, ref-counted per
+  mounted menu surface) and caches whether each native move is genuine. Hover
+  claims a highlight only on `pointermove` whose `clientX/Y` changed from the
+  previous sample for that pointer: `pointerenter`/`pointerover` retargeting
+  from scroll, layout, page or submenu changes under a parked mouse never
+  steals a keyboard-driven highlight; same-coordinate synthetic `pointermove`
+  replays are rejected; touch moves never claim hover. Real movement — even
+  1–2px within the parked row — takes the highlight back, keyboard always wins
+  immediately (including switching the source on the same index), and a
+  pointer-driven highlight still clears on leaving while a keyboard highlight
+  survives leaving. Trigger pointerdowns/context press points seed the
+  baseline; popout documents are isolated in their own tracker; the shared
+  `DropdownMenu`/`DropdownItem`/`DropdownSubmenu`/`ContextMenu`/`SearchMenu`/
+  `PickerField`/`RichTextSuggestionPopup` rows all consume it. Hover alone
+  never scrolls any menu or inner scroller (pointer-driven highlights skip
+  `revealRowInScroller`; tests pin both edges with real movement, wheel settle
+  and open/keyboard reveals). Radix's own mouse-move row focus is cancelled
+  only for rows clipped by their scrollport (`onPointerMoveCapture` guard):
+  WebKit scrolls a clipped focused row into view and cascades under a parked
+  cursor; visible rows keep Radix focus/hover-open and a clipped submenu
+  trigger keeps its 100ms hover-open through a kit fallback timer.
 
 ### Touch: controls act on the tap, ghosts never act (roadmap 338)
 

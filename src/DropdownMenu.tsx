@@ -15,6 +15,7 @@ import { useSelection, SelectionContext, NO_SELECTION_IDS } from './selection';
 import type { MultipleSelectionProps } from './selection';
 import { SelectionFooter } from './SelectionControls';
 import { isImeConfirm } from './ime';
+import { isGenuineMenuPointerMove, guardRadixClippedHoverFocus, seedMenuPointer, useMenuPointerGuard } from './menuInputGuard';
 
 export type DropdownTheme = 'light' | 'dark' | 'blue' | 'emerald';
 
@@ -219,17 +220,27 @@ export function useMenuHighlightState(filter?: (item: MenuHighlightItem) => bool
     };
   }, []);
 
+  /* Latest genuine input wins. Refs mirror the public state so duplicate
+     pointer writes to the same already-pointer-lit row are no-ops, while a
+     keyboard write to the same index still flips the source (and disables
+     pointer-driven no-scroll guards for subsequent keyboard reveals). */
+  const highlightedRef = useRef(-1);
+  const pointerDrivenRef = useRef(false);
   const setHighlighted = useCallback((idx: number, via: 'pointer' | 'keyboard') => {
+    const nextPointer = via === 'pointer';
+    if (highlightedRef.current === idx && pointerDrivenRef.current === nextPointer) return;
+    highlightedRef.current = idx;
+    pointerDrivenRef.current = nextPointer;
     setHighlightedIndex(idx);
-    setPointerDriven(via === 'pointer');
+    setPointerDriven(nextPointer);
   }, []);
 
   const pointerLeave = useCallback(() => {
-    setPointerDriven(d => {
-      if (!d) return d;
-      setHighlightedIndex(-1);
-      return false;
-    });
+    if (!pointerDrivenRef.current) return;
+    pointerDrivenRef.current = false;
+    highlightedRef.current = -1;
+    setPointerDriven(false);
+    setHighlightedIndex(-1);
   }, []);
 
   const api = useMemo<MenuHighlightApi>(() => ({
@@ -274,7 +285,15 @@ export function useHighlightRow(opts: { label: () => string; activate: () => voi
   const setPointer = (idx: number) => {
     if (!opts.disabled && api && idx >= 0) api.setHighlighted(idx, 'pointer');
   };
-  return { api, myIndex, highlighted, setPointer };
+  /* Pointer hover claims highlight only after a genuine mouse/pen movement
+     (coordinate delta) — stationary hover retargeting from scroll/layout/page
+     changes must not steal a keyboard-driven highlight (roadmap 462). */
+  const pointerMove = (event: React.PointerEvent) => {
+    if (!opts.disabled && api && myIndex >= 0 && isGenuineMenuPointerMove(event.nativeEvent)) {
+      api.setHighlighted(myIndex, 'pointer');
+    }
+  };
+  return { api, myIndex, highlighted, setPointer, pointerMove };
 }
 
 /** Keyboard for a highlight surface: arrows move the single index, Enter/Space
@@ -581,6 +600,7 @@ export default function DropdownMenu({
   const [keyboardOpenedSub, setKeyboardOpenedSub] = useState<string | null>(null);
   const portalTarget = usePortalTarget();
   const currentDocument = useCurrentDocument();
+  useMenuPointerGuard(currentDocument);
   const triggerRef = useRef<HTMLElement | null>(null);
   const contentElRef = useRef<HTMLDivElement | null>(null);
   const openRef = useRef(open);
@@ -1004,6 +1024,7 @@ export default function DropdownMenu({
         },
         onPointerDown: (e: React.PointerEvent) => {
           triggerEl.props.onPointerDown?.(e);
+          seedMenuPointer(e.currentTarget?.ownerDocument ?? currentDocument, e);
           /* Trigger-as-search: the field IS the search box. Radix's trigger
              toggles on pointerdown and prevents the field's focus default —
              both would make it untypable. Open it ourselves and keep the
@@ -1127,6 +1148,7 @@ export default function DropdownMenu({
                 <RadixDropdownMenu.Content
                   id={`${menuId}-content`}
                   ref={setComposedRef}
+                  onPointerMoveCapture={guardRadixClippedHoverFocus}
                   /* Trigger-as-search: the FIELD keeps the keyboard (the ARIA
                      combobox model) — a focusable panel lets Radix's open
                      autofocus grab it, which swallowed the first keystroke

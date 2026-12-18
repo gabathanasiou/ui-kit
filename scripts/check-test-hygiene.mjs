@@ -131,7 +131,7 @@ const SPEC_CAP = 21;
 //       duplicate IDs; skipComma delimiter+pick; typed max/disabledIds on Tab
 //       and blur; standalone item.disabled Enter and select-all) — browser-only
 //       gesture/suspension wiring.
-const TEST_CAP = 184;
+const TEST_CAP = 190; // 184 + RM-462 regressions (6 tests: long menu keyboard/stationary cursor, submenu parked cursor, long menu both-edge hover, context menu parked cursor, SearchMenu stationary/inner scroll, inner scroller edges)
 
 const specFiles = readdirSync(SPECS_DIR).filter(f => f.endsWith('.spec.ts')).sort();
 

@@ -62,6 +62,7 @@ const RULES = [
   { g: 'tsconfig*.json', s: 'ALL' },
   // menus / positioning / modality
   { g: 'src/DropdownSubmenu.tsx', s: [...MENUS, ...TOUCH] },
+  { g: 'src/menuInputGuard.ts', s: [...MENUS, ...SEARCH, ...TOUCH] },
   { g: 'src/revealInScroller.ts', s: [...MENUS, ...SEARCH, ...TOUCH] },
   { g: 'src/stickyHeaders.ts', s: [...MENUS, ...SEARCH, ...TOUCH] },
   { g: 'src/ContextMenu.tsx', s: ['context-menu', ...TOUCH] },

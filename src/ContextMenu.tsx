@@ -15,6 +15,7 @@ import {
   useMenuHighlightState, useMenuKeys, useMenuKeyLock, useMenuWheel, menuItemLabel,
 } from './DropdownMenu';
 import type { DropdownTheme, MenuHighlightItem } from './DropdownMenu';
+import { isGenuineMenuPointerMove, guardRadixClippedHoverFocus, useMenuPointerGuard } from './menuInputGuard';
 
 const MARGIN = 8;
 
@@ -72,6 +73,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({ open, x, y, onClose, c
   const [subChain, setSubChain] = useState<string[]>([]);
   const [keyboardOpenedSub, setKeyboardOpenedSub] = useState<string | null>(null);
   const highlight = useMenuHighlightState();
+  useMenuPointerGuard(currentWindow?.document ?? null, open ? { x, y } : null);
 
   /* One open overlay at a time: opening the context menu closes any open
      dropdown first. Also RESET the single-highlight on open: the highlight
@@ -186,6 +188,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({ open, x, y, onClose, c
           <MenuHighlightContext.Provider value={highlight}>
             <RadixDropdownMenu.Content
               ref={setComposedRef}
+              onPointerMoveCapture={guardRadixClippedHoverFocus}
               {...resolved.attrs}
               /* Radix labels the menu from its trigger id; the trigger here is
                  an aria-hidden empty span, so the computed name would be "".
@@ -253,7 +256,11 @@ export const ContextMenuItem: React.FC<{
         if (ghost.takeGhost()) { e.preventDefault(); return; }
         onClick();
       }}
-      onPointerEnter={() => { if (!disabled && api && myIndex >= 0) api.setHighlighted(myIndex, 'pointer'); }}
+      onPointerMove={e => {
+        if (!disabled && api && myIndex >= 0 && isGenuineMenuPointerMove(e.nativeEvent)) {
+          api.setHighlighted(myIndex, 'pointer');
+        }
+      }}
       onTouchStart={() => {}}
       disabled={disabled}
       style={CTX_ITEM_STYLE} className={`w-full text-left flex items-center gap-2 rounded cursor-pointer ${

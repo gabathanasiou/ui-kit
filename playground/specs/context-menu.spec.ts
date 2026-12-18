@@ -123,6 +123,51 @@ test('context menu: reopening without moving the cursor does not keep the previo
   await expect(litRows(page)).toHaveCount(0);
 });
 
+test('long menu: keyboard highlight survives stationary hover; real movement wins (RM-462)', async ({ page }) => {
+  await page.goto('/');
+  await page.getByTestId('ctx-long-target').click();
+  const menu = page.locator('.ui-menu.fixed').filter({ hasText: 'Item 1' });
+  await expect(menu).toBeVisible();
+  const item = (n: number) => menu.getByRole('menuitem', { name: `Item ${n}`, exact: true });
+  await page.mouse.move(10, 10);
+  const box = (await item(4).boundingBox())!;
+  const parked = { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) };
+  await page.mouse.move(parked.x, parked.y);
+  await expect(litRows(page)).toHaveCount(1);
+  await expect(litRows(page)).toContainText('Item 4');
+
+  // Keyboard takes over, then arrow far enough to scroll the context panel.
+  await page.keyboard.press('ArrowDown');
+  for (let i = 0; i < 24; i++) await page.keyboard.press('ArrowDown');
+  await expect.poll(() => menu.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+  await expect(litRows(page)).toHaveCount(1);
+  await expect(litRows(page)).toContainText('Item 29');
+
+  // A same-coordinate pointermove on the row now under the parked cursor
+  // must not steal the keyboard highlight.
+  const under = await page.evaluate(({ x, y }) => {
+    const el = document.elementFromPoint(x, y);
+    const row = el?.closest<HTMLElement>('[role="menuitem"]');
+    row?.dispatchEvent(new PointerEvent('pointermove', {
+      bubbles: true, clientX: x, clientY: y, pointerId: 1, pointerType: 'mouse',
+    }));
+    return row?.textContent?.trim() ?? null;
+  }, parked);
+  expect(under).not.toBe('Item 29');
+  await expect(litRows(page)).toHaveCount(1);
+  await expect(litRows(page)).toContainText('Item 29');
+
+  // Genuine 1–2px mouse movement within the row under the cursor wins
+  // without scrolling the panel; leaving clears that pointer highlight.
+  const scrollBefore = await menu.evaluate(el => el.scrollTop);
+  await page.mouse.move(parked.x + 2, parked.y + 1);
+  await expect(litRows(page)).toHaveCount(1);
+  await expect(litRows(page)).toContainText(under!);
+  expect(await menu.evaluate(el => el.scrollTop)).toBe(scrollBefore);
+  await page.mouse.move(10, 10);
+  await expect(litRows(page)).toHaveCount(0);
+});
+
 test('long menu: arrows keep the highlighted row in view', async ({ page }) => {
   await page.goto('/');
   await page.getByTestId('ctx-long-target').click();

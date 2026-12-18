@@ -81,13 +81,14 @@ function LongMenuDemo() {
      feeds the engine (the cap holds AND the menu still flips). */
   const [open, setOpen] = useState(false);
   const [cappedOpen, setCappedOpen] = useState(false);
+  const [picked, setPicked] = useState<string | null>(null);
   return (
     <div className="row" data-testid="long-menu">
       <DropdownMenu open={open} onOpenChange={setOpen}
         trigger={<Button data-testid="long-trigger">Long menu (30 items)</Button>}
       >
         {Array.from({ length: 30 }, (_, i) => (
-          <DropdownItem key={i} onClick={() => setOpen(false)}>Item {i + 1}</DropdownItem>
+          <DropdownItem key={i} onClick={() => { setPicked(`Item ${i + 1}`); setOpen(false); }}>Item {i + 1}</DropdownItem>
         ))}
       </DropdownMenu>
       <DropdownMenu open={cappedOpen} onOpenChange={setCappedOpen} maxMenuHeight={160}
@@ -97,6 +98,7 @@ function LongMenuDemo() {
           <DropdownItem key={i} onClick={() => setCappedOpen(false)}>Item {i + 1}</DropdownItem>
         ))}
       </DropdownMenu>
+      <span className="label" data-testid="long-picked">{picked || '—'}</span>
     </div>
   );
 }

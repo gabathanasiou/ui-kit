@@ -82,7 +82,7 @@ export default function DropdownItem({
      into the NEAREST surface context on mount (registration order = index);
      pointer hover writes the shared highlightedIndex — NO focus() (the
      v0.1.53 focus-stealing is gone); the lit row carries `.ui-item-highlighted`. */
-  const { myIndex, highlighted, setPointer, api } = useHighlightRow({
+  const { myIndex, highlighted, pointerMove, api } = useHighlightRow({
     label: () => itemLabel(children),
     activate,
     disabled: rowDisabled,
@@ -183,7 +183,7 @@ export default function DropdownItem({
         onPointerDown={coarseTap.onPointerDown}
         onPointerUp={coarseTap.onPointerUp}
         onPointerCancel={coarseTap.onPointerCancel}
-        onPointerEnter={() => { setPointer(myIndex); }}
+        onPointerMove={pointerMove}
         onTouchStart={() => {}}
         disabled={rowDisabled}
       >
