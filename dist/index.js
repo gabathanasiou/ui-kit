@@ -14326,7 +14326,7 @@ function Gv({
     {
       ref: Ct,
       "data-picker-field": !0,
-      className: `relative ${on ? "ui-press flex w-full items-center gap-1.5 rounded-[var(--ui-radius-btn)] border border-[color:var(--ui-border-strong)] bg-[var(--ui-panel-bg)] text-left outline-none focus-within:border-[color:var(--ui-input-focus-border)]" : Cr ? "min-h-[1lh] w-full pb-[1lh]" : Ln ? "w-max max-w-[400px] min-w-[72px]" : "h-[1lh] w-full"} ${D}`,
+      className: `relative ${on ? "ui-press flex w-full items-center gap-1.5 rounded-[var(--ui-radius-btn)] border border-[color:var(--ui-border-strong)] bg-[var(--ui-panel-bg)] text-left outline-none focus-within:border-[color:var(--ui-input-focus-border)]" : Cr ? "flex min-h-[1lh] w-full" : Ln ? "w-max max-w-[400px] min-w-[72px]" : "h-[1lh] w-full"} ${D}`,
       style: on ? { padding: `${qn}px ${zn}px`, fontSize: Er, ...$ } : $,
       onMouseDown: (O) => O.stopPropagation(),
       onContextMenu: (O) => {
@@ -14340,12 +14340,12 @@ function Gv({
              line-height, padding and wrapping. The old absolute textarea used the
              root's padding box with default textarea metrics, so the painted
              text and caret sat in different boxes and clicked lines missed. */
-          /* @__PURE__ */ I("span", { className: "relative grid w-full ui-touch-editable leading-relaxed", children: [
-            /* @__PURE__ */ p("span", { "aria-hidden": "true", className: "invisible col-start-1 row-start-1 block whitespace-pre-wrap break-words", children: `${Nr || y}​` }),
+          /* @__PURE__ */ I("span", { className: "relative grid min-h-[1lh] w-full flex-1 ui-touch-editable leading-relaxed", children: [
+            /* @__PURE__ */ p("span", { "aria-hidden": "true", className: "invisible col-start-1 row-start-1 block whitespace-pre-wrap break-words pb-[1lh]", children: `${Nr || y}​` }),
             /* @__PURE__ */ p(
               "span",
               {
-                className: `pointer-events-none col-start-1 row-start-1 block whitespace-pre-wrap break-words ${si ? "italic text-[color:var(--ui-text-muted)]" : ""}`,
+                className: `pointer-events-none col-start-1 row-start-1 block whitespace-pre-wrap break-words pb-[1lh] ${si ? "italic text-[color:var(--ui-text-muted)]" : ""}`,
                 children: Nr || y
               }
             ),
@@ -14354,7 +14354,7 @@ function Gv({
               {
                 ...Pn,
                 rows: 1,
-                className: "col-start-1 row-start-1 m-0 block h-full w-full resize-none overflow-hidden border-0 bg-transparent p-0 text-transparent outline-none whitespace-pre-wrap break-words",
+                className: "col-start-1 row-start-1 m-0 block h-full w-full resize-none overflow-hidden border-0 bg-transparent px-0 pt-0 pb-[1lh] text-transparent outline-none whitespace-pre-wrap break-words",
                 style: {
                   caretColor: "#2563eb",
                   color: "transparent",

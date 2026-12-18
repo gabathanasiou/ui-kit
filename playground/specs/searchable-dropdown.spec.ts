@@ -751,6 +751,13 @@ test('PickerField wrap: visible text and textarea share one content box and metr
   expect(sel.start).toBeGreaterThanOrEqual(geo.line2Start);
   expect(sel.start).toBeLessThanOrEqual(geo.line2Start + 15);
   expect(sel.start).toBeLessThan(sel.value.length);
+
+  // The wrapped field's padding-bottom tail belongs to the textarea hitbox:
+  // clicking near the outer bottom edge still focuses the editor (RM-454).
+  await textarea.evaluate((el: HTMLTextAreaElement) => el.blur());
+  const fieldRect = await wrap.locator('[data-picker-field]').boundingBox();
+  await page.mouse.click(fieldRect!.x + fieldRect!.width - 6, fieldRect!.y + fieldRect!.height - 6);
+  await expect(textarea).toBeFocused();
 });
 
 test('PickerField uppercase: literal draft keeps caret/composition offsets; commit normalizes (RM-454)', async ({ page }) => {
@@ -903,6 +910,11 @@ test('PickerField: single grouped commit, morph face and async source', async ({
   await panel.getByRole('button', { name: 'Select all Electric' }).click();
   await page.keyboard.press('Tab');
   await expect(page.getByTestId('picker-button-status')).toHaveText('button: all:Electric');
+  // Native Tab hands focus to the next inline picker, which opens on focus
+  // (RM-462 leaves its stationary hover unclaimed); dismiss that incidental
+  // panel before driving the long timezone picker below.
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
 
   // Long single: opens scrolled ON the current value (last timezone).
   const longTz = page.getByTestId('picker-long-single');

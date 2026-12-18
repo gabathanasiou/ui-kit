@@ -75,12 +75,20 @@ test('a token typed after a pair stays a separate chip (no link bleed)', async (
   await options(page).filter({ hasText: 'Mary' }).click();
   await expect(editor(page).locator('.rt-token')).toHaveCount(3);
 
-  // the pair keeps its linked middle corners; the third chip is a normal pill
-  await expect(editor(page).locator('.rt-token').nth(0)).toHaveCSS('border-top-right-radius', '0px');
-  await expect(editor(page).locator('.rt-token').nth(1)).toHaveCSS('margin-left', '-2px');
-  await expect(editor(page).locator('.rt-token').nth(1)).toHaveCSS('border-top-right-radius', '10px');
-  await expect(editor(page).locator('.rt-token').nth(2)).toHaveCSS('margin-left', '2px');
-  await expect(editor(page).locator('.rt-token').nth(2)).toHaveCSS('border-top-left-radius', '10px');
+  // the pair keeps its linked middle corners; every chip keeps the 3px
+  // transparent edge that holds the native caret clear (RM-478). The third
+  // chip is a normal pill: no negative pull or flattened left corners.
+  const chips = editor(page).locator('.rt-token');
+  await expect(chips.nth(0)).toHaveCSS('border-top-right-radius', '0px');
+  await expect(chips.nth(1)).toHaveCSS('border-top-left-radius', '0px');
+  await expect(chips.nth(1)).toHaveCSS('border-top-right-radius', '10px');
+  await expect(chips.nth(2)).toHaveCSS('border-top-left-radius', '10px');
+  for (let i = 0; i < 3; i++) {
+    await expect(chips.nth(i)).toHaveCSS('margin-left', '0px');
+    await expect(chips.nth(i)).toHaveCSS('border-left-width', '3px');
+    await expect(chips.nth(i)).toHaveCSS('border-left-color', 'rgba(0, 0, 0, 0)');
+    await expect(chips.nth(i)).toHaveCSS('background-clip', 'padding-box');
+  }
   await expect(page.getByTestId('rt-print')).toContainText('555-0134');
   await expect(page.getByTestId('rt-print')).toContainText('Mary');
 });
