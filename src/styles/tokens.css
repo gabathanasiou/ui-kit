@@ -2087,19 +2087,23 @@ select,
   font-weight: 500;
 }
 
-/* A reference + attribute pair LINKS into one bubble: exactly the nested
-   attribute chip tucks into the chip before it and the middle corners flatten,
-   so the pair reads as the previous combined chip while staying TWO atoms —
-   delete either on its own. A third token typed after the pair stays a normal,
-   separate chip. `!important` because the chip's pill styles are inline
-   (dynamic colors, original look).
+/* Keep the native caret clear of the painted edge, even between linked
+   atoms. The NodeView sets its margin inline. Never insert spacer text:
+   the dot suggestion requires an immediately preceding token. */
+.richtext-editor .rt-token {
+  margin-inline: 0 !important;
+  border-inline: 3px solid transparent;
+  background-clip: padding-box !important;
+}
+
+/* Flatten the facing corners to link a reference and attribute visually.
+   Keep the caret gap intact. The NodeView sets its radius inline.
 
    TipTap inserts `<img class="ProseMirror-separator">` between adjacent atom
    nodes (caret affordance), so each rule covers both the direct-adjacent and
    the separator-in-between DOM. */
 .richtext-editor .react-renderer.node-token + .react-renderer.node-token .rt-token:has(.rt-token-nested),
 .richtext-editor .react-renderer.node-token + .ProseMirror-separator + .react-renderer.node-token .rt-token:has(.rt-token-nested) {
-  margin-left: -2px !important;
   border-top-left-radius: 0 !important;
   border-bottom-left-radius: 0 !important;
 }
