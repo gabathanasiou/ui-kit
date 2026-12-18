@@ -340,3 +340,22 @@ Vendored edits are part of our code review. Do not add `.map` files.
    `/* fork: inert a11y cells expose text without an active stop (RM-463)`,
    `/* fork: inert cells never receive hover/selection paint (RM-463)`,
    `/* fork: inert cells are never fillable (RM-463)`.
+
+14. **Range skip + dead-end focus bump (RM-463 follow-up)** — `data-editor.js`
+   makes Shift-range extensions skip inert cells/rows and merged header spans
+   (`rangeCellSkipped`), returning whether the range changed; successful range
+   moves consume the key (no page scroll). When a recognized arrow/Home/End/
+   Page navigation or range extension has no selectable destination (plain or
+   Shift/Alt), the grid consumes the key and nudges the focus/range outline in
+   the attempted direction (`triggerFocusBump`, `sin(πt)` over 240ms, skipped
+   under `prefers-reduced-motion: reduce`) instead of letting the page scroll.
+   The wrapper exposes `data-glide-focus-bump="left|right|up|down"` while the
+   nudge is active. `data-grid.render.rings.js` applies optional
+   `offsetX`/`offsetY` to highlight regions after `hugRectToTarget` (new
+   optional fields on `Highlight` in `data-grid-render.cells.d.ts`) so edge
+   bumps remain visible. Markers: `/* fork: range extensions skip inert cells
+   and merged spans (headers)`, `/* fork: directional focus/range ring bump at
+   a navigation dead end`, `/* fork: a dead-end navigation owns the key`,
+   `/* fork: transient focus-bump offset after hugging (RM-463 follow-up). */`,
+   `/* fork: transient pixel offset for a dead-end focus/range bump (RM-463
+   follow-up). */`

@@ -276,13 +276,97 @@ test('inert cells ignore pointer clicks and range Delete skips them without comp
   await expect(cell(0, 2)).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByTestId('inert-action-clicks')).toHaveText('0');
 
-  // Extend the range across A–D (D is inert) and Delete: only A, B, C write;
-  // the inert D slot stays intact and the commit list never shifts.
+  // Extend the range A→C, then one more Right skips the inert D cell to E.
+  // Delete clears A, B, C, E; the inert D slot stays intact and commits never
+  // shift into neighbouring columns.
   for (let i = 0; i < 3; i++) await page.keyboard.press('Shift+ArrowRight');
   await page.keyboard.press('Backspace');
   await expect(page.getByTestId('inert-commits')).toHaveText(/2:a/);
   await expect(page.getByTestId('inert-commits')).toContainText('2:b');
   await expect(page.getByTestId('inert-commits')).toContainText('2:c');
+  await expect(page.getByTestId('inert-commits')).toContainText('2:e');
   await expect(page.getByTestId('inert-commits')).not.toContainText('2:d');
   await expect(page.getByTestId('inert-rows')).toContainText('line:/');
+});
+
+test.describe('range skip and dead-end navigation (RM-463 follow-up)', () => {
+  test.use({ contextOptions: { reducedMotion: 'no-preference' } });
+
+  test('range extension skips merged header spans and inert rows/cells', async ({ page }) => {
+    await page.goto('/');
+    const demo = page.getByTestId('glide-inert-card');
+    await demo.scrollIntoViewIfNeeded();
+    const canvas = page.locator('[data-testid="inert-grid"] canvas').first();
+    await canvas.scrollIntoViewIfNeeded();
+    const box = (await canvas.boundingBox())!;
+    const clickCell = async (col: number, row: number) => {
+      await page.mouse.click(box.x + col * 100 + 50, box.y + 30 + row * 30 + 15);
+    };
+    const cell = (col: number, row: number) => page.locator('[data-testid="inert-grid"]').locator(`#glide-cell-${col}-${row}`);
+
+    // Vertical: Start (row 4) Shift+Up skips the merged “Below span” header
+    // row to include GEORGE (row 2); Delete clears both data rows (the range
+    // inflates to the enclosed span's columns, but the structural heading row
+    // itself is never written).
+    await clickCell(0, 4);
+    await page.keyboard.press('Shift+ArrowUp');
+    await page.keyboard.press('Backspace');
+    await expect(page.getByTestId('inert-commits')).toHaveText('2:a,4:a,2:b,4:b,2:c,4:c');
+    await expect(page.getByTestId('inert-commits')).not.toContainText('3:');
+    await expect(cell(0, 3)).toContainText('Below span');
+
+    // Horizontal: clicking Producers anchors at col 0; one Shift+Right skips
+    // the merged span (A–C) and inert D action to reach Fringes (E). Delete
+    // clears only the editable Fringes slot.
+    await clickCell(1, 0);
+    await expect(cell(0, 0)).toHaveAttribute('aria-selected', 'true');
+    await page.keyboard.press('Shift+ArrowRight');
+    await page.keyboard.press('Backspace');
+    await expect(page.getByTestId('inert-commits')).toHaveText('2:a,4:a,2:b,4:b,2:c,4:c,0:e');
+    await expect(page.getByTestId('inert-commits')).not.toContainText('0:d');
+    await expect(page.getByTestId('inert-action-clicks')).toHaveText('0');
+  });
+
+  test('dead-end caret navigation prevents page scroll and bumps the focus ring', async ({ page }) => {
+    await page.goto('/');
+    const demo = page.getByTestId('glide-inert-card');
+    await demo.scrollIntoViewIfNeeded();
+    const canvas = page.locator('[data-testid="inert-grid"] canvas').first();
+    await canvas.scrollIntoViewIfNeeded();
+    const box = (await canvas.boundingBox())!;
+    const clickCell = async (col: number, row: number) => {
+      await page.mouse.click(box.x + col * 100 + 50, box.y + 30 + row * 30 + 15);
+    };
+    const cell = (col: number, row: number) => page.locator('[data-testid="inert-grid"]').locator(`#glide-cell-${col}-${row}`);
+    const bump = (dir: string) => page.locator(`[data-testid="inert-grid"] [data-glide-focus-bump="${dir}"]`);
+
+    // Bottom-right cell: ArrowDown at the last row must not scroll the page.
+    await clickCell(4, 4);
+    await expect(cell(4, 4)).toHaveAttribute('aria-selected', 'true');
+    const scrollBefore = await page.evaluate(() => window.scrollY);
+    await page.keyboard.down('ArrowDown');
+    await expect(bump('down')).toHaveCount(1);
+    await page.keyboard.up('ArrowDown');
+    await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    expect(await page.evaluate(() => window.scrollY)).toBe(scrollBefore);
+    await expect(cell(4, 4)).toHaveAttribute('aria-selected', 'true');
+    await expect(page.locator('[data-testid="inert-grid"] [data-glide-focus-bump]')).toHaveCount(0, { timeout: 1500 });
+
+    // Last column: Right shakes right; Shift+Left has nowhere selectable to
+    // extend across the inert/merged cells, stays put and shakes left.
+    await clickCell(4, 0);
+    await expect(cell(4, 0)).toHaveAttribute('aria-selected', 'true');
+    await page.keyboard.down('ArrowRight');
+    await expect(bump('right')).toHaveCount(1);
+    await page.keyboard.up('ArrowRight');
+    await expect(page.locator('[data-testid="inert-grid"] [data-glide-focus-bump]')).toHaveCount(0, { timeout: 1500 });
+    await page.keyboard.down('Shift');
+    await page.keyboard.down('ArrowLeft');
+    await expect(bump('left')).toHaveCount(1);
+    await page.keyboard.up('ArrowLeft');
+    await page.keyboard.up('Shift');
+    await expect(cell(4, 0)).toHaveAttribute('aria-selected', 'true');
+    await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    expect(await page.evaluate(() => window.scrollY)).toBe(scrollBefore);
+  });
 });

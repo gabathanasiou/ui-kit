@@ -273,6 +273,49 @@ const DataEditorImpl = (p, forwardedRef) => {
         return r;
     }, [onCellEdited, onCellsEdited, rowMarkerOffset]);
     const [fillHighlightRegion, setFillHighlightRegion] = React.useState();
+    /* fork: directional focus/range ring bump at a navigation dead end
+       (RM-463 follow-up). Proves the grid owns the key instead of the page
+       scrolling; motion-off users keep the selection and no scroll. */
+    const [focusBump, setFocusBump] = React.useState(null);
+    const focusBumpFrameRef = React.useRef(0);
+    const clearFocusBump = React.useCallback(() => {
+        if (focusBumpFrameRef.current) {
+            cancelAnimationFrame(focusBumpFrameRef.current);
+            focusBumpFrameRef.current = 0;
+        }
+        setFocusBump(prev => (prev === null ? prev : null));
+    }, []);
+    const triggerFocusBump = React.useCallback((dx, dy) => {
+        if ((dx === 0 && dy === 0) || typeof window === "undefined")
+            return;
+        if (typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+            clearFocusBump();
+            return;
+        }
+        if (focusBumpFrameRef.current)
+            cancelAnimationFrame(focusBumpFrameRef.current);
+        const dir = dx > 0 ? "right" : dx < 0 ? "left" : dy > 0 ? "down" : "up";
+        const start = performance.now();
+        const duration = 240;
+        const amp = 4;
+        const step = (now) => {
+            const t = Math.min(1, (now - start) / duration);
+            if (t >= 1) {
+                focusBumpFrameRef.current = 0;
+                setFocusBump(null);
+                return;
+            }
+            const dist = Math.sin(Math.PI * t) * amp;
+            setFocusBump({ dx: dx * dist, dy: dy * dist, dir });
+            focusBumpFrameRef.current = requestAnimationFrame(step);
+        };
+        setFocusBump({ dx: 0, dy: 0, dir });
+        focusBumpFrameRef.current = requestAnimationFrame(step);
+    }, [clearFocusBump]);
+    React.useEffect(() => () => {
+        if (focusBumpFrameRef.current)
+            cancelAnimationFrame(focusBumpFrameRef.current);
+    }, []);
     // this will generally be undefined triggering the memo less often
     const highlightRange = gridSelection.current !== undefined &&
         gridSelection.current.range.width * gridSelection.current.range.height > 1
@@ -338,11 +381,16 @@ const DataEditorImpl = (p, forwardedRef) => {
         const focusColor = focusMuted
             ? (mergedTheme.glideMutedFocusColor ?? mergedTheme.textMedium)
             : mergedTheme.accentColor;
+        const bumpOffset = focusBump === null ? undefined : {
+            offsetX: focusBump.dx,
+            offsetY: focusBump.dy,
+        };
         if (highlightRange !== undefined) {
             regions.push({
                 color: focusColor,
                 range: highlightRange,
                 style: "solid-outline",
+                ...(bumpOffset ?? {}),
             });
         }
         /* fork: action controls keep a muted keyboard focus outline (roadmap 416). */
@@ -355,11 +403,13 @@ const DataEditorImpl = (p, forwardedRef) => {
                 color: focusColor,
                 range: focusRange,
                 style: "solid-outline",
+                ...(bumpOffset ?? {}),
             });
         }
         return regions.length > 0 ? regions : undefined;
     }, [
         fillHighlightRegion,
+        focusBump,
         highlightRange,
         highlightFocusCol,
         highlightFocusRow,
@@ -485,6 +535,14 @@ const DataEditorImpl = (p, forwardedRef) => {
     const cellSelectableAt = React.useCallback((col, row) => {
         const info = navSpanAt(col, row);
         return info === undefined ? true : info.selectable;
+    }, [navSpanAt]);
+    /* fork: range extensions skip inert cells and merged spans (headers) so
+       Shift-arrows move past them instead of stopping on them (RM-463 follow-up). */
+    const rangeCellSkipped = React.useCallback((col, row) => {
+        const info = navSpanAt(col, row);
+        if (info === undefined || !info.selectable)
+            return true;
+        return info.end > info.start;
     }, [navSpanAt]);
     const anchorCellSelection = React.useCallback((col, row) => {
         const info = navSpanAt(col, row);
@@ -1856,7 +1914,7 @@ const DataEditorImpl = (p, forwardedRef) => {
     // 2 === move to end
     const adjustSelection = React.useCallback((direction) => {
         if (gridSelection.current === undefined)
-            return;
+            return false;
         const [x, y] = direction;
         const [col, row] = gridSelection.current.cell;
         const old = gridSelection.current.range;
@@ -1864,46 +1922,75 @@ const DataEditorImpl = (p, forwardedRef) => {
         let right = old.x + old.width;
         let top = old.y;
         let bottom = old.y + old.height;
+        const rowSkipped = (r, from, to) => {
+            if (r < 0 || r >= mangledRows)
+                return true;
+            for (let c = from; c < to; c++) {
+                if (!rangeCellSkipped(c, r))
+                    return false;
+            }
+            return true;
+        };
+        const colSkipped = (c, from, to) => {
+            if (c < rowMarkerOffset || c >= mangledCols.length)
+                return true;
+            for (let r = from; r < to; r++) {
+                if (!rangeCellSkipped(c, r))
+                    return false;
+            }
+            return true;
+        };
         const [minRow, maxRowRaw] = getSelectionRowLimits(row) ?? [0, rows - 1];
-        const maxRow = maxRowRaw + 1; // we need an inclusive value
-        // take care of vertical first in case new spans come in
+        const maxRow = maxRowRaw + 1;
         if (y !== 0) {
             switch (y) {
                 case 2: {
-                    // go to end
                     bottom = maxRow;
                     top = row;
                     scrollTo(0, bottom, "vertical");
                     break;
                 }
                 case -2: {
-                    // go to start
                     top = minRow;
                     bottom = row + 1;
                     scrollTo(0, top, "vertical");
                     break;
                 }
                 case 1: {
-                    // motion down
                     if (top < row) {
-                        top++;
+                        let nextTop = top + 1;
+                        while (nextTop < row && rowSkipped(nextTop, left, right))
+                            nextTop++;
+                        top = nextTop;
                         scrollTo(0, top, "vertical");
                     }
                     else {
-                        bottom = Math.min(maxRow, bottom + 1);
-                        scrollTo(0, bottom, "vertical");
+                        let nextRow = bottom;
+                        while (nextRow < maxRow && rowSkipped(nextRow, left, right))
+                            nextRow++;
+                        if (nextRow < maxRow) {
+                            bottom = nextRow + 1;
+                            scrollTo(0, bottom, "vertical");
+                        }
                     }
                     break;
                 }
                 case -1: {
-                    // motion up
                     if (bottom > row + 1) {
-                        bottom--;
+                        let nextBottom = bottom - 1;
+                        while (nextBottom - 1 > row && rowSkipped(nextBottom - 1, left, right))
+                            nextBottom--;
+                        bottom = nextBottom;
                         scrollTo(0, bottom, "vertical");
                     }
                     else {
-                        top = Math.max(minRow, top - 1);
-                        scrollTo(0, top, "vertical");
+                        let nextRow = top - 1;
+                        while (nextRow >= minRow && rowSkipped(nextRow, left, right))
+                            nextRow--;
+                        if (nextRow >= minRow) {
+                            top = nextRow;
+                            scrollTo(0, top, "vertical");
+                        }
                     }
                     break;
                 }
@@ -1923,70 +2010,51 @@ const DataEditorImpl = (p, forwardedRef) => {
                 right = col + 1;
                 scrollTo(left - rowMarkerOffset, 0, "horizontal");
             }
-            else {
-                let disallowed = [];
-                if (getCellsForSelection !== undefined) {
-                    const cells = getCellsForSelection({
-                        x: left,
-                        y: top,
-                        width: right - left - rowMarkerOffset,
-                        height: bottom - top,
-                    }, abortControllerRef.current.signal);
-                    if (typeof cells === "object") {
-                        disallowed = getSpanStops(cells);
-                    }
+            else if (x === 1) {
+                if (left < col) {
+                    let nextLeft = left + 1;
+                    while (nextLeft < col && colSkipped(nextLeft, top, bottom))
+                        nextLeft++;
+                    left = nextLeft;
+                    scrollTo(left - rowMarkerOffset, 0, "horizontal");
                 }
-                if (x === 1) {
-                    // motion right
-                    let done = false;
-                    if (left < col) {
-                        if (disallowed.length > 0) {
-                            const target = range(left + 1, col + 1).find(n => !disallowed.includes(n - rowMarkerOffset));
-                            if (target !== undefined) {
-                                left = target;
-                                done = true;
-                            }
-                        }
-                        else {
-                            left++;
-                            done = true;
-                        }
-                        if (done)
-                            scrollTo(left, 0, "horizontal");
-                    }
-                    if (!done) {
-                        right = Math.min(mangledCols.length, right + 1);
+                else {
+                    let nextCol = right;
+                    while (nextCol < mangledCols.length && colSkipped(nextCol, top, bottom))
+                        nextCol++;
+                    if (nextCol < mangledCols.length) {
+                        right = nextCol + 1;
                         scrollTo(right - 1 - rowMarkerOffset, 0, "horizontal");
                     }
                 }
-                else if (x === -1) {
-                    // motion left
-                    let done = false;
-                    if (right > col + 1) {
-                        if (disallowed.length > 0) {
-                            const target = range(right - 1, col, -1).find(n => !disallowed.includes(n - rowMarkerOffset));
-                            if (target !== undefined) {
-                                right = target;
-                                done = true;
-                            }
-                        }
-                        else {
-                            right--;
-                            done = true;
-                        }
-                        if (done)
-                            scrollTo(right - rowMarkerOffset, 0, "horizontal");
-                    }
-                    if (!done) {
-                        left = Math.max(rowMarkerOffset, left - 1);
+            }
+            else if (x === -1) {
+                if (right > col + 1) {
+                    let nextRight = right - 1;
+                    while (nextRight - 1 > col && colSkipped(nextRight - 1, top, bottom))
+                        nextRight--;
+                    right = nextRight;
+                    scrollTo(right - rowMarkerOffset, 0, "horizontal");
+                }
+                else {
+                    let nextCol = left - 1;
+                    while (nextCol >= rowMarkerOffset && colSkipped(nextCol, top, bottom))
+                        nextCol--;
+                    if (nextCol >= rowMarkerOffset) {
+                        left = nextCol;
                         scrollTo(left - rowMarkerOffset, 0, "horizontal");
                     }
                 }
-                else {
-                    assertNever(x);
-                }
+            }
+            else {
+                assertNever(x);
             }
         }
+        if (left === old.x &&
+            right === old.x + old.width &&
+            top === old.y &&
+            bottom === old.y + old.height)
+            return false;
         setCurrent({
             cell: gridSelection.current.cell,
             range: {
@@ -1996,11 +2064,13 @@ const DataEditorImpl = (p, forwardedRef) => {
                 height: bottom - top,
             },
         }, true, false, "keyboard-select");
+        return true;
     }, [
-        getCellsForSelection,
         getSelectionRowLimits,
         gridSelection,
         mangledCols.length,
+        mangledRows,
+        rangeCellSkipped,
         rowMarkerOffset,
         rows,
         scrollTo,
@@ -2234,6 +2304,8 @@ const DataEditorImpl = (p, forwardedRef) => {
         let cancelOnlyOnMove = false;
         let navDelta;
         let edgeTarget;
+        let navAttempt;
+        let rangeMoved = false;
         if (isHotkey(keys.scrollToSelectedCell, event, details)) {
             scrollToRef.current(col - rowMarkerOffset, row);
         }
@@ -2287,91 +2359,117 @@ const DataEditorImpl = (p, forwardedRef) => {
         }
         else if (isHotkey(keys.goToNextPage, event, details)) {
             navDelta = { dx: 0, dy: Math.max(1, visibleRegionRef.current.height - 4) }; // partial cell accounting
+            navAttempt = [0, 1];
         }
         else if (isHotkey(keys.goToPreviousPage, event, details)) {
             navDelta = { dx: 0, dy: -Math.max(1, visibleRegionRef.current.height - 4) }; // partial cell accounting
+            navAttempt = [0, -1];
         }
         else if (isHotkey(keys.goToFirstCell, event, details)) {
             setOverlay(undefined);
             edgeTarget = resolveGridEdgeTarget(false);
+            navAttempt = [-1, -1];
         }
         else if (isHotkey(keys.goToLastCell, event, details)) {
             setOverlay(undefined);
             edgeTarget = resolveGridEdgeTarget(true);
+            navAttempt = [1, 1];
         }
         else if (isHotkey(keys.selectToFirstCell, event, details)) {
             setOverlay(undefined);
-            adjustSelection([-2, -2]);
+            navAttempt = [-1, -1];
+            rangeMoved = adjustSelection([-2, -2]);
         }
         else if (isHotkey(keys.selectToLastCell, event, details)) {
             setOverlay(undefined);
-            adjustSelection([2, 2]);
+            navAttempt = [1, 1];
+            rangeMoved = adjustSelection([2, 2]);
         }
         else if (!overlayOpen) {
             if (isHotkey(keys.goDownCell, event, details)) {
                 navDelta = { dx: 0, dy: 1 };
+                navAttempt = [0, 1];
             }
             else if (isHotkey(keys.goUpCell, event, details)) {
                 navDelta = { dx: 0, dy: -1 };
+                navAttempt = [0, -1];
             }
             else if (isHotkey(keys.goRightCell, event, details)) {
                 navDelta = { dx: 1, dy: 0 };
+                navAttempt = [1, 0];
             }
             else if (isHotkey(keys.goLeftCell, event, details)) {
                 navDelta = { dx: -1, dy: 0 };
+                navAttempt = [-1, 0];
             }
             else if (isHotkey(keys.goDownCellRetainSelection, event, details)) {
                 navDelta = { dx: 0, dy: 1 };
+                navAttempt = [0, 1];
                 freeMove = true;
             }
             else if (isHotkey(keys.goUpCellRetainSelection, event, details)) {
                 navDelta = { dx: 0, dy: -1 };
+                navAttempt = [0, -1];
                 freeMove = true;
             }
             else if (isHotkey(keys.goRightCellRetainSelection, event, details)) {
                 navDelta = { dx: 1, dy: 0 };
+                navAttempt = [1, 0];
                 freeMove = true;
             }
             else if (isHotkey(keys.goLeftCellRetainSelection, event, details)) {
                 navDelta = { dx: -1, dy: 0 };
+                navAttempt = [-1, 0];
                 freeMove = true;
             }
             else if (isHotkey(keys.goToLastRow, event, details)) {
                 edgeTarget = resolveVerticalEdgeTarget(col, true);
+                navAttempt = [0, 1];
             }
             else if (isHotkey(keys.goToFirstRow, event, details)) {
                 edgeTarget = resolveVerticalEdgeTarget(col, false);
+                navAttempt = [0, -1];
             }
             else if (isHotkey(keys.goToLastColumn, event, details)) {
                 edgeTarget = resolveRowEdgeTarget(row, true);
+                navAttempt = [1, 0];
             }
             else if (isHotkey(keys.goToFirstColumn, event, details)) {
                 edgeTarget = resolveRowEdgeTarget(row, false);
+                navAttempt = [-1, 0];
             }
             else if (rangeSelect === "rect" || rangeSelect === "multi-rect") {
                 if (isHotkey(keys.selectGrowDown, event, details)) {
-                    adjustSelection([0, 1]);
+                    navAttempt = [0, 1];
+                    rangeMoved = adjustSelection([0, 1]);
                 }
                 else if (isHotkey(keys.selectGrowUp, event, details)) {
-                    adjustSelection([0, -1]);
+                    navAttempt = [0, -1];
+                    rangeMoved = adjustSelection([0, -1]);
                 }
                 else if (isHotkey(keys.selectGrowRight, event, details)) {
-                    adjustSelection([1, 0]);
+                    navAttempt = [1, 0];
+                    rangeMoved = adjustSelection([1, 0]);
                 }
                 else if (isHotkey(keys.selectGrowLeft, event, details)) {
-                    adjustSelection([-1, 0]);
+                    navAttempt = [-1, 0];
+                    rangeMoved = adjustSelection([-1, 0]);
                 }
                 else if (isHotkey(keys.selectToLastRow, event, details)) {
-                    adjustSelection([0, 2]);
+                    navAttempt = [0, 1];
+                    rangeMoved = adjustSelection([0, 2]);
                 }
                 else if (isHotkey(keys.selectToFirstRow, event, details)) {
-                    adjustSelection([0, -2]);
+                    navAttempt = [0, -1];
+                    rangeMoved = adjustSelection([0, -2]);
                 }
                 else if (isHotkey(keys.selectToLastColumn, event, details)) {
-                    adjustSelection([2, 0]);
+                    navAttempt = [1, 0];
+                    rangeMoved = adjustSelection([2, 0]);
                 }
                 else if (isHotkey(keys.selectToFirstColumn, event, details)) {
-                    adjustSelection([-2, 0]);
+                    navAttempt = [-1, 0];
+                    rangeMoved = adjustSelection([-2, 0]);
                 }
             }
             cancelOnlyOnMove = details.didMatch;
@@ -2433,10 +2531,24 @@ const DataEditorImpl = (p, forwardedRef) => {
         else if (edgeTarget !== undefined) {
             moved = updateSelectedCell(edgeTarget[0], edgeTarget[1], false, freeMove);
         }
-        else {
+        else if (navAttempt === undefined) {
             moved = updateSelectedCell(col, row, false, freeMove);
         }
         const didMatch = details.didMatch;
+        const navSucceeded = moved || rangeMoved;
+        if (didMatch && navAttempt !== undefined) {
+            if (navSucceeded) {
+                clearFocusBump();
+                cancel();
+            }
+            else if (event.key !== "Tab") {
+                /* fork: a dead-end navigation owns the key — never scroll the
+                   page; nudge the focus/range ring in the attempted direction. */
+                cancel();
+                triggerFocusBump(navAttempt[0], navAttempt[1]);
+            }
+            return didMatch;
+        }
         if (didMatch && (moved || !cancelOnlyOnMove || trapFocus)) {
             cancel();
         }
@@ -2474,6 +2586,8 @@ const DataEditorImpl = (p, forwardedRef) => {
         resolveVerticalEdgeTarget,
         resolveGridEdgeTarget,
         cellSelectableAt,
+        clearFocusBump,
+        triggerFocusBump,
     ]);
     const onKeyDown = React.useCallback((event) => {
         let cancelled = false;
@@ -3122,7 +3236,7 @@ const DataEditorImpl = (p, forwardedRef) => {
         return makeCSSStyle(mergedTheme);
     }, [mergedTheme]);
     return (React.createElement(ThemeContext.Provider, { value: mergedTheme },
-        React.createElement(DataEditorContainer, { style: cssStyle, className: className, inWidth: width ?? idealWidth, inHeight: height ?? idealHeight },
+        React.createElement(DataEditorContainer, { style: cssStyle, className: className, inWidth: width ?? idealWidth, inHeight: height ?? idealHeight, "data-glide-focus-bump": focusBump?.dir },
             React.createElement(DataGridSearch, { fillHandle: fillHandle, drawFocusRing: drawFocusRing, experimental: experimental, fixedShadowX: fixedShadowX, fixedShadowY: fixedShadowY, getRowThemeOverride: getRowThemeOverride, headerIcons: headerIcons, imageWindowLoader: imageWindowLoader, initialSize: initialSize, isDraggable: isDraggable, onDragLeave: onDragLeave, onRowMoved: onRowMoved, overscrollX: overscrollX, overscrollY: overscrollY, preventDiagonalScrolling: preventDiagonalScrolling, rightElement: rightElement, rightElementProps: rightElementProps, smoothScrollX: smoothScrollX, smoothScrollY: smoothScrollY, className: className, enableGroups: enableGroups, onCanvasFocused: onCanvasFocused, onCanvasBlur: onFocusOut, canvasRef: canvasRef, onContextMenu: onContextMenu, theme: mergedTheme, cellXOffset: cellXOffset, cellYOffset: cellYOffset, accessibilityHeight: visibleRegion.height, onDragEnd: onDragEnd, columns: mangledCols, nonGrowWidth: nonGrowWidth, drawHeader: drawHeader, onColumnProposeMove: onColumnProposeMoveImpl, drawCell: drawCell, disabledRows: disabledRows, freezeColumns: mangledFreezeColumns, lockColumns: rowMarkerOffset, firstColAccessible: rowMarkerOffset === 0, getCellContent: getMangledCellContent, minColumnWidth: minColumnWidth, maxColumnWidth: maxColumnWidth, searchInputRef: searchInputRef, showSearch: showSearch, onSearchClose: onSearchClose, highlightRegions: highlightRegions, getCellsForSelection: getCellsForSelection, getGroupDetails: mangledGetGroupDetails, headerHeight: headerHeight, isFocused: isFocused, groupHeaderHeight: enableGroups ? groupHeaderHeight : 0, freezeTrailingRows: freezeTrailingRows + (showTrailingBlankRow && trailingRowOptions?.sticky === true ? 1 : 0), hasAppendRow: showTrailingBlankRow, onColumnResize: onColumnResize, onColumnResizeEnd: onColumnResizeEnd, onColumnResizeStart: onColumnResizeStart, onCellFocused: onCellFocused, onColumnMoved: onColumnMovedImpl, onDragStart: onDragStartImpl, onHeaderMenuClick: onHeaderMenuClickInner, onHeaderIndicatorClick: onHeaderIndicatorClickInner, onItemHovered: onItemHoveredImpl, isFilling: mouseState?.fillHandle === true, onMouseMove: onMouseMoveImpl, onKeyDown: onKeyDown, onKeyUp: onKeyUpIn, onMouseDown: onMouseDown, onMouseUp: onMouseUp, onDragOverCell: onDragOverCell, onDrop: onDrop, onSearchResultsChanged: onSearchResultsChanged, onVisibleRegionChanged: onVisibleRegionChangedImpl, clientSize: clientSize, rowHeight: rowHeight, searchResults: searchResults, searchValue: searchValue, onSearchValueChange: onSearchValueChange, rows: mangledRows, scrollRef: scrollRef, selection: gridSelection, translateX: visibleRegion.tx, translateY: visibleRegion.ty, verticalBorder: mangledVerticalBorder, gridRef: gridRef, getCellRenderer: getCellRenderer, resizeIndicator: resizeIndicator }),
             renameGroupNode,
             overlay !== undefined && (React.createElement(React.Suspense, { fallback: null },

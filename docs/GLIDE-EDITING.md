@@ -295,3 +295,14 @@ cell options (`textCell({ selectable })`, `kitActionFieldCell`,
 - **Fixture/spec:** playground `#glide-editing` → `glide-inert-card` /
   `inert-grid` (`inert-commits`, `inert-action-clicks`, `inert-rows`); spec
   `playground/specs/glide-editing.spec.ts` (RM-463 cases both desktop + iPad).
+- **Range skip + dead-end bump (fork patch 14):** Shift+Arrow range extensions
+  skip inert cells/rows and merged spans (headers) along the edge's axis and
+  consume the key on success. When a recognized navigation/range key (arrows,
+  Shift/Alt arrows, Home/End, PageUp/Down) has no valid destination, the grid
+  calls `preventDefault`/`stopPropagation` so the page never scrolls, keeps the
+  selection put, and nudges the focus/range outline 4px in the attempted
+  direction for 240ms (skipped under `prefers-reduced-motion: reduce`). The
+  wrapper exposes `data-glide-focus-bump="left|right|up|down"` while active;
+  Tab at an edge still hands focus out. Highlight regions gained optional
+  `offsetX`/`offsetY` (applied after `hugRectToTarget`). Markers and hashes are
+  recorded as fork patch 14 in `vendor/glide-data-grid/FORK-MANIFEST.json`.
