@@ -133,7 +133,7 @@ const SPEC_CAP = 22;
 //       duplicate IDs; skipComma delimiter+pick; typed max/disabledIds on Tab
 //       and blur; standalone item.disabled Enter and select-all) — browser-only
 //       gesture/suspension wiring.
-const TEST_CAP = 207; // 205 + RM-480 compound-token navigation/activation (linked + unrelated + spaced)
+const TEST_CAP = 208; // 205 + RM-480 compound tokens (2) + RM-481 boundary space marker
 
 const specFiles = readdirSync(SPECS_DIR).filter(f => f.endsWith('.spec.ts')).sort();
 

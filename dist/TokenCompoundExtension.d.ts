@@ -37,6 +37,9 @@ export interface TokenCompoundsOptions {
     onActivate: ((part: TokenPartActivation) => void) | null;
     /** Activation was cancelled (Escape/command) and selection restored. */
     onCancel: (() => void) | null;
+    /** RM-481 trial: paint the active boundary's real adjacent space(s) as an
+     *  editing-only low underline (never stored/copied/printed). */
+    spaceMarkers: boolean | (() => boolean) | null;
 }
 export declare const TokenCompounds: Extension<TokenCompoundsOptions, any>;
 declare module '@tiptap/core' {

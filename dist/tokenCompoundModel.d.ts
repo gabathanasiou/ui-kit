@@ -82,3 +82,16 @@ export declare function resolveCompoundArrow(doc: PMNode, selection: CompoundSel
 /** The linked attribute node position Enter should activate, or null for
  *  ordinary prose / standalone tokens. */
 export declare function enterTarget(doc: PMNode, selection: CompoundSelection, related: TokenRelated): number | null;
+export interface SpaceMarkerRange {
+    /** Inclusive start document position of the real space character. */
+    from: number;
+    /** Exclusive end (from + 1). */
+    to: number;
+}
+/**
+ * Editing-only marker ranges for real space characters immediately adjacent
+ * to a token atom whose boundary is active (caret at a token edge, a selected
+ * token, or a range touching/covering it). Only the actual space character is
+ * marked — padding is CSS, never a text node, so it can never match.
+ */
+export declare function tokenSpaceMarkerRanges(doc: PMNode, selection: CompoundSelection | null, enabled?: boolean): SpaceMarkerRange[];

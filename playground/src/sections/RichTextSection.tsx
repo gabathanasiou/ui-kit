@@ -174,6 +174,47 @@ function RichTextCompoundDemo() {
   );
 }
 
+const SPACE_START = [
+  '<p>A{{crew.bob}}B</p>',
+  '<p>A {{crew.bob}}B</p>',
+  '<p>A{{crew.bob}} B</p>',
+  '<p>A {{crew.bob}} B</p>',
+  '<p>{{crew.bob}}{{crew.bob.phone}}</p>',
+].join('');
+
+/** RM-481 trial: real boundary spaces are marked only while the caret is at
+ *  an adjacent token boundary — an editing-only low underline distinct from
+ *  the linked-attribute dot; stored HTML/text never contains the marker. */
+function RichTextSpaceDemo() {
+  const [value, setValue] = useState(SPACE_START);
+  return (
+    <div data-testid="rt-space">
+      <p className="label">
+        No space <b>A[token]B</b> vs leading <b>A [token]B</b>, trailing
+        <b> A[token] B</b> and both <b>A [token] B</b>. Place the caret at a
+        token edge: only real space characters get a faint low underline — never
+        the linked-attribute dot, padding, stored HTML or print.
+      </p>
+      <div className="rounded-lg border border-zinc-800 bg-zinc-950/60 p-4" data-testid="rt-space-editor">
+        <RichTextEditor
+          value={value}
+          onChange={setValue}
+          label="Boundary spaces"
+          resolveToken={resolveRTToken}
+          suggestionItems={filterRTTokens}
+          attributeItems={rtAttributeItems}
+          tokenRelationship={rtTokensRelated}
+          markBoundarySpaces
+        />
+      </div>
+      <div className="row">
+        <span className="label" data-testid="rt-space-output">stored: {value}</span>
+        <span className="label" data-testid="rt-space-print">prints: {rtPrint(value)}</span>
+      </div>
+    </div>
+  );
+}
+
 export function RichTextSection() {
   return (
     <>
@@ -190,6 +231,13 @@ export function RichTextSection() {
         hint="Linked reference + attribute pills navigate as one; unrelated and spaced chips stay separate; editor commands activate, cancel and replace a part."
       >
         <RichTextCompoundDemo />
+      </DemoCard>
+      <DemoCard
+        wide
+        label="Boundary spaces (RM-481)"
+        hint="Caret at a token edge marks the actual adjacent space character with a faint editing-only underline; stored HTML, print and copy stay unchanged."
+      >
+        <RichTextSpaceDemo />
       </DemoCard>
     </>
   );

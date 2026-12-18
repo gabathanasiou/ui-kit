@@ -25,7 +25,7 @@ import {
   TextSelection,
   type Selection,
 } from '@tiptap/pm/state';
-import type { EditorView } from '@tiptap/pm/view';
+import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { isImeConfirm } from './ime';
 import {
@@ -38,6 +38,7 @@ import {
   tokenChainAtBoundary,
   tokenKey,
   tokenLinkFlags,
+  tokenSpaceMarkerRanges,
   type CompoundSelection,
   type TokenRelated,
 } from './tokenCompoundModel';
@@ -62,6 +63,9 @@ export interface TokenCompoundsOptions {
   onActivate: ((part: TokenPartActivation) => void) | null;
   /** Activation was cancelled (Escape/command) and selection restored. */
   onCancel: (() => void) | null;
+  /** RM-481 trial: paint the active boundary's real adjacent space(s) as an
+   *  editing-only low underline (never stored/copied/printed). */
+  spaceMarkers: boolean | (() => boolean) | null;
 }
 
 interface CompoundPluginState {
@@ -136,6 +140,7 @@ export const TokenCompounds = Extension.create<TokenCompoundsOptions>({
       related: null,
       onActivate: null,
       onCancel: null,
+      spaceMarkers: null,
     };
   },
 
@@ -299,6 +304,19 @@ export const TokenCompounds = Extension.create<TokenCompoundsOptions>({
           },
         },
         props: {
+          decorations(state) {
+            const enabled = typeof options.spaceMarkers === 'function'
+              ? options.spaceMarkers() === true
+              : options.spaceMarkers === true;
+            if (!enabled) return null;
+            const desc = describeSelection(state.selection);
+            const ranges = tokenSpaceMarkerRanges(state.doc, desc, enabled);
+            if (ranges.length === 0) return null;
+            return DecorationSet.create(
+              state.doc,
+              ranges.map(range => Decoration.inline(range.from, range.to, { class: 'rt-token-space-marker' })),
+            );
+          },
           handleKeyDown(view, event) {
             if (!view.editable || event.defaultPrevented || isImeConfirm(event)) return false;
             if (event.metaKey || event.ctrlKey || event.altKey) return false;

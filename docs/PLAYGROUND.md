@@ -211,7 +211,8 @@ Consequences (learned the hard way):
   `rt-style-heading|clear|state`, `rt-insert`; compound tokens (RM-480):
   `rt-compound`, `rt-compound-editor`, `rt-compound-output`,
   `rt-compound-status`, `rt-compound-print`, `rt-compound-cancel`,
-  `rt-compound-replace`.
+  `rt-compound-replace`; boundary spaces (RM-481): `rt-space`,
+  `rt-space-editor`, `rt-space-output`, `rt-space-print`.
 - Misc: `ctx-target` (+ fixed `ctx-right-edge`), `ctx-long-target` (30 rows —
   the keyboard reveal in a tall menu), `lp-target`, tooltips.
 - The item manager demo holds 30 rows so its list overflows: the keyboard has

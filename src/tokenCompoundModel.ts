@@ -284,3 +284,50 @@ export function enterTarget(doc: PMNode, selection: CompoundSelection, related: 
   }
   return null;
 }
+
+export interface SpaceMarkerRange {
+  /** Inclusive start document position of the real space character. */
+  from: number;
+  /** Exclusive end (from + 1). */
+  to: number;
+}
+
+/**
+ * Editing-only marker ranges for real space characters immediately adjacent
+ * to a token atom whose boundary is active (caret at a token edge, a selected
+ * token, or a range touching/covering it). Only the actual space character is
+ * marked — padding is CSS, never a text node, so it can never match.
+ */
+export function tokenSpaceMarkerRanges(
+  doc: PMNode,
+  selection: CompoundSelection | null,
+  enabled = true,
+): SpaceMarkerRange[] {
+  if (!enabled || !selection) return [];
+  const ranges = new Map<string, SpaceMarkerRange>();
+  const add = (from: number, to: number) => ranges.set(`${from}:${to}`, { from, to });
+  doc.descendants((node, pos) => {
+    if (node.type?.name !== 'token') return;
+    const end = pos + node.nodeSize;
+    let active = false;
+    if (selection.kind === 'node') {
+      active = selection.pos === pos;
+    } else if (selection.empty) {
+      active = selection.from === pos || selection.from === end;
+    } else {
+      active = selection.from === pos
+        || selection.to === pos
+        || selection.from === end
+        || selection.to === end
+        || (selection.from <= pos && selection.to >= end);
+    }
+    if (active) {
+      const before = doc.resolve(pos).nodeBefore;
+      if (before?.isText && String(before.text ?? '').endsWith(' ')) add(pos - 1, pos);
+      const after = doc.resolve(end).nodeAfter;
+      if (after?.isText && String(after.text ?? '').startsWith(' ')) add(end, end + 1);
+    }
+    return false;
+  });
+  return [...ranges.values()];
+}

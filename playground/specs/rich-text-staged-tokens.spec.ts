@@ -238,6 +238,89 @@ test('compound tokens activate a linked part by Enter or second tap; commands ca
   await expect(chips.nth(1)).toContainText('Phone');
 });
 
+test('real boundary spaces get an editing-only underline distinct from the relationship dot (RM-481)', async ({ page }) => {
+  await page.goto('/');
+  const spaceEditor = page.locator('[data-testid="rt-space-editor"] .tiptap');
+  const paragraphs = spaceEditor.locator('p');
+  await expect(paragraphs).toHaveCount(5);
+  const initialStored = await page.getByTestId('rt-space-output').textContent();
+
+  // Place the caret at a token boundary inside one paragraph (deterministic
+  // setup; markers react to the real editor selection).
+  const place = (paragraphIndex: number, side: 'before' | 'after' | 'start') => spaceEditor.evaluate((el, { paragraphIndex, side }) => {
+    const ed = (el as any).editor;
+    let offset = 0;
+    let tokenPos: number | null = null;
+    let tokenEnd: number | null = null;
+    for (let i = 0; i < ed.state.doc.childCount; i++) {
+      const para = ed.state.doc.child(i);
+      if (i === paragraphIndex) {
+        para.forEach((child: any, childOffset: number) => {
+          if (child.type.name !== 'token') return;
+          tokenPos = offset + 1 + childOffset;
+          tokenEnd = tokenPos + child.nodeSize;
+        });
+        if (side === 'start') {
+          ed.commands.focus();
+          ed.commands.setTextSelection(offset + 1);
+          return;
+        }
+      }
+      offset += para.nodeSize;
+    }
+    const target = side === 'before' ? tokenPos : tokenEnd;
+    if (target == null) throw new Error('No token found');
+    ed.commands.focus();
+    ed.commands.setTextSelection(target);
+  }, { paragraphIndex, side });
+  const markerCount = () => spaceEditor.locator('.rt-token-space-marker').count();
+  const markerText = async () => spaceEditor.locator('.rt-token-space-marker').evaluateAll(els => els.map(el => el.textContent));
+
+  // No space A[token]B never paints a marker at either token edge.
+  await place(0, 'before');
+  await expect.poll(markerCount).toBe(0);
+  await place(0, 'after');
+  await expect.poll(markerCount).toBe(0);
+
+  // Leading space: marker covers exactly the real space; paragraph/token
+  // geometry stays identical vs. the inactive state (no wrapping shift).
+  const leading = paragraphs.nth(1);
+  await place(1, 'start');
+  await expect.poll(markerCount).toBe(0);
+  const rectInactive = await leading.boundingBox();
+  const tokenInactive = await leading.locator('.rt-token').boundingBox();
+  await place(1, 'before');
+  await expect.poll(markerCount).toBe(1);
+  expect(await markerText()).toEqual([' ']);
+  expect(await leading.boundingBox()).toEqual(rectInactive);
+  expect(await leading.locator('.rt-token').boundingBox()).toEqual(tokenInactive);
+
+  // Trailing space (including a 2-space case handled as one real char).
+  await place(2, 'after');
+  await expect.poll(markerCount).toBe(1);
+  expect(await markerText()).toEqual([' ']);
+
+  // Both spaces around one token: each real character gets its own marker.
+  await place(3, 'before');
+  await expect.poll(markerCount).toBe(2);
+  expect(await markerText()).toEqual([' ', ' ']);
+  await place(3, 'after');
+  await expect.poll(markerCount).toBe(2);
+
+  // Adjacent linked atoms with no real space have no marker (the dot is a
+  // CSS pseudo-element on the chip, not a whitespace marker or stored text).
+  await place(4, 'after');
+  await expect.poll(markerCount).toBe(0);
+  await expect(spaceEditor.locator('.rt-token[data-linked-prev]').first()).toHaveAttribute('data-linked-prev', 'true');
+
+  // Editing-only decoration: stored HTML, print resolver and document text
+  // never contain the marker or an inserted character.
+  expect(await page.getByTestId('rt-space-output').textContent()).toBe(initialStored);
+  await expect(page.getByTestId('rt-space-output')).not.toContainText('rt-token-space-marker');
+  expect(await page.getByTestId('rt-space-print').textContent()).toContain('A BobB');
+  expect(await spaceEditor.evaluate((el) => (el as any).editor.state.doc.textContent)).toBe('ABA BA BA  B');
+});
+
 test('the token popup scrolls to keep the keyboard highlight in view', async ({ page }) => {
   await page.goto('/');
   await editor(page).click();

@@ -57,11 +57,29 @@ delete their temporary DOM event/observer adapters.
 - A real space between tokens breaks adjacency (no link, no dot); an unrelated
   adjacent pair stays visually separate even when the second chip is nested.
 
+## Real boundary spaces (RM-481 trial)
+
+`RichTextEditor` also accepts `markBoundarySpaces` (default false). While the
+caret, ranged edge or NodeSelection touches a token boundary, `tokenSpaceMarkerRanges`
+finds the **actual ASCII space character** immediately before/after that token
+and paints it with ProseMirror inline decoration `.rt-token-space-marker` — a
+faint low underline, deliberately distinct from the relationship centre dot.
+It never uses CSS padding/shadow to fake a space, never adds text/caret stops,
+and never joins unrelated chips. No space (`A[token]B`) yields no marker;
+leading/trailing/both spaces mark only their real characters. Because it is an
+editor DOM decoration, stored HTML (`{{key}}` text), clipboard serialization,
+document text, wrapping/layout and print stay byte-for-byte unchanged.
+The trial is enabled in the Reports Designer adapter and the playground; measure
+in WebKit/iPad + Chromium before deciding to default it on.
+
 ## Playground
 
 Rich text section → **Compound tokens (RM-480)** (`rt-compound`), testids:
 `rt-compound-editor`, `rt-compound-output`, `rt-compound-status`,
-`rt-compound-print`, `rt-compound-cancel`, `rt-compound-replace`. The fixture
-has a linked Bob→Phone pair, an unrelated Bob+Mary pair and a space-separated
-Mary→Role pair. `playground/specs/rich-text-staged-tokens.spec.ts` proves both
-desktop Chrome and WebKit iPad behaviour.
+`rt-compound-print`, `rt-compound-cancel`, `rt-compound-replace`; and **Boundary
+spaces (RM-481)** (`rt-space`): `rt-space-editor`, `rt-space-output`,
+`rt-space-print`. The compound fixture has a linked Bob→Phone pair, an unrelated
+Bob+Mary pair and a space-separated Mary→Role pair; the space fixture has the
+four A/token/B spacing cases plus a linked pair with no space.
+`playground/specs/rich-text-staged-tokens.spec.ts` proves both desktop Chrome
+and WebKit iPad behaviour.

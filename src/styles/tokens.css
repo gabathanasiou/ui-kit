@@ -2143,6 +2143,18 @@ select,
   background: white;
   color: var(--ui-text-on-light, #27272a);
 }
+/* RM-481 trial — real boundary space indicator. An editing-only inline
+   decoration on the actual space character: a low, faint underline (never the
+   relationship centre dot, never a padding/shadow, no layout or text change).
+   Decorations belong to the editor DOM only — stored HTML, copy and print
+   never see this class. */
+.richtext-editor .rt-token-space-marker {
+  background-image: linear-gradient(to right, color-mix(in srgb, currentColor 38%, transparent), color-mix(in srgb, currentColor 38%, transparent));
+  background-repeat: no-repeat;
+  background-size: 72% 1px;
+  background-position: center calc(100% - 1px);
+}
+
 .richtext-editor .rt-token[data-linked-prev="true"]::before {
   content: "";
   display: inline-block;

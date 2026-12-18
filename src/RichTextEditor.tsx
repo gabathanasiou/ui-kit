@@ -222,11 +222,14 @@ export interface RichTextEditorProps {
   onTokenPartActivate?: (part: TokenPartActivation) => void;
   /** Fired when activation is cancelled (`cancelTokenActivation`). */
   onTokenPartCancel?: () => void;
+  /** RM-481 trial: mark real spaces at the active token boundary with an
+   *  editing-only underline (never stored, copied or printed). */
+  markBoundarySpaces?: boolean;
 }
 
 const RichTextEditor = React.forwardRef<RichTextEditorHandle, RichTextEditorProps>(({
   value, onChange, placeholder, disabled, className, label, labelledBy, onStateChange, resolveToken, suggestionItems, attributeItems, onTokenClick, onSelectionChange,
-  tokenRelationship, onTokenPartActivate, onTokenPartCancel,
+  tokenRelationship, onTokenPartActivate, onTokenPartCancel, markBoundarySpaces,
 }, ref) => {
   const kitTheme = useKitTheme();
   const editorMode = kitTheme?.mode ?? 'dark';
@@ -247,6 +250,8 @@ const RichTextEditor = React.forwardRef<RichTextEditorHandle, RichTextEditorProp
   onTokenPartActivateRef.current = onTokenPartActivate;
   const onTokenPartCancelRef = useRef(onTokenPartCancel);
   onTokenPartCancelRef.current = onTokenPartCancel;
+  const markBoundarySpacesRef = useRef(markBoundarySpaces);
+  markBoundarySpacesRef.current = markBoundarySpaces;
   const lastTokenPosRef = useRef<number | null>(null);
   const lastSelChipRef = useRef<{ key: string; pos: number } | null>(null);
   const onChangeRef = useRef(onChange);
@@ -395,6 +400,7 @@ const RichTextEditor = React.forwardRef<RichTextEditorHandle, RichTextEditorProp
       related: (left, right) => tokenRelationshipRef.current?.(left, right) ?? false,
       onActivate: part => onTokenPartActivateRef.current?.(part),
       onCancel: () => onTokenPartCancelRef.current?.(),
+      spaceMarkers: () => markBoundarySpacesRef.current === true,
     });
 
     return [token, attributeSuggestion, compound];

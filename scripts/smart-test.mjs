@@ -86,7 +86,7 @@ const RULES = [
   { g: 'src/dragReorder.ts', s: GRID },
   { g: 'src/useVerticalDragReorder.ts', s: [...GRID, ...TOUCH] },
   { g: 'src/RadioList.tsx', s: ['theme-lab', ...TOUCH] },
-  { g: 'src/styles/**', s: ['theme-lab', ...TOUCH] },
+  { g: 'src/styles/**', s: ['theme-lab', ...RICH, ...TOUCH] },
   // switches / track chrome
   { g: 'src/FloatingToggle.tsx', s: ['seg', ...TOUCH] },
   { g: 'src/Checklist.tsx', s: ['seg', ...TOUCH] },

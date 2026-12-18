@@ -56,8 +56,8 @@ export { Token, TokenChipView, stripTokenWrappers, preprocessTokenHtml } from '.
 export type { TokenItem, TokenMeta, TokenExtensionOptions } from './TokenExtension';
 export { TokenCompounds } from './TokenCompoundExtension';
 export type { TokenPartActivation, TokenCompoundsOptions } from './TokenCompoundExtension';
-export { tokenKey, tokenIndexAt, tokenChainAt, tokenChainAtBoundary, isLinkedBoundary, linkedParentOf, tokenLinkFlags, nearestChainEdge, resolveCompoundArrow, enterTarget, } from './tokenCompoundModel';
-export type { TokenRelated, TokenChain, TokenLinkFlags, CompoundSelection, CompoundArrowResult, } from './tokenCompoundModel';
+export { tokenKey, tokenIndexAt, tokenChainAt, tokenChainAtBoundary, isLinkedBoundary, linkedParentOf, tokenLinkFlags, nearestChainEdge, resolveCompoundArrow, enterTarget, tokenSpaceMarkerRanges, } from './tokenCompoundModel';
+export type { TokenRelated, TokenChain, TokenLinkFlags, CompoundSelection, CompoundArrowResult, SpaceMarkerRange, } from './tokenCompoundModel';
 export { FormatToolbar, FontMenu, FONTS } from './FormatToolbar';
 export type { FormatToolbarProps } from './FormatToolbar';
 export { sanitizeRichText, stripRichText, escapeHtml, normalizeSpaces } from './richText';

@@ -9,6 +9,7 @@ import {
   tokenChainAt,
   tokenChainAtBoundary,
   tokenLinkFlags,
+  tokenSpaceMarkerRanges,
   type TokenRelated,
 } from '../tokenCompoundModel';
 
@@ -163,5 +164,61 @@ describe('enterTarget', () => {
     // unrelated attribute selection is ordinary text
     const unrelated = doc(token('a'), token('x'));
     expect(enterTarget(unrelated, { kind: 'node', pos: 2 }, related)).toBeNull();
+  });
+});
+
+describe('tokenSpaceMarkerRanges (RM-481)', () => {
+  const text = (value: string) => value;
+
+  it('never marks non-space adjacency (A[token]B) or inactive carets', () => {
+    const d = doc(text('A'), token('a'), text('B'));
+    expect(tokenSpaceMarkerRanges(d, { kind: 'text', anchor: 2, head: 2, from: 2, to: 2, empty: true })).toEqual([]);
+    expect(tokenSpaceMarkerRanges(d, { kind: 'text', anchor: 3, head: 3, from: 3, to: 3, empty: true })).toEqual([]);
+    expect(tokenSpaceMarkerRanges(d, { kind: 'text', anchor: 1, head: 1, from: 1, to: 1, empty: true })).toEqual([]);
+  });
+
+  it('marks the real space before a token for A [token]B only while the token boundary is active', () => {
+    const d = doc(text('A '), token('a'), text('B'));
+    // "A " is pos 1..3, token at 3..4.
+    expect(tokenSpaceMarkerRanges(d, { kind: 'text', anchor: 3, head: 3, from: 3, to: 3, empty: true })).toEqual([{ from: 2, to: 3 }]);
+    expect(tokenSpaceMarkerRanges(d, { kind: 'text', anchor: 4, head: 4, from: 4, to: 4, empty: true })).toEqual([{ from: 2, to: 3 }]);
+    expect(tokenSpaceMarkerRanges(d, { kind: 'text', anchor: 1, head: 1, from: 1, to: 1, empty: true })).toEqual([]);
+    expect(tokenSpaceMarkerRanges(d, { kind: 'text', anchor: 2, head: 2, from: 2, to: 2, empty: true })).toEqual([]);
+  });
+
+  it('marks the real space after a token for A[token] B', () => {
+    const d = doc(text('A'), token('a'), text(' B'));
+    // token at 2..3, text " B" at 3..5.
+    expect(tokenSpaceMarkerRanges(d, { kind: 'text', anchor: 3, head: 3, from: 3, to: 3, empty: true })).toEqual([{ from: 3, to: 4 }]);
+    expect(tokenSpaceMarkerRanges(d, { kind: 'text', anchor: 2, head: 2, from: 2, to: 2, empty: true })).toEqual([{ from: 3, to: 4 }]);
+    expect(tokenSpaceMarkerRanges(d, { kind: 'text', anchor: 5, head: 5, from: 5, to: 5, empty: true })).toEqual([]);
+  });
+
+  it('marks both real spaces around A [token] B once each and honours enabled/selection kinds', () => {
+    const d = doc(text('A '), token('a'), text(' B'));
+    // "A " 1..3, token 3..4, " B" 4..6.
+    expect(tokenSpaceMarkerRanges(d, { kind: 'text', anchor: 3, head: 3, from: 3, to: 3, empty: true })).toEqual([
+      { from: 2, to: 3 },
+      { from: 4, to: 5 },
+    ]);
+    expect(tokenSpaceMarkerRanges(d, { kind: 'node', pos: 3 })).toEqual([
+      { from: 2, to: 3 },
+      { from: 4, to: 5 },
+    ]);
+    expect(tokenSpaceMarkerRanges(d, { kind: 'text', anchor: 3, head: 6, from: 3, to: 6, empty: false })).toEqual([
+      { from: 2, to: 3 },
+      { from: 4, to: 5 },
+    ]);
+    expect(tokenSpaceMarkerRanges(d, { kind: 'node', pos: 3 }, false)).toEqual([]);
+    expect(tokenSpaceMarkerRanges(d, null)).toEqual([]);
+  });
+
+  it('marks a real space between two spaced tokens but never a CSS pad or adjacent linked pair', () => {
+    const spaced = doc(token('a'), token('b'));
+    expect(tokenSpaceMarkerRanges(spaced, { kind: 'node', pos: 1 })).toEqual([]);
+    const withSpace = doc(token('a'), ' ', token('b'));
+    // token a 1..2, space 2..3, token b 3..4.
+    expect(tokenSpaceMarkerRanges(withSpace, { kind: 'node', pos: 1 })).toEqual([{ from: 2, to: 3 }]);
+    expect(tokenSpaceMarkerRanges(withSpace, { kind: 'node', pos: 3 })).toEqual([{ from: 2, to: 3 }]);
   });
 });

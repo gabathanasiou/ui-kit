@@ -78,9 +78,11 @@ export type { TokenPartActivation, TokenCompoundsOptions } from './TokenCompound
 export {
   tokenKey, tokenIndexAt, tokenChainAt, tokenChainAtBoundary, isLinkedBoundary,
   linkedParentOf, tokenLinkFlags, nearestChainEdge, resolveCompoundArrow, enterTarget,
+  tokenSpaceMarkerRanges,
 } from './tokenCompoundModel';
 export type {
   TokenRelated, TokenChain, TokenLinkFlags, CompoundSelection, CompoundArrowResult,
+  SpaceMarkerRange,
 } from './tokenCompoundModel';
 export { FormatToolbar, FontMenu, FONTS } from './FormatToolbar';
 export type { FormatToolbarProps } from './FormatToolbar';

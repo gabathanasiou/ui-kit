@@ -99,6 +99,9 @@ export interface RichTextEditorProps {
     onTokenPartActivate?: (part: TokenPartActivation) => void;
     /** Fired when activation is cancelled (`cancelTokenActivation`). */
     onTokenPartCancel?: () => void;
+    /** RM-481 trial: mark real spaces at the active token boundary with an
+     *  editing-only underline (never stored, copied or printed). */
+    markBoundarySpaces?: boolean;
 }
 declare const RichTextEditor: React.ForwardRefExoticComponent<RichTextEditorProps & React.RefAttributes<RichTextEditorHandle>>;
 export default RichTextEditor;
