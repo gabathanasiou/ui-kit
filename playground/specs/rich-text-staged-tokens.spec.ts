@@ -75,18 +75,27 @@ test('a token typed after a pair stays a separate chip (no link bleed)', async (
   await options(page).filter({ hasText: 'Mary' }).click();
   await expect(editor(page).locator('.rt-token')).toHaveCount(3);
 
-  // the pair keeps its linked middle corners; every chip keeps the 3px
-  // transparent edge that holds the native caret clear (RM-478). The third
-  // chip is a normal pill: no negative pull or flattened left corners.
+  // RM-480: only the related Bob→Phone pair gets the linked pill. Facing
+  // corners are square; outer ends keep fully rounded radii (half their
+  // height); caret clearance moves outside the outer curve as a 3px margin.
+  // The third chip is a normal pill with the transparent caret border.
   const chips = editor(page).locator('.rt-token');
+  await expect(chips.nth(0)).toHaveAttribute('data-linked-next', 'true');
+  await expect(chips.nth(1)).toHaveAttribute('data-linked-prev', 'true');
+  await expect(chips.nth(2)).not.toHaveAttribute('data-linked-next', 'true');
+  await expect(chips.nth(2)).not.toHaveAttribute('data-linked-prev', 'true');
+  await expect(chips.nth(0)).toHaveCSS('border-top-left-radius', '9999px');
   await expect(chips.nth(0)).toHaveCSS('border-top-right-radius', '0px');
   await expect(chips.nth(1)).toHaveCSS('border-top-left-radius', '0px');
-  await expect(chips.nth(1)).toHaveCSS('border-top-right-radius', '10px');
+  await expect(chips.nth(1)).toHaveCSS('border-top-right-radius', '9999px');
+  await expect(chips.nth(1).locator('.rt-token-nested')).toHaveCSS('border-top-left-radius', '9999px');
   await expect(chips.nth(2)).toHaveCSS('border-top-left-radius', '10px');
+  await expect(chips.nth(0)).toHaveCSS('margin-left', '3px');
+  await expect(chips.nth(1)).toHaveCSS('margin-right', '3px');
+  await expect(chips.nth(2)).toHaveCSS('margin-left', '0px');
+  await expect(chips.nth(2)).toHaveCSS('border-left-width', '3px');
+  await expect(chips.nth(2)).toHaveCSS('border-left-color', 'rgba(0, 0, 0, 0)');
   for (let i = 0; i < 3; i++) {
-    await expect(chips.nth(i)).toHaveCSS('margin-left', '0px');
-    await expect(chips.nth(i)).toHaveCSS('border-left-width', '3px');
-    await expect(chips.nth(i)).toHaveCSS('border-left-color', 'rgba(0, 0, 0, 0)');
     await expect(chips.nth(i)).toHaveCSS('background-clip', 'padding-box');
   }
   await expect(page.getByTestId('rt-print')).toContainText('555-0134');
@@ -110,6 +119,123 @@ test('a dot after a chip with no attributes lists nothing', async ({ page }) => 
   await page.keyboard.type('.');
   await expect(output(page)).toContainText('{{cast.lead}}.');
   await expect(options(page)).toHaveCount(0);
+});
+
+test('compound tokens paint linked pairs only and cross/peel as one, with undo', async ({ page }) => {
+  await page.goto('/');
+  const compound = page.locator('[data-testid="rt-compound-editor"] .tiptap');
+  const chips = compound.locator('.rt-token');
+  await expect(chips).toHaveCount(6);
+
+  const flags = () => chips.evaluateAll(els => els.map(el => ({
+    text: (el.textContent || '').trim(),
+    prev: el.getAttribute('data-linked-prev'),
+    next: el.getAttribute('data-linked-next'),
+  })));
+  await expect.poll(flags).toEqual([
+    { text: 'Bob', prev: null, next: 'true' },
+    { text: 'Phone', prev: 'true', next: null },
+    { text: 'Bob', prev: null, next: null },
+    { text: 'Mary', prev: null, next: null },
+    { text: 'Mary', prev: null, next: null },
+    { text: 'Role', prev: null, next: null },
+  ]);
+
+  const placePairCaret = (where: 'start' | 'end') => compound.evaluate((el, where) => {
+    const ed = (el as any).editor;
+    const tokens: { pos: number; size: number }[] = [];
+    ed.state.doc.descendants((node: any, pos: number) => {
+      if (node.type.name === 'token') tokens.push({ pos, size: node.nodeSize });
+    });
+    const target = where === 'start' ? tokens[0].pos : tokens[1].pos + tokens[1].size;
+    ed.commands.focus();
+    ed.commands.setTextSelection(target);
+  }, where);
+  const pairEdges = () => compound.evaluate((el) => {
+    const ed = (el as any).editor;
+    const tokens: { pos: number; size: number }[] = [];
+    ed.state.doc.descendants((node: any, pos: number) => {
+      if (node.type.name === 'token') tokens.push({ pos, size: node.nodeSize });
+    });
+    return { start: tokens[0].pos, end: tokens[1].pos + tokens[1].size };
+  });
+  const selection = () => compound.evaluate((el) => {
+    const s = (el as any).editor.state.selection;
+    return { from: s.from, to: s.to, empty: s.empty };
+  });
+
+  const edges = await pairEdges();
+  await placePairCaret('start');
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(selection).toEqual({ from: edges.end, to: edges.end, empty: true });
+  await page.keyboard.press('ArrowLeft');
+  await expect.poll(selection).toEqual({ from: edges.start, to: edges.start, empty: true });
+
+  // Shift selects the whole compound in one key; the unrelated pair is not
+  // skipped as one, so it extends normally into text/an atom.
+  await page.keyboard.press('Shift+ArrowRight');
+  await expect.poll(selection).toEqual({ from: edges.start, to: edges.end, empty: false });
+
+  await placePairCaret('end');
+  await page.keyboard.press('Backspace');
+  await expect(chips).toHaveCount(5);
+  await expect(page.getByTestId('rt-compound-output')).toContainText('{{crew.bob}}');
+  await expect(page.getByTestId('rt-compound-output')).not.toContainText('crew.bob.phone');
+  await expect.poll(flags).toEqual([
+    { text: 'Bob', prev: null, next: null },
+    { text: 'Bob', prev: null, next: null },
+    { text: 'Mary', prev: null, next: null },
+    { text: 'Mary', prev: null, next: null },
+    { text: 'Role', prev: null, next: null },
+  ]);
+
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z');
+  await expect(chips).toHaveCount(6);
+  await expect(page.getByTestId('rt-compound-output')).toContainText('{{crew.bob.phone}}');
+  await expect.poll(flags).toEqual([
+    { text: 'Bob', prev: null, next: 'true' },
+    { text: 'Phone', prev: 'true', next: null },
+    { text: 'Bob', prev: null, next: null },
+    { text: 'Mary', prev: null, next: null },
+    { text: 'Mary', prev: null, next: null },
+    { text: 'Role', prev: null, next: null },
+  ]);
+});
+
+test('compound tokens activate a linked part by Enter or second tap; commands cancel and replace', async ({ page }) => {
+  await page.goto('/');
+  const compound = page.locator('[data-testid="rt-compound-editor"] .tiptap');
+  const chips = compound.locator('.rt-token');
+  const status = page.getByTestId('rt-compound-status');
+  const output = page.getByTestId('rt-compound-output');
+
+  await chips.nth(1).click();
+  await expect(chips.nth(1)).toHaveClass(/rt-token-selected/);
+  await page.keyboard.press('Enter');
+  await expect(status).toContainText('activated crew.bob.phone from crew.bob anchor=true');
+
+  await page.getByTestId('rt-compound-cancel').click();
+  await expect(status).toHaveText('cancelled');
+  await expect(compound).toBeFocused();
+
+  // A second tap on an already selected linked attribute activates it too.
+  await chips.nth(0).click();
+  await chips.nth(1).click();
+  await expect(chips.nth(1)).toHaveClass(/rt-token-selected/);
+  await chips.nth(1).click();
+  await expect(status).toContainText('activated crew.bob.phone from crew.bob');
+
+  // The host commits the picker choice through the editor command; one undo
+  // restores the previous stored key.
+  await page.getByTestId('rt-compound-replace').click();
+  await expect(status).toHaveText('replaced');
+  await expect(output).toContainText('{{crew.bob.email}}');
+  await expect(output).not.toContainText('{{crew.bob.phone}}');
+  await expect(chips.nth(1)).toContainText('Email');
+  await compound.focus();
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z');
+  await expect(output).toContainText('{{crew.bob.phone}}');
+  await expect(chips.nth(1)).toContainText('Phone');
 });
 
 test('the token popup scrolls to keep the keyboard highlight in view', async ({ page }) => {

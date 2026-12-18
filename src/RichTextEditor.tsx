@@ -14,6 +14,7 @@ import Suggestion, { type SuggestionOptions } from '@tiptap/suggestion';
 import { sanitizeRichText } from './richText';
 import { useKitTheme } from './ThemeScope';
 import { Token, preprocessTokenHtml, stripTokenWrappers, type TokenItem, type TokenMeta } from './TokenExtension';
+import { TokenCompounds, type TokenPartActivation } from './TokenCompoundExtension';
 import { TokenSuggestion } from './RichTextSuggestionPopup';
 
 // TipTap-based rich-text editor for report text blocks. Stored value is
@@ -119,6 +120,15 @@ export interface RichTextEditorHandle {
   /** Paints/clears a ghost highlight over the current non-empty text selection
    *  while a consumer control (e.g. the font-size box) holds focus. */
   holdSelectionHighlight: (held: boolean) => void;
+  /** Opens the consumer picker for the linked attribute part at `pos` (or the
+   *  current selected/range-attached part). Same command as Enter. */
+  activateTokenPart: (pos?: number) => boolean;
+  /** Cancels the active part, restores the selection/focus saved at activation
+   *  (and notifies the consumer via `onTokenPartCancel`). */
+  cancelTokenActivation: () => void;
+  /** Replaces the active/selected/`pos` token's stored key in ONE undo step,
+   *  keeping the chip selected (the consumer picker's commit path). */
+  replaceTokenPart: (key: string, pos?: number) => boolean;
 }
 
 /** Formatting state at the caret/selection — drives the toolbar's toggle lighting. */
@@ -202,10 +212,21 @@ export interface RichTextEditorProps {
    *  leaves the chip. Drives target-aware chip property editors — the panel
    *  shows while a chip is selected and hides on deselect. */
   onSelectionChange?: (sel: { key: string; pos: number } | null) => void;
+  /** Consumer relationship predicate for compound tokens: does `rightKey`
+   *  attach to `leftKey` (e.g. `crew.bob` → `crew.bob.phone`)? Unrelated
+   *  adjacent atoms never join visually or navigate as one. */
+  tokenRelationship?: (leftKey: string, rightKey: string) => boolean;
+  /** Fired when a linked attribute part requests activation (Enter on a
+   *  selected attribute/whole compound, second tap, or `activateTokenPart`).
+   *  Open the consumer picker anchored at `part.anchor`. */
+  onTokenPartActivate?: (part: TokenPartActivation) => void;
+  /** Fired when activation is cancelled (`cancelTokenActivation`). */
+  onTokenPartCancel?: () => void;
 }
 
 const RichTextEditor = React.forwardRef<RichTextEditorHandle, RichTextEditorProps>(({
   value, onChange, placeholder, disabled, className, label, labelledBy, onStateChange, resolveToken, suggestionItems, attributeItems, onTokenClick, onSelectionChange,
+  tokenRelationship, onTokenPartActivate, onTokenPartCancel,
 }, ref) => {
   const kitTheme = useKitTheme();
   const editorMode = kitTheme?.mode ?? 'dark';
@@ -220,6 +241,12 @@ const RichTextEditor = React.forwardRef<RichTextEditorHandle, RichTextEditorProp
   onTokenClickRef.current = onTokenClick;
   const onSelectionChangeRef = useRef(onSelectionChange);
   onSelectionChangeRef.current = onSelectionChange;
+  const tokenRelationshipRef = useRef(tokenRelationship);
+  tokenRelationshipRef.current = tokenRelationship;
+  const onTokenPartActivateRef = useRef(onTokenPartActivate);
+  onTokenPartActivateRef.current = onTokenPartActivate;
+  const onTokenPartCancelRef = useRef(onTokenPartCancel);
+  onTokenPartCancelRef.current = onTokenPartCancel;
   const lastTokenPosRef = useRef<number | null>(null);
   const lastSelChipRef = useRef<{ key: string; pos: number } | null>(null);
   const onChangeRef = useRef(onChange);
@@ -364,7 +391,13 @@ const RichTextEditor = React.forwardRef<RichTextEditorHandle, RichTextEditorProp
       },
     });
 
-    return [token, attributeSuggestion];
+    const compound = TokenCompounds.configure({
+      related: (left, right) => tokenRelationshipRef.current?.(left, right) ?? false,
+      onActivate: part => onTokenPartActivateRef.current?.(part),
+      onCancel: () => onTokenPartCancelRef.current?.(),
+    });
+
+    return [token, attributeSuggestion, compound];
   }, []);
 
   const rootAttributes = React.useMemo<Record<string, string> | undefined>(() => {
@@ -509,6 +542,18 @@ const RichTextEditor = React.forwardRef<RichTextEditorHandle, RichTextEditorProp
     holdSelectionHighlight: (held: boolean) => {
       if (!editor || editor.isDestroyed) return;
       editor.view.dispatch(editor.state.tr.setMeta(RETAINED_SELECTION_KEY, { held }));
+    },
+    activateTokenPart: (pos?: number) => {
+      if (!editor || editor.isDestroyed || disabledRef.current) return false;
+      return editor.commands.activateTokenPart(pos);
+    },
+    cancelTokenActivation: () => {
+      if (!editor || editor.isDestroyed || disabledRef.current) return;
+      editor.commands.cancelTokenActivation();
+    },
+    replaceTokenPart: (key: string, pos?: number) => {
+      if (!editor || editor.isDestroyed || disabledRef.current) return false;
+      return editor.commands.replaceTokenPart(key, pos);
     },
   }), [editor]);
 

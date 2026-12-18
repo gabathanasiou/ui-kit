@@ -38,6 +38,12 @@ export const RT_ATTRS: Record<string, { key: string; label: string }[]> = {
   ],
 };
 
+/** Compound-token relationship predicate for the demo: a stage-1 reference
+ *  chip attaches to its own attribute keys (`crew.bob` → `crew.bob.phone`)
+ *  and never to a different chip or a real-space-separated neighbour. */
+export const rtTokensRelated = (left: string, right: string): boolean =>
+  RT_REFS.some(ref => ref.key === left) && right.startsWith(`${left}.`);
+
 export const resolveRTToken = (key: string) => {
   const t = [...RT_TOKENS, ...RT_REFS].find(x => x.key === key);
   if (t) return { label: t.label, color: t.color };

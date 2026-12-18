@@ -1,5 +1,6 @@
 import React from 'react';
 import { type TokenItem, type TokenMeta } from './TokenExtension';
+import { type TokenPartActivation } from './TokenCompoundExtension';
 export interface RichTextEditorHandle {
     /** Runs a formatting command on the current selection. `opts.focus === false`
      *  applies WITHOUT stealing focus (toolbar inputs that must stay focused
@@ -22,6 +23,15 @@ export interface RichTextEditorHandle {
     /** Paints/clears a ghost highlight over the current non-empty text selection
      *  while a consumer control (e.g. the font-size box) holds focus. */
     holdSelectionHighlight: (held: boolean) => void;
+    /** Opens the consumer picker for the linked attribute part at `pos` (or the
+     *  current selected/range-attached part). Same command as Enter. */
+    activateTokenPart: (pos?: number) => boolean;
+    /** Cancels the active part, restores the selection/focus saved at activation
+     *  (and notifies the consumer via `onTokenPartCancel`). */
+    cancelTokenActivation: () => void;
+    /** Replaces the active/selected/`pos` token's stored key in ONE undo step,
+     *  keeping the chip selected (the consumer picker's commit path). */
+    replaceTokenPart: (key: string, pos?: number) => boolean;
 }
 /** Formatting state at the caret/selection — drives the toolbar's toggle lighting. */
 export interface RichTextState {
@@ -79,6 +89,16 @@ export interface RichTextEditorProps {
         key: string;
         pos: number;
     } | null) => void;
+    /** Consumer relationship predicate for compound tokens: does `rightKey`
+     *  attach to `leftKey` (e.g. `crew.bob` → `crew.bob.phone`)? Unrelated
+     *  adjacent atoms never join visually or navigate as one. */
+    tokenRelationship?: (leftKey: string, rightKey: string) => boolean;
+    /** Fired when a linked attribute part requests activation (Enter on a
+     *  selected attribute/whole compound, second tap, or `activateTokenPart`).
+     *  Open the consumer picker anchored at `part.anchor`. */
+    onTokenPartActivate?: (part: TokenPartActivation) => void;
+    /** Fired when activation is cancelled (`cancelTokenActivation`). */
+    onTokenPartCancel?: () => void;
 }
 declare const RichTextEditor: React.ForwardRefExoticComponent<RichTextEditorProps & React.RefAttributes<RichTextEditorHandle>>;
 export default RichTextEditor;

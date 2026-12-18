@@ -123,6 +123,8 @@ const RULES = [
   // rich text
   { g: 'src/richText.ts', s: RICH },
   { g: 'src/tokenText.ts', s: RICH },
+  { g: 'src/tokenCompoundModel.ts', s: RICH },
+  { g: 'src/TokenCompoundExtension.ts', s: RICH },
   { g: 'src/TokenExtension.tsx', s: RICH },
   { g: 'src/RichTextEditor.tsx', s: [...RICH, ...TOUCH] },
   { g: 'src/FormatToolbar.tsx', s: [...RICH, ...TOUCH] },

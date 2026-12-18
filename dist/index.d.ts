@@ -54,6 +54,10 @@ export { default as RichTextEditor, RICH_TEXT_STATE_IDLE } from './RichTextEdito
 export type { RichTextEditorHandle, RichTextState, RichTextEditorProps } from './RichTextEditor';
 export { Token, TokenChipView, stripTokenWrappers, preprocessTokenHtml } from './TokenExtension';
 export type { TokenItem, TokenMeta, TokenExtensionOptions } from './TokenExtension';
+export { TokenCompounds } from './TokenCompoundExtension';
+export type { TokenPartActivation, TokenCompoundsOptions } from './TokenCompoundExtension';
+export { tokenKey, tokenIndexAt, tokenChainAt, tokenChainAtBoundary, isLinkedBoundary, linkedParentOf, tokenLinkFlags, nearestChainEdge, resolveCompoundArrow, enterTarget, } from './tokenCompoundModel';
+export type { TokenRelated, TokenChain, TokenLinkFlags, CompoundSelection, CompoundArrowResult, } from './tokenCompoundModel';
 export { FormatToolbar, FontMenu, FONTS } from './FormatToolbar';
 export type { FormatToolbarProps } from './FormatToolbar';
 export { sanitizeRichText, stripRichText, escapeHtml, normalizeSpaces } from './richText';

@@ -208,7 +208,10 @@ Consequences (learned the hard way):
   drift is visible the way it is in the app. Add new controls to BOTH views
   when you introduce one.
 - Rich text: `rt-demo`, `rt-editor`, `rt-output`, `rt-print`,
-  `rt-style-heading|clear|state`, `rt-insert`.
+  `rt-style-heading|clear|state`, `rt-insert`; compound tokens (RM-480):
+  `rt-compound`, `rt-compound-editor`, `rt-compound-output`,
+  `rt-compound-status`, `rt-compound-print`, `rt-compound-cancel`,
+  `rt-compound-replace`.
 - Misc: `ctx-target` (+ fixed `ctx-right-edge`), `ctx-long-target` (30 rows —
   the keyboard reveal in a tall menu), `lp-target`, tooltips.
 - The item manager demo holds 30 rows so its list overflows: the keyboard has

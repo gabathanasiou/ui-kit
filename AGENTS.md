@@ -86,7 +86,7 @@ future apps). The kit ships a committed `dist/`; consumers pin a github tag.
 `src/selection.ts` is the ONE selection model; `src/PickerField.tsx` the ONE
 value picker (panel = SearchMenu). `DropdownMenu`/`SearchMenu` `multiple` +
 `SelectionFooter`/`SelectionCheck` are the only select panels — never add a
-second toggle/commit path or picker panel. Manual: `docs/PICKER-FIELD.md`.
+second toggle/commit path or picker panel. Manuals: `docs/PICKER-FIELD.md`, `docs/TOKEN-COMPOUNDS.md` (compound rich-text tokens).
 
 ## The Playground (debug everything here, not in the app)
 

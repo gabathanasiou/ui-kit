@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Button, RichTextEditor, FormatToolbar, RICH_TEXT_STATE_IDLE } from '../../../src/index';
 import type { RichTextEditorHandle, RichTextState } from '../../../src/index';
-import { filterRTTokens, resolveRTToken, rtAttributeItems, rtPrint } from '../richTextDemo';
+import { filterRTTokens, resolveRTToken, rtAttributeItems, rtPrint, rtTokensRelated } from '../richTextDemo';
 import { DemoCard } from '../shell/chrome';
 
 /* Rich text editor (TipTap): token autocomplete, staged `@ref.attribute`
@@ -100,6 +100,7 @@ function RichTextDemo() {
           resolveToken={resolveRTToken}
           suggestionItems={filterRTTokens}
           attributeItems={rtAttributeItems}
+          tokenRelationship={rtTokensRelated}
           onTokenClick={(key) => setLastClick(key)}
         />
       </div>
@@ -112,14 +113,84 @@ function RichTextDemo() {
   );
 }
 
+const COMPOUND_START = [
+  '<p>{{crew.bob}}{{crew.bob.phone}}</p>',
+  '<p>{{crew.bob}}{{crew.mary}}</p>',
+  '<p>{{crew.mary}} {{crew.mary.role}}</p>',
+].join('');
+
+/** Compound tokens (RM-480): a consumer relationship predicate links adjacent
+ *  reference + attribute chips into one painted pill; arrows cross the pair
+ *  in one step, Shift selects it, Enter / second tap activates the linked
+ *  attribute, Backspace peels one atom, and the commands cancel or replace
+ *  the active part without DOM adapters. */
+function RichTextCompoundDemo() {
+  const editorRef = React.useRef<RichTextEditorHandle>(null);
+  const [value, setValue] = useState(COMPOUND_START);
+  const [status, setStatus] = useState('idle');
+  return (
+    <div data-testid="rt-compound">
+      <p className="label">
+        Compound references: <b>Bob</b> + <b>Phone</b> paint as one pill and
+        cross with one arrow; the unrelated pair (Bob + Mary) and the
+        space-separated pair stay separate. Select a part and press Enter (or
+        tap it again) to activate; Backspace peels one atom; undo restores.
+      </p>
+      <div className="row">
+        <Button data-testid="rt-compound-cancel" variant="subtle" onClick={() => editorRef.current?.cancelTokenActivation()}>
+          Cancel activation
+        </Button>
+        <Button
+          data-testid="rt-compound-replace"
+          variant="subtle"
+          onClick={() => {
+            if (editorRef.current?.replaceTokenPart('crew.bob.email')) setStatus('replaced');
+          }}
+        >
+          Replace active with email
+        </Button>
+      </div>
+      <div className="rounded-lg border border-zinc-800 bg-zinc-950/60 p-4" data-testid="rt-compound-editor">
+        <RichTextEditor
+          ref={editorRef}
+          value={value}
+          onChange={setValue}
+          label="Compound tokens"
+          resolveToken={resolveRTToken}
+          suggestionItems={filterRTTokens}
+          attributeItems={rtAttributeItems}
+          onTokenClick={() => undefined}
+          tokenRelationship={rtTokensRelated}
+          onTokenPartActivate={part => setStatus(`activated ${part.key} from ${part.parentKey} anchor=${!!part.anchor}`)}
+          onTokenPartCancel={() => setStatus('cancelled')}
+        />
+      </div>
+      <div className="row">
+        <span className="label" data-testid="rt-compound-output">stored: {value}</span>
+        <span className="label" data-testid="rt-compound-status">{status}</span>
+        <span className="label" data-testid="rt-compound-print">prints: {rtPrint(value)}</span>
+      </div>
+    </div>
+  );
+}
+
 export function RichTextSection() {
   return (
-    <DemoCard
-      wide
-      label="Editor + toolbar"
-      hint="Type @ for fields, pick a reference then type “.” for its attributes, and use the font/size/clear controls on a selection. The stored HTML and the demo print output update live below."
-    >
-      <RichTextDemo />
-    </DemoCard>
+    <>
+      <DemoCard
+        wide
+        label="Editor + toolbar"
+        hint="Type @ for fields, pick a reference then type “.” for its attributes, and use the font/size/clear controls on a selection. The stored HTML and the demo print output update live below."
+      >
+        <RichTextDemo />
+      </DemoCard>
+      <DemoCard
+        wide
+        label="Compound tokens (RM-480)"
+        hint="Linked reference + attribute pills navigate as one; unrelated and spaced chips stay separate; editor commands activate, cancel and replace a part."
+      >
+        <RichTextCompoundDemo />
+      </DemoCard>
+    </>
   );
 }

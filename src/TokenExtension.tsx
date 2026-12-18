@@ -74,6 +74,21 @@ export const TokenChipView: React.FC<NodeViewProps> = ({ node, selected, extensi
         if (!editor.isFocused) editor.commands.focus();
         const pos = typeof getPos === 'function' ? getPos() : null;
         if (pos == null) return;
+        const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+        const alreadySelected = view.state.selection instanceof NodeSelection
+          && view.state.selection.from === pos;
+        if (alreadySelected) {
+          // Second tap/click on an already-selected linked attribute asks the
+          // host to open its picker (TokenCompounds command; absent for
+          // standalone Token consumers, where the chip just stays selected).
+          const activate = (editor.commands as unknown as {
+            activateTokenPart?: (pos?: number) => boolean;
+          }).activateTokenPart;
+          if (activate?.(pos)) {
+            options.onTokenClick?.(field, rect, pos);
+            return;
+          }
+        }
         const $pos = view.state.doc.resolve(pos);
         const target = $pos.nodeAfter;
         if (target && NodeSelection.isSelectable(target)) {
@@ -81,7 +96,7 @@ export const TokenChipView: React.FC<NodeViewProps> = ({ node, selected, extensi
         }
         // Chip-level click callback (consumer UX: token properties popover).
         // Fires after selection so the editor is in a stable state.
-        options.onTokenClick?.(field, (e.currentTarget as HTMLElement).getBoundingClientRect(), pos);
+        options.onTokenClick?.(field, rect, pos);
       }}
     >
       {nested ? <span className="rt-token-nested">{label}</span> : label}
