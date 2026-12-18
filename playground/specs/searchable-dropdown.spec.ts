@@ -668,6 +668,116 @@ test('SearchMenu multiple: categories expand, group select-all, hidden-by-filter
   await expect(status).toContainText('commits: 1');
 });
 
+test('touch profiles: editable fields enforce the 16px focus floor before focus (RM-452)', async ({ page }) => {
+  test.skip(test.info().project.name !== 'ipad', 'touch/coarse profile only');
+  await page.goto('/');
+  const wrap = page.getByTestId('picker-wrap');
+  await wrap.scrollIntoViewIfNeeded();
+  const wrapFonts = await wrap.evaluate(root => {
+    const ta = root.querySelector('textarea')!;
+    const visible = [...root.querySelectorAll<HTMLElement>('span.whitespace-pre-wrap')].find(s => !s.hasAttribute('aria-hidden'))!;
+    return [getComputedStyle(ta).fontSize, getComputedStyle(visible).fontSize];
+  });
+  for (const f of wrapFonts) expect(parseFloat(f)).toBeGreaterThanOrEqual(16);
+  const inlineFont = await page.getByTestId('picker-inline').locator('input').evaluate(el => getComputedStyle(el).fontSize);
+  expect(parseFloat(inlineFont)).toBeGreaterThanOrEqual(16);
+  const chipFont = await page.getByTestId('picker-location').locator('input').evaluate(el => getComputedStyle(el).fontSize);
+  expect(parseFloat(chipFont)).toBeGreaterThanOrEqual(16);
+
+  await page.getByTestId('searchable-trigger').click();
+  await expect(menu(page)).toBeVisible();
+  const searchFont = await menu(page).locator('input').evaluate(el => getComputedStyle(el).fontSize);
+  expect(parseFloat(searchFont)).toBeGreaterThanOrEqual(16);
+});
+
+test('PickerField wrap: visible text and textarea share one content box and metric (RM-454)', async ({ page }) => {
+  await page.goto('/');
+  const wrap = page.getByTestId('picker-wrap');
+  await wrap.scrollIntoViewIfNeeded();
+  const textarea = wrap.locator('textarea');
+  await textarea.click();
+  await textarea.fill('Desk lamp, Family portrait, Ultra long prop description that wraps across at least three lines in this narrow cell, ');
+  await expect(textarea).toBeFocused();
+  const geo = await wrap.evaluate((root) => {
+    const ta = root.querySelector('textarea')!;
+    const spans = [...root.querySelectorAll<HTMLElement>('span.whitespace-pre-wrap')];
+    const visible = spans.find(s => !s.hasAttribute('aria-hidden'))!;
+    const mirror = spans.find(s => s.hasAttribute('aria-hidden'))!;
+    const range = document.createRange();
+    range.selectNodeContents(visible);
+    const lines = [...range.getClientRects()].map(r => ({ top: r.top, bottom: r.bottom, left: r.left, right: r.right }));
+    const lineTops = [...new Set(lines.map(l => Math.round(l.top)))].sort((a, b) => a - b);
+    const textNode = visible.firstChild;
+    let line2Start = -1;
+    if (textNode && lineTops.length > 1) {
+      for (let i = 0; i < (textNode.textContent?.length ?? 0); i++) {
+        const charRange = document.createRange();
+        charRange.setStart(textNode, i);
+        charRange.setEnd(textNode, i + 1);
+        const r = charRange.getBoundingClientRect();
+        if (Math.round(r.top) >= lineTops[1]) { line2Start = i; break; }
+      }
+    }
+    const taCs = getComputedStyle(ta);
+    const visCs = getComputedStyle(visible);
+    const taBox = ta.getBoundingClientRect();
+    const visBox = visible.getBoundingClientRect();
+    return {
+      lines,
+      lineTops,
+      line2Start,
+      ta: { left: taBox.left, top: taBox.top, width: taBox.width, height: taBox.height, scrollHeight: ta.scrollHeight, clientHeight: ta.clientHeight },
+      vis: { left: visBox.left, top: visBox.top, width: visBox.width, height: visBox.height },
+      mirrorHeight: mirror.getBoundingClientRect().height,
+      taStyle: { font: taCs.font, lineHeight: taCs.lineHeight, letterSpacing: taCs.letterSpacing, padding: taCs.padding, whiteSpace: taCs.whiteSpace, wordBreak: taCs.wordBreak },
+      visStyle: { font: visCs.font, lineHeight: visCs.lineHeight, letterSpacing: visCs.letterSpacing, padding: visCs.padding, whiteSpace: visCs.whiteSpace, wordBreak: visCs.wordBreak },
+    };
+  });
+  expect(geo.lineTops.length).toBeGreaterThan(2);
+  expect(geo.line2Start).toBeGreaterThan(0);
+  expect(Math.abs(geo.ta.left - geo.vis.left)).toBeLessThan(0.5);
+  expect(Math.abs(geo.ta.top - geo.vis.top)).toBeLessThan(0.5);
+  expect(Math.abs(geo.ta.width - geo.vis.width)).toBeLessThan(0.5);
+  expect(Math.abs(geo.ta.height - geo.vis.height)).toBeLessThan(0.5);
+  expect(Math.abs(geo.mirrorHeight - geo.vis.height)).toBeLessThan(0.5);
+  expect(geo.ta.scrollHeight).toBeLessThanOrEqual(geo.ta.clientHeight + 1);
+  expect(geo.taStyle).toEqual(geo.visStyle);
+
+  // Click on the second line: native hit-testing must land in that line, not
+  // the first line (or blank space) as the old offset transparent box did.
+  const line2 = geo.lines.find(l => Math.round(l.top) === geo.lineTops[1])!;
+  await page.mouse.click(line2.left + 24, (line2.top + line2.bottom) / 2);
+  const sel = await textarea.evaluate((el: HTMLTextAreaElement) => ({ start: el.selectionStart, end: el.selectionEnd, value: el.value }));
+  expect(sel.start).toBeGreaterThanOrEqual(geo.line2Start);
+  expect(sel.start).toBeLessThanOrEqual(geo.line2Start + 15);
+  expect(sel.start).toBeLessThan(sel.value.length);
+});
+
+test('PickerField uppercase: literal draft keeps caret/composition offsets; commit normalizes (RM-454)', async ({ page }) => {
+  await page.goto('/');
+  const wrap = page.getByTestId('picker-uppercase');
+  const input = wrap.locator('input');
+  const status = page.getByTestId('picker-uppercase-status');
+  await wrap.scrollIntoViewIfNeeded();
+  await input.click();
+  await expect(input).toHaveValue('INT');
+  await input.evaluate((el: HTMLInputElement) => el.setSelectionRange(1, 1));
+  await page.keyboard.press('x');
+  // Literal draft survives mid-value: no immediate uppercase rewrite, caret
+  // stays after the inserted character (the old rewrite produced IXNT @ 4).
+  await expect(input).toHaveValue('IxNT');
+  expect(await input.evaluate((el: HTMLInputElement) => el.selectionStart)).toBe(2);
+  await page.keyboard.press('Tab');
+  await expect(status).toHaveText('upper: IXNT');
+
+  // Case-insensitive catalogue matching still commits the canonical option.
+  await input.click();
+  await input.fill('eXt');
+  await expect(input).toHaveValue('eXt');
+  await page.keyboard.press('Tab');
+  await expect(status).toHaveText('upper: EXT');
+});
+
 test('PickerField multiple: toggle, Escape cancels, Tab commits, typed create', async ({ page }) => {
   await page.goto('/');
   const cast = page.getByTestId('picker-cast');

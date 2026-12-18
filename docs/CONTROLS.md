@@ -13,6 +13,22 @@ playground maps in `PLAYGROUND.md`.
 | Nested radius | **`--ui-radius-inset`** = `calc(R_outer − padding)` | Seg segments/pill = 6 − 2 = 4px |
 | Tabs | 4px (`rounded`) | header/mini tabs keep their own recipe so the SELECTED pill (`TAB_PILL`) matches |
 
+**Touch editing floor & visible frame (RM-452):** editable text must compute to
+`max(16px, 1rem)` on touch-capable devices before focus so iOS Safari does not
+zoom the page. `inputCls`, SearchMenu, PickerField (input/textarea/mirror and
+`ui-touch-editable`), morph fields, DropdownMenu search/rename inputs,
+NumberInput/DatePicker/Glide text editors and the toolbar link field comply;
+compact display triggers (button/morph closed faces) stay compact. Never use
+`user-scalable=no`/`maximum-scale`. `frameMetrics.ts` owns the shared
+`readFrame(win)` (`Frame`: visual/layout/safe/usable/scale) and rAF-coalesced
+`observeFrame(win, apply)` (one listener set per window; safe rails intersect
+the visual viewport rather than double-subtracting; zoom>1 pauses automatic
+reveals/repositioning). `useDropdownPosition`/ContextMenu position inside
+`frame.usable`; `Modal fit="visible-if-needed"` caps to the usable height even
+with the keyboard up, keeps a scrollable body + reachable footer and allows
+whole-card scroll when chrome alone cannot fit. App consumers own viewport CSS
+vars, navigation policy, browse-vs-edit touch intent and raw controls.
+
 `.ui-input-ghost` is the borderless field: no edge at rest, edge + fill on
 hover, stronger edge on focus. Never shrink a control below 30 with negative
 margins — if a row looks tight, fix the row.

@@ -2,7 +2,8 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react';
 import { computePosition, offset, flip, shift, size } from '@floating-ui/react-dom';
 import { useCurrentWindow } from './popout';
-import { visualViewportBox, safeAreaInsets } from './menuMetrics';
+import { observeFrame, readFrame } from './frameMetrics';
+import type { Frame } from './frameMetrics';
 
 /**
  * THE dropdown/panel positioner — one engine for every floating menu surface
@@ -71,10 +72,6 @@ export interface UseDropdownPositionOptions {
  *  visual-viewport room unless they pass an explicit `maxHeight`. */
 export const DROPDOWN_MAX_HEIGHT = 384;
 
-/** The visible viewport in layout-viewport coordinates (menuMetrics — the one
- *  source shared with the phone full-width rule). */
-const visualBox = visualViewportBox;
-
 export function useDropdownPosition({
   anchorRef,
   panelRef,
@@ -110,17 +107,11 @@ export function useDropdownPosition({
       const panel = panelRef.current;
       if (!win || !anchor || !panel || !panel.isConnected) return;
       const content = contentRef?.current ?? panel;
-      const rawBoundary = visualBox(win);
-      /* Safe-area rails are part of the usable viewport: on an iPhone in
-         landscape one edge sits under the Dynamic Island. The engine never
-         places a panel beneath it — same boundary for every surface. */
-      const safe = safeAreaInsets(win.document);
-      const boundary = {
-        x: rawBoundary.x + safe.left,
-        y: rawBoundary.y + safe.top,
-        width: Math.max(0, rawBoundary.width - safe.left - safe.right),
-        height: Math.max(0, rawBoundary.height - safe.top - safe.bottom),
-      };
+      /* One shared frame (frameMetrics): visual viewport offset/size in
+         layout coords, safe-area rails intersected instead of double-added,
+         zoom scale observable. The engine never places a panel beneath a
+         safe rail even when the visual viewport pans away from an edge. */
+      const boundary = readFrame(win).usable;
       /* No fixed default ceiling (RM-433 follow-up): an uncapped surface may
          grow to the room available on the chosen side of the visual viewport;
          `size` below still clamps it to that room. Explicit per-surface caps
@@ -191,8 +182,13 @@ export function useDropdownPosition({
 
     const win = currentWindowRef.current;
     const doc = win?.document ?? null;
-    const vv = win?.visualViewport ?? null;
-    const onViewportChange = () => schedule();
+    const onViewportChange = (frame?: Frame) => {
+      /* Pinch zoom: let the user pan instead of chasing visual viewport
+         offsets automatically; reconcile on the baseline frame again. */
+      const current = frame ?? (win ? readFrame(win) : null);
+      if (current && current.scale > 1) return;
+      schedule();
+    };
     /* A fixed panel cannot move when its own list scrolls — its height cap is
        driven by `size` and the ResizeObserver below. Repositioning on that
        scroll only bought a forced layout (`scrollHeight`), a full
@@ -203,13 +199,11 @@ export function useDropdownPosition({
       if (target && (panelRef.current?.contains(target) || contentRef?.current?.contains(target))) return;
       schedule();
     };
-    vv?.addEventListener('resize', onViewportChange);
-    vv?.addEventListener('scroll', onViewportChange);
-    win?.addEventListener('resize', onViewportChange);
+    const stopFrame = win ? observeFrame(win, onViewportChange) : () => {};
     doc?.addEventListener('scroll', onScroll, { capture: true, passive: true });
     let ro: ResizeObserver | null = null;
     if (typeof ResizeObserver !== 'undefined') {
-      ro = new ResizeObserver(onViewportChange);
+      ro = new ResizeObserver(() => schedule());
       /* The ANCHOR too: a morphing trigger (a collapsing `Button`, the
          SearchMenu width morph) grows/moves as the menu opens — its open state
          reveals the label. Measuring only the panel left the menu anchored to
@@ -222,9 +216,7 @@ export function useDropdownPosition({
     return () => {
       cancelled = true;
       if (raf) cancelAnimationFrame(raf);
-      vv?.removeEventListener('resize', onViewportChange);
-      vv?.removeEventListener('scroll', onViewportChange);
-      win?.removeEventListener('resize', onViewportChange);
+      stopFrame();
       doc?.removeEventListener('scroll', onScroll, { capture: true });
       ro?.disconnect();
     };

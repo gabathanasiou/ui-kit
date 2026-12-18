@@ -6,6 +6,7 @@ import { usePortalTarget, useCurrentWindow } from './popout';
 import { useKitTheme, resolveKitTheme, ResolvedThemeProvider } from './ThemeScope';
 import { MORPH_MS, MORPH_EASE, rectMap, playRectMorph } from './overlayMorph';
 import { captureModalFocus, restoreModalFocus, isHtmlElementNode, type ModalFocusSession } from './modalFocus';
+import { observeFrame, readFrame } from './frameMetrics';
 
 const MAX_EDGE = 8;
 
@@ -188,6 +189,11 @@ export interface ModalProps {
      The Dialog (confirm/prompt/alert) renders through this mode. Same
      animations, drag and Enter-confirm as the regular chrome. */
   flat?: boolean;
+  /** Fit the card inside the shared visible frame (roadmap 452): clamp height
+     to `readFrame().usable` even while the iOS keyboard is up, keep the body
+     scrollable with a reachable footer, and let the whole card scroll when
+     header + footer alone cannot fit. Defaults to legacy behaviour. */
+  fit?: 'visible-if-needed';
 }
 
 export default function Modal({
@@ -201,6 +207,7 @@ export default function Modal({
   onReset,
   morph = true,
   flat = false,
+  fit,
   closable = true,
   dismissOnBackdrop = true,
   theme: themeProp,
@@ -795,17 +802,46 @@ export default function Modal({
   const posClasses = hasExplicit ? '' : 'left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2';
   const sizeClasses = `${width ? `${width} w-full` : 'max-w-xl w-full'}`;
 
+  /* Visible-frame fit (RM-452): track the shared usable box even while the
+     iOS keyboard is up, so tall modals cap their height and keep the body
+     scrollable/actions reachable instead of growing under the keyboard. */
+  const [fitMaxH, setFitMaxH] = useState<number | null>(null);
+  useEffect(() => {
+    if (!open || fit !== 'visible-if-needed') {
+      setFitMaxH(null);
+      return undefined;
+    }
+    const win = currentWindowRef.current ?? null;
+    if (!win) return undefined;
+    return observeFrame(win, frame => {
+      setFitMaxH(prev => {
+        const next = Math.max(0, Math.floor(frame.usable.height - MAX_EDGE * 2));
+        return prev === next ? prev : next;
+      });
+    });
+  }, [open, fit]);
+
   /* Height stays clamped to the LAYOUT viewport only (100vh — never shrunk by
      the on-screen keyboard, which resizes the visual viewport). With the
      keyboard up the modal keeps its natural size; the covered bottom simply
      sits under it and the body scrolls — squishing the box to the visual
-     viewport makes tall modals unusably short. */
+     viewport makes tall modals unusably short. `fit="visible-if-needed"`
+     opts into the shared visible-frame cap instead. */
+  const fitMode = fit === 'visible-if-needed';
+  const fitCap = fitMode
+    ? (fitMaxH ?? (() => {
+        const win = currentWindowRef.current ?? null;
+        return win ? Math.max(0, Math.floor(readFrame(win).usable.height - MAX_EDGE * 2)) : 0;
+      })())
+    : null;
   const combinedStyle: React.CSSProperties = {
     ...(hasExplicit ? { left: dragPos!.left, top: dragPos!.top } : {}),
     width: `min(100%, calc(100dvw - ${MAX_EDGE * 2}px))`,
-    /* Keyboard up: drop the max-height clamp entirely so the modal can exit
-       the visible viewport at its natural size instead of being compressed. */
-    ...(kbOpen ? {} : { maxHeight: `calc(100dvh - ${MAX_EDGE * 2}px)` }),
+    /* Keyboard up: legacy modals drop the max-height clamp and keep natural
+       size; fit opt-ins cap to the visible usable frame. */
+    ...(fitMode
+      ? { maxHeight: `${fitCap}px`, overflowY: 'auto' as const }
+      : (kbOpen ? {} : { maxHeight: `calc(100dvh - ${MAX_EDGE * 2}px)` })),
   };
 
   /* Enter confirms: when nothing interactive is focused (no input/textarea/
@@ -857,6 +893,7 @@ export default function Modal({
           onKeyDown={onKeyDown}
           onInteractOutside={(e) => { if (!dismissOnBackdrop) e.preventDefault(); }}
           data-modal-stack
+          data-fit={fitMode ? 'visible-if-needed' : undefined}
           data-mode={theme}
           data-accent={accent}
           data-surface={surface}
@@ -918,7 +955,7 @@ export default function Modal({
           </div>
           )}
 
-          <div ref={bodyRef} data-testid="modal-body" style={flat ? FLAT_BODY_STYLE : undefined} className="overflow-y-auto flex-1 bg-[var(--ui-modal-body-bg)] text-[color:var(--ui-modal-body-text)]">
+          <div ref={bodyRef} data-testid="modal-body" style={flat ? FLAT_BODY_STYLE : undefined} className="overflow-y-auto flex-1 min-h-0 bg-[var(--ui-modal-body-bg)] text-[color:var(--ui-modal-body-text)]">
             {children}
           </div>
 

@@ -720,6 +720,7 @@ function PickerFieldDemo() {
   const [cast, setCast] = useState<string[]>(['1', '2']);
   const [props, setProps] = useState<string[]>(['Mug']);
   const [wrapProps, setWrapProps] = useState<string[]>(['Desk lamp', 'Family portrait']);
+  const [upperVal, setUpperVal] = useState<string[]>(['INT']);
   const [inlineProp, setInlineProp] = useState<string[]>(['Prop Gun']);
   const [location, setLocation] = useState<string[]>([]);
   const [accordionLoc, setAccordionLoc] = useState<string[]>(['loc-hospital']);
@@ -969,7 +970,7 @@ function PickerFieldDemo() {
           <span className="label" data-testid="picker-inline-status">inline: {inlineProp[0] || '—'}</span>
         </div>
 
-        <div data-testid="picker-wrap">
+        <div data-testid="picker-wrap" className="max-w-[200px]">
           <span className="label">Wrap — multiple, multi-line cell</span>
           <PickerField
             appearance="wrap"
@@ -978,10 +979,28 @@ function PickerFieldDemo() {
             onChange={values => { setWrapProps(values); bump(); }}
             items={propItems}
             resolveBy="label"
+            className="p-1 text-xs"
             placeholder="Type props…"
             panelWidth={300}
           />
           <span className="label" data-testid="picker-wrap-status">wrap: {wrapProps.join(', ') || '—'}</span>
+        </div>
+
+        <div data-testid="picker-uppercase">
+          <span className="label">Uppercase — literal draft until commit, case-insensitive match</span>
+          <PickerField
+            appearance="inline"
+            mode="single"
+            values={upperVal}
+            onChange={values => { setUpperVal(values); bump(); }}
+            items={[{ id: 'INT', label: 'INT' }, { id: 'EXT', label: 'EXT' }]}
+            resolveBy="label"
+            allowFreeText
+            uppercase
+            placeholder="INT/EXT"
+            panelWidth={220}
+          />
+          <span className="label" data-testid="picker-uppercase-status">upper: {upperVal[0] || '—'}</span>
         </div>
 
         <div data-testid="picker-async">

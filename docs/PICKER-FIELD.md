@@ -90,7 +90,18 @@ cell editors/modals.
   a typed-only value also creates on close. Escape still drops the field value;
   the host owns a cancelled naming modal (it deletes the abandoned member).
 - `defaultOpen` / `autoFocus` open a cell editor immediately; `readOnly` renders
-  the closed display; `uppercase` uppercases typed text.
+  the closed display; `uppercase` is a COMMIT normalization, not a
+  per-keystroke rewrite: typing keeps the literal draft, caret and composition
+  offsets (a lowercase character inserted mid-value stays in place); matching
+  is case-insensitive and `onChange` receives the normalized uppercase value.
+- `appearance="wrap"` (RM-454): the visible text, invisible sizing mirror and
+  transparent textarea share ONE grid cell/content box, font, line-height
+  (`leading-relaxed`), padding and wrapping. Do not return the textarea to an
+  absolute overlay outside the padded box — painted text and caret drift and
+  clicks land on the wrong line. Closed faces stay compact; editable kit
+  fields carry `ui-touch-editable` / `.ui-input` and render at
+  `max(16px, 1rem)` on coarse/any-pointer-coarse devices (RM-452 focus-zoom
+  floor).
 
 ## 5. The SearchMenu seam
 

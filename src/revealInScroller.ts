@@ -103,6 +103,10 @@ export function revealRowInScroller(
   scroller?: HTMLElement | null,
 ): void {
   if (!row) return;
+  /* Pinch zoom: never chase automatic reveals while the user pans the page
+     (roadmap 452); reconcile when the visual viewport returns to scale 1. */
+  const view = row.ownerDocument.defaultView;
+  if (view && typeof view.visualViewport?.scale === 'number' && view.visualViewport.scale > 1) return;
   const box = scroller ?? scrollParentOf(row);
   if (!box || !box.contains(row)) return;
   const band = visibleBand(box);

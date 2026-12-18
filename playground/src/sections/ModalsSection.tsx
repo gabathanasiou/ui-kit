@@ -111,6 +111,31 @@ function KeyboardModalDemo() {
   );
 }
 
+function FitModalDemo() {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="row" data-testid="fit-modal-demo">
+      <Button data-testid="fit-modal-open" onClick={() => setOpen(true)}>Open fit modal</Button>
+      {open && (
+        <Modal open onClose={() => setOpen(false)} title="Fit visible modal" width="max-w-md" fit="visible-if-needed"
+          footer={
+            <ModalFooter>
+              <ModalFooterButton variant="ghost" onClick={() => setOpen(false)}>Cancel</ModalFooterButton>
+              <ModalFooterButton data-testid="fit-modal-save" onClick={() => setOpen(false)}>Save</ModalFooterButton>
+            </ModalFooter>
+          }
+        >
+          <div className="p-4 space-y-3" data-testid="fit-modal-content">
+            {Array.from({ length: 24 }, (_, i) => (
+              <p key={i} className="text-xs">Row {i + 1} — scrollable body content that must stay reachable inside the visible frame.</p>
+            ))}
+          </div>
+        </Modal>
+      )}
+    </div>
+  );
+}
+
 function StackedModalDemo() {
   const [open1, setOpen1] = useState(false);
   const [open2, setOpen2] = useState(false);
@@ -332,6 +357,9 @@ export function ModalsSection() {
       </DemoCard>
       <DemoCard label="Rich text in a modal" hint="TipTap + toolbar + long-press menu inside the modal shell.">
         <RichTextModalDemo />
+      </DemoCard>
+      <DemoCard label="Visible-frame fit" hint="fit=visible-if-needed caps the card to the shared usable frame; body scrolls and footer stays reachable in short viewports.">
+        <FitModalDemo />
       </DemoCard>
     </>
   );

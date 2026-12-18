@@ -19,6 +19,8 @@ export { LongPressMenuProvider, useLongPressOptOut, isInteractiveElement } from 
 export { useDropdownPosition, DROPDOWN_MAX_HEIGHT } from './useDropdownPosition';
 export type { DropdownPanelPos, UseDropdownPositionOptions } from './useDropdownPosition';
 export { safeAreaInsets, visualViewportBox } from './menuMetrics';
+export { readFrame, observeFrame, frameFromParts } from './frameMetrics';
+export type { Frame, Insets, Rect } from './frameMetrics';
 export { revealRowInScroller, useRevealRowOnOpen } from './revealInScroller';
 export type { RevealBlock, RevealRowOnOpenOptions, RevealRowOnOpen } from './revealInScroller';
 export { useTouchMode } from './useTouchMode';

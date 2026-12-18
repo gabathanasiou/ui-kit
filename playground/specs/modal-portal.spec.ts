@@ -336,6 +336,31 @@ test('theme lab: accent chrome tints the modal header, neutral does not', async 
   expect(zincPrimary).toBe('rgb(9, 9, 11)');
 });
 
+test('fit modal: clamps to visible frame with scrollable body and reachable footer (RM-452)', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 320 });
+  await page.goto('/');
+  await page.getByTestId('fit-modal-open').click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toHaveAttribute('data-fit', 'visible-if-needed');
+  const box = await dialog.boundingBox();
+  expect(box!.height).toBeLessThanOrEqual(320 - 16 + 1);
+  const body = page.getByTestId('modal-body');
+  expect(await body.evaluate(el => el.scrollHeight)).toBeGreaterThan(await body.evaluate(el => el.clientHeight));
+  const save = page.getByRole('button', { name: 'Save', exact: true });
+  await expect(save).toBeVisible();
+  const saveBox = await save.boundingBox();
+  expect(saveBox!.y + saveBox!.height).toBeLessThanOrEqual(320);
+
+  // Whole-card scroll fallback when header + footer alone exceed the cap.
+  await page.setViewportSize({ width: 390, height: 96 });
+  await expect.poll(async () => (await dialog.boundingBox())!.height).toBeLessThanOrEqual(96 - 16 + 1);
+  await save.scrollIntoViewIfNeeded();
+  const shortSave = await save.boundingBox();
+  expect(shortSave!.y).toBeGreaterThanOrEqual(-1);
+  expect(shortSave!.y + shortSave!.height).toBeLessThanOrEqual(96 + 1);
+});
+
 test('theme lab: light mode renders a light shell', async ({ page }) => {
   await page.goto('/');
   await page.getByTestId('theme-mode-light').click();

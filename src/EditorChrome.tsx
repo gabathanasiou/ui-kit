@@ -1,7 +1,7 @@
 "use client";
 import React from 'react';
 import { ArrowUp, ArrowDown, CopyPlus, Trash2 } from 'lucide-react';
-import { IS_COARSE, useCoarseScale, useCoarseSize, coarsePx } from './device';
+import { IS_COARSE, IS_TOUCH_CAPABLE, useCoarseScale, useCoarseSize, coarsePx } from './device';
 import { Tooltip } from './Tooltip';
 import { useSlidingPill } from './slidingPill';
 import { TabFace } from './TabFace';
@@ -25,7 +25,7 @@ export function useToolbarChrome() {
   return {
     toggle: { width: dim, height: dim },
     control: { height: h, padding: `0 ${px}px`, fontSize: fs },
-    input: { height: h, padding: `0 ${ipx}px`, fontSize: fs },
+    input: { height: h, padding: `0 ${ipx}px`, fontSize: IS_TOUCH_CAPABLE ? 'max(16px, 1rem)' : fs },
   };
 }
 

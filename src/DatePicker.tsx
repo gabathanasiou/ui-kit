@@ -289,7 +289,7 @@ export default function DatePicker({ selected, onChange, theme: themeProp, showC
               if (e.key === 'Enter') { e.preventDefault(); commitYear(); }
               if (e.key === 'Escape') setYearDraft(null);
             }}
-            style={{ width: yearW }} className="text-sm text-center font-semibold rounded outline-none py-0.5 bg-[var(--ui-date-header-hover)] text-[color:var(--ui-date-header-text)]"
+            style={{ width: yearW }} className="text-sm text-center font-semibold rounded outline-none py-0.5 bg-[var(--ui-date-header-hover)] text-[color:var(--ui-date-header-text)] ui-touch-editable"
           />
         )}
         <button

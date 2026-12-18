@@ -1338,6 +1338,18 @@ select,
   }
 }
 
+/* Touch-capable editing floor (RM-452): focusing editable text smaller than
+   16 CSS px invites iOS Safari focus zoom. Unlayered so it wins over layered
+   utility classes; inline sizes are clamped in input.ts/EditorChrome. Keep
+   display/trigger faces compact; apply to actual editors and mirrors. */
+@media (pointer: coarse), (any-pointer: coarse) {
+  .ui-input,
+  .ui-touch-editable,
+  .richtext-editor .tiptap {
+    font-size: max(16px, 1rem);
+  }
+}
+
 /* The number box's own unlayered rule sets `background: transparent`, so its
    themed fill must sit unlayered too (same specificity, later declaration). */
 .ui-number-box[data-theme] {

@@ -9,7 +9,7 @@ import DropdownSubmenu from './DropdownSubmenu';
 import { useKitTheme, menuAttributesOf } from './ThemeScope';
 import { revealRowInScroller } from './revealInScroller';
 import { useGhostClick } from './coarseItemTap';
-import { visualViewportBox, safeAreaInsets } from './menuMetrics';
+import { readFrame } from './frameMetrics';
 import {
   DropdownThemeContext, DropdownThemeAttrsContext, SubmenuContext, MenuHighlightContext, useMenuHighlight,
   useMenuHighlightState, useMenuKeys, useMenuKeyLock, useMenuWheel, menuItemLabel,
@@ -157,13 +157,13 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({ open, x, y, onClose, c
     const w = el.offsetWidth;
     const h = el.offsetHeight;
     const win = currentWindow ?? null;
-    const vv = win ? visualViewportBox(win) : { x: 0, y: 0, width: 0, height: 0 };
-    const safe = win ? safeAreaInsets(win.document) : { left: 0, right: 0, top: 0, bottom: 0 };
+    const frame = win ? readFrame(win) : { usable: { x: 0, y: 0, width: 0, height: 0 } };
+    const usable = frame.usable;
     const containerRect = containerRef?.current?.getBoundingClientRect();
-    const vw = (containerRect ? containerRect.right : vv.x + vv.width) - safe.right;
-    const vh = (containerRect ? containerRect.bottom : vv.y + vv.height) - safe.bottom;
-    const minLeft = (containerRect ? containerRect.left : vv.x) + safe.left;
-    const minTop = (containerRect ? containerRect.top : vv.y) + safe.top;
+    const vw = containerRect ? Math.min(containerRect.right, usable.x + usable.width) : usable.x + usable.width;
+    const vh = containerRect ? Math.min(containerRect.bottom, usable.y + usable.height) : usable.y + usable.height;
+    const minLeft = containerRect ? Math.max(containerRect.left, usable.x) : usable.x;
+    const minTop = containerRect ? Math.max(containerRect.top, usable.y) : usable.y;
     let top = Math.max(minTop + MARGIN, pressRef.current.top);
     let left = Math.max(minLeft + MARGIN, pressRef.current.left);
     if (left + w > vw) left = Math.max(minLeft + MARGIN, vw - w - MARGIN);

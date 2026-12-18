@@ -100,7 +100,7 @@ const LinkMenu: React.FC<{ editorRef: React.RefObject<RichTextEditorHandle | nul
           placeholder="https://…"
           autoFocus
           onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); if (isImeConfirm(e)) return; apply(); } }}
-          style={chrome.input} className={TB_INPUT + ' w-full'}
+          style={chrome.input} className={TB_INPUT + ' w-full ui-touch-editable'}
         />
         <div className="flex items-center gap-2">
           <Button theme={mode} onClick={apply} style={chrome.control} disabled={!url.trim()}>

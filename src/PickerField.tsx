@@ -234,10 +234,7 @@ export function PickerField({
    *  STATE, not a ref: React StrictMode mounts effects twice in dev, and a ref
    *  cleared on the first run would leave the second with an empty query
    *  (type "e" → first row lit again). */
-  const [seedQuery, setSeedQuery] = useState(() => {
-    const raw = initialQuery ?? '';
-    return uppercase ? raw.toUpperCase() : raw;
-  });
+  const [seedQuery, setSeedQuery] = useState(() => initialQuery ?? '');
   /** Single mode: the live QUERY is separate from the field text. Opening
    *  shows the current value in the field but lists EVERY option (the current
    *  one highlighted) — EntityDropdown's single-select behaviour. */
@@ -506,7 +503,12 @@ export function PickerField({
     () => (sortItems ? sortItems(baseItems, draft) : baseItems),
     [baseItems, sortItems, draft],
   );
-  const createSegment = searchQuery.trim();
+  /* `uppercase` is a COMMIT normalization for typed text, not a per-keystroke
+     rewrite: keeping the literal draft lets the native input own caret and
+     composition offsets (RM-454 — uppercasing inside onChange jumped the caret
+     to the end after typing a lowercase character mid-value). Matching and
+     resolution stay case-insensitive; commit normalizes typed segments. */
+  const createSegment = (uppercase ? searchQuery.trim().toUpperCase() : searchQuery.trim());
   const showCreate = !!onCreateItem && allowFreeText && !loading && !!createSegment && !hasPickerMatch(createSegment, baseItems, resolveBy);
 
   /* Async source: debounce 400ms + sequence guard. */
@@ -604,9 +606,10 @@ export function PickerField({
       cancelledRef.current = false;
       return;
     }
-    const currentText = textRef.current;
+    const rawText = textRef.current;
+    const currentText = uppercase ? rawText.toUpperCase() : rawText;
     const known = new Set(itemKeys);
-    const derivedMatches = derivedTextRef.current === currentText && !!derivedKeysRef.current;
+    const derivedMatches = derivedTextRef.current === rawText && !!derivedKeysRef.current;
     const next = mode === 'single'
       ? (() => {
           if (derivedMatches && derivedKeysRef.current) {
@@ -658,7 +661,7 @@ export function PickerField({
     setOpen(false);
     commitValues(next);
     if (exit && !suppressExitRef.current) onExit?.();
-  }, [readOnly, disabled, mode, items, resolveBy, itemKeys, allowFreeText, values, commitValues, onExit, appearance, filterSelectionLimits, isTypedSingleKeyAllowed]);
+  }, [readOnly, disabled, mode, items, resolveBy, itemKeys, allowFreeText, values, commitValues, onExit, appearance, filterSelectionLimits, isTypedSingleKeyAllowed, uppercase]);
 
   /* Outside clicks close through SearchMenu's controlled-open callback — that
      is the COMMIT edge for a value field (the panel can close before the
@@ -840,18 +843,20 @@ export function PickerField({
   const onInputChange = (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     if (editSuspendedRef.current) return;
     editRebaseRef.current = null;
-    const next = uppercase ? event.target.value.toUpperCase() : event.target.value;
+    const next = event.target.value;
     const previousText = textRef.current;
     if (mode === 'multiple' && derivedKeysRef.current && derivedTextRef.current === previousText) {
       /* Reconcile the edited text against the last generated draft text:
          unchanged segments keep their tracked ID (duplicate labels never swap
          or drop an assignment); typing a trailing query preserves its keys; a
          comma promotes the query; removing the trailing separator keeps the
-         last ID until its text changes. */
+         last ID until its text changes. Uppercase fields compare normalized
+         text but keep the literal draft/caret. */
       const previousKeys = derivedKeysRef.current;
       const baseRaw = editingText(previousKeys);
       const baseText = uppercase ? baseRaw.toUpperCase() : baseRaw;
-      const reconciled = reconcileMultiEdit(next, baseText, previousKeys, segment => resolvePickerSegment(segment, items, resolveBy));
+      const reconcileText = uppercase ? next.toUpperCase() : next;
+      const reconciled = reconcileMultiEdit(reconcileText, baseText, previousKeys, segment => resolvePickerSegment(segment, items, resolveBy));
       if (reconciled.usable) {
         const nextKeys = filterSelectionLimits(reconciled.keys, previousKeys);
         textRef.current = next;
@@ -892,7 +897,7 @@ export function PickerField({
          unchecks its row LIVE (and a later toggle can't resurrect it). The
          live query (last segment without a trailing comma) is not a value. */
       const committed = filterSelectionLimits(
-        orderByCatalogue(pickerCommittedKeys(next, items, resolveBy), itemKeys),
+        orderByCatalogue(pickerCommittedKeys(uppercase ? next.toUpperCase() : next, items, resolveBy), itemKeys),
         values,
       );
       draftRef.current = committed;
@@ -1221,46 +1226,67 @@ export function PickerField({
         <span className="pointer-events-none flex min-w-0 flex-1 items-center">
           {renderTrigger({ values: [...values], items, display: displayText, open, toggle: openPicker })}
         </span>
-      ) : display === 'chips' && !open ? (
-        <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
-          {values.map(value => (
-            <span
-              key={value}
-              className="inline-flex items-center rounded border border-[color:var(--ui-border)] bg-[var(--ui-card-bg)] px-1.5 py-0.5 text-[10px] text-[color:var(--ui-text)]"
-            >
-              {labelOf(value)}
+      ) : wrap ? (
+        /* Wrapped cell editor (RM-454): the visible text, hidden sizing mirror
+           and transparent textarea share ONE grid cell / content box, font,
+           line-height, padding and wrapping. The old absolute textarea used the
+           root's padding box with default textarea metrics, so the painted
+           text and caret sat in different boxes and clicked lines missed. */
+        <span className="relative grid w-full ui-touch-editable leading-relaxed">
+          <span aria-hidden="true" className="invisible col-start-1 row-start-1 block whitespace-pre-wrap break-words">
+            {`${overlayText || placeholder}\u200b`}
+          </span>
+          <span
+            className={`pointer-events-none col-start-1 row-start-1 block whitespace-pre-wrap break-words ${empty ? 'italic text-[color:var(--ui-text-muted)]' : ''}`}
+          >
+            {overlayText || placeholder}
+          </span>
+          <textarea
+            {...inputProps}
+            rows={1}
+            className="col-start-1 row-start-1 m-0 block h-full w-full resize-none overflow-hidden border-0 bg-transparent p-0 text-transparent outline-none whitespace-pre-wrap break-words"
+            style={{
+              caretColor: '#2563eb',
+              color: 'transparent',
+              font: 'inherit',
+              lineHeight: 'inherit',
+              letterSpacing: 'inherit',
+            }}
+          />
+        </span>
+      ) : (
+        <>
+          {display === 'chips' && !open ? (
+            <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
+              {values.map(value => (
+                <span
+                  key={value}
+                  className="inline-flex items-center rounded border border-[color:var(--ui-border)] bg-[var(--ui-card-bg)] px-1.5 py-0.5 text-[10px] text-[color:var(--ui-text)]"
+                >
+                  {labelOf(value)}
+                </span>
+              ))}
+              {values.length === 0 && <span className="italic text-[color:var(--ui-text-muted)]">{placeholder}</span>}
             </span>
-          ))}
-          {values.length === 0 && <span className="italic text-[color:var(--ui-text-muted)]">{placeholder}</span>}
-        </span>
-      ) : (
-        <span
-          className={`pointer-events-none text-left ${chip ? 'min-w-0 flex-1 truncate' : (wrap
-            ? 'block whitespace-pre-wrap break-words leading-relaxed'
-            : 'absolute inset-y-0 inset-x-0 flex items-center truncate whitespace-nowrap')} ${empty ? 'italic text-[color:var(--ui-text-muted)]' : ''}`}
-        >
-          {overlayText || placeholder}
-        </span>
-      )}
-      {wrap ? (
-        <textarea
-          {...inputProps}
-          rows={1}
-          className="absolute inset-0 h-full w-full resize-none overflow-hidden whitespace-pre-wrap break-words bg-transparent text-transparent outline-none"
-          style={{ caretColor: '#2563eb', color: 'transparent' }}
-        />
-      ) : (
-        <input
-          {...inputProps}
-          className={inlineAutoGrow
-            ? 'block w-full bg-transparent text-transparent outline-none'
-            : 'absolute inset-0 h-full w-full bg-transparent text-transparent outline-none'}
-          style={inlineAutoGrow
-            ? ({ fieldSizing: 'content', width: 'auto', minWidth: 72, maxWidth: 400, caretColor: '#2563eb', color: 'transparent' } as React.CSSProperties)
-            : (chip
-              ? { caretColor: '#2563eb', color: 'transparent', paddingLeft: padX, paddingRight: padX + 16 }
-              : { caretColor: '#2563eb', color: 'transparent' })}
-        />
+          ) : (
+            <span
+              className={`pointer-events-none text-left ui-touch-editable ${chip ? 'min-w-0 flex-1 truncate' : 'absolute inset-y-0 inset-x-0 flex items-center truncate whitespace-nowrap'} ${empty ? 'italic text-[color:var(--ui-text-muted)]' : ''}`}
+            >
+              {overlayText || placeholder}
+            </span>
+          )}
+          <input
+            {...inputProps}
+            className={inlineAutoGrow
+              ? 'block w-full bg-transparent text-transparent outline-none ui-touch-editable'
+              : 'absolute inset-0 h-full w-full bg-transparent text-transparent outline-none ui-touch-editable'}
+            style={inlineAutoGrow
+              ? ({ fieldSizing: 'content', width: 'auto', minWidth: 72, maxWidth: 400, caretColor: '#2563eb', color: 'transparent' } as React.CSSProperties)
+              : (chip
+                ? { caretColor: '#2563eb', color: 'transparent', paddingLeft: padX, paddingRight: padX + 16 }
+                : { caretColor: '#2563eb', color: 'transparent' })}
+          />
+        </>
       )}
       {chip && (
         <ChevronDown className="pointer-events-none h-3 w-3 shrink-0 text-[color:var(--ui-text-faint)]" />
