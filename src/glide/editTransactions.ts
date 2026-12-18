@@ -525,7 +525,7 @@ export function commitEditOperation(
 export type EditSessionStatus = 'editing' | 'stale' | 'committed' | 'cancelled';
 
 export interface EditConflict {
-  kind: 'locked' | 'missing-target' | 'permission' | 'baseline' | 'revision';
+  kind: 'locked' | 'missing-target' | 'permission' | 'baseline' | 'revision' | 'unavailable';
   message: string;
   targets: readonly EditCellRef[];
   expectedRevision?: string;
@@ -562,7 +562,8 @@ export type EditConfirmResult =
     };
 
 export interface EditSessionOptions extends EditHost, EditCommitter {
-  /** Fresh snapshot for confirm/refresh when not passed explicitly. */
+  /** Fresh snapshot for confirm when the caller does not pass one explicitly.
+   *  Confirmation fails closed if neither source supplies a snapshot. */
   getSnapshot?(): EditSnapshot;
   /** Dirty local proposals changed — register/clear with the in-flight guard. */
   onDirtyChange?(dirtyKeys: readonly string[]): void;
@@ -577,7 +578,10 @@ export interface EditSession {
   remove(ref: EditCellRef): boolean;
   /** Re-baseline the same raw draft against a fresh snapshot after conflict. */
   refresh(snapshot: EditSnapshot): EditPlan;
-  /** Recheck identity/permission/lock/baseline and commit once if fresh. */
+  /** Recheck identity/permission/lock/baseline against a fresh snapshot (the
+   *  argument or `getSnapshot()`) and commit once when fresh. Fails closed when
+   *  neither is available; a conflict stays in state until a fresh recheck
+   *  succeeds or `refresh()` re-baselines the draft. */
   confirm(snapshot?: EditSnapshot): EditConfirmResult;
   /** Remove all proposals only. */
   cancel(): void;
@@ -726,79 +730,98 @@ export function createEditSession(initial: EditSnapshot, options: EditSessionOpt
       if (plan.invalidTargets.length > 0 || plan.batchError !== null) return finishCheck('invalid');
       if (plan.validTargets.length === 0) return finishCheck('empty');
 
-      const current = freshSnapshot ?? options.getSnapshot?.();
-      if (current) {
-        const currentRows = new Set(current.rowKeys);
-        const currentCols = new Map(current.columns.map(column => [column.key, column]));
-        const refs: EditCellRef[] = plan.validTargets.map(target => ({ rowKey: target.rowKey, colKey: target.colKey }));
+      const refs: EditCellRef[] = plan.validTargets.map(target => ({ rowKey: target.rowKey, colKey: target.colKey }));
+      const conflictFor = (
+        kind: EditConflict['kind'],
+        message: string,
+        targets: readonly EditCellRef[] = refs,
+        actualRevision?: string,
+      ): EditConflict => ({
+        kind,
+        message,
+        targets,
+        expectedRevision: base.revision,
+        ...(actualRevision !== undefined ? { actualRevision } : {}),
+      });
 
-        const conflictFor = (
-          kind: EditConflict['kind'],
-          message: string,
-          targets: readonly EditCellRef[] = refs,
-        ): EditConflict => ({
-          kind,
-          message,
-          targets,
-          expectedRevision: base.revision,
-          actualRevision: current.revision,
-        });
+      let current: EditSnapshot | undefined;
+      let snapshotFailed = false;
+      try {
+        current = freshSnapshot ?? options.getSnapshot?.();
+      } catch {
+        snapshotFailed = true;
+      }
+      if (!current) {
+        // Fail closed: confirmation is never allowed to fall back to the
+        // original staged snapshot. Keep an existing conflict visible until a
+        // fresh recheck succeeds or refresh() re-baselines the draft.
+        const unavailable = conflictFor(
+          'unavailable',
+          snapshotFailed
+            ? 'The current cell state could not be read. Refresh before saving.'
+            : 'Fresh cell state is required before saving. Refresh and try again.',
+        );
+        const conflict = state.status === 'stale' && state.conflict ? state.conflict : unavailable;
+        state = { ...state, status: 'stale', conflict };
+        emit();
+        return { ok: false, reason: 'conflict', conflict, plan };
+      }
 
-        if (current.locked) {
-          const conflict = conflictFor('locked', 'This version is locked.');
-          const next = { ...state, status: 'stale' as const, conflict };
-          state = next;
-          emit();
-          return { ok: false, reason: 'conflict', conflict, plan };
+      const currentRows = new Set(current.rowKeys);
+      const currentCols = new Map(current.columns.map(column => [column.key, column]));
+      if (current.locked) {
+        const conflict = conflictFor('locked', 'This version is locked.', refs, current.revision);
+        state = { ...state, status: 'stale', conflict };
+        emit();
+        return { ok: false, reason: 'conflict', conflict, plan };
+      }
+
+      const missing: EditCellRef[] = [];
+      const denied: EditCellRef[] = [];
+      const changed: EditCellRef[] = [];
+      for (const target of plan.validTargets) {
+        const ref = { rowKey: target.rowKey, colKey: target.colKey };
+        const column = currentCols.get(target.colKey);
+        if (!currentRows.has(target.rowKey) || !column) {
+          missing.push(ref);
+          continue;
         }
-
-        const missing: EditCellRef[] = [];
-        const denied: EditCellRef[] = [];
-        const changed: EditCellRef[] = [];
-        for (const target of plan.validTargets) {
-          const ref = { rowKey: target.rowKey, colKey: target.colKey };
-          const column = currentCols.get(target.colKey);
-          if (!currentRows.has(target.rowKey) || !column) {
-            missing.push(ref);
-            continue;
+        if (column.editable === false) {
+          denied.push(ref);
+          continue;
+        }
+        if (options.canEdit) {
+          let access: boolean | EditAccess;
+          try {
+            access = options.canEdit(ref, current);
+          } catch {
+            access = false;
           }
-          if (column.editable === false) {
+          const allowed = typeof access === 'boolean' ? access : access.allowed;
+          if (!allowed) {
             denied.push(ref);
             continue;
           }
-          if (options.canEdit) {
-            let access: boolean | EditAccess;
-            try {
-              access = options.canEdit(ref, current);
-            } catch {
-              access = false;
-            }
-            const allowed = typeof access === 'boolean' ? access : access.allowed;
-            if (!allowed) {
-              denied.push(ref);
-              continue;
-            }
-          }
-          const freshBaseline = current.readValue(target.rowKey, target.colKey);
-          if (!Object.is(freshBaseline, target.baseline)) changed.push(ref);
         }
+        const freshBaseline = current.readValue(target.rowKey, target.colKey);
+        if (!Object.is(freshBaseline, target.baseline)) changed.push(ref);
+      }
 
-        let conflict: EditConflict | null = null;
-        if (missing.length > 0) {
-          conflict = conflictFor('missing-target', 'Some target cells were moved or removed. Review the refreshed draft.', missing);
-        } else if (denied.length > 0) {
-          conflict = conflictFor('permission', 'Some target cells are no longer editable.', denied);
-        } else if (changed.length > 0) {
-          conflict = conflictFor('baseline', 'The underlying values changed since this edit began.', changed);
-        } else if (current.revision !== base.revision) {
-          conflict = conflictFor('revision', 'The grid changed since this edit began. Review the refreshed draft.');
-        }
+      let conflict: EditConflict | null = null;
+      if (missing.length > 0) {
+        conflict = conflictFor('missing-target', 'Some target cells were moved or removed. Review the refreshed draft.', missing, current.revision);
+      } else if (denied.length > 0) {
+        conflict = conflictFor('permission', 'Some target cells are no longer editable.', denied, current.revision);
+      } else if (changed.length > 0) {
+        conflict = conflictFor('baseline', 'The underlying values changed since this edit began.', changed, current.revision);
+      } else if (current.revision !== base.revision) {
+        conflict = conflictFor('revision', 'The grid changed since this edit began. Review the refreshed draft.', refs, current.revision);
+      }
 
-        if (conflict) {
-          state = { ...state, status: 'stale', conflict };
-          emit();
-          return { ok: false, reason: 'conflict', conflict, plan };
-        }
+      if (conflict) {
+        state = { ...state, status: 'stale', conflict };
+        emit();
+        return { ok: false, reason: 'conflict', conflict, plan };
       }
 
       const batch = buildEditCommitBatch(plan);

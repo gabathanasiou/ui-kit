@@ -201,7 +201,7 @@ export interface OrdinaryEditResult {
 export declare function commitEditOperation(op: EditOperation, snapshot: EditSnapshot, deps: EditHost & EditCommitter): OrdinaryEditResult;
 export type EditSessionStatus = 'editing' | 'stale' | 'committed' | 'cancelled';
 export interface EditConflict {
-    kind: 'locked' | 'missing-target' | 'permission' | 'baseline' | 'revision';
+    kind: 'locked' | 'missing-target' | 'permission' | 'baseline' | 'revision' | 'unavailable';
     message: string;
     targets: readonly EditCellRef[];
     expectedRevision?: string;
@@ -229,7 +229,8 @@ export type EditConfirmResult = {
     error?: string;
 };
 export interface EditSessionOptions extends EditHost, EditCommitter {
-    /** Fresh snapshot for confirm/refresh when not passed explicitly. */
+    /** Fresh snapshot for confirm when the caller does not pass one explicitly.
+     *  Confirmation fails closed if neither source supplies a snapshot. */
     getSnapshot?(): EditSnapshot;
     /** Dirty local proposals changed — register/clear with the in-flight guard. */
     onDirtyChange?(dirtyKeys: readonly string[]): void;
@@ -243,7 +244,10 @@ export interface EditSession {
     remove(ref: EditCellRef): boolean;
     /** Re-baseline the same raw draft against a fresh snapshot after conflict. */
     refresh(snapshot: EditSnapshot): EditPlan;
-    /** Recheck identity/permission/lock/baseline and commit once if fresh. */
+    /** Recheck identity/permission/lock/baseline against a fresh snapshot (the
+     *  argument or `getSnapshot()`) and commit once when fresh. Fails closed when
+     *  neither is available; a conflict stays in state until a fresh recheck
+     *  succeeds or `refresh()` re-baselines the draft. */
     confirm(snapshot?: EditSnapshot): EditConfirmResult;
     /** Remove all proposals only. */
     cancel(): void;

@@ -48,12 +48,17 @@ values**. Raw input + per-cell diagnostics stay on invalid targets.
     in-flight edit guard; invalid raw input stays in the plan.
   - `confirm(freshSnapshot?)` refuses invalid/empty drafts; rechecks identity
     (`missing-target`), permission, version lock (`locked`), relevant baselines
-    (`baseline`) and revision (`revision`) against the current snapshot. A
-    mismatch returns `{ ok:false, reason:'conflict', conflict }`, sets status
-    `stale`, keeps the draft and never writes. Duplicate/re-entrant confirms
-    return `duplicate`/`busy`; a failed host commit returns `commit-failed` and
-    keeps the draft for retry. A successful confirm calls `commit` once, clears
-    dirty keys and becomes terminal (`duplicate` on later confirms).
+    (`baseline`) and revision (`revision`) against a fresh snapshot (the
+    argument or `getSnapshot()`). It **fails closed** with conflict kind
+    `unavailable` when neither supplies a snapshot (or `getSnapshot()` throws)
+    — never falling back to the staged snapshot. A mismatch returns
+    `{ ok:false, reason:'conflict', conflict }`, sets status `stale`, keeps the
+    draft and never writes; an existing conflict stays visible across a retry
+    without fresh state until a fresh recheck succeeds or `refresh()`
+    re-baselines the draft. Duplicate/re-entrant confirms return
+    `duplicate`/`busy`; a failed host commit returns `commit-failed` and keeps
+    the draft for retry. A successful confirm calls `commit` once, clears dirty
+    keys and becomes terminal (`duplicate` on later confirms).
   - `refresh(freshSnapshot)` re-baselines the same raw draft after review;
     `cancel()` removes proposals only and clears dirty registration; `stage`
     after commit/cancel throws.

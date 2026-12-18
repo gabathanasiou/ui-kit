@@ -332,6 +332,73 @@ describe('createEditSession (RM-466)', () => {
     expect(() => session.stage({ kind: 'edit', rowKey: 'r3', colKey: 'note', rawValue: 'x' })).toThrow();
   });
 
+  it('fails closed without a fresh snapshot and keeps conflicts until a fresh recheck or refresh', () => {
+    const store = makeStore();
+    const { commit } = commitToStore(store);
+    const session = createEditSession(snapshotOf(store), { ...hostFor(store), commit });
+    session.stage({ kind: 'edit', rowKey: 'r1', colKey: 'note', rawValue: 'local' });
+
+    // No freshSnapshot argument and no getSnapshot option: never reuse the
+    // staged snapshot or write. The status becomes stale with a conflict.
+    const unavailable = session.confirm();
+    expect(unavailable).toMatchObject({ ok: false, reason: 'conflict', conflict: { kind: 'unavailable' } });
+    expect(commit).not.toHaveBeenCalled();
+    expect(session.getState().status).toBe('stale');
+    expect(store.rows[0].note).toBe('a');
+
+    // A fresh snapshot locks the version; retrying without freshness must not
+    // bypass the lock and must keep the existing conflict visible.
+    store.locked = true;
+    const locked = session.confirm(snapshotOf(store));
+    expect(locked).toMatchObject({ ok: false, reason: 'conflict', conflict: { kind: 'locked', actualRevision: 'rev-1' } });
+    expect(commit).not.toHaveBeenCalled();
+    expect(session.confirm()).toMatchObject({ ok: false, reason: 'conflict', conflict: { kind: 'locked' } });
+    expect(commit).not.toHaveBeenCalled();
+
+    // Unlocked but changed baseline: still refuses without writing.
+    store.locked = false;
+    store.rows[0].note = 'peer';
+    store.revision = 'rev-2';
+    const baseline = session.confirm(snapshotOf(store));
+    expect(baseline).toMatchObject({ ok: false, reason: 'conflict', conflict: { kind: 'baseline' } });
+    expect(commit).not.toHaveBeenCalled();
+
+    // Explicit refresh re-baselines the same raw draft, but confirmation still
+    // requires fresh state: no silent fallback to the original snapshot.
+    session.refresh(snapshotOf(store));
+    expect(session.getState().status).toBe('editing');
+    expect(session.confirm()).toMatchObject({ ok: false, reason: 'conflict', conflict: { kind: 'unavailable' } });
+    expect(commit).not.toHaveBeenCalled();
+
+    // One valid fresh confirm commits once and clears dirty state.
+    expect(session.confirm(snapshotOf(store)).ok).toBe(true);
+    expect(commit).toHaveBeenCalledTimes(1);
+    expect(store.rows[0].note).toBe('local');
+
+    // getSnapshot() supplies the same freshness guarantee; a throwing reader
+    // fails closed without writing.
+    const store2 = makeStore();
+    const commit2 = vi.fn();
+    let failSnapshot = false;
+    const session2 = createEditSession(snapshotOf(store2), {
+      ...hostFor(store2),
+      commit: commit2,
+      getSnapshot() {
+        if (failSnapshot) throw new Error('gone');
+        return snapshotOf(store2);
+      },
+    });
+    session2.stage({ kind: 'edit', rowKey: 'r1', colKey: 'qty', rawValue: '12' });
+    failSnapshot = true;
+    const failed = session2.confirm();
+    expect(failed).toMatchObject({ ok: false, reason: 'conflict', conflict: { kind: 'unavailable' } });
+    expect(commit2).not.toHaveBeenCalled();
+    failSnapshot = false;
+    expect(session2.confirm().ok).toBe(true);
+    expect(commit2).toHaveBeenCalledTimes(1);
+    expect(session2.getState().status).toBe('committed');
+  });
+
   it('prevents re-entrant confirmation while the host commit is running', () => {
     const store = makeStore();
     const { commit } = commitToStore(store);
