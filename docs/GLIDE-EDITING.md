@@ -299,22 +299,29 @@ cell options (`textCell({ selectable })`, `kitActionFieldCell`,
   `GlideSheetProps` and the fork's `DataEditor` accept
   `getStickyRowAncestors(topRow, totalRows) => readonly number[]` (stable row
   indexes, ordered root→leaf). The fork computes a capped pinned band (≤ half
-  the body height), paints those real rows under the column headers with the
-  same cell renderers, maps pointer hit-testing/hover/actions to the pinned
-  rows, and clears the band when revealing body rows. BudgetSheet wires
-  category → account ancestors from its visible filtered/collapsed rows
-  (`stickyBudgetRowAncestors` in `lib/budget/gridRows.ts`); the next sibling
-  replaces the previous pinned stack. Embed exposes
-  `data-glide-sticky-rows` for tests. Spring-loaded drag expansion remains
-  open on RM-472.
-- **Range skip + dead-end bump (fork patch 14):** Shift+Arrow range extensions
-  skip inert cells/rows and merged spans (headers) along the edge's axis and
-  consume the key on success. When a recognized navigation/range key (arrows,
-  Shift/Alt arrows, Home/End, PageUp/Down) has no valid destination, the grid
-  calls `preventDefault`/`stopPropagation` so the page never scrolls, keeps the
-  selection put, and nudges the focus/range outline 4px in the attempted
-  direction for 240ms (skipped under `prefers-reduced-motion: reduce`). The
-  wrapper exposes `data-glide-focus-bump="left|right|up|down"` while active;
-  Tab at an edge still hands focus out. Highlight regions gained optional
-  `offsetX`/`offsetY` (applied after `hugRectToTarget`). Markers and hashes are
-  recorded as fork patch 14 in `vendor/glide-data-grid/FORK-MANIFEST.json`.
+  the body height), asks the host on each render so same-count filter/collapse
+  changes refresh it, paints those real rows under the column headers with the
+  same cell renderers, mirrors their focus/range outlines and dead-end bump
+  offsets, maps pointer/keyboard/imperative bounds to the pinned rows, counts
+  pinned-row damage as in view for immediate flashes, and clears the band when
+  revealing body rows. Pinned rows still horizontally reveal via `scrollTo`.
+  BudgetSheet wires category → account ancestors from its visible
+  filtered/collapsed rows (`stickyBudgetRowAncestors` in
+  `lib/budget/gridRows.ts`); the next sibling replaces the previous pinned
+  stack. Embed exposes `data-glide-sticky-rows` for tests. Spring-loaded drag
+  expansion remains open on RM-472.
+- **Range skip + dead-end bump (fork patch 14):** Shift+Arrow and range-to-edge
+  keys (Cmd/Ctrl+Shift+Home/End/arrows) skip inert cells/rows and merged spans
+  (headers) and consume the key on success; PageUp/PageDown clamped onto an
+  inert boundary row scan back toward the origin for the nearest selectable
+  row. When a recognized navigation/range key (arrows, Shift/Alt arrows,
+  Home/End, PageUp/Down) has no valid destination, the grid calls
+  `preventDefault`/`stopPropagation` so the page never scrolls, keeps the
+  selection put, and nudges the focus/range outline in the attempted direction
+  (`triggerFocusBump`: 5px amplitude over 300ms, three decaying pulses
+  `|sin(3πt)|^0.7 * (1 - 0.35t)`, skipped under
+  `prefers-reduced-motion: reduce`). The wrapper exposes
+  `data-glide-focus-bump="left|right|up|down"` while active; Tab at an edge
+  still hands focus out. Highlight regions gained optional `offsetX`/`offsetY`
+  (applied after `hugRectToTarget`). Markers and hashes are recorded as fork
+  patch 14 in `vendor/glide-data-grid/FORK-MANIFEST.json`.

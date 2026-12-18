@@ -60,6 +60,7 @@ per-column hint on the trailing add row.
 | `smoothScroll` | `false` | Glide's `smoothScrollX/Y` (pixel, not cell-snap). |
 | `deselectOnBlur` | `false` | Drop the selection when focus leaves the sheet; the overlay editor counts as inside. |
 | `hoverMode` | `cell` | Decorative hover policy: `none` \| `cell` \| `row` (`DEFAULT_GLIDE_HOVER_MODE = 'cell'`; `row`/`none` are opt-ins). Off removes hover paint only — focus, click, tooltips and touch keep working. |
+| `stickyRowAncestors(topRow, totalRows)` | — | Ordered sticky ancestor row indexes pinned under the column headers (fork patch 15): capped to half the body height, hit-tests/focuses/actions the real rows, mirrors focus/range outlines + dead-end bump, exposes `data-glide-sticky-rows`. |
 
 `GlideSheetApi` (via `apiRef`): `openCellEditor(row, colKey)` (the double-click
 path), `getCellBounds(row, colKey)` (viewport rect for lane clicks/anchors),

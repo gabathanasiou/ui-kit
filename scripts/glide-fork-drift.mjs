@@ -9,13 +9,17 @@
 //       Wired into `npm run lint` as `lint:glide`.
 //
 //   node scripts/glide-fork-drift.mjs --verify <lemon-repo | vendor-dir>
-//       Compare a Lemon checkout's vendor/glide-data-grid byte-for-byte with the
-//       kit's (verified) canonical tree. Read-only; exits non-zero on drift.
+//       Compare a Lemon checkout's vendor/glide-data-grid with the kit's
+//       (verified) canonical tree. Read-only; exits non-zero on drift. A target
+//       manifest may declare target-local patches (patch ids not in the kit):
+//       those files are allowed to differ after canonical markers are checked,
+//       and the target manifest/README may document them.
 //
 //   node scripts/glide-fork-drift.mjs --sync <lemon-repo>
 //       Copy the canonical tree into a Lemon checkout's vendor/glide-data-grid
-//       (all-or-nothing swap; refuses foreign targets and anything under
-//       node_modules). Runs --check first so a drifted kit is never distributed.
+//       (all-or-nothing swap; refuses foreign targets, anything under
+//       node_modules, and targets carrying target-local patches). Runs --check
+//       first so a drifted kit is never distributed.
 //
 //   node scripts/glide-fork-drift.mjs --update-hashes
 //       After an INTENTIONAL vendored edit / README change, regenerate the
@@ -84,7 +88,7 @@ function readManifest() {
 }
 
 /** Patch entries carry human docs + machine guards (`markers`). */
-function validatePatchMetadata(manifest) {
+function validatePatchMetadata(manifest, vendorDir = VENDOR_DIR) {
   const errors = [];
   if (!Array.isArray(manifest.patches)) return ['manifest has no patches array'];
   const ids = new Set();
@@ -100,7 +104,7 @@ function validatePatchMetadata(manifest) {
         errors.push(`patch ${patch.id}: malformed marker entry ${JSON.stringify(marker)}`);
         continue;
       }
-      const full = join(VENDOR_DIR, marker.file);
+      const full = join(vendorDir, marker.file);
       if (!existsSync(full)) {
         errors.push(`patch ${patch.id}: marker file missing: ${marker.file}`);
         continue;
@@ -234,26 +238,144 @@ function compareTrees(targetVendorDir) {
   return { missing, extra, changed, targetCount: targetFiles.size };
 }
 
+function patchLabel(patch) {
+  return `${patch.id}${patch.title ? ` (${patch.title})` : ''}`;
+}
+
+function readTargetManifest(vendorDir) {
+  const path = join(vendorDir, MANIFEST_NAME);
+  if (!existsSync(path)) return { manifest: null, error: null };
+  try {
+    return { manifest: JSON.parse(readFileSync(path, 'utf8')), error: null };
+  } catch (error) {
+    return { manifest: null, error: `invalid target ${MANIFEST_NAME}: ${String(error)}` };
+  }
+}
+
+/** Inspect a Lemon target: enforce shared patch metadata + target manifest
+ *  hashes, and return any target-local patches (ids the kit does not own). */
+function inspectTargetManifest(targetVendorDir, targetManifest, kitManifest) {
+  const errors = [];
+  const localPatches = [];
+  if (targetManifest.schema !== 1) errors.push(`target unsupported manifest schema: ${JSON.stringify(targetManifest.schema)}`);
+  if (targetManifest.package !== kitManifest.package) errors.push(`target package ${JSON.stringify(targetManifest.package)} != kit ${JSON.stringify(kitManifest.package)}`);
+  if (targetManifest.upstreamVersion !== kitManifest.upstreamVersion) errors.push(`target upstreamVersion ${JSON.stringify(targetManifest.upstreamVersion)} != kit ${JSON.stringify(kitManifest.upstreamVersion)}`);
+  if (!Array.isArray(targetManifest.patches)) {
+    errors.push('target manifest has no patches array');
+    return { errors, localPatches, localFiles: new Set() };
+  }
+  const kitById = new Map(kitManifest.patches.map(patch => [patch.id, patch]));
+  const targetIds = new Set();
+  for (const patch of targetManifest.patches) {
+    if (typeof patch.id !== 'number' || targetIds.has(patch.id)) {
+      errors.push(`target bad/duplicate patch id: ${JSON.stringify(patch.id)}`);
+      continue;
+    }
+    targetIds.add(patch.id);
+    if (kitById.has(patch.id)) {
+      const canonical = kitById.get(patch.id);
+      if (JSON.stringify(patch) !== JSON.stringify(canonical)) {
+        errors.push(`target canonical patch ${patch.id} metadata differs from kit (keep shared patch entries identical; declare target-only changes as a new local patch id)`);
+      }
+    } else {
+      localPatches.push(patch);
+    }
+  }
+  for (const patch of kitManifest.patches) {
+    if (!targetIds.has(patch.id)) errors.push(`target manifest missing canonical patch ${patch.id}`);
+  }
+  if (localPatches.length > 0) {
+    errors.push(...validatePatchMetadata({ patches: localPatches }, targetVendorDir));
+    for (const patch of localPatches) {
+      for (const file of patch.files ?? []) {
+        if (!existsSync(join(targetVendorDir, file))) errors.push(`target-local patch ${patch.id}: file missing: ${file}`);
+      }
+    }
+  }
+  if (!targetManifest.files || typeof targetManifest.files !== 'object') {
+    errors.push('target manifest has no files map');
+  } else {
+    const expected = targetManifest.files;
+    const expectedSet = new Set(Object.keys(expected));
+    if (targetManifest.fileCount !== expectedSet.size) {
+      errors.push(`target manifest fileCount ${targetManifest.fileCount} does not match files map (${expectedSet.size})`);
+    }
+    const actualFiles = walkFiles(targetVendorDir).filter(file => file !== MANIFEST_NAME);
+    const actualSet = new Set(actualFiles);
+    for (const file of expectedSet) {
+      if (!actualSet.has(file)) errors.push(`target manifest lists missing file: ${file}`);
+      else if (sha256File(join(targetVendorDir, file)) !== expected[file]) {
+        errors.push(`target manifest hash mismatch: ${file} (update the target manifest after local patch/vendor edits)`);
+      }
+    }
+    for (const file of actualFiles) {
+      if (!expectedSet.has(file)) errors.push(`target manifest does not list file: ${file}`);
+    }
+  }
+  return { errors, localPatches, localFiles: new Set(localPatches.flatMap(patch => patch.files ?? [])) };
+}
+
 function cmdVerify(arg) {
-  const { errors, fileCount } = checkKit();
+  const { errors, fileCount, manifest: kitManifest } = checkKit();
   if (errors.length) die('canonical kit vendor tree is drifted — run `node scripts/glide-fork-drift.mjs --check` first');
   const { root, vendorDir } = resolveLemonTarget(arg);
-  const diff = compareTrees(vendorDir);
-  if (diff === null) {
+  if (!existsSync(vendorDir)) {
     console.error(`Glide fork parity FAILED for ${root}: vendor dir does not exist: ${vendorDir}`);
     console.error('\nFix: sync from the canonical kit tree with `node scripts/glide-fork-drift.mjs --sync <lemon-repo>`.');
     process.exit(1);
   }
-  const drifted = diff.missing.length || diff.extra.length || diff.changed.length;
-  if (drifted) {
-    console.error(`Glide fork parity FAILED for ${root}:\n`);
-    if (diff.missing.length) console.error(`  missing:\n    ${diff.missing.join('\n    ')}`);
-    if (diff.extra.length) console.error(`  extra:\n    ${diff.extra.join('\n    ')}`);
-    if (diff.changed.length) console.error(`  changed:\n    ${diff.changed.join('\n    ')}`);
-    console.error('\nFix: sync from the canonical kit tree with `node scripts/glide-fork-drift.mjs --sync <lemon-repo>`.');
+  const targetRead = readTargetManifest(vendorDir);
+  if (targetRead.error) {
+    console.error(`Glide fork parity FAILED for ${root}: ${targetRead.error}`);
     process.exit(1);
   }
-  console.log(`Glide fork parity OK — ${root} matches the kit vendor tree (${fileCount} canonical files, ${diff.targetCount} in target incl. manifest).`);
+  const targetInfo = targetRead.manifest
+    ? inspectTargetManifest(vendorDir, targetRead.manifest, kitManifest)
+    : { errors: [], localPatches: [], localFiles: new Set() };
+  const diff = compareTrees(vendorDir);
+  const localPatches = targetInfo.localPatches;
+  const localFiles = targetInfo.localFiles;
+  const allowedDocs = localPatches.length > 0 ? new Set([MANIFEST_NAME, 'README.md']) : new Set();
+  const unexplainedMissing = diff.missing;
+  const unexplainedExtra = diff.extra.filter(file => !localFiles.has(file));
+  const unexplainedChanged = diff.changed.filter(file => !localFiles.has(file) && !allowedDocs.has(file));
+  const markerErrors = [];
+  if (localPatches.length > 0) {
+    for (const file of diff.changed.filter(file => localFiles.has(file))) {
+      const targetText = readFileSync(join(vendorDir, file), 'utf8');
+      for (const patch of kitManifest.patches) {
+        for (const marker of patch.markers ?? []) {
+          if (marker.file !== file) continue;
+          for (const needle of marker.contains) {
+            if (!targetText.includes(needle)) markerErrors.push(`canonical patch ${patch.id} marker lost from local-patched file ${file}: ${JSON.stringify(needle)}`);
+          }
+        }
+      }
+    }
+  }
+  const allErrors = [
+    ...targetInfo.errors,
+    ...markerErrors,
+    ...(unexplainedMissing.length ? [`missing:\n    ${unexplainedMissing.join('\n    ')}`] : []),
+    ...(unexplainedExtra.length ? [`extra:\n    ${unexplainedExtra.join('\n    ')}`] : []),
+    ...(unexplainedChanged.length ? [`changed:\n    ${unexplainedChanged.join('\n    ')}`] : []),
+  ];
+  if (allErrors.length) {
+    console.error(`Glide fork parity FAILED for ${root}:\n`);
+    for (const error of allErrors) console.error(`  - ${error}`);
+    if (localPatches.length === 0) {
+      console.error('\nFix: sync from the canonical kit tree with `node scripts/glide-fork-drift.mjs --sync <lemon-repo>`.');
+    } else {
+      console.error(`\nTarget carries target-local patch(es): ${localPatches.map(patchLabel).join(', ')}.`);
+      console.error('Restore canonical files, re-apply the local patches, and update the target manifest hashes.');
+    }
+    process.exit(1);
+  }
+  if (localPatches.length > 0) {
+    console.log(`Glide fork parity OK — ${root} matches canonical kit patches (${fileCount} canonical files) plus target-local patch(es): ${localPatches.map(patchLabel).join(', ')}.`);
+  } else {
+    console.log(`Glide fork parity OK — ${root} matches the kit vendor tree (${fileCount} canonical files, ${diff.targetCount} in target incl. manifest).`);
+  }
 }
 
 function copyTree(fromDir, toDir) {
@@ -270,7 +392,7 @@ function copyTree(fromDir, toDir) {
 }
 
 function cmdSync(arg) {
-  const { errors, fileCount } = checkKit();
+  const { errors, fileCount, manifest: kitManifest } = checkKit();
   if (errors.length) {
     console.error('glide-fork: refusing to sync a drifted kit vendor tree:');
     for (const error of errors) console.error(`  - ${error}`);
@@ -281,6 +403,15 @@ function cmdSync(arg) {
     // Still allow overwriting a drifted target (that is the point of sync), but
     // fail loudly if the path is somehow not a directory.
     if (!statSync(vendorDir).isDirectory()) die(`target vendor path is not a directory: ${vendorDir}`);
+    const targetRead = readTargetManifest(vendorDir);
+    if (targetRead.error) die(`refusing to sync ${root}: ${targetRead.error}`);
+    if (targetRead.manifest?.patches) {
+      const kitIds = new Set(kitManifest.patches.map(patch => patch.id));
+      const localPatches = targetRead.manifest.patches.filter(patch => !kitIds.has(patch.id));
+      if (localPatches.length > 0) {
+        die(`refusing to sync ${root}: target carries target-local patch(es) ${localPatches.map(patchLabel).join(', ')}; a whole-tree sync would delete them. Preserve/re-apply them before syncing.`);
+      }
+    }
   }
   mkdirSync(dirname(vendorDir), { recursive: true });
   const staging = join(dirname(vendorDir), `.glide-data-grid.sync-${process.pid}`);

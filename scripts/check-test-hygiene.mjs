@@ -133,7 +133,7 @@ const SPEC_CAP = 22;
 //       duplicate IDs; skipComma delimiter+pick; typed max/disabledIds on Tab
 //       and blur; standalone item.disabled Enter and select-all) — browser-only
 //       gesture/suspension wiring.
-const TEST_CAP = 204; // 203 + RM-472 sticky ancestor fixture case
+const TEST_CAP = 205; // 204 + RM-463 page/range-to-edge inert boundary case
 
 const specFiles = readdirSync(SPECS_DIR).filter(f => f.endsWith('.spec.ts')).sort();
 

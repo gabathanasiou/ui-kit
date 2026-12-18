@@ -327,6 +327,37 @@ test.describe('range skip and dead-end navigation (RM-463 follow-up)', () => {
     await expect(page.getByTestId('inert-action-clicks')).toHaveText('0');
   });
 
+  test('range-to-edge keys and page moves skip inert boundaries', async ({ page }) => {
+    await page.goto('/');
+    const demo = page.getByTestId('glide-inert-card');
+    await demo.scrollIntoViewIfNeeded();
+    const canvas = page.locator('[data-testid="inert-grid"] canvas').first();
+    await canvas.scrollIntoViewIfNeeded();
+    const box = (await canvas.boundingBox())!;
+    const clickCell = async (col: number, row: number) => {
+      await page.mouse.click(box.x + col * 100 + 50, box.y + 30 + row * 30 + 15);
+    };
+    const cell = (col: number, row: number) => page.locator('[data-testid="inert-grid"]').locator(`#glide-cell-${col}-${row}`);
+    const primary = process.platform === 'darwin' ? 'Meta' : 'Control';
+
+    // PageDown's page target lands on the inert tail column A; the fallback
+    // walks back to the nearest selectable row (row 4) instead of dead-ending.
+    await clickCell(0, 3);
+    await expect(cell(0, 3)).toHaveAttribute('aria-selected', 'true');
+    await page.keyboard.press('PageDown');
+    await expect(cell(0, 4)).toHaveAttribute('aria-selected', 'true');
+
+    // Range-to-edge (Cmd/Ctrl+Shift+End) from GEORGE: the trailing row's inert
+    // A cell makes the row skipped during the vertical edge scan, while the
+    // horizontal scan reaches column E; clearing must not write tail B–E.
+    await clickCell(0, 2);
+    await expect(cell(0, 2)).toHaveAttribute('aria-selected', 'true');
+    await page.keyboard.press(`${primary}+Shift+End`);
+    await page.keyboard.press('Backspace');
+    await expect(page.getByTestId('inert-commits')).toContainText('4:e');
+    await expect(page.getByTestId('inert-commits')).not.toContainText('5:');
+  });
+
   test('dead-end caret navigation prevents page scroll and bumps the focus ring', async ({ page }) => {
     await page.goto('/');
     const demo = page.getByTestId('glide-inert-card');

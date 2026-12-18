@@ -499,7 +499,7 @@ caveats: **`GLIDE-API.md` §Single-cell shape**.
 ## The fork (we own the code now)
 
 - **Authoritative baseline:** `vendor/glide-data-grid` — pinned
-  `6.0.4-alpha24` (readable ESM + types + CSS + 12 local patches; manifest
+  `6.0.4-alpha24` (readable ESM + types + CSS + 15 local patches; manifest
   `FORK-MANIFEST.json`). `../glide-data-grid` is stock upstream alpha25, NOT
   rebuild-equivalent; never overwrite the vendored baseline with its build.
 - **Wiring:** `scripts/glide-fork.mjs` aliases the specifier to the vendored
@@ -508,8 +508,9 @@ caveats: **`GLIDE-API.md` §Single-cell shape**.
 - **Tooling** (`vendor/glide-data-grid/README.md` §Local patches + §Commands is
   the manual; patch 9 is the dev-only `glide-cell-*` StrictMode fix): drift
   `node scripts/glide-fork-drift.mjs --check` (= `npm run lint:glide`, wired into
-  `npm run lint`), verify Lemon `--verify ../lemon_schedule`, distribute
-  `--sync ../lemon_schedule`, manifest refresh `--update-hashes`. Quick patches
+  `npm run lint`), verify Lemon `--verify ../lemon_schedule` (allows declared
+  target-local patches), distribute `--sync ../lemon_schedule` (refuses targets
+  with local patches), manifest refresh `--update-hashes`. Quick patches
   edit `dist/esm/**` with a `// fork:` marker; structural changes go through
   the upstream fork source and are re-vendored only after parity is proven.
 - Glide's runtime deps (`lodash`, `marked`, `@linaria/react`,

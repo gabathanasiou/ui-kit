@@ -21,6 +21,7 @@ const INITIAL_ROWS: Record<string, string>[] = [
   { key: 'line', a: 'GEORGE', b: 'Qty', c: 'Rate', d: 'Inert cell', e: 'Total' },
   { key: 'below', a: 'Below span', b: '', c: '', d: 'Mid', e: 'End' },
   { key: 'under', a: 'Start', b: 'Target', c: 'Cell', d: 'Four', e: 'Five' },
+  { key: 'tail', a: 'Inert tail', b: 'Tail B', c: 'Tail C', d: 'Tail D', e: 'Tail E' },
 ];
 
 const EDITABLE = new Set(['a', 'b', 'c', 'd', 'e']);
@@ -35,6 +36,9 @@ export function InertNavigationDemo() {
     const key = row.key;
     // Entirely inert row — every cell displays content but is not a stop.
     if (key === 'inert') return textCell(row[col.key] ?? '', { selectable: false });
+    // Trailing row: columns A and E are inert, proving range-to-edge scans
+    // skip the row on an inert anchor column before expanding across the row.
+    if (key === 'tail' && (col.key === 'a' || col.key === 'e')) return textCell(row[col.key] ?? '', { selectable: false });
     // Merged friendly heading span across A–C (every member reports the span).
     if (key === 'h0' && (col.key === 'a' || col.key === 'b' || col.key === 'c')) {
       return textCell(row.a, { span: [0, 2], role: 'structural', readonly: true, allowOverlay: false });
@@ -82,7 +86,7 @@ export function InertNavigationDemo() {
           baseHeaderHeight={30}
           scrollable
           fillHandle
-          height={180}
+          height={210}
         />
       </div>
       <div className="flex flex-wrap gap-x-4 text-[11px] text-[color:var(--ui-text-muted)]">
