@@ -370,3 +370,34 @@ test.describe('range skip and dead-end navigation (RM-463 follow-up)', () => {
     expect(await page.evaluate(() => window.scrollY)).toBe(scrollBefore);
   });
 });
+
+test('sticky category and account ancestors pin under the headers and stay clickable (RM-472)', async ({ page }) => {
+  await page.goto('/');
+  const demo = page.getByTestId('glide-sticky-card');
+  await demo.scrollIntoViewIfNeeded();
+  const grid = page.getByTestId('sticky-grid');
+  const scroller = grid.locator('.dvn-scroller').first();
+  const pinned = grid.locator('[data-glide-sticky-rows]');
+  await expect.poll(() => scroller.evaluate(el => el.scrollHeight > el.clientHeight + 100)).toBe(true);
+  await expect(pinned).toHaveAttribute('data-glide-sticky-rows', '0');
+  const box = (await grid.locator('canvas').first().boundingBox())!;
+  const clickSecondPinned = () => page.mouse.click(box.x + 50, box.y + 30 + 30 + 15);
+
+  // 170px scroll lands inside A1 lines: pin category 0 + account 1.
+  await scroller.evaluate(el => { el.scrollTop = 170; el.dispatchEvent(new Event('scroll')); });
+  await expect(pinned).toHaveAttribute('data-glide-sticky-rows', '0,1');
+  await clickSecondPinned();
+  await expect(page.getByTestId('sticky-clicks')).toHaveText('clicked: 0:1');
+
+  // 260px lands inside A2 lines: the next account replaces the pinned row.
+  await scroller.evaluate(el => { el.scrollTop = 260; el.dispatchEvent(new Event('scroll')); });
+  await expect(pinned).toHaveAttribute('data-glide-sticky-rows', '0,7');
+  await clickSecondPinned();
+  await expect(page.getByTestId('sticky-clicks')).toHaveText('clicked: 0:7');
+
+  // End of scroll lands inside Cast lines: category 13 + account 14.
+  await scroller.evaluate(el => { el.scrollTop = 450; el.dispatchEvent(new Event('scroll')); });
+  await expect(pinned).toHaveAttribute('data-glide-sticky-rows', '13,14');
+  await clickSecondPinned();
+  await expect(page.getByTestId('sticky-clicks')).toHaveText('clicked: 0:14');
+});

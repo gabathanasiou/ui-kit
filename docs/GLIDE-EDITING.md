@@ -295,6 +295,18 @@ cell options (`textCell({ selectable })`, `kitActionFieldCell`,
 - **Fixture/spec:** playground `#glide-editing` → `glide-inert-card` /
   `inert-grid` (`inert-commits`, `inert-action-clicks`, `inert-rows`); spec
   `playground/specs/glide-editing.spec.ts` (RM-463 cases both desktop + iPad).
+- **Sticky ancestors (fork patch 15, RM-472):** `GlideSheet` /
+  `GlideSheetProps` and the fork's `DataEditor` accept
+  `getStickyRowAncestors(topRow, totalRows) => readonly number[]` (stable row
+  indexes, ordered root→leaf). The fork computes a capped pinned band (≤ half
+  the body height), paints those real rows under the column headers with the
+  same cell renderers, maps pointer hit-testing/hover/actions to the pinned
+  rows, and clears the band when revealing body rows. BudgetSheet wires
+  category → account ancestors from its visible filtered/collapsed rows
+  (`stickyBudgetRowAncestors` in `lib/budget/gridRows.ts`); the next sibling
+  replaces the previous pinned stack. Embed exposes
+  `data-glide-sticky-rows` for tests. Spring-loaded drag expansion remains
+  open on RM-472.
 - **Range skip + dead-end bump (fork patch 14):** Shift+Arrow range extensions
   skip inert cells/rows and merged spans (headers) along the edge's axis and
   consume the key on success. When a recognized navigation/range key (arrows,

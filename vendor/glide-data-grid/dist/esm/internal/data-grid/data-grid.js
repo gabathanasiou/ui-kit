@@ -144,6 +144,34 @@ const DataGrid = (p, forwardedRef) => {
         mappedColumns,
         rowHeight,
     ]);
+    const getBoundsForPinnedItem = React.useCallback((canvas, col, hit) => {
+        const rect = canvas.getBoundingClientRect();
+        if (col >= mappedColumns.length)
+            return undefined;
+        const scale = rect.width / width;
+        const result = computeBounds(col, hit.row, width, height, groupHeaderHeight, totalHeaderHeight, cellXOffset, cellYOffset, translateX, translateY, rows, freezeColumns, freezeTrailingRows, mappedColumns, rowHeight);
+        result.x *= scale;
+        result.width *= scale;
+        result.y = hit.y * scale;
+        result.height = hit.height * scale;
+        result.x += rect.x;
+        result.y += rect.y;
+        return result;
+    }, [
+        width,
+        height,
+        groupHeaderHeight,
+        totalHeaderHeight,
+        cellXOffset,
+        cellYOffset,
+        translateX,
+        translateY,
+        rows,
+        freezeColumns,
+        freezeTrailingRows,
+        mappedColumns,
+        rowHeight,
+    ]);
     const getMouseArgsForPosition = React.useCallback((canvas, posX, posY, ev) => {
         const rect = canvas.getBoundingClientRect();
         const scale = rect.width / width;
@@ -169,9 +197,14 @@ const DataGrid = (p, forwardedRef) => {
         }
         // -1 === off right edge
         const col = getColumnIndexForX(x, effectiveCols, translateX);
+        /* fork: sticky band hit testing maps to the pinned ancestor row (RM-472). */
+        const stickyRows = theme?.glideStickyRows;
+        const stickyHit = stickyRows?.rows?.find(p => y >= p.y && y < p.y + p.height);
         // -1: header or above
         // undefined: offbottom
-        const row = getRowIndexForY(y, height, enableGroups, headerHeight, groupHeaderHeight, rows, rowHeight, cellYOffset, translateY, freezeTrailingRows);
+        const row = stickyHit !== undefined
+            ? stickyHit.row
+            : getRowIndexForY(y, height, enableGroups, headerHeight, groupHeaderHeight, rows, rowHeight, cellYOffset, translateY, freezeTrailingRows);
         const shiftKey = ev?.shiftKey === true;
         const ctrlKey = ev?.ctrlKey === true;
         const metaKey = ev?.metaKey === true;
@@ -260,7 +293,9 @@ const DataGrid = (p, forwardedRef) => {
             }
         }
         else {
-            const bounds = getBoundsForItem(canvas, col, row);
+            const bounds = stickyHit !== undefined
+                ? getBoundsForPinnedItem(canvas, col, stickyHit)
+                : getBoundsForItem(canvas, col, row);
             assert(bounds !== undefined);
             const isEdge = bounds !== undefined && bounds.x + bounds.width - posX < edgeDetectionBuffer;
             let isFillHandle = false;
@@ -320,6 +355,8 @@ const DataGrid = (p, forwardedRef) => {
         fillHandle,
         selection,
         totalHeaderHeight,
+        getBoundsForPinnedItem,
+        theme,
     ]);
     const [hoveredItem] = hoveredItemInfo ?? [];
     const enqueueRef = React.useRef(() => {

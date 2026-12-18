@@ -178,6 +178,9 @@ export interface GlideSheetProps {
   /** Optional header column-drag guard: return false to reject a proposed drop
    *  (zone / locked / frozen boundary). Receives stable column keys. */
   onColumnProposeMove?: (fromKey: string, toKey: string) => boolean;
+  /** Optional sticky ancestor rows (RM-472): receives the top visible row
+   *  index and total rows; return row indexes to pin under the column headers. */
+  stickyRowAncestors?: (topRow: number, totalRows: number) => readonly number[];
   /** Extra scrollable space past the last row (Glide's overscrollY) — lets the
    *  final rows scroll up off the bottom edge. */
   overscrollY?: number;
@@ -325,6 +328,7 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
   headerCells,
   onColumnMoved,
   onColumnProposeMove,
+  stickyRowAncestors,
   overscrollY,
   apiRef,
   height,
@@ -1045,6 +1049,7 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
             {...escapeCancel}
             onCellActivated={handleCellActivated}
             getCellsForSelection={true}
+            getStickyRowAncestors={stickyRowAncestors}
             gridSelection={gridSelection}
             onGridSelectionChange={onGridSelectionChange}
             theme={gridTheme}

@@ -14,7 +14,7 @@ import {
   type SelectionStatsInput, type SelectionStatsSelectionInput,
   type SelectionStatResult, type SelectionStatView,
 } from '../../../src/index';
-import { InertNavigationDemo } from '../glideInertDemo';
+import { InertNavigationDemo, StickyRowsDemo } from '../glideInertDemo';
 
 // ---------------------------------------------------------------------------
 // FormulaInput + FormulaBrowser fixture (RM-469)
@@ -429,6 +429,15 @@ export const GlideEditingSection: React.FC = () => (
       testId="glide-inert-card"
     >
       <InertNavigationDemo />
+    </DemoCard>
+
+    <DemoCard
+      wide
+      label="Sticky category and account ancestors"
+      hint="RM-472: host-provided parent row indexes pin the current category + account under the column headers while their children scroll; the next sibling replaces the previous pinned stack. Pinned cells are the same data rows — never duplicated — and stay clickable."
+      testId="glide-sticky-card"
+    >
+      <StickyRowsDemo />
     </DemoCard>
 
     <DemoCard

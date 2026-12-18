@@ -359,3 +359,19 @@ Vendored edits are part of our code review. Do not add `.map` files.
    `/* fork: transient focus-bump offset after hugging (RM-463 follow-up). */`,
    `/* fork: transient pixel offset for a dead-end focus/range bump (RM-463
    follow-up). */`
+
+15. **Sticky ancestor rows (RM-472)** — `DataEditor` accepts an optional
+   `getStickyRowAncestors(topRow, totalRows)` callback returning row indexes to
+   pin in order under the column headers. `data-editor.js` computes a capped
+   pinned band (at most half the body height, deduped/validated heroes) and
+   passes it through the internal `theme.glideStickyRows` channel; `scrollTo`
+   returns early for a pinned row and reveals body rows below the band.
+   `data-grid-render.js` paints each pinned row with the same `drawCells`
+   renderer in a clipped band (row separators, column borders, pinned focus
+   ring) without duplicating data or selection; `data-grid.js` maps pointer
+   coordinates inside the band through `getBoundsForPinnedItem` so hover,
+   clicks, actions and activation hit the real pinned row. The wrapper exposes
+   `data-glide-sticky-rows="0,1"` for observability/tests. Markers: `/* fork:
+   sticky ancestor rows (RM-472)`, `/* fork: sticky band hit testing maps to
+   the pinned ancestor row (RM-472). */`, `/* fork: a pinned sticky row is
+   already visible; body rows`.

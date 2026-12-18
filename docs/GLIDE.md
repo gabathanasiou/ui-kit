@@ -402,7 +402,8 @@ input/suggestions/browser/reference decorations (469), ghost values (471) and
 typed date/clock/duration adapters with typed-math preview/commits (477).
 The fork also implements the RM-463 inert-cell contract (`selectable: false`,
 merged-span arrow navigation, inert-safe edits/clipboard/hover, range-skip and
-dead-end focus bump — `FORK-MANIFEST.json` patches 13–14). Contracts, examples and boundaries (host owns
+dead-end focus bump, sticky ancestor band — `FORK-MANIFEST.json` patches
+13–15). Contracts, examples and boundaries (host owns
 store/evaluator/policy): **`docs/GLIDE-EDITING.md`**; playground
 `#glide-editing`; spec `playground/specs/glide-editing.spec.ts`.
 
