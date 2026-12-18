@@ -141,6 +141,17 @@ function stickyDemoAncestors(topRow: number): number[] {
   return out;
 }
 
+function stickyDemoPush(pinnedRow: number): number | undefined {
+  const pinned = STICKY_DEMO_ROWS[pinnedRow];
+  if (!pinned || pinned.kind === 'line') return undefined;
+  for (let index = pinnedRow + 1; index < STICKY_DEMO_ROWS.length; index++) {
+    const row = STICKY_DEMO_ROWS[index];
+    if (row.kind === 'category') return index;
+    if (pinned.kind === 'account' && row.kind === 'account') return index;
+  }
+  return undefined;
+}
+
 export function StickyRowsDemo() {
   const [clicked, setClicked] = useState('none');
   const columns = useMemo(() => [
@@ -166,11 +177,13 @@ export function StickyRowsDemo() {
           onCommit={() => undefined}
           editableKeys={new Set(['item'])}
           stickyRowAncestors={stickyDemoAncestors}
+          stickyRowPush={stickyDemoPush}
           onCellClick={cell => setClicked(`${cell[0]}:${cell[1]}`)}
           selectionKey="pg:glide-sticky"
           baseRowHeight={30}
           baseHeaderHeight={30}
           scrollable
+          smoothScroll
           height={180}
         />
       </div>

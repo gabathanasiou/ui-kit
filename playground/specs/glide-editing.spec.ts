@@ -414,8 +414,9 @@ test('sticky category and account ancestors pin under the headers and stay click
   const box = (await grid.locator('canvas').first().boundingBox())!;
   const clickSecondPinned = () => page.mouse.click(box.x + 50, box.y + 30 + 30 + 15);
 
-  // 170px scroll lands inside A1 lines: pin category 0 + account 1.
-  await scroller.evaluate(el => { el.scrollTop = 170; el.dispatchEvent(new Event('scroll')); });
+  // 150px scroll lands inside A1 lines (before the next account reaches the
+  // band): pin category 0 + account 1 fully at rest.
+  await scroller.evaluate(el => { el.scrollTop = 150; el.dispatchEvent(new Event('scroll')); });
   await expect(pinned).toHaveAttribute('data-glide-sticky-rows', '0,1');
   await clickSecondPinned();
   await expect(page.getByTestId('sticky-clicks')).toHaveText('clicked: 0:1');
@@ -431,4 +432,21 @@ test('sticky category and account ancestors pin under the headers and stay click
   await expect(pinned).toHaveAttribute('data-glide-sticky-rows', '13,14');
   await clickSecondPinned();
   await expect(page.getByTestId('sticky-clicks')).toHaveText('clicked: 0:14');
+  // Smooth push-out: at 170px the pinned stack is still 0,1 but the arriving
+  // account header (row 7) sits at y=70. Account row 1 clips under category 0
+  // (visible slice 60..70); y=65 hits it, y=85 falls through to body row 7.
+  await scroller.evaluate(el => { el.scrollTop = 170; el.dispatchEvent(new Event('scroll')); });
+  await expect(pinned).toHaveAttribute('data-glide-sticky-rows', '0,1');
+  await page.mouse.click(box.x + 50, box.y + 45);
+  await expect(page.getByTestId('sticky-clicks')).toHaveText('clicked: 0:0');
+  await page.mouse.click(box.x + 50, box.y + 65);
+  await expect(page.getByTestId('sticky-clicks')).toHaveText('clicked: 0:1');
+  await page.mouse.click(box.x + 50, box.y + 85);
+  await expect(page.getByTestId('sticky-clicks')).toHaveText('clicked: 0:7');
+  // Mid-row translateY still computes the smooth pushed geometry.
+  await scroller.evaluate(el => { el.scrollTop = 185; el.dispatchEvent(new Event('scroll')); });
+  await expect(pinned).toHaveAttribute('data-glide-sticky-rows', '0,1');
+  await page.mouse.click(box.x + 50, box.y + 75);
+  await expect(page.getByTestId('sticky-clicks')).toHaveText('clicked: 0:7');
+
 });

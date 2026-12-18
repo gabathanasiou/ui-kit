@@ -128,6 +128,10 @@ export interface GlideSheetProps {
     /** Optional sticky ancestor rows (RM-472): receives the top visible row
      *  index and total rows; return row indexes to pin under the column headers. */
     stickyRowAncestors?: (topRow: number, totalRows: number) => readonly number[];
+    /** Optional smooth push-out lookup (RM-472): given a pinned row index, the
+     *  top visible row and total rows, return the next sibling row index that
+     *  pushes it up as it reaches the pinned band; null/undefined keeps it pinned. */
+    stickyRowPush?: (pinnedRow: number, topRow: number, totalRows: number) => number | null | undefined;
     /** Extra scrollable space past the last row (Glide's overscrollY) — lets the
      *  final rows scroll up off the bottom edge. */
     overscrollY?: number;

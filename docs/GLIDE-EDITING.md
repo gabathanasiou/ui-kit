@@ -310,8 +310,14 @@ cell options (`textCell({ selectable })`, `kitActionFieldCell`,
   offsets, maps pointer/keyboard/imperative bounds to the pinned rows, counts
   pinned-row damage as in view for immediate flashes, and clears the band when
   revealing body rows. Pinned rows still horizontally reveal via `scrollTo`.
-  BudgetSheet wires category → account ancestors from its visible
-  filtered/collapsed rows (`stickyBudgetRowAncestors` in
+  Optional `stickyRowPush(pinnedRow, topRow, totalRows)` (same prop on
+  `GlideSheet` / `getStickyRowPush` on the fork) returns the next sibling row
+  that pushes a pinned row up as it reaches the band: the pinned row's bottom
+  is clamped to the arriving row's body top, lower pinned rows clip under
+  earlier ones, and hit testing only covers each row's visible slice so gaps
+  fall through to the arriving body row. BudgetSheet wires category → account
+  ancestors and the next category/account sibling push from its visible
+  filtered/collapsed rows (`stickyBudgetRowAncestors`/`stickyBudgetRowPush` in
   `lib/budget/gridRows.ts`); the next sibling replaces the previous pinned
   stack. Embed exposes `data-glide-sticky-rows` for tests. Spring-loaded drag
   expansion remains open on RM-472.
