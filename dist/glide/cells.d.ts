@@ -28,6 +28,9 @@ export interface TextCellOptions {
     /** Explicit semantic role (calculated / structural / action…). Editable is
      *  still derived from the column + readonly rules by `resolveGlideCellRole`. */
     role?: GlideCellRole;
+    /** Roadmap 463: `false` renders the cell inert (no focus/selection/edit/
+     *  hover/fill/clear/paste target); default unchanged. */
+    selectable?: boolean;
 }
 /** A plain text cell. */
 export declare function textCell(data: string, opts?: TextCellOptions): GridCell;
@@ -55,14 +58,17 @@ export declare function actionGlyphCell(opts?: {
     hovered?: boolean;
     hoverBg?: string;
 }): GridCell;
-/** Tab-separated clipboard text for a selection (the `actions` column is skipped). */
-export declare function buildCopyText(rows: Record<string, string>[], columns: GlideColumnLike[], range: GlideRange): string;
+/** Tab-separated clipboard text for a selection (the `actions` column is skipped).
+ *  Optional `isSelectable(row, colIndex)` blanks inert cells in place — the
+ *  rectangle stays aligned, inert slots never compact rows/columns (RM-463). */
+export declare function buildCopyText(rows: Record<string, string>[], columns: GlideColumnLike[], range: GlideRange, isSelectable?: (row: number, colIndex: number) => boolean): string;
 export interface CutCommit {
     row: number;
     colKey: string;
 }
-/** Clipboard text + the cells to clear for a cut. */
-export declare function buildCutPlan(rows: Record<string, string>[], columns: GlideColumnLike[], range: GlideRange): {
+/** Clipboard text + the cells to clear for a cut. Inert cells stay blank in
+ *  the clipboard rectangle and are never cleared (RM-463). */
+export declare function buildCutPlan(rows: Record<string, string>[], columns: GlideColumnLike[], range: GlideRange, isSelectable?: (row: number, colIndex: number) => boolean): {
     text: string;
     committers: CutCommit[];
 };

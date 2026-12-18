@@ -184,6 +184,7 @@ export type {
   GlideColumnZoneGroup,
 } from './glide/columns';
 export type { GlideColumnGroup, GlideColumnStoreScope } from './glide/columnStore';
+export { isGlideCellSelectable, withGlideCellSelectable } from './glide/roles';
 export { GlideViewMenu } from './glide/ViewMenu';
 export type { GlideViewMenuProps } from './glide/ViewMenu';
 export { GlideColumnManagerDialog } from './glide/ColumnManager';

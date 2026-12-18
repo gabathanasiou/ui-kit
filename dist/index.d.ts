@@ -91,6 +91,7 @@ export { ALL_COLUMNS_PRESET_ID, ALL_COLUMNS_PRESET_NAME, GLIDE_COLUMN_STORE_VERS
 export { builtInAllColumnsPreset, glideColumnPresetList, presetListFor, glidePresetNameError, activeGlideColumnPresetId, saveGlideColumnPreset, renameGlideColumnPreset, deleteGlideColumnPreset, applyGlideColumnPreset, glidePresetWidths, searchGlideColumns, groupGlideColumns, emptyGlideColumnStore, parseGlideColumnStore, serializeGlideColumnStore, glideColumnStoreKey, remapGlideSpan, } from './glide/columnStore';
 export type { GlideColumnSpec, GlideColumnLayoutMode, GlideColumnLayout, GlideColumnPreset, GlideColumnStore, ResolvedGlideColumn, ResolvedGlideColumns, ResolveGlideColumnsOptions, GlideColumnViewState, GlideColumnViewActions, GlideColumnViewModel, GlideColumnZone, GlideColumnZoneGroup, } from './glide/columns';
 export type { GlideColumnGroup, GlideColumnStoreScope } from './glide/columnStore';
+export { isGlideCellSelectable, withGlideCellSelectable } from './glide/roles';
 export { GlideViewMenu } from './glide/ViewMenu';
 export type { GlideViewMenuProps } from './glide/ViewMenu';
 export { GlideColumnManagerDialog } from './glide/ColumnManager';

@@ -30,6 +30,8 @@ export interface KitBadgeCellData {
   label: string;
   /** Tailwind-ish tone names the renderer knows how to paint. */
   tone?: 'neutral' | 'accent' | 'success' | 'warning' | 'danger';
+  /** Roadmap 463: opt-in inert cell. */
+  selectable?: boolean;
 }
 
 export type KitBadgeCell = CustomCell<KitBadgeCellData>;
@@ -43,6 +45,7 @@ export function kitBadgeCell(data: Omit<KitBadgeCellData, 'kind'>): KitBadgeCell
     glideRole: 'read-only' as GlideCellRole,
     copyData: payload.label,
     cursor: 'default',
+    ...(payload.selectable !== undefined ? { selectable: payload.selectable } : {}),
     data: payload,
   } as KitBadgeCell;
 }
@@ -62,6 +65,8 @@ export interface KitFieldCellData {
   placeholder?: string;
   /** Fired with the submitted text. */
   onSubmit?: (value: string) => void;
+  /** Roadmap 463: opt-in inert cell. */
+  selectable?: boolean;
 }
 
 export type KitFieldCell = CustomCell<KitFieldCellData>;
@@ -76,6 +81,7 @@ export function kitFieldCell(data: Omit<KitFieldCellData, 'kind'>): KitFieldCell
     readonly: false,
     glideRole: 'editable' as GlideCellRole,
     copyData: payload.value || payload.label,
+    ...(payload.selectable !== undefined ? { selectable: payload.selectable } : {}),
     // Glide's per-cell activation switch: one click opens the overlay editor,
     // which is where the kit control mounts.
     activationBehaviorOverride: 'single-click',

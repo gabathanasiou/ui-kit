@@ -860,6 +860,18 @@ const DataGrid = (p, forwardedRef) => {
             return;
         }
         const args = expandSpanHoverArgs(rawArgs);
+        /* fork: inert cells are never hover targets (RM-463). */
+        if (args.kind === "cell" && (args.buttons ?? 0) === 0) {
+            const hoverCell = getCellContent(args.location);
+            if (hoverCell != null && hoverCell.selectable === false) {
+                clearHover();
+                setHoveredOnEdge(false);
+                setOverFill(false);
+                onMouseMoveRaw?.(ev);
+                onMouseMove(args);
+                return;
+            }
+        }
         // the point here is not to trigger re-renders every time the mouse moves over a cell
         // that doesn't care about the mouse positon.
         const maybeSetHoveredInfo = (newVal, needPosition) => {
@@ -1224,7 +1236,11 @@ const DataGrid = (p, forwardedRef) => {
                 const id = `glide-cell-${col}-${row}`;
                 const location = [col, row];
                 const cellContent = getCellContent(location, true);
-                return (React.createElement("td", { key: key, role: "gridcell", "aria-colindex": col + 1 + colOffset, "aria-selected": selected, "aria-readonly": isInnerOnlyCell(cellContent) || !isReadWriteCell(cellContent), "aria-description": glideCellDescription(cellContent), "data-glide-role": cellContent.glideRole, id: id, "data-testid": id, onClick: () => {
+                /* fork: inert a11y cells expose text without an active stop (RM-463). */
+                const cellInert = cellContent?.selectable === false;
+                return (React.createElement("td", { key: key, role: "gridcell", "aria-colindex": col + 1 + colOffset, "aria-selected": cellInert ? false : selected, "aria-readonly": cellInert || isInnerOnlyCell(cellContent) || !isReadWriteCell(cellContent), "aria-disabled": cellInert ? true : undefined, "aria-description": glideCellDescription(cellContent), "data-glide-role": cellContent.glideRole, "data-glide-selectable": cellInert ? "false" : undefined, id: id, "data-testid": id, onClick: () => {
+                        if (cellInert)
+                            return;
                         const canvas = canvasRef?.current;
                         if (canvas === null || canvas === undefined)
                             return;
@@ -1243,13 +1259,15 @@ const DataGrid = (p, forwardedRef) => {
                             location,
                         });
                     }, onFocusCapture: e => {
+                        if (cellInert)
+                            return;
                         if (e.target === focusRef.current ||
                             (lastFocusedSubdomNode.current?.[0] === col &&
                                 lastFocusedSubdomNode.current?.[1] === row))
                             return;
                         lastFocusedSubdomNode.current = location;
                         return onCellFocused?.(location);
-                    }, ref: focused ? focusElement : undefined, tabIndex: -1 }, getRowData(cellContent, getCellRenderer)));
+                    }, ref: focused && !cellInert ? focusElement : undefined, tabIndex: -1 }, getRowData(cellContent, getCellRenderer)));
             })))))));
     }, [
         width,

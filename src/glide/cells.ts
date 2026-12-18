@@ -26,6 +26,9 @@ export interface TextCellOptions {
   /** Explicit semantic role (calculated / structural / action…). Editable is
    *  still derived from the column + readonly rules by `resolveGlideCellRole`. */
   role?: GlideCellRole;
+  /** Roadmap 463: `false` renders the cell inert (no focus/selection/edit/
+   *  hover/fill/clear/paste target); default unchanged. */
+  selectable?: boolean;
 }
 
 /** A plain text cell. */
@@ -42,6 +45,7 @@ export function textCell(data: string, opts: TextCellOptions = {}): GridCell {
     selectionRange: opts.selectionRange,
     ...(opts.span ? { span: opts.span } : {}),
     ...(opts.role ? { glideRole: opts.role } : {}),
+    ...(opts.selectable !== undefined ? { selectable: opts.selectable } : {}),
   } as GridCell;
 }
 
@@ -91,8 +95,15 @@ export function actionGlyphCell(opts: { readonly?: boolean; hovered?: boolean; h
   } as GridCell;
 }
 
-/** Tab-separated clipboard text for a selection (the `actions` column is skipped). */
-export function buildCopyText(rows: Record<string, string>[], columns: GlideColumnLike[], range: GlideRange): string {
+/** Tab-separated clipboard text for a selection (the `actions` column is skipped).
+ *  Optional `isSelectable(row, colIndex)` blanks inert cells in place — the
+ *  rectangle stays aligned, inert slots never compact rows/columns (RM-463). */
+export function buildCopyText(
+  rows: Record<string, string>[],
+  columns: GlideColumnLike[],
+  range: GlideRange,
+  isSelectable?: (row: number, colIndex: number) => boolean,
+): string {
   const lines: string[] = [];
   for (let r = range.y; r < range.y + range.height; r++) {
     if (r >= rows.length) continue;
@@ -100,7 +111,7 @@ export function buildCopyText(rows: Record<string, string>[], columns: GlideColu
     for (let c = range.x; c < range.x + range.width; c++) {
       const key = columns[c]?.key;
       if (!key || key === 'actions') continue;
-      cells.push(String(rows[r]?.[key] ?? ''));
+      cells.push(isSelectable && !isSelectable(r, c) ? '' : String(rows[r]?.[key] ?? ''));
     }
     lines.push(cells.join('\t'));
   }
@@ -112,11 +123,13 @@ export interface CutCommit {
   colKey: string;
 }
 
-/** Clipboard text + the cells to clear for a cut. */
+/** Clipboard text + the cells to clear for a cut. Inert cells stay blank in
+ *  the clipboard rectangle and are never cleared (RM-463). */
 export function buildCutPlan(
   rows: Record<string, string>[],
   columns: GlideColumnLike[],
   range: GlideRange,
+  isSelectable?: (row: number, colIndex: number) => boolean,
 ): { text: string; committers: CutCommit[] } {
   const lines: string[] = [];
   const committers: CutCommit[] = [];
@@ -126,8 +139,9 @@ export function buildCutPlan(
     for (let c = range.x; c < range.x + range.width; c++) {
       const key = columns[c]?.key;
       if (!key || key === 'actions') continue;
-      cells.push(String(rows[r]?.[key] ?? ''));
-      committers.push({ row: r, colKey: key });
+      const selectable = isSelectable ? isSelectable(r, c) : true;
+      cells.push(selectable ? String(rows[r]?.[key] ?? '') : '');
+      if (selectable) committers.push({ row: r, colKey: key });
     }
     lines.push(cells.join('\t'));
   }

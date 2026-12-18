@@ -21,6 +21,8 @@ export interface KitBadgeCellData {
     label: string;
     /** Tailwind-ish tone names the renderer knows how to paint. */
     tone?: 'neutral' | 'accent' | 'success' | 'warning' | 'danger';
+    /** Roadmap 463: opt-in inert cell. */
+    selectable?: boolean;
 }
 export type KitBadgeCell = CustomCell<KitBadgeCellData>;
 export declare function kitBadgeCell(data: Omit<KitBadgeCellData, 'kind'>): KitBadgeCell;
@@ -39,6 +41,8 @@ export interface KitFieldCellData {
     placeholder?: string;
     /** Fired with the submitted text. */
     onSubmit?: (value: string) => void;
+    /** Roadmap 463: opt-in inert cell. */
+    selectable?: boolean;
 }
 export type KitFieldCell = CustomCell<KitFieldCellData>;
 /** A button-face cell whose ONE click opens a real kit field (morph search or

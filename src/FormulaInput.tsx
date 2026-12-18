@@ -215,7 +215,10 @@ export function FormulaInput({
     onDraftChange?.(next);
     requestAnimationFrame(() => {
       const el = inputRef.current;
-      if (!el) return;
+      // Only restore the caret while this input still owns focus: a cancel
+      // that blurs synchronously must not race a later focus/fill (iPadOS)
+      // and collapse its selection to the end.
+      if (!el || el.ownerDocument.activeElement !== el) return;
       el.setSelectionRange(next.length, next.length);
     });
   }, [onDraftChange, value]);

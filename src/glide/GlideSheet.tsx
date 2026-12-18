@@ -48,6 +48,7 @@ import {
   DEFAULT_GLIDE_HOVER_MODE,
   isGlideCellEditable,
   isGlideCellHovered,
+  isGlideCellSelectable,
   normalizeGlideHoverMode,
   resolveGlideCellRole,
   withGlideCellRole,
@@ -740,6 +741,7 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
     const colDef = COLUMNS[col];
     const r = rowsRef.current[row];
     const raw = colDef && r ? getCellContent(colDef, r, row) : null;
+    if (!isGlideCellSelectable(raw as { selectable?: boolean } | null)) return;
     const button = raw && !readOnlyRef.current
       ? isKitGlyphGroupCell(raw)
         ? raw.data.buttons[0]
@@ -790,6 +792,7 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
       const colDef = COLUMNS.find(c => c.key === edit.colKey);
       if (!colDef) continue;
       const raw = getCellContentRef.current(colDef, rowObj, edit.row);
+      if (!isGlideCellSelectable(raw as { selectable?: boolean } | null)) continue;
       if (!isGlideCellEditable(raw as { glideRole?: any; readonly?: boolean; allowOverlay?: boolean }, {
         columnEditable: true,
         gridReadOnly: false,
@@ -846,25 +849,32 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
     return false;
   }, [COLUMNS, applyEdits]);
 
+  const cellSelectableAt = useCallback((row: number, col: number): boolean => {
+    const colDef = COLUMNS[col];
+    const rowObj = rowsRef.current[row];
+    if (!colDef || !rowObj) return true;
+    return isGlideCellSelectable(getCellContent(colDef, rowObj, row) as { selectable?: boolean } | null);
+  }, [COLUMNS, getCellContent]);
+
   const handleCopy = useCallback(async () => {
     const range = getEffectiveRange();
     if (!range) return;
-    const text = buildCopyText(rows, COLUMNS, range);
+    const text = buildCopyText(rows, COLUMNS, range, cellSelectableAt);
     if (text.length > 0) await clipboardWrite(text);
     setContextMenu(null);
-  }, [rows, COLUMNS, getEffectiveRange]);
+  }, [rows, COLUMNS, cellSelectableAt, getEffectiveRange]);
 
   const handleCut = useCallback(async () => {
     if (readOnlyRef.current) { setContextMenu(null); return; }
     const range = getEffectiveRange();
     if (!range) return;
-    const { text, committers } = buildCutPlan(rows, COLUMNS, range);
+    const { text, committers } = buildCutPlan(rows, COLUMNS, range, cellSelectableAt);
     if (text.length > 0) {
       await clipboardWrite(text);
       applyEdits(committers.map(c => ({ ...c, val: '' })));
     }
     setContextMenu(null);
-  }, [rows, COLUMNS, applyEdits, getEffectiveRange]);
+  }, [rows, COLUMNS, applyEdits, cellSelectableAt, getEffectiveRange]);
 
   const handleClear = useCallback(() => {
     if (readOnlyRef.current) { setContextMenu(null); return; }

@@ -42,6 +42,8 @@ export interface KitPickerCellData {
     hoverBg?: string;
     /** Single click on the chevron lane (the host opens the overlay editor). */
     onOpen?: () => void;
+    /** Roadmap 463: opt-in inert cell. */
+    selectable?: boolean;
 }
 export type KitPickerCell = CustomCell<KitPickerCellData>;
 export declare function kitPickerCell(data: Omit<KitPickerCellData, 'kind'> & {
@@ -65,6 +67,8 @@ export interface KitGlyphCellData extends KitGlyphButton {
     /** Target strip: `'full'` (default — the whole cell is the button) or a
      *  pixel width at the cell's right edge (a chevron inside a field cell). */
     lane?: ControlLane;
+    /** Roadmap 463: opt-in inert cell (disables the painted control). */
+    selectable?: boolean;
 }
 export type KitGlyphCell = CustomCell<KitGlyphCellData>;
 export declare function kitGlyphCell(data: Omit<KitGlyphCellData, 'kind'>): KitGlyphCell;
@@ -73,6 +77,8 @@ export interface KitGlyphGroupCellData {
     /** Left-to-right buttons; the FIRST is the primary (Enter/Space fires it). */
     buttons: KitGlyphButton[];
     lane?: ControlLane;
+    /** Roadmap 463: opt-in inert cell (disables every painted button). */
+    selectable?: boolean;
 }
 export type KitGlyphGroupCell = CustomCell<KitGlyphGroupCellData>;
 /** 2+ glyph buttons in one cell, split into equal lanes — one row-action
@@ -80,6 +86,7 @@ export type KitGlyphGroupCell = CustomCell<KitGlyphGroupCellData>;
 export declare function kitGlyphGroupCell(data: {
     buttons: KitGlyphButton[];
     lane?: ControlLane;
+    selectable?: boolean;
 }): KitGlyphGroupCell;
 export interface KitActionFieldCellData {
     kind: 'kit-action-field';
@@ -121,6 +128,8 @@ export interface KitActionFieldCellOptions {
     /** Override the default placement (`after-text` for structural headings,
      *  `trailing` otherwise). */
     actionPlacement?: ActionFieldPlacement;
+    /** Roadmap 463: opt-in inert cell (display only, disables action/edit). */
+    selectable?: boolean;
 }
 /**
  * A text/value cell with ONE painted action glyph in a trailing lane (the

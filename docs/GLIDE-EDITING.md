@@ -258,3 +258,40 @@ values (`YYYY-MM-DD`, `HH:MM`, elapsed minutes) never parse formatted labels.
   adapter }], raw)` rejects mixed kinds with `incompatible-kind` before any
   adjustment. `createDateAdapter`/`createClockAdapter`/`createDurationAdapter`
   are the one adapter path for typing, paste, fill and range shifts.
+
+## 463 — Inert cells and merged-span navigation (fork patch 13)
+
+Glide fork patch 13 (`vendor/glide-data-grid`, manifest patch 13) adds the
+optional `selectable?: boolean` field to `BaseGridCell`; `selectable: false`
+marks a cell **inert** (display only) independently of renderer, role or
+read-only state. The kit exposes the same contract through
+`isGlideCellSelectable` / `withGlideCellSelectable` (`src/glide/roles.ts`) and
+cell options (`textCell({ selectable })`, `kitActionFieldCell`,
+`kitPickerCell`, `kitGlyphCell`, `kitGlyphGroupCell`, `kitBadgeCell`,
+`kitFieldCell`). Default behavior is unchanged (selectable).
+
+- **Navigation:** plain Left/Right exit the current merged span at its visible
+  edges (`Right → span.end + 1`, `Left → span.start − 1`), incoming spans anchor
+  at their first visible column, vertical moves keep the intended column (even
+  after a vertical move landed on a span's first column), and every step skips
+  inert destinations along the requested axis. Tab/shift+Tab follow the
+  existing left/right keybindings through the same resolver; Home/End/Page and
+  first/last searches are bounded and never create a phantom selection on an
+  entirely inert row or grid. No target means stay put.
+- **Pointer / hover / focus:** clicking or tapping inert cells or inert rows
+  leaves the selection alone and never fires actions or opens editors; inactive
+  cells receive no hover paint/events, no selection wash and no focus ring.
+  Pointer selection anchors merged spans at their first column. Inert targets
+  are refused in the shared `updateSelectedCell` resolver used by keyboard,
+  overlay-edit completion, search and restoration. The hidden accessibility
+  table still exposes inert cell text with `aria-disabled="true"` and
+  `data-glide-selectable="false"` but no active stop.
+- **Edit/clipboard gates:** Delete/clear, paste, fill pattern (source and
+  destination) and fill handles skip inert cells. Clipboard text keeps blank
+  aligned slots for inert cells (never compacts the rectangle or shifts values
+  past skipped positions); cut never clears inert targets. Hosts applying edits
+  filter the same way (`GlideSheet.applyEdits`, app `applyEdits`,
+  `buildCopyText`/`buildCutPlan` optional selectable predicate).
+- **Fixture/spec:** playground `#glide-editing` → `glide-inert-card` /
+  `inert-grid` (`inert-commits`, `inert-action-clicks`, `inert-rows`); spec
+  `playground/specs/glide-editing.spec.ts` (RM-463 cases both desktop + iPad).

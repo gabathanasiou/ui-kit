@@ -200,3 +200,89 @@ test('date/time typed math previews 08:00 + 2h 5m → 10:05, applies once with E
   await expect(demo.getByTestId('datetime-preview')).toHaveText('—');
 });
 
+test('inert cells and merged spans: Right/Left exit spans, vertical skips inert, Tab skips inert, entering from below anchors then restores the intended column (RM-463)', async ({ page }) => {
+  await page.goto('/');
+  const demo = page.getByTestId('glide-inert-card');
+  await demo.scrollIntoViewIfNeeded();
+  const canvas = page.locator('[data-testid="inert-grid"] canvas').first();
+  await canvas.scrollIntoViewIfNeeded();
+  const box = (await canvas.boundingBox())!;
+  const clickCell = async (col: number, row: number) => {
+    await page.mouse.click(box.x + col * 100 + 50, box.y + 30 + row * 30 + 15);
+  };
+  const cell = (col: number, row: number) => page.locator('[data-testid="inert-grid"]').locator(`#glide-cell-${col}-${row}`);
+  const locked = () => expect(cell(0, 0)).toHaveAttribute('aria-selected', 'true');
+
+  // Clicking inside the merged heading anchors at its first visible column.
+  await clickCell(1, 0);
+  await locked();
+  // Inert cells expose text without being an active stop.
+  await expect(cell(0, 1)).toHaveAttribute('aria-disabled', 'true');
+  await expect(cell(0, 1)).toContainText('Inert A');
+  await expect(cell(3, 0)).toHaveAttribute('aria-disabled', 'true');
+
+  // Producers → Fringes in ONE Right (span exits at end+1 then skips the
+  // inert disabled action cell); Left returns to the anchor in ONE press.
+  await page.keyboard.press('ArrowRight');
+  await expect(cell(4, 0)).toHaveAttribute('aria-selected', 'true');
+  await expect(cell(0, 0)).toHaveAttribute('aria-selected', 'false');
+  await page.keyboard.press('ArrowLeft');
+  await locked();
+  await expect(page.getByTestId('inert-action-clicks')).toHaveText('0');
+
+  // Down skips the entirely inert row; GEORGE → Qty is one Right.
+  await page.keyboard.press('ArrowDown');
+  await expect(cell(0, 2)).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('ArrowRight');
+  await expect(cell(1, 2)).toHaveAttribute('aria-selected', 'true');
+  // Rate then Tab skips the inert D cell to reach Total.
+  await page.keyboard.press('ArrowRight');
+  await expect(cell(2, 2)).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('Tab');
+  await expect(cell(4, 2)).toHaveAttribute('aria-selected', 'true');
+
+  // Entering a merged span from below anchors at its first column; the next
+  // vertical move returns to the intended column (B) in the row below.
+  await clickCell(1, 4);
+  await expect(cell(1, 4)).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('ArrowUp');
+  await expect(cell(0, 3)).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('ArrowDown');
+  await expect(cell(1, 4)).toHaveAttribute('aria-selected', 'true');
+});
+
+test('inert cells ignore pointer clicks and range Delete skips them without compacting writes (RM-463)', async ({ page }) => {
+  await page.goto('/');
+  const demo = page.getByTestId('glide-inert-card');
+  await demo.scrollIntoViewIfNeeded();
+  const canvas = page.locator('[data-testid="inert-grid"] canvas').first();
+  await canvas.scrollIntoViewIfNeeded();
+  const box = (await canvas.boundingBox())!;
+  const clickCell = async (col: number, row: number) => {
+    await page.mouse.click(box.x + col * 100 + 50, box.y + 30 + row * 30 + 15);
+  };
+  const cell = (col: number, row: number) => page.locator('[data-testid="inert-grid"]').locator(`#glide-cell-${col}-${row}`);
+
+  await clickCell(0, 2); // GEORGE
+  await expect(cell(0, 2)).toHaveAttribute('aria-selected', 'true');
+  // Clicking an inert cell (inert row or inert cell inside the selectable row)
+  // leaves the selection alone and never fires its disabled action.
+  await clickCell(0, 1);
+  await expect(cell(0, 2)).toHaveAttribute('aria-selected', 'true');
+  await expect(cell(0, 1)).toHaveAttribute('aria-selected', 'false');
+  await clickCell(3, 2);
+  await expect(cell(0, 2)).toHaveAttribute('aria-selected', 'true');
+  await clickCell(3, 0);
+  await expect(cell(0, 2)).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('inert-action-clicks')).toHaveText('0');
+
+  // Extend the range across A–D (D is inert) and Delete: only A, B, C write;
+  // the inert D slot stays intact and the commit list never shifts.
+  for (let i = 0; i < 3; i++) await page.keyboard.press('Shift+ArrowRight');
+  await page.keyboard.press('Backspace');
+  await expect(page.getByTestId('inert-commits')).toHaveText(/2:a/);
+  await expect(page.getByTestId('inert-commits')).toContainText('2:b');
+  await expect(page.getByTestId('inert-commits')).toContainText('2:c');
+  await expect(page.getByTestId('inert-commits')).not.toContainText('2:d');
+  await expect(page.getByTestId('inert-rows')).toContainText('line:/');
+});

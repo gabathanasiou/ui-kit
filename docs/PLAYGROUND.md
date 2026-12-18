@@ -157,7 +157,13 @@ Consequences (learned the hard way):
   (`glide-buttons-status`; the Search and Add columns are in-cell morph
   fields), `glide-notes`. The canvas is not queryable — specs drive the DOM
   cells only; painting is a manual check.
-- Glide editing & data APIs (`#glide-editing`, roadmap 466/468/469/471/477):
+- Glide editing & data APIs (`#glide-editing`, roadmap 463/466/468/469/471/477):
+  - `glide-inert-card` → `inert-demo-inner`: `inert-grid` (merged Producers /
+    Below span headings, entirely inert row, inert cell D, disabled inert
+    action, GEORGE/Qty cells), `inert-commits`, `inert-action-clicks`,
+    `inert-rows`; spec asserts merged-span Right/Left, vertical/Tab skipping,
+    anchor-from-below + intended column, inert click protection and
+    delete skipping without compacting writes.
   - `formula-input-card` → `formula-input-demo`: `formula-input` (combobox),
     `formula-committed-value`, `formula-draft-value`, `formula-commit-log`,
     `formula-entry-triggers`, `formula-cancel-count`, `[data-formula-book]`,

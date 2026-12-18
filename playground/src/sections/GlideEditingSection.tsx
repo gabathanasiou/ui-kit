@@ -14,6 +14,7 @@ import {
   type SelectionStatsInput, type SelectionStatsSelectionInput,
   type SelectionStatResult, type SelectionStatView,
 } from '../../../src/index';
+import { InertNavigationDemo } from '../glideInertDemo';
 
 // ---------------------------------------------------------------------------
 // FormulaInput + FormulaBrowser fixture (RM-469)
@@ -421,6 +422,15 @@ function DateTimeEntryDemo() {
 
 export const GlideEditingSection: React.FC = () => (
   <>
+    <DemoCard
+      wide
+      label="Inert cells, merged spans and arrow navigation"
+      hint="RM-463: selectable:false cells are display-only stops (no focus, click, hover, edit, fill, clear or paste target). Right/Left exit a merged heading at its edge (Producers → Fringes in one press); vertical arrows skip an entirely inert row; entering a span from below anchors at its first column while the next vertical move keeps the intended column; inert cells stay blank in copied rectangles and never receive writes."
+      testId="glide-inert-card"
+    >
+      <InertNavigationDemo />
+    </DemoCard>
+
     <DemoCard
       wide
       label="Formula input, suggestions, decorations & browser"

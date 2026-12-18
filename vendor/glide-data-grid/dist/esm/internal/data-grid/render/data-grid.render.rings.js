@@ -100,6 +100,9 @@ export function drawColumnResizeOutline(ctx, yOffset, xOffset, height, style) {
 function isGlideFillableCell(cell) {
     if (cell == null)
         return false;
+    /* fork: inert cells are never fillable (RM-463). */
+    if (cell.selectable === false)
+        return false;
     if (cell.glideRole !== undefined)
         return cell.glideRole === "editable";
     return cell.readonly !== true && cell.allowOverlay !== false;

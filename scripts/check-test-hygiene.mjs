@@ -133,7 +133,7 @@ const SPEC_CAP = 22;
 //       duplicate IDs; skipComma delimiter+pick; typed max/disabledIds on Tab
 //       and blur; standalone item.disabled Enter and select-all) — browser-only
 //       gesture/suspension wiring.
-const TEST_CAP = 199; // 194 + the five glide-editing.spec.ts wiring cases (RM-469/468/471/477)
+const TEST_CAP = 201; // 199 + the two RM-463 inert/merged-span navigation wiring cases
 
 const specFiles = readdirSync(SPECS_DIR).filter(f => f.endsWith('.spec.ts')).sort();
 

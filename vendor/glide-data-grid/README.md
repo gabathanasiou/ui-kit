@@ -316,3 +316,27 @@ is proven.
   `--verify <lemon-checkout>`.
 
 Vendored edits are part of our code review. Do not add `.map` files.
+
+13. **Inert cells + merged-span navigation (RM-463)** — `dist/dts/internal/data-grid/data-grid-types.d.ts`
+   adds optional `selectable?: boolean` to `BaseGridCell` (`false` = display only;
+   no hover/focus/selection/activation/editor/drag/fill/clear/paste target,
+   independent of role/readonly). `data-editor.js` adds span-aware, truthful
+   keyboard navigation: plain Left/Right exit the current merged span at its
+   edges, incoming spans anchor at their first visible column, vertical moves
+   keep the intended column and skip inert stops, Tab follows the existing
+   right/left keybinding, and bounded searches (Home/End/Page/first/last) never
+   produce a phantom selection on an entirely inert row/grid. Pointer
+   admission ignores inert cells and anchors span clicks; overlay-edit commit
+   moves use the same resolver. Hover paint/events, selection/focus tint, fill
+   handles, fill pattern writes, Delete/clear and paste skip inert cells;
+   clipboard rectangles keep blank aligned slots for inert cells (never compact
+   writes or shift values past them). `data-grid.js` exposes inert cells to the
+   accessibility table with their text, `aria-disabled` and no active stop.
+   Markers: `/* fork: inert cell contract (roadmap 463)`,
+   `/* fork: selectable cells + merged-span navigation (roadmap 463)`,
+   `/* fork: inert cell — pointer admission leaves selection alone (RM-463)`,
+   `/* fork: inert cells copy as blank aligned slots (RM-463)`,
+   `/* fork: inert cells are never hover targets (RM-463)`,
+   `/* fork: inert a11y cells expose text without an active stop (RM-463)`,
+   `/* fork: inert cells never receive hover/selection paint (RM-463)`,
+   `/* fork: inert cells are never fillable (RM-463)`.

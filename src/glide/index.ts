@@ -125,6 +125,8 @@ export {
   isGlideCellHovered,
   resolveGlideCellRole,
   isGlideCellEditable,
+  isGlideCellSelectable,
+  withGlideCellSelectable,
   glideRoleAcceptsWrites,
   glideRoleShowsDataFocus,
   glideRoleAllowsFill,

@@ -31,7 +31,18 @@ export interface GlideRoleCarrier {
     glideRole?: GlideCellRole;
     readonly?: boolean;
     allowOverlay?: boolean;
+    /** Roadmap 463: `false` makes the cell inert (display only, never an active
+     *  stop). Independent of role/renderer; default true. */
+    selectable?: boolean;
 }
+/** Roadmap 463: a cell is selectable unless it opts out with `selectable:false`. */
+export declare function isGlideCellSelectable(cell: {
+    selectable?: boolean;
+} | null | undefined): boolean;
+/** Stamp the opt-in inert contract (`selectable:false`) on a cell object. */
+export declare function withGlideCellSelectable<T extends object>(cell: T, selectable: boolean): T & {
+    selectable?: boolean;
+};
 export interface GlideCellRoleContext {
     /** The column is in the host's writable set (the `editableKeys` rule). */
     columnEditable: boolean;

@@ -65,6 +65,8 @@ export interface KitPickerCellData {
   hoverBg?: string;
   /** Single click on the chevron lane (the host opens the overlay editor). */
   onOpen?: () => void;
+  /** Roadmap 463: opt-in inert cell. */
+  selectable?: boolean;
 }
 
 export type KitPickerCell = CustomCell<KitPickerCellData>;
@@ -78,6 +80,7 @@ export function kitPickerCell(data: Omit<KitPickerCellData, 'kind'> & { align?: 
     glideRole: 'editable' as GlideCellRole,
     copyData: payload.label ?? payload.value,
     contentAlign: align,
+    ...(payload.selectable !== undefined ? { selectable: payload.selectable } : {}),
     data: { kind: 'kit-picker', ...payload },
   } as KitPickerCell;
 }
@@ -104,6 +107,8 @@ export interface KitGlyphCellData extends KitGlyphButton {
   /** Target strip: `'full'` (default — the whole cell is the button) or a
    *  pixel width at the cell's right edge (a chevron inside a field cell). */
   lane?: ControlLane;
+  /** Roadmap 463: opt-in inert cell (disables the painted control). */
+  selectable?: boolean;
 }
 
 export type KitGlyphCell = CustomCell<KitGlyphCellData>;
@@ -115,6 +120,7 @@ export function kitGlyphCell(data: Omit<KitGlyphCellData, 'kind'>): KitGlyphCell
     readonly: true,
     glideRole: 'action' as GlideCellRole,
     copyData: data.label,
+    ...(data.selectable !== undefined ? { selectable: data.selectable } : {}),
     data: { kind: 'kit-glyph', lane: GLYPH_LANE, ...data },
   } as KitGlyphCell;
 }
@@ -124,19 +130,22 @@ export interface KitGlyphGroupCellData {
   /** Left-to-right buttons; the FIRST is the primary (Enter/Space fires it). */
   buttons: KitGlyphButton[];
   lane?: ControlLane;
+  /** Roadmap 463: opt-in inert cell (disables every painted button). */
+  selectable?: boolean;
 }
 
 export type KitGlyphGroupCell = CustomCell<KitGlyphGroupCellData>;
 
 /** 2+ glyph buttons in one cell, split into equal lanes — one row-action
  *  column instead of one column per button. */
-export function kitGlyphGroupCell(data: { buttons: KitGlyphButton[]; lane?: ControlLane }): KitGlyphGroupCell {
+export function kitGlyphGroupCell(data: { buttons: KitGlyphButton[]; lane?: ControlLane; selectable?: boolean }): KitGlyphGroupCell {
   return {
     kind: GridCellKind.Custom,
     allowOverlay: false,
     readonly: true,
     glideRole: 'action' as GlideCellRole,
     copyData: data.buttons.map(b => b.label).join(' / '),
+    ...(data.selectable !== undefined ? { selectable: data.selectable } : {}),
     data: { kind: 'kit-glyph-group', lane: GLYPH_LANE, ...data },
   } as KitGlyphGroupCell;
 }
@@ -179,6 +188,8 @@ export interface KitActionFieldCellOptions {
   /** Override the default placement (`after-text` for structural headings,
    *  `trailing` otherwise). */
   actionPlacement?: ActionFieldPlacement;
+  /** Roadmap 463: opt-in inert cell (display only, disables action/edit). */
+  selectable?: boolean;
 }
 
 /**
@@ -191,7 +202,7 @@ export interface KitActionFieldCellOptions {
  * cell with its text editor (typing/double-click/Enter keep editing the text).
  */
 export function kitActionFieldCell(opts: KitActionFieldCellOptions): KitActionFieldCell {
-  const { align, readonly = false, allowOverlay, role, span, cursor, themeOverride, action, lane, actionPlacement, ...payload } = opts;
+  const { align, readonly = false, allowOverlay, role, span, cursor, themeOverride, action, lane, actionPlacement, selectable, ...payload } = opts;
   // Structural heading spans keep the glyph beside the label (`after-text`);
   // editable/plain rows use the standard trailing lane.
   const placement: ActionFieldPlacement = actionPlacement ?? (role === 'structural' ? 'after-text' : 'trailing');
@@ -205,6 +216,7 @@ export function kitActionFieldCell(opts: KitActionFieldCellOptions): KitActionFi
     themeOverride,
     ...(span ? { span } : {}),
     ...(role ? { glideRole: role } : {}),
+    ...(selectable !== undefined ? { selectable } : {}),
     ...(action ? { glideActionLabel: action.label } as object : {}),
     data: {
       kind: 'kit-action-field',
