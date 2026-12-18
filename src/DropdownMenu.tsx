@@ -3,7 +3,7 @@ import React, { createContext, useContext, useCallback, useState, useRef, useEff
 import * as RadixDropdownMenu from '@radix-ui/react-dropdown-menu';
 import { Pencil, CopyPlus, Trash2, Plus, Check, X, RotateCcw, Search } from 'lucide-react';
 import { usePortalTarget, useCurrentDocument } from './popout';
-import { IS_COARSE, IS_TOUCH_CAPABLE, getCoarseScale, useCoarseScale, coarsePx } from './device';
+import { IS_COARSE, getCoarseScale, useCoarseScale, coarsePx } from './device';
 import { useOverlayMorph } from './overlayMorph';
 import { useDropdownPosition, DROPDOWN_MAX_HEIGHT } from './useDropdownPosition';
 import { useCoarseItemTap } from './coarseItemTap';
@@ -1647,7 +1647,7 @@ export function ItemManagerDropdown({
                       onChange={e => { setEditValue(e.target.value); if (renameError) setRenameError(null); }}
                       onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); if (isImeConfirm(e)) return; commitRename(); } if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancelRename(); } }}
                       className="w-full outline-none bg-transparent placeholder:text-current placeholder:opacity-50 ui-touch-editable"
-                      style={IS_TOUCH_CAPABLE ? { ...itemSize, fontSize: 'max(16px, 1rem)' } : itemSize}
+                      style={IS_COARSE ? { ...itemSize, fontSize: 'max(16px, 1rem)' } : itemSize}
                     />
                   </div>
                   <RadixDropdownMenu.Item

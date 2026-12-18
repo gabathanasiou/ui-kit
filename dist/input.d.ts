@@ -17,7 +17,9 @@ export declare function inputCls(size?: 'md' | 'sm'): string;
  *  classes, hence inline styles. */
 /** Touch-capable contexts must focus editable text at >= 16 CSS px or iOS
  *  Safari may zoom the page (and raising only a label breaks caret alignment).
- *  `max(16px, 1rem)` respects a larger author root size. */
+ *  `max(16px, 1rem)` respects a larger author root size. Gate on the primary
+ *  coarse pointer (`IS_COARSE`), never on mere touch hardware: a touch-capable
+ *  laptop driven by mouse/trackpad keeps its compact control alignment. */
 export declare const TOUCH_EDITABLE_FONT = "max(16px, 1rem)";
 export declare function useInputSize(size?: 'md' | 'sm'): {
     padding: string;

@@ -1,5 +1,5 @@
 "use client";
-import { IS_COARSE, IS_TOUCH_CAPABLE, getCoarseScale, useCoarseSize } from './device';
+import { IS_COARSE, getCoarseScale, useCoarseSize } from './device';
 
 /** The kit's text-input recipe — `.ui-input` token (bg/border/color/radius
  *  come from tokens.css per theme) + the modal/dialog sizing bump (touch
@@ -29,12 +29,14 @@ export function inputCls(size: 'md' | 'sm' = 'md'): string {
  *  classes, hence inline styles. */
 /** Touch-capable contexts must focus editable text at >= 16 CSS px or iOS
  *  Safari may zoom the page (and raising only a label breaks caret alignment).
- *  `max(16px, 1rem)` respects a larger author root size. */
+ *  `max(16px, 1rem)` respects a larger author root size. Gate on the primary
+ *  coarse pointer (`IS_COARSE`), never on mere touch hardware: a touch-capable
+ *  laptop driven by mouse/trackpad keeps its compact control alignment. */
 export const TOUCH_EDITABLE_FONT = 'max(16px, 1rem)';
 
 export function useInputSize(size: 'md' | 'sm' = 'md'): { padding: string; fontSize: string } {
   const sized = size === 'sm'
     ? useCoarseSize({ px: 8, py: 6, fs: 12 }, { px: 12, py: 8, fs: 14 })
     : useCoarseSize({ px: 10, py: 5, fs: 12 }, { px: 14, py: 9, fs: 14 });
-  return IS_TOUCH_CAPABLE ? { ...sized, fontSize: TOUCH_EDITABLE_FONT } : sized;
+  return IS_COARSE ? { ...sized, fontSize: TOUCH_EDITABLE_FONT } : sized;
 }

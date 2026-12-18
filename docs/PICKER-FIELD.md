@@ -100,8 +100,8 @@ cell editors/modals.
   absolute overlay outside the padded box — painted text and caret drift and
   clicks land on the wrong line. Closed faces stay compact; editable kit
   fields carry `ui-touch-editable` / `.ui-input` and render at
-  `max(16px, 1rem)` on coarse/any-pointer-coarse devices (RM-452 focus-zoom
-  floor).
+  `max(16px, 1rem)` on primary coarse-pointer devices (`(pointer: coarse)`,
+  RM-452 focus-zoom floor; touch-capable fine-pointer laptops stay compact).
 
 ## 5. The SearchMenu seam
 

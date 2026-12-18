@@ -14,11 +14,14 @@ playground maps in `PLAYGROUND.md`.
 | Tabs | 4px (`rounded`) | header/mini tabs keep their own recipe so the SELECTED pill (`TAB_PILL`) matches |
 
 **Touch editing floor & visible frame (RM-452):** editable text must compute to
-`max(16px, 1rem)` on touch-capable devices before focus so iOS Safari does not
-zoom the page. `inputCls`, SearchMenu, PickerField (input/textarea/mirror and
-`ui-touch-editable`), morph fields, DropdownMenu search/rename inputs,
-NumberInput/DatePicker/Glide text editors and the toolbar link field comply;
-compact display triggers (button/morph closed faces) stay compact. Never use
+`max(16px, 1rem)` on primary coarse-pointer devices (`(pointer: coarse)` /
+`IS_COARSE`) before focus so iOS Safari does not zoom the page. `inputCls`,
+SearchMenu, PickerField (input/textarea/mirror and `ui-touch-editable`), morph
+fields, DropdownMenu search/rename inputs, NumberInput/DatePicker/Glide text
+editors and the toolbar link field comply; compact display triggers
+(button/morph closed faces) stay compact. Touch-capable laptops driven by a
+mouse/trackpad keep compact desktop sizing (never gate the floor on
+`any-pointer: coarse` or `maxTouchPoints`). Never use
 `user-scalable=no`/`maximum-scale`. `frameMetrics.ts` owns the shared
 `readFrame(win)` (`Frame`: visual/layout/safe/usable/scale) and rAF-coalesced
 `observeFrame(win, apply)` (one listener set per window; safe rails intersect
