@@ -129,6 +129,7 @@ export declare function useHighlightRow(opts: {
     myIndex: number;
     highlighted: boolean;
     setPointer: (idx: number) => void;
+    pointerMove: (event: React.PointerEvent) => void;
 };
 /** Keyboard for a highlight surface: arrows move the single index, Enter/Space
  *  activate the highlighted item, letter typeahead jumps to the first match

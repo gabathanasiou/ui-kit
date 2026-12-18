@@ -39,8 +39,13 @@ export interface ModalProps {
        The Dialog (confirm/prompt/alert) renders through this mode. Same
        animations, drag and Enter-confirm as the regular chrome. */
     flat?: boolean;
+    /** Fit the card inside the shared visible frame (roadmap 452): clamp height
+       to `readFrame().usable` even while the iOS keyboard is up, keep the body
+       scrollable with a reachable footer, and let the whole card scroll when
+       header + footer alone cannot fit. Defaults to legacy behaviour. */
+    fit?: 'visible-if-needed';
 }
-export default function Modal({ open, onClose, title, icon, width, footer, children, onReset, morph, flat, closable, dismissOnBackdrop, theme: themeProp, surface: surfaceProp, accent: accentProp, }: ModalProps): React.JSX.Element;
+export default function Modal({ open, onClose, title, icon, width, footer, children, onReset, morph, flat, fit, closable, dismissOnBackdrop, theme: themeProp, surface: surfaceProp, accent: accentProp, }: ModalProps): React.JSX.Element;
 export declare function ModalFooter({ children }: {
     children: React.ReactNode;
 }): React.JSX.Element;

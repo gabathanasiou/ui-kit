@@ -393,6 +393,17 @@ area, both of which surfaced as a tiny scrollbar inside the floating box.
 - Field lists (`GlideTextEditor`, `GlideSelectEditor`, `GlideEditorOptions`)
   and the `columnOffset` rule are in **`GLIDE-API.md` §Editors**.
 
+## Editing & data APIs (roadmaps 466/468/469/471/477)
+
+Shared kit primitives now sit alongside the grid wrapper and are exported from
+`@gabriel/ui-kit`: validated edit transactions/session controller (466),
+headless selection statistics + optional `SelectionStatsBar` (468), formula
+input/suggestions/browser/reference decorations (469), ghost values (471) and
+typed date/clock/duration adapters with typed-math preview/commits (477).
+Contracts, examples and boundaries (host owns store/evaluator/policy):
+**`docs/GLIDE-EDITING.md`**; playground `#glide-editing`; spec
+`playground/specs/glide-editing.spec.ts`.
+
 ## Spreadsheet plumbing (already in `GlideSheet`)
 
 - **One commit per operation**: an edit, a range fill, a paste, a cut/clear each

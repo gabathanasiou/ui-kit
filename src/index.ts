@@ -193,3 +193,86 @@ export type { GlideColumnManagerDialogProps } from './glide/ColumnManager';
    control cells). `src/glide` itself is source-only — importing the root must
    never pull the grid runtime (the host owns it). */
 
+/* Glide editing/data APIs (roadmaps 466/468/469/471/477) — pure helpers +
+   optional controllers/components; hosts keep their store and policy. */
+export {
+  editCellKey, normalizeEditOperation, planEditOperation, buildEditCommitBatch,
+  commitEditOperation, createEditSession,
+} from './glide/editTransactions';
+export type {
+  EditProvenance, EditOperationKind, EditPlanKind, EditCellRef, EditColumn,
+  EditSnapshot, EditAccess, EditParseSuccess, EditParseFailure, EditParseResult,
+  EditTargetContext, EditParsedTarget, EditValidationIssue, EditValidationResult,
+  EditOperationContext, EditHost, EditOperation, EditProposal, EditTargetPlan,
+  EditDiagnostic, EditPlan, EditCommitEntry, EditCommitBatch, EditCommitter,
+  OrdinaryEditResult, EditSessionStatus, EditConflict, EditSessionState,
+  EditConfirmFailureReason, EditConfirmResult, EditSessionOptions, EditSession,
+} from './glide/editTransactions';
+export {
+  DEFAULT_STAT_EXCLUDED_ROLES, selectionStatsRanges, iterateSelectionCells,
+  computeSelectionStats, countReducer, sumReducer, meanReducer, minReducer,
+  maxReducer, rangeReducer, medianReducer, uniqueCountReducer,
+  defaultSelectionStatReducers, computeSelectionStatsChunked,
+} from './glide/selectionStats';
+export type {
+  SelectionStatsCellKey, SelectionStatCellRole, SelectionStatsCell,
+  SelectionStatsColumn, SelectionStatsBounds, SelectionStatsSelection,
+  SelectionStatsSelectionInput, SelectionStatSample, SelectionStatStatus,
+  SelectionStatFinish, SelectionStatReducer, SelectionStatResult,
+  SelectionStatsStatus, SelectionStatsResult, SelectionStatsOptions,
+  SelectionStatsInput, NumericReducerOptions, MedianReducerOptions,
+  UniqueReducerOptions, ChunkedStatsOptions, GlideSelectionStatsStatus,
+  GlideSelectionStatsState,
+} from './glide/selectionStats';
+export {
+  SelectionStatsBar, useGlideSelectionStats, defaultSelectionStatView,
+} from './glide/SelectionStatsBar';
+export type {
+  UseGlideSelectionStatsOptions, SelectionStatView, SelectionStatsBarProps,
+} from './glide/SelectionStatsBar';
+export {
+  ghostValue, ghostValueFromLayer, ghostOriginLabel, ghostPresentation,
+  ghostCanReset, ghostResetLabel,
+} from './glide/ghostValues';
+export type {
+  GhostOrigin, GhostValue, GhostValueInput, GhostLayer, GhostPresentation,
+} from './glide/ghostValues';
+export { GhostValueText } from './glide/GhostValueText';
+export type { GhostValueTextProps } from './glide/GhostValueText';
+export {
+  DATE_TIME_SUPPORTED_OPERATORS, parseDateInput, formatDateValue,
+  parseCalendarOffset, applyCalendarOffset, parseClockInput, clockMinutes,
+  formatClockTime, addClockMinutes, parseDurationInput, formatDurationValue,
+  parseTypedMathInput, formatDateTimeOperator, previewTypedMath,
+  createDateAdapter, createClockAdapter, createDurationAdapter,
+  planDateTimeEntry, planDateTimePaste, planDateTimeMath,
+  planDateTimeMathAcrossTargets,
+} from './glide/dateTimeEntry';
+export type {
+  DateTimeKind, DateTimeOperator, ClockDisplayStyle, DurationDisplayStyle,
+  DateDisplayStyle, DateTimeErrorCode, DateTimeError, DateTimeParseOutcome,
+  DateTimeAdjustOutcome, DateTimeTarget, DateTimeAnchorPolicy, DateTimeAdapter,
+  DateParseOptions, CalendarOffset, ClockShiftResult, DurationParseOptions,
+  DurationFormatOptions, TypedMathInputState, TypedMathDisplay,
+  TypedMathPreview, DateAdapterOptions, ClockAdapterOptions,
+  DurationAdapterOptions, DateTimeEntryPlan, DateTimePasteCellPlan,
+  DateTimePastePlan, DateTimeMathTargetPlan, DateTimeMathPlan,
+} from './glide/dateTimeEntry';
+export {
+  stripFormulaEntryPrefix, splitFormulaEntry, formulaFragmentAt,
+  insertFormulaText, formulaDecorationSegments, formulaCatalogCategory,
+  searchFormulaCatalog, formulaCatalogGroups, createCatalogSuggestionProvider,
+} from './formulaEditing';
+export type {
+  FormulaDraftKind, FormulaEntrySplit, FormulaFragment, FormulaInsertResult,
+  FormulaReferenceDecoration, FormulaDecorationSegment, FormulaCatalogEntry,
+  FormulaCatalogGroup, FormulaSuggestion, FormulaSuggestionGroup,
+  FormulaSuggestionContext, FormulaSuggestionResult, FormulaSuggestionProvider,
+  CatalogSuggestionOptions,
+} from './formulaEditing';
+export { FormulaInput } from './FormulaInput';
+export type {
+  FormulaPreview, FormulaInputCommitInfo, FormulaInputProps,
+} from './FormulaInput';
+export { FormulaBrowserDialog } from './FormulaBrowser';
+export type { FormulaBrowserDialogProps } from './FormulaBrowser';

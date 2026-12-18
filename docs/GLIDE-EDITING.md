@@ -1,0 +1,260 @@
+# Glide editing & data APIs (roadmaps 466, 468, 469, 471, 477)
+
+Status: **implemented kit primitives** (root `@gabriel/ui-kit` exports + pure
+modules). Hosts keep their store, parsing/validation, evaluators, financial
+rules, persistence and undo. The kit never imports Lemon and ships no second
+formula evaluator; graphs, cycles, cents/major units, wording and policy stay
+with the host domain.
+
+Companion pages: behavior/grid plumbing in [`GLIDE.md`](GLIDE.md), field-level
+`GlideSheet` reference in [`GLIDE-API.md`](GLIDE-API.md), playground testids in
+[`PLAYGROUND.md`](PLAYGROUND.md). Playground section `#glide-editing`; spec
+`playground/specs/glide-editing.spec.ts`; pure tests under `src/__tests__/`.
+
+| Item | Module(s) | Playground |
+| --- | --- | --- |
+| 466 Edit transactions & validation lifecycle | `src/glide/editTransactions.ts` | pure (vitest) |
+| 468 Headless selection statistics + optional bar | `src/glide/selectionStats.ts`, `src/glide/SelectionStatsBar.tsx` | `selection-stats-demo` |
+| 469 Formula editing, references & browser | `src/formulaEditing.ts`, `src/FormulaInput.tsx`, `src/FormulaBrowser.tsx` | `formula-input-demo` |
+| 471 Ghost values | `src/glide/ghostValues.ts`, `src/glide/GhostValueText.tsx` | `ghost-value-demo` |
+| 477 Dates, clocks & elapsed durations | `src/glide/dateTimeEntry.ts` | `datetime-entry-demo` |
+
+## 466 — Shared edit transactions
+
+`planEditOperation(op, snapshot, host)` normalizes an operation into stable-key
+proposals (`provenance: edit | clear | cut | paste | fill | relative`), plans
+against ONE frozen snapshot, applies role/lock gates, host parsing, batch
+validation and preview, and reports **protected targets separately from invalid
+values**. Raw input + per-cell diagnostics stay on invalid targets.
+
+- `EditSnapshot` = `{ revision, rowKeys, columns: [{ key, editable? }],
+  readValue(rowKey, colKey), locked? }` — targets are always `(rowKey, colKey)`,
+  never display indices; row reorder does not retarget a draft.
+- `EditHost`: `canEdit?(ref, snapshot)` (boolean or `{ allowed, code?, message? }`),
+  `parse?(rawValue, target)` → `{ ok, value } | { ok:false, error, code? }`,
+  `validateBatch?(parsedTargets, { snapshot, kind })` → `{ ok:false, issues?,
+  message? }` (targeted issues mark cells invalid; an un-targeted message is a
+  batch error), `preview?(plan, parsedTargets)`.
+- `plan.ok` is true only when at least one target is valid and nothing was
+  rejected. Protected targets (`column-readonly`, `version-locked`,
+  host-denied) never block a paste that still has valid targets.
+- `commitEditOperation(op, snapshot, { ...host, commit })` is the ordinary
+  blur-commit seam: plan, then call `commit(buildEditCommitBatch(plan))` once
+  with every valid target. The host batch owns single-undo.
+- `createEditSession(initialSnapshot, { ...host, commit, getSnapshot?,
+  onDirtyChange? })` is the opt-in draft/review controller (no persistence):
+  - `stage(op)` / `remove(ref)` hold proposals locally across cells; nothing is
+    written; `onDirtyChange(dirtyKeys)` reports non-protected cell keys for an
+    in-flight edit guard; invalid raw input stays in the plan.
+  - `confirm(freshSnapshot?)` refuses invalid/empty drafts; rechecks identity
+    (`missing-target`), permission, version lock (`locked`), relevant baselines
+    (`baseline`) and revision (`revision`) against the current snapshot. A
+    mismatch returns `{ ok:false, reason:'conflict', conflict }`, sets status
+    `stale`, keeps the draft and never writes. Duplicate/re-entrant confirms
+    return `duplicate`/`busy`; a failed host commit returns `commit-failed` and
+    keeps the draft for retry. A successful confirm calls `commit` once, clears
+    dirty keys and becomes terminal (`duplicate` on later confirms).
+  - `refresh(freshSnapshot)` re-baselines the same raw draft after review;
+    `cancel()` removes proposals only and clears dirty registration; `stage`
+    after commit/cancel throws.
+
+## 468 — Headless selection statistics + summary bar
+
+`computeSelectionStats({ selection, bounds, revision, readCell, reducers },
+options?)` is pure and streaming. `selection` accepts `{ ranges?, rows?,
+columns? }` or a Glide `GridSelection`; `bounds` is `{ rowKeys, columns:
+[{ key, label?, hidden? }], hiddenRows?, merged?, includeHiddenColumns? }`.
+
+- Each selected cell iterates once (overlapping blocks, selected rows/columns
+  and disjoint blocks deduplicate); merged non-anchor cells are skipped; hidden
+  rows/columns are skipped by default (`includeHiddenColumns` opts in); cells
+  whose sample role is `draft`, `detail`, `structural`, `action`, `inert` or
+  `excluded: true` are skipped. `read-only`/`calculated` count.
+- `readCell({ rowKey, colKey, rowIndex, colIndex })` returns `{ value, kind?,
+  unit?, role?, identity?, blank?, error?, excluded? }` — canonical typed
+  values, never formatted text. A blank sample stays distinct from valid `0`;
+  `errorCells` counts eligible error samples. A reader exception returns
+  `status:'error'` with no stats.
+- Sample = `{ key, value, kind?, unit?, role?, identity?, error?, blank }`.
+  Reducer = `{ id, accepts(sample), init(), add(state, sample), finish(state) }`;
+  `finish` returns `{ value, unit?, status?, error? }`. Result per reducer =
+  `{ id, value, unit?, contributing, skipped, status, error? }`; statuses:
+  `ok`, `empty`, `mixed`, `error`.
+- Built-in streaming reducers: `countReducer`, `sumReducer`, `meanReducer`,
+  `minReducer`, `maxReducer`, `rangeReducer` (all unit-safe: differing unit
+  strings yield `{ value: null, status: 'mixed' }`; `kind`/`unit` options
+  restrict acceptance), `medianReducer` (bounded `maxValues`, default 100 000,
+  errors past the bound), `uniqueCountReducer` (bounded `maxDistinct`, default
+  50 000; optional `keyOf` e.g. `sample => sample.identity`), and
+  `defaultSelectionStatReducers()`. Expensive reducers never return partial
+  totals.
+- `shouldCancel` + `checkEvery` make sync computation cooperative:
+  cancellation returns `status:'cancelled'` with empty stats.
+  `computeSelectionStatsChunked(input, { schedule?, chunkSize?, isCancelled?,
+  onDone? })` yields slices and discards stale results (returned promise
+  resolves cancelled; `onDone` only fires for the uncancelled final result).
+- React adapter: `useGlideSelectionStats(input, { enabled?, chunked?, chunkSize? })`
+  → `{ status: 'idle'|'pending'|'ready'|'empty'|'error', result, error? }`.
+  Memoize `input` (selection/bounds/revision/readCell/reducers); effect cleanup
+  cancels the previous revision, so drag bursts coalesce and pending state
+  never shows stale totals.
+- Presentation: `SelectionStatsBar({ state, format, ariaLabel, emptyLabel,
+  pendingLabel, errorLabel, copyLabel?, onCopy?, hideCopy?, ... })` consumes
+  the computed `state.result` and **never recalculates**. `format(stat, result)`
+  returns `{ text, copyText?, ariaLabel?, copyable? }` (or a string); default
+  `defaultSelectionStatView` prints raw value + unit. Copy presses keep focus
+  on the host surface (`mousedown` default prevented) and announce “Copied”
+  for 1.2 s. Empty stats are hidden; mixed/error states render text, not colour
+  alone.
+- Proven consumers in tests/playground: integer money in minor units formatted
+  by the host (mixed GBP/EUR refuses rather than adding), elapsed minutes
+  through `formatDurationValue`, valid zero vs blank vs empty, copy without
+  focus theft; unit tests cover custom date-span, checkbox-proportion and
+  distinct-cast reducers, overlap/large selections and stale-revision
+  cancellation.
+
+## 469 — Formula editing, references & browser
+
+Generic plain-text mechanics only — the host evaluator stays authoritative
+(`src/formulaEditing.ts`):
+
+- `stripFormulaEntryPrefix(raw)` / `splitFormulaEntry(raw)` consume a typed
+  leading `=` entry trigger (never stored).
+- `formulaFragmentAt(text, caret)` → `{ start, end, text }` identifier
+  fragment; `insertFormulaText(text, caret, insert, range?)` replaces an
+  explicit range (e.g. a whole `@Line.Property` token via host
+  `replaceRange`) or the caret fragment and returns `{ next, caret }`.
+- `formulaDecorationSegments(draft, decorations, { valid? })` turns host
+  `{ start, end, id?, color?, backgroundColor?, className?, title? }` ranges
+  into non-overlapping text/reference segments (clamped, overlapping/stale
+  ranges dropped; `valid:false` clears every decoration). Host owns resolution;
+  the kit never parses references back out of text.
+- `FormulaCatalogEntry` (`key, kind, label, insert?, detail?, example?,
+  keywords?, category?, disabled?`), `searchFormulaCatalog` (whitespace/comma
+  terms AND-match key/label/kind/category/detail/example/keywords/insert),
+  `formulaCatalogGroups` (preferred order + labels), and
+  `createCatalogSuggestionProvider(entries, options?)` (pre-filtered grouped
+  suggestions; `openOnEmpty`, `query`, `groupOrder`, `groupLabels`, `enabled`).
+  Hosts with special syntax pass a custom `FormulaSuggestionProvider`.
+- `FormulaInput` (controlled text input):
+  - props: `value` (canonical expression), `onCommit(expression, { changed,
+    movement: 'stay'|'tab'|'shift-tab' })`, `onDraftChange?`, `onCancel?`,
+    `onEntryTrigger?`, `suggestions?`, `onSuggestionApplied?`, `preview?(draft)`
+    → `{ result, detail?, error?, equation? }`, `decorate?(draft)`,
+    `onOpenBrowser?`, `browserOpen?`, `showPreview?`, `blockCommitOnError?`,
+    `commitOnTab?`, `containEscape?`, `readOnly?`, `ariaLabel?`, `placeholder?`,
+    `autoFocus?`, `ref` (`insert(text, range?)`, `focus()`, `getDraft()`,
+    `getCaret()`).
+  - behavior: IME-safe Enter (uses `isImeConfirm`; composition pauses
+    suggestions), suggestions rendered by the shared `SearchMenu` hideTrigger
+    panel (ArrowUp/Down move highlight, Enter/Tab activate highlighted, Escape
+    closes only the panel), plain-text caret insertion (selection preserved;
+    `@` linking via provider `replaceRange`), inline preview/error row with
+    `aria-invalid` + `role="alert"`, reference overlay painted from
+    `decorate` and cleared on error drafts, leading `=` consumed with
+    `onEntryTrigger`, Enter/blur commit once (`changed:false` when unchanged;
+    Enter followed by blur never double-commits), Escape cancels/reverts (or
+    `containEscape` stops parent-modal bubbling), F1/book button opens the
+    host browser without blurring; `browserOpen` suspends blur commit and
+    restores focus/caret on close.
+- `FormulaBrowserDialog({ open, onClose, entries, onInsert, closeOnInsert?,
+  title?, searchPlaceholder?, emptyLabel?, categoryLabels?, categoryOrder?,
+  width? })`: generic kit `Modal` browser with searchable grouped catalog
+  entries, detail/example text, accessible buttons and insert callback. Pair
+  with `FormulaInput` `ref.insert(...)`.
+
+## 471 — Ghost values
+
+`GhostValue<T>` = `{ value, origin: 'explicit'|'computed'|'inherited'|
+'relative'|'default', rawOverride?, explanation?, canReset?, resetLabel?,
+sourceKey? }`. Ghosts are real values (including `0` / empty-string values),
+never empty placeholders.
+
+- `ghostValue(input)` normalizes raw override/explanation, defaults `canReset`
+  true for explicit/relative origins; `ghostValueFromLayer({ value, origin?,
+  overridden?, relative?, inherited?, rawOverride?, ... })` classifies a
+  domain resolver result: relative → `relative`, overridden → `explicit`,
+  inherited → `inherited`, else `computed` (explicit `origin` wins). Explicit
+  manual values with `overridden:false` do not default to resettable.
+- `ghostPresentation(ghost)` → `{ tone: 'muted'|'normal', showExpression,
+  originLabel, sourceText }`: computed/inherited/default muted; explicit/
+  relative normal; relative shows the expression indicator; `sourceText`
+  appends `expression:`/`override:` when not already in the explanation.
+  `ghostCanReset` / `ghostResetLabel` complete the view contract.
+- `GhostValueText({ ghost, format?, onReset?, resetLabel?,
+  expressionIndicator?, ariaLabel?, testId?, className? })` renders the
+  effective value with muted vs normal token text, optional `±` indicator
+  (false hides), source exposed on hover **and keyboard focus** via the kit
+  Tooltip (`title` fallback), and an explicit reset button only when the host
+  provides `onReset` and `canReset` is true. Reset calls the host callback;
+  the component never clears formulas or defaults itself.
+- Domain mapping examples: Call Times maps `computeElementCallChain` results
+  (`source === 'override'` → overridden, signed/relative expression →
+  relative, raw override = stored expression, computed → muted); Budget maps
+  `budgetQtyState` (`formula` → computed with `canReset:false`, `linked` →
+  inherited, `pinned` → explicit override with reset, `manual` → explicit
+  manual without reset). `0` remains a real value.
+
+## 477 — Dates, clocks & elapsed durations
+
+Pure typed adapters (`src/glide/dateTimeEntry.ts`) shared by standalone fields
+and grid cells. Display preferences live in the host `format` callback; stored
+values (`YYYY-MM-DD`, `HH:MM`, elapsed minutes) never parse formatted labels.
+
+- **Dates**: `parseDateInput(raw, { order?: 'dmy'|'mdy' })` accepts ISO
+  `YYYY-MM-DD` always and slash/dot local dates only with an explicit order;
+  impossible dates and out-of-DatePicker-range (`1900–2100`) dates are rejected;
+  blank is `status:'empty'`. `parseCalendarOffset` accepts `d`, `w`, `mo`, `y`
+  (combined, optional `and`); elapsed `h`/`m` units on dates return
+  `date-time-unit`. `applyCalendarOffset` applies months first (month-end
+  clamp: Jan 31 + 1mo → Feb 28/29) then calendar days via `datePickerModel`
+  (leap years, DST-safe calendar days, never 24-hour ticks). `formatDateValue`
+  formats `iso`/`dmy`/`mdy` for display only. `createDateAdapter({ order?,
+  format?, shift?, anchor?, parse?, adjust? })` exposes `supportedOperators:
+  ['+','-']`; `shift` is the explicit host policy seam (e.g. skip non-shoot
+  days — never inferred from `+1d`).
+- **Clocks**: `parseClockInput` normalizes `7:30`, `730`, `0730`, `7:30am`,
+  `7:30 pm`, `19:30`, `12a`/`12p`; rejects relative text and out-of-range
+  values with distinct `empty`/`invalid` outcomes. `formatClockTime(time,
+  '12h'|'24h')`; `addClockMinutes(time, delta)` returns `{ time, dayCarry,
+  totalMinutes }` (23:45 + 30m → `00:15`, carry `+1`; 00:15 − 30m → `23:45`,
+  carry `−1`). `createClockAdapter({ style?, format?, anchor?, parse?,
+  adjust? })` supports `+`/`-` with elapsed duration operands
+  (`2h 5m`, `2h and 5m`, `90m`); multiplication/division rejects with
+  `unsupported-operator`; calendar units on clocks reject with
+  `unsupported-operand`.
+- **Durations**: `parseDurationInput` is strict full-string (`1h25`, `1h 30m`,
+  `2h and 5m`, `90m`, `45`, `25h`, valid zero `0`/`0m`, empty distinct from
+  zero; invalid text rejects). Elapsed colon `1:30` is opt-in
+  (`allowElapsedColon`), so a clock label is never misread as elapsed time.
+  `createDurationAdapter({ style?: 'h-m'|'compact'|'elapsed'?, round?,
+  format?, anchor?, parse?, adjust? })` stores minutes (no midnight wrap, can
+  exceed 24h; `formatDurationValue` renders `1h 30m` / `1h30m` / `1:30` /
+  `25:00`), supports `+`/`-` durations and `×`/`÷` finite positive scalars;
+  division by zero (`zero-divisor`), negative results (`negative-duration`) and
+  calendar units reject; `round` controls ×/÷ precision (default nearest whole
+  minute, erroring rather than approximating memory). `anchor` carries optional
+  host policy metadata (`keepsLiveExpression`, `fixedOverrideNote`) — the kit
+  never resolves live call-stage anchors; Lemon's `callTimes.ts` stays
+  authoritative. A signed expression outside Math (`+2h 5m`) remains domain
+  data; only post-`=` text is typed math.
+- **Typed Math** (same preview/commit interaction as 476, not its numeric
+  grammar): `parseTypedMathInput(rawAfterEquals)` parses `+`, `-`, `×`/`*`,
+  `÷`/`/` and operand; `previewTypedMath(adapter, baseValue, rawAfterEquals)`
+  returns `empty | incomplete | invalid | valid` with `display: { left,
+  operator, right, result, text }`. Example: clock `08:00` + `+2h and 5m`
+  previews `08:00 + 2h and 5m → 10:05`; `08:00` + `+2h 5m` previews
+  `08:00 + 2h 5m → 10:05`. Enter applies once; Escape cancels (host input
+  owns keys). Unsupported operators/operands, date elapsed units, zero
+  divisors and negative durations reject before writes; typed math never
+  falls back to stored formulas.
+- **Bulk plans**: `planDateTimeEntry(adapter, targets, raw, { emptyMeansClear? })`
+  covers typing/fill/bulk-set (empty clears to `null` when allowed; valid zero
+  is `value: 0`); `planDateTimePaste(adapter, [{ key, raw }])` parses each
+  pasted cell with the same adapter, all-or-nothing (`errors` count); a blank
+  pasted cell clears. `planDateTimeMath(adapter, targets, rawAfterEquals)`
+  starts each target from its own snapshot and populates `updates` only when
+  every target is valid; `planDateTimeMathAcrossTargets([{ key, value,
+  adapter }], raw)` rejects mixed kinds with `incompatible-kind` before any
+  adjustment. `createDateAdapter`/`createClockAdapter`/`createDurationAdapter`
+  are the one adapter path for typing, paste, fill and range shifts.

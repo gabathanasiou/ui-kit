@@ -17,7 +17,7 @@ export declare function useToolbarChrome(): {
     input: {
         height: number;
         padding: string;
-        fontSize: number;
+        fontSize: string | number;
     };
 };
 export declare const TB_ROW_LABEL: string;

@@ -157,6 +157,25 @@ Consequences (learned the hard way):
   (`glide-buttons-status`; the Search and Add columns are in-cell morph
   fields), `glide-notes`. The canvas is not queryable — specs drive the DOM
   cells only; painting is a manual check.
+- Glide editing & data APIs (`#glide-editing`, roadmap 466/468/469/471/477):
+  - `formula-input-card` → `formula-input-demo`: `formula-input` (combobox),
+    `formula-committed-value`, `formula-draft-value`, `formula-commit-log`,
+    `formula-entry-triggers`, `formula-cancel-count`, `[data-formula-book]`,
+    `[data-formula-preview]` + `[data-formula-result]`, `[data-formula-reference]`
+    decorations and role `alert` errors; the generic `FormulaBrowserDialog`
+    opens from the book/F1 and inserts at the caret
+    (`[data-formula-browser-search]`).
+  - `ghost-value-card` → `ghost-value-demo`: `ghost-computed`,
+    `ghost-relative`, `ghost-arrival`, `ghost-reset-count`; triggers expose
+    `data-ghost-tone` (`muted`/`normal`), `[data-ghost-indicator]` and
+    `[data-ghost-reset]`; hover/focus shows the kit Tooltip (`role="tooltip"`).
+  - `selection-stats-card` → `selection-stats-demo`: `stats-select-gbp`,
+    `stats-select-mixed`, `stats-select-zero`, `stats-select-none`,
+    `stats-focus-probe`, `selection-stats-bar` (`data-stats-status`,
+    `[data-stat-id]`, `[data-copy-stat]`) and `stats-copy-log`.
+  - `datetime-entry-card` → `datetime-entry-demo`: `datetime-input`,
+    `datetime-preview` (`08:00 + 2h 5m → 10:05`), `datetime-value`,
+    `datetime-commits` (Enter applies once, Escape cancels).
 - Modals: `modal-open`, `stacked-open` → "Open Modal 2",
   `menu-modal-open` → `inmodal-menu-trigger` / `inmodal-long-trigger` /
   `inmodal-search-pick`, `kb-modal-open` (visualViewport readout; the header's

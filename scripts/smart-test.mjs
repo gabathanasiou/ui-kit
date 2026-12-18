@@ -33,6 +33,7 @@ const SEARCH = ['searchable-dropdown', 'search-menu-morph', 'morph-action-field'
 const RICH = ['rich-text-formatting', 'rich-text-staged-tokens'];
 const CANARY = ['dropdown-menu', 'overlay-morph'];
 const GRID = ['glide'];
+const EDITING = ['glide-editing'];
 /* Roadmap 331/182 — the phone touch matrix. Any primitive change runs it; the
    desktop project skips it, the iPad project runs it too (coarse placement). */
 const TOUCH = ['iphone-touch'];
@@ -73,7 +74,7 @@ const RULES = [
   { g: 'src/MorphSearchField.tsx', s: [...SEARCH, 'glide', ...TOUCH] },
   { g: 'src/MorphActionField.tsx', s: [...SEARCH, 'glide', ...TOUCH] },
   { g: 'src/useLongPressMenu.tsx', s: ['context-menu', 'modal-drag-dismiss'] },
-  { g: 'src/Modal.tsx', s: ['modal-portal', 'modal-drag-dismiss', 'dialog', ...TOUCH] },
+  { g: 'src/Modal.tsx', s: ['modal-portal', 'modal-drag-dismiss', 'dialog', ...TOUCH, ...EDITING] },
   { g: 'src/modalFocus.ts', s: ['modal-portal', 'modal-drag-dismiss', 'dialog', ...TOUCH] },
   { g: 'src/ModalFooterButton.tsx', s: ['dialog', 'modal-portal'] },
   { g: 'src/Dialog.tsx', s: ['dialog', ...TOUCH] },
@@ -90,16 +91,27 @@ const RULES = [
   { g: 'src/FloatingToggle.tsx', s: ['seg', ...TOUCH] },
   { g: 'src/Checklist.tsx', s: ['seg', ...TOUCH] },
   // inputs
-  { g: 'src/input.ts', s: ['searchable-dropdown', 'dialog', 'search-menu-morph', 'morph-action-field'] },
+  { g: 'src/input.ts', s: ['searchable-dropdown', 'dialog', 'search-menu-morph', 'morph-action-field', ...EDITING] },
   { g: 'src/numberInputMath.ts', s: ['number-input'] },
   { g: 'src/NumberInput.tsx', s: ['number-input', ...TOUCH] },
-  { g: 'src/Tooltip.tsx', s: TOUCH },
+  { g: 'src/Tooltip.tsx', s: [...TOUCH, ...EDITING] },
   { g: 'src/PickerField.tsx', s: ['searchable-dropdown', 'glide', 'glide-native-cells', ...TOUCH] },
   { g: 'src/recordEdit.ts', s: ['searchable-dropdown', 'search-menu-morph', 'morph-action-field', 'glide', 'glide-native-cells', ...TOUCH] },
   { g: 'src/coarseItemTap.ts', s: ['dropdown-menu', 'searchable-dropdown', ...TOUCH] },
   { g: 'src/SelectionControls.tsx', s: TOUCH },
   { g: 'src/TabFace.tsx', s: [...TOUCH, 'header-tabs'] },
   { g: 'src/index.ts', s: 'ALL' },
+  // Glide editing & data APIs (RM-466/468/469/471/477)
+  { g: 'src/FormulaInput.tsx', s: EDITING },
+  { g: 'src/FormulaBrowser.tsx', s: EDITING },
+  { g: 'src/formulaEditing.ts', s: EDITING },
+  { g: 'src/glide/editTransactions.ts', s: EDITING },
+  { g: 'src/glide/selectionStats.ts', s: EDITING },
+  { g: 'src/glide/SelectionStatsBar.tsx', s: EDITING },
+  { g: 'src/glide/ghostValues.ts', s: EDITING },
+  { g: 'src/glide/GhostValueText.tsx', s: EDITING },
+  { g: 'src/glide/dateTimeEntry.ts', s: EDITING },
+  { g: 'src/ime.ts', s: EDITING },
   // Glide data grid — the canvas wrapper + its playground section. Painted
   // control cells also drive the native-cells page.
   { g: 'src/glide/control*', s: ['glide', 'glide-native-cells'] },
@@ -107,7 +119,7 @@ const RULES = [
   // Vendored Glide fork runtime/types/CSS — every grid surface can regress.
   { g: 'vendor/glide-data-grid/**', s: GRID },
   { g: 'src/DatePicker.tsx', s: ['datepicker'] },
-  { g: 'src/datePickerModel.ts', s: ['datepicker'] },
+  { g: 'src/datePickerModel.ts', s: ['datepicker', ...EDITING] },
   // rich text
   { g: 'src/richText.ts', s: RICH },
   { g: 'src/tokenText.ts', s: RICH },

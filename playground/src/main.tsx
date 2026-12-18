@@ -23,6 +23,7 @@ import { HeaderTabsSection } from './sections/HeaderTabsSection';
 import { TouchAuditPage } from './sections/TouchAuditSection';
 import { SizingSection } from './sections/SizingSection';
 import { GlideSection } from './sections/GlideSection';
+import { GlideEditingSection } from './sections/GlideEditingSection';
 import { BreakdownPage } from './breakdownDemo';
 import { GlideNativeCellsPage } from './glideNativeCellsDemo';
 import { SingleCellsStandalone } from './singleCellDemo';
@@ -109,6 +110,11 @@ const SECTIONS: SectionDef[] = [
     id: 'glide', group: 'Data grid', title: 'Glide data grid',
     blurb: 'A canvas spreadsheet recreated as the Day Manager crew card, plus every cell kind: locked, editable, toggle, one-click buttons, badges and kit pickers in cells.',
     render: () => <GlideSection />,
+  },
+  {
+    id: 'glide-editing', group: 'Data grid', title: 'Glide editing & data APIs',
+    blurb: 'Roadmap 466/468/469/471/477: formula entry with suggestions/decorations/browser, ghost values, headless selection statistics and date/time typed math.',
+    render: () => <GlideEditingSection />,
   },
 ];
 

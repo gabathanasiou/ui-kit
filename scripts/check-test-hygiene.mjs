@@ -62,7 +62,9 @@ const WAIT_BASELINE = 9;
 //      and the same card inside a Modal — pointer paths the canvas hides).
 // 21 = 20 + iphone-touch.spec.ts (roadmap 331/182: the phone touch-audit
 //      matrix — every primitive, plus the coarse submenu replace-in-place).
-const SPEC_CAP = 21;
+// 22 = 21 + glide-editing.spec.ts (RM-469/471/468/477 browser wiring for
+//      FormulaInput/Browser, GhostValueText, SelectionStatsBar and date/time math).
+const SPEC_CAP = 22;
 // 116 = 111 + the five glide grid cases (incl. Enter → button).
 // 120 = 116 + the breakdown page (the frozen Scene # edit after a sideways
 //       scroll, the add-row/undo one-commit contract, the full-page route, and
@@ -131,7 +133,7 @@ const SPEC_CAP = 21;
 //       duplicate IDs; skipComma delimiter+pick; typed max/disabledIds on Tab
 //       and blur; standalone item.disabled Enter and select-all) — browser-only
 //       gesture/suspension wiring.
-const TEST_CAP = 194; // 193 + RM-452 touch editable 16px floor case
+const TEST_CAP = 199; // 194 + the five glide-editing.spec.ts wiring cases (RM-469/468/471/477)
 
 const specFiles = readdirSync(SPECS_DIR).filter(f => f.endsWith('.spec.ts')).sort();
 

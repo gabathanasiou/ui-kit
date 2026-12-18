@@ -4,6 +4,18 @@ Status: **read before wiring a host grid or changing a cell factory.** This is
 the field-level reference for `src/glide/**`; behavior, wiring, the DOM rules
 and the fork live in `docs/GLIDE.md`.
 
+## Editing, statistics, formulas, ghosts & date/time APIs
+
+The kit's shared editing/data primitives live in **`docs/GLIDE-EDITING.md`**
+(roadmaps 466/468/469/471/477): edit transactions + session controller
+(`editTransactions.ts`), headless selection statistics + optional
+`SelectionStatsBar` (`selectionStats.ts`, `SelectionStatsBar.tsx`),
+formula input/browser/reference decorations (`formulaEditing.ts`,
+`FormulaInput.tsx`, `FormulaBrowser.tsx`), ghost values (`ghostValues.ts`,
+`GhostValueText.tsx`) and typed date/clock/duration adapters + typed-math
+preview/plans (`dateTimeEntry.ts`). All are root `@gabriel/ui-kit` exports;
+`GlideSheet` stays the grid wrapper documented below.
+
 ## `GlideSheet`
 
 `columns` is `{ key, label, width, align?, trailingRowOptions? }[]`. `align`
