@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { useDropdownPosition, type DropdownPanelPos } from './useDropdownPosition';
 import { useOverlayMorph } from './overlayMorph';
 import { useCurrentDocument, usePortalTarget } from './popout';
+import { useKitTheme } from './ThemeScope';
 import type { FormulaPreview, FormulaPreviewPlacement } from './formulaInputModel';
 import type { RefObject } from 'react';
 
@@ -34,12 +35,12 @@ export function FormulaPreviewContent({ preview, errorId, errorIsResult, placeme
       <span
         data-formula-result
         {...(errorIsResult ? { id: errorId, role: 'alert' } : {})}
-        className={error ? 'font-semibold text-red-600 dark:text-red-400' : 'font-semibold text-[color:var(--ui-text-strong)]'}
+        className={error ? 'font-semibold text-[color:var(--ui-danger-text)]' : 'font-semibold text-[color:var(--ui-text-strong)]'}
       >
         {preview.result}
       </span>
       {error && !errorIsResult && (
-        <span id={errorId} role="alert" className="text-red-600 dark:text-red-400">
+        <span id={errorId} role="alert" className="text-[color:var(--ui-danger-text)]">
           {error}
         </span>
       )}
@@ -67,6 +68,7 @@ export function FormulaPreviewPopover({ open, anchorRef, preview, errorId, error
   const currentDocument = useCurrentDocument();
   const popoutPortalTarget = usePortalTarget();
   const portalHost = popoutPortalTarget ?? currentDocument?.body ?? null;
+  const theme = useKitTheme();
 
   useEffect(() => {
     if (!open) setPos(null);
@@ -77,7 +79,7 @@ export function FormulaPreviewPopover({ open, anchorRef, preview, errorId, error
     panelRef,
     open,
     maxHeight: 220,
-    gap: 2,
+    gap: 10,
     onPosition: setPos,
   });
   const morphRef = useOverlayMorph<HTMLDivElement>({
@@ -92,6 +94,10 @@ export function FormulaPreviewPopover({ open, anchorRef, preview, errorId, error
   return createPortal(
     <div
       ref={morphRef}
+      data-mode={theme?.mode}
+      data-accent={theme?.accent}
+      data-surface={theme?.surface}
+      data-context={theme?.context}
       style={{
         position: 'fixed',
         top: pos?.top ?? 0,

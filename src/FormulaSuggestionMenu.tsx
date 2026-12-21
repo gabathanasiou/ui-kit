@@ -2,6 +2,7 @@
 
 import React, { type Ref, type RefObject } from 'react';
 import { SearchMenu, type SearchMenuHandle } from './SearchMenu';
+import { menuThemeOf, useKitTheme } from './ThemeScope';
 import type { SearchMenuGroup, SearchMenuItem } from './searchMenuModel';
 import type { FormulaSuggestion, FormulaSuggestionResult } from './formulaEditing';
 import type { FormulaInputProps } from './formulaInputModel';
@@ -36,11 +37,13 @@ export function FormulaSuggestionMenu({
   onDismiss,
 }: FormulaSuggestionMenuProps) {
   const suggestionQuery = suggestionResult.query ?? '';
+  const menuTheme = menuThemeOf(useKitTheme());
   return (
     <SearchMenu
       key={menuKey}
       ref={menuRef}
       mode="inline"
+      theme={menuTheme}
       hideTrigger
       open
       anchorRef={anchorRef}
