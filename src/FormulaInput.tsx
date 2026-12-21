@@ -98,6 +98,7 @@ export function FormulaInput({
   const [focused, setFocused] = useState(false);
   const [composing, setComposing] = useState(false);
   const [dismissedDraft, setDismissedDraft] = useState<string | null>(null);
+  const [, setBrowserCloseTick] = useState(0);
   const clearDismissedDraft = useCallback(() => setDismissedDraft(null), []);
   const anchorRef = useRef<HTMLDivElement>(null);
   const fieldBoxRef = useRef<HTMLDivElement>(null);
@@ -190,6 +191,9 @@ export function FormulaInput({
     if (prevBrowserOpenRef.current && !isOpen) {
       setDismissedDraft(null);
       setFocused(true);
+      // Bump a render even when the state above is already settled so the
+      // ref change is reflected in the suggestion pass immediately.
+      setBrowserCloseTick(t => t + 1);
     }
     if (prevBrowserOpenRef.current && !isOpen && restoreBrowserFocusRef.current) {
       restoreBrowserFocusRef.current = false;
