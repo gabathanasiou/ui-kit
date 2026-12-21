@@ -151,8 +151,10 @@ export function useDropdownPosition({
         placement: 'bottom-start',
         middleware: [
           offset(gap),
-          flip({ boundary, padding, fallbackStrategy: 'bestFit' }),
-          shift({ boundary, padding, mainAxis: false }),
+          // Flip vertically only. Horizontal overflow should move the panel
+          // just enough to fit, without switching to end alignment.
+          flip({ boundary, padding, crossAxis: false, flipAlignment: false, fallbackStrategy: 'bestFit' }),
+          shift({ boundary, padding }),
           size({
             boundary,
             padding,

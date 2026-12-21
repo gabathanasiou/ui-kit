@@ -411,16 +411,20 @@ export function SearchMenu({
   const fieldActionCount = (fieldActions?.length || 0) + (query ? 1 : 0);
   const fieldRightPad = 8 + fieldActionCount * (iconBtn.box + 2);
 
-  const [pos, setPos] = useState({ top: 0, left: 0, maxH: 288, ready: false });  const [anchorWidth, setAnchorWidth] = useState(0);
+  const [pos, setPos] = useState({ top: 0, left: 0, maxH: 288, ready: false });
+  const [anchorWidth, setAnchorWidth] = useState(0);
+  // An inline editor can mount already open. Measure its final menu width
+  // before positioning so the first visible frame is already clamped.
+  const needsInlineWidth = hideTrigger && !morph && panelWidth == null;
   useDropdownPosition({
     anchorRef: anchorRef ?? rootRef,
     panelRef,
-    open,
+    open: open && (!needsInlineWidth || anchorWidth > 0),
     maxHeight: maxMenuHeight,
     anchorRectRef: pendingAnchorRectRef,
     onPosition: next => setPos({ top: next.top, left: next.left, maxH: next.maxH, ready: next.ready }),
   });
-  useEffect(() => {
+  useLayoutEffect(() => {
     const anchorEl = anchorRef?.current ?? rootRef.current;
     if (!open || !anchorEl) return;
     setAnchorWidth(anchorEl.getBoundingClientRect().width);

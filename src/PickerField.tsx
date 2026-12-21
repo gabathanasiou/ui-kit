@@ -245,6 +245,15 @@ export function PickerField({
   const inputRef = useRef<HTMLInputElement | HTMLTextAreaElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
+  // The input mounts before the portaled menu, while the enclosing field's
+  // ref attaches after it. Anchor spreadsheet menus to the full editor box
+  // from the first layout pass, including Glide's padding.
+  const editorAnchorRef = useRef<HTMLElement | null>(null);
+  const attachInput = useCallback((input: HTMLInputElement | HTMLTextAreaElement | null) => {
+    inputRef.current = input;
+    editorAnchorRef.current = input?.closest<HTMLElement>('.gdg-pad')
+      ?? input?.closest<HTMLElement>('[data-picker-field]') ?? null;
+  }, []);
   const morphFieldRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<SearchMenuHandle>(null);
   const lastCommittedRef = useRef(values.join('\u0000'));
@@ -996,7 +1005,8 @@ export function PickerField({
       hideTrigger
       open={open}
       onOpenChange={handlePanelOpenChange}
-      anchorRef={appearance === 'morph' ? morphFieldRef : rootRef}
+      anchorRef={appearance === 'morph' ? morphFieldRef : autoGrow ? editorAnchorRef : rootRef}
+      morph={!autoGrow}
       items={panelItems}
       groups={groups}
       query={searchQuery}
@@ -1051,7 +1061,7 @@ export function PickerField({
   const empty = !open && !displayText;
   const overlayText = open ? text : displayText;
   const inputProps = {
-    ref: inputRef as React.Ref<HTMLInputElement & HTMLTextAreaElement>,
+    ref: attachInput,
     /* Chip: the INPUT holds the committed keys (cast reads "1") while the
        overlay renders the resolved face ("1. GEORGE") — the old
        EntityDropdown's transparent-input contract. */

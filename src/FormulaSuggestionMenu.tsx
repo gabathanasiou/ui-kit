@@ -45,6 +45,7 @@ export function FormulaSuggestionMenu({
       mode="inline"
       theme={menuTheme}
       hideTrigger
+      morph={false}
       open
       anchorRef={anchorRef}
       placeholder="Formula suggestions"

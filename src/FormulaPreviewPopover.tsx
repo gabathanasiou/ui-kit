@@ -94,9 +94,9 @@ export function FormulaPreviewPopover({ open, anchorRef, preview, errorId, error
   return createPortal(
     <div
       ref={morphRef}
-      data-mode={theme?.mode}
-      data-accent={theme?.accent}
-      data-surface={theme?.surface}
+      data-mode={preview.error ? theme?.mode : 'dark'}
+      data-accent={preview.error ? theme?.accent : 'zinc'}
+      data-surface={preview.error ? theme?.surface : undefined}
       data-context={theme?.context}
       style={{
         position: 'fixed',
