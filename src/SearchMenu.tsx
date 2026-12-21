@@ -1253,12 +1253,10 @@ export function SearchMenu({
         setHighlighted(-1);
         return;
       }
-      if (!multipleActive) {
-        const firstRecord = rows.findIndex(row => row.kind === 'item' && row.hit.item.tone !== 'create');
-        if (firstRecord >= 0) {
-          setHighlighted(leadingOffset + firstRecord);
-          return;
-        }
+      const firstRecord = rows.findIndex(row => row.kind === 'item' && row.hit.item.tone !== 'create');
+      if (firstRecord >= 0) {
+        setHighlighted(leadingOffset + firstRecord);
+        return;
       }
     }
     const firstItem = rows.findIndex(row => row.kind === 'item');
