@@ -38,6 +38,7 @@ export interface UseFormulaDraftStateOptions {
   onSelectionChange?: FormulaInputProps['onSelectionChange'];
   cancelRef: RefObject<boolean>;
   clearDismissedDraft(): void;
+  preserveEntryPrefix?: boolean;
 }
 
 /** Draft text, caret/selection refs and the imperative draft actions shared by
@@ -51,6 +52,7 @@ export function useFormulaDraftState({
   onSelectionChange,
   cancelRef,
   clearDismissedDraft,
+  preserveEntryPrefix = false,
 }: UseFormulaDraftStateOptions): FormulaDraftState {
   const [draft, setDraft] = useState(initial);
   const [caret, setCaret] = useState(initial.length);
@@ -136,7 +138,7 @@ export function useFormulaDraftState({
   }, [clearDismissedDraft, emitSelection, onDraftChange, onSelectionChange, readOnly]);
 
   const resetDraft = useCallback(() => {
-    const next = stripFormulaEntryPrefix(value);
+    const next = preserveEntryPrefix ? String(value ?? '').trim() : stripFormulaEntryPrefix(value);
     draftRef.current = next;
     caretRef.current = next.length;
     selectionRef.current = { start: next.length, end: next.length };
@@ -155,11 +157,11 @@ export function useFormulaDraftState({
       if (!el || el.ownerDocument.activeElement !== el) return;
       el.setSelectionRange(next.length, next.length);
     });
-  }, [clearDismissedDraft, onDraftChange, onSelectionChange, value]);
+  }, [clearDismissedDraft, onDraftChange, onSelectionChange, preserveEntryPrefix, value]);
 
   const commitDraft = useCallback((movement: 'stay' | 'tab' | 'shift-tab' = 'stay') => {
     if (cancelRef.current) return;
-    const expression = stripFormulaEntryPrefix(draftRef.current);
+    const expression = preserveEntryPrefix ? draftRef.current.trim() : stripFormulaEntryPrefix(draftRef.current);
     const changed = expression !== value;
     lastCommittedDraftRef.current = draftRef.current;
     if (changed) {
@@ -168,7 +170,7 @@ export function useFormulaDraftState({
       onDraftChange?.(expression);
     }
     onCommit(expression, { changed, movement });
-  }, [cancelRef, onCommit, onDraftChange, value]);
+  }, [cancelRef, onCommit, onDraftChange, preserveEntryPrefix, value]);
 
   return {
     draft,

@@ -81,6 +81,7 @@ export function FormulaInput({
   leading,
   inputStyle,
   readOnly = false,
+  preserveEntryPrefix = false,
   ariaLabel,
   placeholder,
   autoFocus = false,
@@ -93,7 +94,7 @@ export function FormulaInput({
   onEditingDraftChange,
   testId,
 }: FormulaInputProps) {
-  const initial = stripFormulaEntryPrefix(value);
+  const initial = preserveEntryPrefix ? String(value ?? '').trim() : stripFormulaEntryPrefix(value);
   const [focused, setFocused] = useState(false);
   const [composing, setComposing] = useState(false);
   const [dismissedDraft, setDismissedDraft] = useState<string | null>(null);
@@ -143,6 +144,7 @@ export function FormulaInput({
     onSelectionChange,
     cancelRef,
     clearDismissedDraft,
+    preserveEntryPrefix,
   });
   const setInputNode = useCallback((node: HTMLInputElement | HTMLTextAreaElement | null) => {
     inputRef.current = node;
@@ -150,27 +152,27 @@ export function FormulaInput({
 
   useEffect(() => {
     if (!focused && !browserOpen) {
-      const next = stripFormulaEntryPrefix(value);
+      const next = preserveEntryPrefix ? String(value ?? '').trim() : stripFormulaEntryPrefix(value);
       setDraft(next);
       setCaret(next.length);
       selectionRef.current = { start: next.length, end: next.length };
       selectionDirRef.current = 'none';
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [value, focused]);
+  }, [value, focused, preserveEntryPrefix]);
 
   useEffect(() => {
     if (readOnly) {
       setFocused(false);
       focusedRef.current = false;
-      const next = stripFormulaEntryPrefix(value);
+      const next = preserveEntryPrefix ? String(value ?? '').trim() : stripFormulaEntryPrefix(value);
       setDraft(next);
       setCaret(next.length);
       selectionRef.current = { start: next.length, end: next.length };
       selectionDirRef.current = 'none';
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [readOnly]);
+  }, [readOnly, preserveEntryPrefix]);
 
   useEffect(() => {
     if (autoFocus && !readOnly) {
@@ -185,6 +187,7 @@ export function FormulaInput({
   useEffect(() => {
     const isOpen = browserOpen === true;
     browserOpenRef.current = isOpen;
+    if (prevBrowserOpenRef.current && !isOpen) setDismissedDraft(null);
     if (prevBrowserOpenRef.current && !isOpen && restoreBrowserFocusRef.current) {
       restoreBrowserFocusRef.current = false;
       requestAnimationFrame(() => {
@@ -382,7 +385,7 @@ export function FormulaInput({
     setDismissedDraft(null);
     lastCommittedDraftRef.current = null;
     // A typed leading `=` starts a fresh expression and is never stored.
-    if (rawInput.startsWith('=')) {
+    if (!preserveEntryPrefix && rawInput.startsWith('=')) {
       const expression = rawInput.slice(1);
       const nextCaret = Math.max(0, Math.min(expression.length, selection - 1));
       draftRef.current = expression;
@@ -526,7 +529,7 @@ export function FormulaInput({
     }
     if (cancelRef.current) {
       cancelRef.current = false;
-      const next = stripFormulaEntryPrefix(value);
+      const next = preserveEntryPrefix ? String(value ?? '').trim() : stripFormulaEntryPrefix(value);
       draftRef.current = next;
       caretRef.current = next.length;
       selectionRef.current = { start: next.length, end: next.length };

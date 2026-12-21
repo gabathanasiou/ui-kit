@@ -122,6 +122,10 @@ export interface FormulaInputProps {
   /** Extra inline styles merged onto the input/textarea and its mirror. */
   inputStyle?: CSSProperties;
   readOnly?: boolean;
+  /** Keep a leading `=` in the controlled value/display/commit (hosts that
+   *  display `=formula` vs numbers, e.g. Budget globals). Default consumes
+   *  it as an entry trigger and never stores it. */
+  preserveEntryPrefix?: boolean;
   ariaLabel?: string;
   placeholder?: string;
   autoFocus?: boolean;

@@ -28,7 +28,8 @@ export interface UseFormulaDraftStateOptions {
     onSelectionChange?: FormulaInputProps['onSelectionChange'];
     cancelRef: RefObject<boolean>;
     clearDismissedDraft(): void;
+    preserveEntryPrefix?: boolean;
 }
 /** Draft text, caret/selection refs and the imperative draft actions shared by
  *  FormulaInput's field chrome, wrap hook and host keyboard hooks. */
-export declare function useFormulaDraftState({ initial, value, readOnly, onCommit, onDraftChange, onSelectionChange, cancelRef, clearDismissedDraft, }: UseFormulaDraftStateOptions): FormulaDraftState;
+export declare function useFormulaDraftState({ initial, value, readOnly, onCommit, onDraftChange, onSelectionChange, cancelRef, clearDismissedDraft, preserveEntryPrefix, }: UseFormulaDraftStateOptions): FormulaDraftState;
