@@ -251,9 +251,17 @@ export function PickerField({
   const editorAnchorRef = useRef<HTMLElement | null>(null);
   const attachInput = useCallback((input: HTMLInputElement | HTMLTextAreaElement | null) => {
     inputRef.current = input;
-    editorAnchorRef.current = input?.closest<HTMLElement>('.gdg-pad')
-      ?? input?.closest<HTMLElement>('[data-picker-field]') ?? null;
-  }, []);
+    if (!autoGrow) return;
+    const editor = input?.closest<HTMLElement>('.gdg-pad');
+    editorAnchorRef.current = editor ?? input?.closest<HTMLElement>('[data-picker-field]') ?? null;
+    if (editor && input) {
+      // Constrain the native field before Glide's intersection observer
+      // sees overflow and translates the entire editor away from its cell.
+      const left = editor.getBoundingClientRect().left;
+      const padding = input.getBoundingClientRect().left - left;
+      input.style.maxWidth = `min(400px, calc(100vw - ${left + 2 * padding + 8}px))`;
+    }
+  }, [autoGrow]);
   const morphFieldRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<SearchMenuHandle>(null);
   const lastCommittedRef = useRef(values.join('\u0000'));
@@ -1264,6 +1272,13 @@ export function PickerField({
             }}
           />
         </span>
+      ) : inlineAutoGrow ? (
+        <input
+          {...inputProps}
+          placeholder={placeholder}
+          className="block min-w-[72px] max-w-[400px] bg-transparent outline-none ui-touch-editable"
+          style={{ fieldSizing: 'content', width: 'auto', caretColor: '#2563eb' }}
+        />
       ) : (
         <>
           {display === 'chips' && !open ? (
@@ -1287,14 +1302,10 @@ export function PickerField({
           )}
           <input
             {...inputProps}
-            className={inlineAutoGrow
-              ? 'block w-full bg-transparent text-transparent outline-none ui-touch-editable'
-              : 'absolute inset-0 h-full w-full bg-transparent text-transparent outline-none ui-touch-editable'}
-            style={inlineAutoGrow
-              ? ({ fieldSizing: 'content', width: 'auto', minWidth: 72, maxWidth: 400, caretColor: '#2563eb', color: 'transparent' } as React.CSSProperties)
-              : (chip
+            className="absolute inset-0 h-full w-full bg-transparent text-transparent outline-none ui-touch-editable"
+            style={chip
                 ? { caretColor: '#2563eb', color: 'transparent', paddingLeft: padX, paddingRight: padX + 16 }
-                : { caretColor: '#2563eb', color: 'transparent' })}
+                : { caretColor: '#2563eb', color: 'transparent' }}
           />
         </>
       )}
