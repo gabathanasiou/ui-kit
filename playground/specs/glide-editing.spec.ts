@@ -11,7 +11,8 @@ test('formula input: suggestions insert at the caret, Escape reverts, error bloc
   const input = demo.locator('input[role="combobox"]');
   await input.scrollIntoViewIfNeeded();
   await expect(input).toHaveValue('SHOOT_DAYS * 2');
-  // The valid expression shows highlighted references from the host callback.
+  // The valid expression shows highlighted references while editing.
+  await input.click();
   const decoration = demo.locator('[data-formula-reference="SHOOT_DAYS"]');
   await expect(decoration).toHaveCount(1);
   await expect(decoration).toHaveText('SHOOT_DAYS');
@@ -66,6 +67,7 @@ test('formula input: suggestions insert at the caret, Escape reverts, error bloc
   await expect(input).not.toHaveAttribute('aria-invalid', 'true');
   await page.getByTestId('formula-input-card').locator('.pg-card-hint').click();
   await expect(page.getByTestId('formula-commit-log')).toContainText('SHOOT_DAYS + 4|changed|stay');
+  await expect(demo.locator('[data-formula-reference]')).toHaveCount(0);
 
   // A leading `=` is consumed as the entry trigger and never stored.
   await input.fill('=PREP_WEEKS + 1');

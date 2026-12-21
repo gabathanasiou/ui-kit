@@ -1,0 +1,116 @@
+"use client";
+
+import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { useDropdownPosition, type DropdownPanelPos } from './useDropdownPosition';
+import { useOverlayMorph } from './overlayMorph';
+import { useCurrentDocument, usePortalTarget } from './popout';
+import type { FormulaPreview, FormulaPreviewPlacement } from './formulaInputModel';
+import type { RefObject } from 'react';
+
+export interface FormulaPreviewContentProps {
+  preview: FormulaPreview;
+  errorId: string;
+  errorIsResult: boolean;
+  placement: FormulaPreviewPlacement;
+}
+
+/** Shared preview body for the inline below row and the anchored popover. */
+export function FormulaPreviewContent({ preview, errorId, errorIsResult, placement }: FormulaPreviewContentProps) {
+  const error = preview.error;
+  return (
+    <div
+      data-formula-preview
+      data-formula-error={error ? 'true' : 'false'}
+      className={placement === 'below'
+        ? 'flex flex-wrap items-baseline gap-x-2 gap-y-0.5 px-0.5 text-xs leading-snug'
+        : 'flex flex-wrap items-baseline gap-x-2 gap-y-0.5 px-2 py-1 text-xs leading-snug'}
+    >
+      {preview.equation && (
+        <span className="tabular-nums text-[color:var(--ui-text-muted)]" data-formula-equation>
+          {preview.equation.left} {preview.equation.right} → {preview.equation.result}
+        </span>
+      )}
+      <span
+        data-formula-result
+        {...(errorIsResult ? { id: errorId, role: 'alert' } : {})}
+        className={error ? 'font-semibold text-red-600 dark:text-red-400' : 'font-semibold text-[color:var(--ui-text-strong)]'}
+      >
+        {preview.result}
+      </span>
+      {error && !errorIsResult && (
+        <span id={errorId} role="alert" className="text-red-600 dark:text-red-400">
+          {error}
+        </span>
+      )}
+      {preview.detail && (
+        <span data-formula-detail className="break-words text-[color:var(--ui-text-muted)]">
+          {preview.detail}
+        </span>
+      )}
+    </div>
+  );
+}
+
+export interface FormulaPreviewPopoverProps {
+  open: boolean;
+  anchorRef: RefObject<HTMLElement | null>;
+  preview: FormulaPreview | null;
+  errorId: string;
+  errorIsResult: boolean;
+}
+
+/** Anchored, viewport-clamped preview popover (portal to the current window). */
+export function FormulaPreviewPopover({ open, anchorRef, preview, errorId, errorIsResult }: FormulaPreviewPopoverProps) {
+  const [pos, setPos] = useState<DropdownPanelPos | null>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const currentDocument = useCurrentDocument();
+  const popoutPortalTarget = usePortalTarget();
+  const portalHost = popoutPortalTarget ?? currentDocument?.body ?? null;
+
+  useEffect(() => {
+    if (!open) setPos(null);
+  }, [open]);
+
+  useDropdownPosition({
+    anchorRef,
+    panelRef,
+    open,
+    maxHeight: 220,
+    gap: 2,
+    onPosition: setPos,
+  });
+  const morphRef = useOverlayMorph<HTMLDivElement>({
+    visible: open,
+    anchor: () => anchorRef.current?.getBoundingClientRect() ?? null,
+    ref: panelRef,
+    cloneOnUnmount: false,
+  });
+
+  if (!open || !preview || !portalHost) return null;
+
+  return createPortal(
+    <div
+      ref={morphRef}
+      style={{
+        position: 'fixed',
+        top: pos?.top ?? 0,
+        left: Math.max(8, pos?.left ?? 8),
+        width: 'max-content',
+        maxWidth: 'min(320px, calc(100vw - 16px))',
+        maxHeight: pos?.maxH ?? 220,
+        zIndex: 10001,
+        pointerEvents: 'auto',
+        visibility: pos?.ready ? 'visible' : 'hidden',
+      }}
+      className="click-outside-ignore overflow-y-auto scrollbar-custom rounded-lg border border-[color:var(--ui-border)] bg-[var(--ui-panel-bg)] shadow-2xl"
+      data-formula-popover
+      onPointerDown={event => event.stopPropagation()}
+      onMouseDown={event => { event.preventDefault(); event.stopPropagation(); }}
+      onClick={event => event.stopPropagation()}
+    >
+      <FormulaPreviewContent preview={preview} errorId={errorId} errorIsResult={errorIsResult} placement="popover" />
+    </div>,
+    portalHost,
+  );
+}

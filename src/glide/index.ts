@@ -313,6 +313,7 @@ export {
   searchFormulaCatalog,
   formulaCatalogGroups,
   createCatalogSuggestionProvider,
+  resolveFormulaBrowserAction,
 } from '../formulaEditing';
 export type {
   FormulaDraftKind,
@@ -329,10 +330,18 @@ export type {
   FormulaSuggestionResult,
   FormulaSuggestionProvider,
   CatalogSuggestionOptions,
+  FormulaTone,
+  FormulaBrowserEntryAction,
 } from '../formulaEditing';
 export { FormulaInput } from '../FormulaInput';
 export type {
   FormulaPreview,
+  FormulaPreviewPlacement,
+  FormulaSelection,
+  FormulaSelectionDirection,
+  FormulaSelectionChange,
+  FormulaKeyContext,
+  FormulaInputHandle,
   FormulaInputCommitInfo,
   FormulaInputProps,
 } from '../FormulaInput';

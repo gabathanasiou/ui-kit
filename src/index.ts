@@ -274,17 +274,20 @@ export {
   stripFormulaEntryPrefix, splitFormulaEntry, formulaFragmentAt,
   insertFormulaText, formulaDecorationSegments, formulaCatalogCategory,
   searchFormulaCatalog, formulaCatalogGroups, createCatalogSuggestionProvider,
+  resolveFormulaBrowserAction,
 } from './formulaEditing';
 export type {
   FormulaDraftKind, FormulaEntrySplit, FormulaFragment, FormulaInsertResult,
   FormulaReferenceDecoration, FormulaDecorationSegment, FormulaCatalogEntry,
   FormulaCatalogGroup, FormulaSuggestion, FormulaSuggestionGroup,
   FormulaSuggestionContext, FormulaSuggestionResult, FormulaSuggestionProvider,
-  CatalogSuggestionOptions,
+  CatalogSuggestionOptions, FormulaTone, FormulaBrowserEntryAction,
 } from './formulaEditing';
 export { FormulaInput } from './FormulaInput';
 export type {
-  FormulaPreview, FormulaInputCommitInfo, FormulaInputProps,
+  FormulaPreview, FormulaPreviewPlacement, FormulaSelection, FormulaSelectionDirection,
+  FormulaSelectionChange, FormulaKeyContext, FormulaInputHandle, FormulaInputCommitInfo,
+  FormulaInputProps,
 } from './FormulaInput';
 export { FormulaBrowserDialog } from './FormulaBrowser';
 export type { FormulaBrowserDialogProps } from './FormulaBrowser';

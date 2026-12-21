@@ -5,6 +5,7 @@ import {
   formulaDecorationSegments,
   formulaFragmentAt,
   insertFormulaText,
+  resolveFormulaBrowserAction,
   searchFormulaCatalog,
   splitFormulaEntry,
   stripFormulaEntryPrefix,
@@ -98,6 +99,26 @@ describe('formula catalog search and browser grouping (RM-469)', () => {
     expect(searchFormulaCatalog(entries, 'missing')).toEqual([]);
     // Disabled entries stay in results; hosts/browser disable selection instead.
     expect(searchFormulaCatalog([{ key: 'X', kind: 'function', label: 'X', disabled: true }], 'x')).toHaveLength(1);
+    // Book summary / result text is searchable too.
+    const rich: FormulaCatalogEntry[] = [
+      { key: 'SHOOT_DAYS', kind: 'global', label: 'Shoot days', summary: '8', result: { text: '= 8', tone: 'normal' } },
+    ];
+    expect(searchFormulaCatalog(rich, '= 8').map(entry => entry.key)).toEqual(['SHOOT_DAYS']);
+  });
+
+  it('resolves book entry actions from showInsert/reference-line/disabled', () => {
+    const base: FormulaCatalogEntry = { key: 'ROUND', kind: 'function', label: 'ROUND' };
+    expect(resolveFormulaBrowserAction(base)).toBe('insert');
+    expect(resolveFormulaBrowserAction(base, { showInsert: false })).toBe('copy');
+    expect(resolveFormulaBrowserAction({ ...base, action: 'none' })).toBe('none');
+    expect(resolveFormulaBrowserAction({ ...base, disabled: true })).toBe('none');
+    // Reference-line needs a host handler while inserting; copy mode swaps it.
+    expect(resolveFormulaBrowserAction({ ...base, action: 'reference-line' })).toBe('none');
+    expect(resolveFormulaBrowserAction({ ...base, action: 'reference-line' }, { canReferenceLine: true })).toBe('reference-line');
+    expect(resolveFormulaBrowserAction({ ...base, action: 'reference-line' }, { showInsert: false })).toBe('copy');
+    // Copy rows only act in copy mode (reference-only hosts).
+    expect(resolveFormulaBrowserAction({ ...base, action: 'copy' })).toBe('none');
+    expect(resolveFormulaBrowserAction({ ...base, action: 'copy' }, { showInsert: false })).toBe('copy');
   });
 
   it('groups by category in preferred order with friendly labels', () => {

@@ -1,9 +1,8 @@
 "use client";
 
-import React, { useCallback, useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from 'react';
-import { BookOpen } from 'lucide-react';
-import { SearchMenu, type SearchMenuHandle } from './SearchMenu';
-import type { SearchMenuItem, SearchMenuGroup } from './searchMenuModel';
+import React, { useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { SearchMenuHandle } from './SearchMenu';
+import type { SearchMenuGroup, SearchMenuItem } from './searchMenuModel';
 import { inputCls } from './input';
 import { useIconButtonSize } from './device';
 import { isImeConfirm } from './ime';
@@ -12,86 +11,33 @@ import {
   formulaFragmentAt,
   insertFormulaText,
   stripFormulaEntryPrefix,
-  type FormulaReferenceDecoration,
   type FormulaSuggestion,
-  type FormulaSuggestionProvider,
 } from './formulaEditing';
+import {
+  normalizeDirection,
+  readSelectionFrom,
+  toSearchItem,
+  type FormulaInputHandle,
+  type FormulaInputProps,
+  type FormulaKeyContext,
+} from './formulaInputModel';
+import { useFormulaDraftState } from './formulaDraftState';
+import { FormulaPreviewContent, FormulaPreviewPopover } from './FormulaPreviewPopover';
+import { FormulaFieldCore } from './FormulaFieldCore';
+import { useFormulaWrapField } from './formulaWrapField';
+import { FormulaSuggestionMenu } from './FormulaSuggestionMenu';
 
-export interface FormulaPreview {
-  /** Evaluated result shown beside the draft (or an error display string). */
-  result: string;
-  detail?: string;
-  error?: string;
-  /** Optional inline relative/arithmetic equation parts. */
-  equation?: { left: string; right: string; result: string };
-}
-
-export interface FormulaInputCommitInfo {
-  /** False when the committed expression still equals the controlled `value`. */
-  changed: boolean;
-  /** Tab/Enter navigation hint for grid hosts (default `'stay'`). */
-  movement: 'stay' | 'tab' | 'shift-tab';
-}
-
-/** Imperative insertion used by a host function browser or toolbar. */
-export interface FormulaInputHandle {
-  /** Insert text at the caret (or replace range) and restore focus/caret. */
-  insert(text: string, range?: { start: number; end: number } | null): void;
-  /** Refocus the input at the current caret. */
-  focus(): void;
-  getDraft(): string;
-  getCaret(): number;
-}
-
-export interface FormulaInputProps {
-  ref?: React.Ref<FormulaInputHandle>;
-  /** Controlled canonical expression (leading `=` is never stored). */
-  value: string;
-  onCommit(expression: string, info: FormulaInputCommitInfo): void;
-  onDraftChange?(draft: string): void;
-  onCancel?(): void;
-  /** Called when a typed leading `=` was consumed to start a fresh expression. */
-  onEntryTrigger?(): void;
-  /** Opens the host function/reference browser; also bound to F1 + book button. */
-  onOpenBrowser?(): void;
-  /** True while the host browser dialog is open (suspends blur commit and
-   *  restores focus/caret when it closes). */
-  browserOpen?: boolean;
-  /** Suggestion provider (host catalog or a custom `@`/unit resolver). */
-  suggestions?: FormulaSuggestionProvider;
-  onSuggestionApplied?(suggestion: FormulaSuggestion, draft: string): void;
-  /** Host preview/error callback for the live draft. */
-  preview?(draft: string): FormulaPreview | null;
-  /** Host reference decorations; cleared on error drafts/close. */
-  decorate?(draft: string): readonly FormulaReferenceDecoration[];
-  /** Show inline result/detail row (errors always render accessibly). */
-  showPreview?: boolean;
-  /** Block Enter/Tab commit while preview returns an error (default true). */
-  blockCommitOnError?: boolean;
-  /** Prevent Tab's native move and report `movement` (Glide/cell hosts). */
-  commitOnTab?: boolean;
-  /** Keep Escape from bubbling to an enclosing modal while cancelling. */
-  containEscape?: boolean;
-  readOnly?: boolean;
-  ariaLabel?: string;
-  placeholder?: string;
-  autoFocus?: boolean;
-  className?: string;
-  inputClassName?: string;
-  panelWidth?: number | string;
-  testId?: string;
-}
-
-function toSearchItem(suggestion: FormulaSuggestion): SearchMenuItem {
-  return {
-    id: suggestion.id,
-    label: suggestion.label,
-    ...(suggestion.detail ? { detail: suggestion.detail } : {}),
-    ...(suggestion.group ? { group: suggestion.group } : {}),
-    ...(suggestion.disabled ? { disabled: true } : {}),
-    ...(suggestion.keywords ? { keywords: suggestion.keywords } : {}),
-  };
-}
+export type {
+  FormulaPreview,
+  FormulaPreviewPlacement,
+  FormulaSelection,
+  FormulaSelectionDirection,
+  FormulaSelectionChange,
+  FormulaKeyContext,
+  FormulaInputCommitInfo,
+  FormulaInputHandle,
+  FormulaInputProps,
+} from './formulaInputModel';
 
 /**
  * Controlled plain-text formula field. The host owns evaluation, catalog,
@@ -99,8 +45,11 @@ function toSearchItem(suggestion: FormulaSuggestion): SearchMenuItem {
  * - plain text input with IME-safe Enter handling (`isImeConfirm`),
  * - caret insertion + suggestion list via the shared `SearchMenu` panel,
  * - optional function/reference browser hook (button + F1),
- * - live preview/error display with `aria-invalid` + `role="alert"`,
+ * - live preview/error display with `aria-invalid` + `role="alert"` (inline
+ *   row or anchored portal popover),
  * - reference decoration overlay from a host callback (cleared on error/close),
+ * - opt-in auto-grow/wrap textarea swap + bare inline-grid appearance,
+ * - host keyboard/selection hooks for compound atom editing,
  * - commit on Enter/blur (or Tab for grid hosts) and Escape cancel/revert.
  * Selecting a suggestion inserts at the caret (or replaces the host's
  * `replaceRange`) without blurring or committing; `@` line references work by
@@ -117,12 +66,20 @@ export function FormulaInput({
   browserOpen,
   suggestions,
   onSuggestionApplied,
+  renderSuggestion,
   preview,
   decorate,
   showPreview = true,
+  previewPlacement = 'below',
+  clearDecorationsOnBlur = true,
   blockCommitOnError = true,
   commitOnTab = false,
   containEscape = false,
+  wrap = false,
+  maxLines = 6,
+  bare = false,
+  leading,
+  inputStyle,
   readOnly = false,
   ariaLabel,
   placeholder,
@@ -130,36 +87,74 @@ export function FormulaInput({
   className = '',
   inputClassName = '',
   panelWidth = 'min(440px, calc(100vw - 16px))',
+  menuMaxHeight = 280,
+  onKeyDown,
+  onSelectionChange,
+  onEditingDraftChange,
   testId,
 }: FormulaInputProps) {
   const initial = stripFormulaEntryPrefix(value);
-  const [draft, setDraft] = useState(initial);
-  const [caret, setCaret] = useState(initial.length);
   const [focused, setFocused] = useState(false);
   const [composing, setComposing] = useState(false);
   const [dismissedDraft, setDismissedDraft] = useState<string | null>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const clearDismissedDraft = useCallback(() => setDismissedDraft(null), []);
   const anchorRef = useRef<HTMLDivElement>(null);
+  const fieldBoxRef = useRef<HTMLDivElement>(null);
+  const mirrorBoxRef = useRef<HTMLDivElement>(null);
+  const mirrorInnerRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<SearchMenuHandle>(null);
   const cancelRef = useRef(false);
   const browserOpenRef = useRef(browserOpen === true);
   const restoreBrowserFocusRef = useRef(false);
   const prevBrowserOpenRef = useRef(browserOpen === true);
-  const savedBrowserCaretRef = useRef(initial.length);
   const pendingMovementRef = useRef<'stay' | 'tab' | 'shift-tab'>('stay');
-  const lastCommittedDraftRef = useRef<string | null>(null);
-  const draftRef = useRef(draft);
-  draftRef.current = draft;
-  const caretRef = useRef(caret);
-  caretRef.current = caret;
+  const focusedRef = useRef(false);
+  focusedRef.current = focused;
+  const composingRef = useRef(false);
+  const lastEditingDraftRef = useRef<string | null>(null);
+  const onEditingDraftChangeRef = useRef(onEditingDraftChange);
+  onEditingDraftChangeRef.current = onEditingDraftChange;
   const errorId = useId();
   const icon = useIconButtonSize();
+  const {
+    draft,
+    setDraft,
+    caret,
+    setCaret,
+    draftRef,
+    caretRef,
+    selectionRef,
+    selectionDirRef,
+    savedBrowserCaretRef,
+    lastCommittedDraftRef,
+    inputRef,
+    emitSelection,
+    syncCaret,
+    focusAt,
+    applyDraft,
+    resetDraft,
+    commitDraft,
+  } = useFormulaDraftState({
+    initial,
+    value,
+    readOnly,
+    onCommit,
+    onDraftChange,
+    onSelectionChange,
+    cancelRef,
+    clearDismissedDraft,
+  });
+  const setInputNode = useCallback((node: HTMLInputElement | HTMLTextAreaElement | null) => {
+    inputRef.current = node;
+  }, [inputRef]);
 
   useEffect(() => {
     if (!focused && !browserOpen) {
       const next = stripFormulaEntryPrefix(value);
       setDraft(next);
       setCaret(next.length);
+      selectionRef.current = { start: next.length, end: next.length };
+      selectionDirRef.current = 'none';
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value, focused]);
@@ -167,9 +162,12 @@ export function FormulaInput({
   useEffect(() => {
     if (readOnly) {
       setFocused(false);
+      focusedRef.current = false;
       const next = stripFormulaEntryPrefix(value);
       setDraft(next);
       setCaret(next.length);
+      selectionRef.current = { start: next.length, end: next.length };
+      selectionDirRef.current = 'none';
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [readOnly]);
@@ -195,53 +193,37 @@ export function FormulaInput({
         el.focus();
         const at = Math.min(savedBrowserCaretRef.current, el.value.length);
         el.setSelectionRange(at, at);
+        selectionRef.current = { start: at, end: at };
+        selectionDirRef.current = 'none';
+        caretRef.current = at;
         setCaret(at);
+        onSelectionChange?.({ start: at, end: at, draft: draftRef.current });
       });
     }
     prevBrowserOpenRef.current = isOpen;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [browserOpen]);
 
-  const syncCaret = () => {
-    const el = inputRef.current;
-    if (el) setCaret(el.selectionStart ?? el.value.length);
-  };
+  useEffect(() => {
+    const live = !readOnly && focused ? draft : null;
+    if (lastEditingDraftRef.current === live) return;
+    lastEditingDraftRef.current = live;
+    onEditingDraftChangeRef.current?.(live);
+  }, [draft, focused, readOnly]);
 
-  const resetDraft = useCallback(() => {
-    const next = stripFormulaEntryPrefix(value);
-    setDraft(next);
-    setCaret(next.length);
-    lastCommittedDraftRef.current = null;
-    setDismissedDraft(null);
-    onDraftChange?.(next);
-    requestAnimationFrame(() => {
-      const el = inputRef.current;
-      // Only restore the caret while this input still owns focus: a cancel
-      // that blurs synchronously must not race a later focus/fill (iPadOS)
-      // and collapse its selection to the end.
-      if (!el || el.ownerDocument.activeElement !== el) return;
-      el.setSelectionRange(next.length, next.length);
-    });
-  }, [onDraftChange, value]);
-
-  const commitDraft = useCallback((movement: 'stay' | 'tab' | 'shift-tab' = 'stay') => {
-    if (cancelRef.current) return;
-    const expression = stripFormulaEntryPrefix(draftRef.current);
-    const changed = expression !== value;
-    lastCommittedDraftRef.current = draftRef.current;
-    if (changed) {
-      setDraft(expression);
-      onDraftChange?.(expression);
-    }
-    onCommit(expression, { changed, movement });
-  }, [onCommit, onDraftChange, value]);
+  useEffect(() => () => {
+    if (lastEditingDraftRef.current === null) return;
+    lastEditingDraftRef.current = null;
+    onEditingDraftChangeRef.current?.(null);
+  }, []);
 
   const openBrowser = useCallback(() => {
     if (readOnly || !onOpenBrowser) return;
-    savedBrowserCaretRef.current = caret;
+    savedBrowserCaretRef.current = caretRef.current;
     browserOpenRef.current = true;
     restoreBrowserFocusRef.current = true;
     onOpenBrowser();
-  }, [caret, onOpenBrowser, readOnly]);
+  }, [onOpenBrowser, readOnly]);
 
   const applyInsert = useCallback((insert: string, range?: { start: number; end: number } | null): string => {
     if (readOnly) return draftRef.current;
@@ -253,21 +235,25 @@ export function FormulaInput({
     const result = insertFormulaText(currentDraft, pos, insert, range ?? null);
     draftRef.current = result.next;
     caretRef.current = result.caret;
+    selectionRef.current = { start: result.caret, end: result.caret };
+    selectionDirRef.current = 'none';
     savedBrowserCaretRef.current = result.caret;
     setDraft(result.next);
     setCaret(result.caret);
     setDismissedDraft(null);
     lastCommittedDraftRef.current = null;
     onDraftChange?.(result.next);
+    onSelectionChange?.({ start: result.caret, end: result.caret, draft: result.next });
     requestAnimationFrame(() => {
       const input = inputRef.current;
       if (!input) return;
       input.focus();
       const at = Math.min(result.caret, input.value.length);
       input.setSelectionRange(at, at);
+      emitSelection({ start: at, end: at }, result.next);
     });
     return result.next;
-  }, [onDraftChange, readOnly]);
+  }, [emitSelection, onDraftChange, onSelectionChange, readOnly]);
 
   useImperativeHandle(ref, () => ({
     insert(text, range) {
@@ -284,7 +270,23 @@ export function FormulaInput({
     },
     getDraft: () => draftRef.current,
     getCaret: () => caretRef.current,
-  }), [applyInsert]);
+    getSelection: () => ({ ...selectionRef.current }),
+    setDraft(next, selection, direction) {
+      applyDraft(next, selection, direction ?? 'none');
+    },
+    focusAt(position, end, direction) {
+      focusAt(position, end, direction ?? 'none');
+    },
+    dismissSuggestions() {
+      setDismissedDraft(draftRef.current);
+    },
+    moveHighlight(dir) {
+      menuRef.current?.moveHighlight(dir);
+    },
+    activateHighlighted() {
+      return menuRef.current?.activateHighlighted() ?? false;
+    },
+  }), [applyDraft, applyInsert, focusAt]);
 
   const applySuggestion = (suggestion: FormulaSuggestion) => {
     if (readOnly) return;
@@ -297,40 +299,100 @@ export function FormulaInput({
   const suggestionResult = canSuggest && suggestions
     ? suggestions({ draft, caret, fragment, empty: draft.length === 0 })
     : null;
-  const searchItems = useMemo(
+  const searchItems = useMemo<SearchMenuItem[]>(
     () => (suggestionResult?.items ?? []).map(toSearchItem),
     [suggestionResult],
   );
   const searchGroups = useMemo<SearchMenuGroup[]>(
-    () => (suggestionResult?.groups ?? []).map(group => ({ key: group.key, label: group.label })),
+    () => (suggestionResult?.groups ?? []).map(group => ({
+      key: group.key,
+      label: group.label,
+      ...(group.count !== undefined ? { count: group.count } : {}),
+    })),
     [suggestionResult],
   );
   const suggestionsOpen = !!suggestionResult && searchItems.length > 0;
   const suggestionQuery = suggestionResult?.query ?? '';
-  const menuKey = `${suggestionQuery}:${searchItems.map(item => item.id).join('|')}`;
+  const menuKey = `${suggestionResult?.key ?? ''}:${suggestionQuery}:${searchItems.map(item => item.id).join('|')}`;
 
   const previewData = !readOnly && (focused || browserOpen) && preview ? preview(draft) : null;
   const previewError = previewData?.error;
 
   const decorationSegments = useMemo(() => {
     if (!decorate || readOnly || previewError || !draft) return [];
+    if (clearDecorationsOnBlur && !focused && !browserOpen) return [];
     return formulaDecorationSegments(draft, decorate(draft), { valid: true });
-  }, [decorate, draft, previewError, readOnly]);
+  }, [browserOpen, clearDecorationsOnBlur, decorate, draft, focused, previewError, readOnly]);
   const hasReferenceOverlay = decorationSegments.some(segment => segment.kind === 'reference');
 
-  const handleChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+  const errorIsResult = !!previewData?.error && previewData.error === previewData.result;
+  const showPreviewRow = !!previewData && (showPreview || !!previewData.error);
+  const popoverOpen = previewPlacement === 'popover' && showPreviewRow && !suggestionsOpen && !browserOpen;
+  const previewDescribesError = !!previewError
+    && (previewPlacement === 'below' ? showPreviewRow : popoverOpen);
+
+  const syncMirrorScroll = useCallback(() => {
+    const el = inputRef.current;
+    const layer = mirrorInnerRef.current;
+    const box = mirrorBoxRef.current;
+    if (!el || !layer || !box) return;
+    const scrollLeft = el.scrollLeft || 0;
+    const scrollTop = el.scrollTop || 0;
+    layer.style.transform = `translate(${-scrollLeft}px, ${-scrollTop}px)`;
+    if (el instanceof HTMLTextAreaElement) {
+      const style = getComputedStyle(box);
+      const padX = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
+      const width = Math.max(0, el.clientWidth - padX);
+      if (width > 0) layer.style.width = `${width}px`;
+    }
+  }, []);
+
+  const wrapField = useFormulaWrapField({
+    wrap,
+    maxLines,
+    draft,
+    inputRef,
+    fieldBoxRef,
+    focusedRef,
+    selectionRef,
+    selectionDirRef,
+    inputClassName,
+    bare,
+    hasBrowserButton: !!onOpenBrowser,
+    syncMirrorScroll,
+  });
+  const useTextarea = wrapField.useTextarea;
+
+  // Mirror layer follows the controlled draft, wrapping width, scroll offsets
+  // and caret-driven scrolling (one frame later, after the browser scrolls).
+  useLayoutEffect(() => {
+    if (!hasReferenceOverlay) return;
+    syncMirrorScroll();
+    const frame = requestAnimationFrame(syncMirrorScroll);
+    return () => cancelAnimationFrame(frame);
+  }, [hasReferenceOverlay, draft, useTextarea, wrap, focused, syncMirrorScroll]);
+
+  const handleChange = (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     if (readOnly) return;
-    const rawInput = event.target.value;
-    let selection = event.target.selectionStart ?? rawInput.length;
+    const target = event.target;
+    const rawInput = wrap ? target.value.replace(/[\r\n]+/g, ' ') : target.value;
+    const rawStart = Math.min(target.selectionStart ?? rawInput.length, rawInput.length);
+    const rawEnd = Math.min(target.selectionEnd ?? rawStart, rawInput.length);
+    let selection = rawStart;
     setDismissedDraft(null);
     lastCommittedDraftRef.current = null;
     // A typed leading `=` starts a fresh expression and is never stored.
     if (rawInput.startsWith('=')) {
       const expression = rawInput.slice(1);
       const nextCaret = Math.max(0, Math.min(expression.length, selection - 1));
+      draftRef.current = expression;
+      caretRef.current = nextCaret;
+      selectionRef.current = { start: nextCaret, end: nextCaret };
+      selectionDirRef.current = 'none';
       setDraft(expression);
       setCaret(nextCaret);
       onDraftChange?.(expression);
+      onSelectionChange?.({ start: nextCaret, end: nextCaret, draft: expression });
       onEntryTrigger?.();
       requestAnimationFrame(() => {
         const el = inputRef.current;
@@ -341,17 +403,42 @@ export function FormulaInput({
       return;
     }
     selection = Math.max(0, Math.min(rawInput.length, selection));
+    const selectionEnd = Math.max(selection, Math.min(rawInput.length, rawEnd));
+    draftRef.current = rawInput;
+    caretRef.current = selection;
+    selectionRef.current = { start: selection, end: selectionEnd };
+    selectionDirRef.current = normalizeDirection(target.selectionDirection);
     setDraft(rawInput);
     setCaret(selection);
     onDraftChange?.(rawInput);
+    onSelectionChange?.({ start: selection, end: selectionEnd, draft: rawInput });
   };
 
-  const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     if (readOnly) {
       if (event.key === 'Escape' && containEscape) event.stopPropagation();
       return;
     }
-    if (isImeConfirm(event.nativeEvent) || composing) return;
+    if (isImeConfirm(event.nativeEvent) || composing || composingRef.current) return;
+
+    if (onKeyDown) {
+      const liveSelection = readSelectionFrom(event.currentTarget);
+      const context: FormulaKeyContext = {
+        draft: draftRef.current,
+        selection: liveSelection,
+        suggestionsOpen,
+        setDraft: (next, selection, direction) => {
+          applyDraft(next, selection, direction ?? 'none');
+        },
+        focusAt: (position, end, direction) => {
+          focusAt(position, end, direction ?? 'none');
+        },
+        dismissSuggestions: () => {
+          setDismissedDraft(draftRef.current);
+        },
+      };
+      if (onKeyDown(event, context) === true) return;
+    }
 
     if (event.key === 'F1' && onOpenBrowser) {
       event.preventDefault();
@@ -367,7 +454,7 @@ export function FormulaInput({
         menuRef.current?.moveHighlight(event.key === 'ArrowDown' ? 1 : -1);
         return;
       }
-      if (((event.key === 'Enter') || event.key === 'Tab') && !event.shiftKey) {
+      if ((event.key === 'Enter' || event.key === 'Tab') && !event.shiftKey) {
         if (menuRef.current?.activateHighlighted()) {
           event.preventDefault();
           event.stopPropagation();
@@ -383,6 +470,11 @@ export function FormulaInput({
     }
 
     if (event.key === 'Enter') {
+      if (wrap && event.shiftKey) {
+        // A wrapping editor is still one expression: Shift+Enter adds no newline.
+        event.preventDefault();
+        return;
+      }
       event.preventDefault();
       event.stopPropagation();
       if (previewError && blockCommitOnError) return;
@@ -420,8 +512,12 @@ export function FormulaInput({
   };
 
   const handleBlur = () => {
+    // Swapping input ↔ textarea detaches the old node; its blur is not a real
+    // close (the swap hook restores focus on the new node).
+    if (wrapField.isSwapping()) return;
     const browserHoldsFocus = browserOpenRef.current || browserOpen === true;
     if (browserHoldsFocus) return;
+    focusedRef.current = false;
     setFocused(false);
     setDismissedDraft(null);
     if (readOnly) {
@@ -431,6 +527,10 @@ export function FormulaInput({
     if (cancelRef.current) {
       cancelRef.current = false;
       const next = stripFormulaEntryPrefix(value);
+      draftRef.current = next;
+      caretRef.current = next.length;
+      selectionRef.current = { start: next.length, end: next.length };
+      selectionDirRef.current = 'none';
       setDraft(next);
       setCaret(next.length);
       return;
@@ -445,17 +545,48 @@ export function FormulaInput({
     commitDraft(movement);
   };
 
-  const inputStyle: React.CSSProperties = {
-    ...(hasReferenceOverlay ? { color: 'transparent', caretColor: 'var(--ui-input-text)' } : {}),
-    ...(onOpenBrowser ? { paddingRight: `${icon.box + 8}px` } : {}),
+  const fieldChrome = bare
+    ? 'w-full min-w-0 border-0 bg-transparent p-0 font-sans text-xs leading-4 text-[color:var(--ui-input-text)] shadow-none outline-none'
+    : inputCls('md');
+  const paddingStyle: React.CSSProperties = onOpenBrowser ? { paddingRight: `${icon.box + 8}px` } : {};
+  const overlayTextStyle: React.CSSProperties = hasReferenceOverlay
+    ? {
+      color: 'transparent',
+      caretColor: inputStyle?.caretColor ?? inputStyle?.color ?? 'var(--ui-input-text)',
+    }
+    : {};
+  const fieldInlineStyle: React.CSSProperties = {
+    ...inputStyle,
+    ...paddingStyle,
+    ...overlayTextStyle,
+    ...(useTextarea ? { resize: 'none', overflowWrap: 'anywhere', wordBreak: 'break-word' } : {}),
   };
-
-  const errorIsResult = !!previewData?.error && previewData.error === previewData.result;
-  const showPreviewRow = !!previewData && (showPreview || !!previewData.error);
+  const mirrorBoxStyle: React.CSSProperties = {
+    ...inputStyle,
+    ...paddingStyle,
+    background: 'transparent',
+    borderColor: 'transparent',
+    boxShadow: 'none',
+    outline: 'none',
+  };
+  const mirrorInnerStyle: React.CSSProperties = useTextarea
+    ? { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', wordBreak: 'break-word' }
+    : { whiteSpace: 'pre', width: 'max-content' };
+  const mirror = hasReferenceOverlay
+    ? {
+      segments: decorationSegments,
+      boxRef: mirrorBoxRef,
+      innerRef: mirrorInnerRef,
+      boxClassName: `${fieldChrome} ${inputClassName} pointer-events-none absolute inset-0 z-0 select-none overflow-hidden whitespace-pre border-transparent bg-transparent ${useTextarea ? 'whitespace-pre-wrap' : ''}`,
+      boxStyle: mirrorBoxStyle,
+      innerStyle: mirrorInnerStyle,
+    }
+    : null;
 
   return (
     <div
       data-formula-input-root
+      data-formula-field
       {...(testId ? { 'data-testid': testId } : {})}
       className={`relative inline-flex flex-col gap-1 ${className}`}
       onMouseDown={event => {
@@ -464,155 +595,82 @@ export function FormulaInput({
         if (event.target !== inputRef.current) event.preventDefault();
       }}
     >
-      <div ref={anchorRef} className="relative inline-flex w-full items-center">
-        {hasReferenceOverlay && (
-          <div
-            aria-hidden="true"
-            data-formula-decorations
-            className={`${inputCls('md')} pointer-events-none absolute inset-0 select-none whitespace-pre overflow-hidden border-transparent bg-transparent`}
-            style={{ paddingRight: onOpenBrowser ? `${icon.box + 8}px` : undefined }}
-          >
-            {decorationSegments.map(segment => (
-              segment.kind === 'reference' && segment.decoration ? (
-                <span
-                  key={`${segment.start}:${segment.end}`}
-                  data-formula-reference={segment.decoration.id ?? ''}
-                  className={segment.decoration.className}
-                  title={segment.decoration.title}
-                  style={{
-                    ...(segment.decoration.color ? { color: segment.decoration.color } : {}),
-                    ...(segment.decoration.backgroundColor ? { backgroundColor: segment.decoration.backgroundColor } : {}),
-                    borderRadius: 2,
-                    boxDecorationBreak: 'clone',
-                    WebkitBoxDecorationBreak: 'clone',
-                  }}
-                >
-                  {segment.text}
-                </span>
-              ) : (
-                <span key={`${segment.start}:${segment.end}`}>{segment.text}</span>
-              )
-            ))}
-          </div>
-        )}
-        <input
-          ref={inputRef}
-          type="text"
-          role="combobox"
-          aria-label={ariaLabel}
-          aria-expanded={suggestionsOpen}
-          aria-autocomplete="list"
-          aria-invalid={previewError ? true : undefined}
-          aria-describedby={previewError ? errorId : undefined}
-          value={draft}
-          readOnly={readOnly}
-          placeholder={placeholder}
-          spellCheck={false}
-          autoComplete="off"
-          className={`${inputCls('md')} relative w-full ${inputClassName}`}
-          style={inputStyle}
-          onChange={handleChange}
-          onKeyDown={handleKeyDown}
-          onKeyUp={syncCaret}
-          onClick={syncCaret}
-          onSelect={syncCaret}
-          onCompositionStart={() => { setComposing(true); setDismissedDraft(null); }}
-          onCompositionEnd={() => { setComposing(false); syncCaret(); }}
-          onFocus={() => {
+      <FormulaFieldCore
+        anchorRef={anchorRef}
+        fieldBoxRef={fieldBoxRef}
+        leading={leading}
+        useTextarea={useTextarea}
+        bare={bare}
+        fieldChrome={fieldChrome}
+        inputClassName={inputClassName}
+        fieldInlineStyle={fieldInlineStyle}
+        mirror={mirror}
+        input={{
+          value: draft,
+          readOnly,
+          ariaLabel,
+          placeholder,
+          suggestionsOpen,
+          previewError,
+          previewDescribesError,
+          errorId,
+          onChange: handleChange,
+          onKeyDown: handleKeyDown,
+          onKeyUp: syncCaret,
+          onClick: syncCaret,
+          onSelect: syncCaret,
+          onScroll: syncMirrorScroll,
+          onCompositionStart: () => { composingRef.current = true; setComposing(true); setDismissedDraft(null); },
+          onCompositionEnd: () => { composingRef.current = false; setComposing(false); syncCaret(); },
+          onFocus: () => {
             if (readOnly) return;
+            focusedRef.current = true;
             setFocused(true);
             setDismissedDraft(null);
             lastCommittedDraftRef.current = null;
             cancelRef.current = false;
             if (browserOpen !== true) browserOpenRef.current = false;
             syncCaret();
-          }}
-          onBlur={handleBlur}
-        />
-        {onOpenBrowser && (
-          <button
-            type="button"
-            disabled={readOnly}
-            aria-label="Formula browser"
-            title="Formula browser (F1)"
-            aria-keyshortcuts="F1"
-            data-formula-book
-            onMouseDown={event => {
-              if (readOnly) return;
-              event.preventDefault();
-              event.stopPropagation();
-            }}
-            onClick={event => {
-              if (readOnly) return;
-              event.preventDefault();
-              event.stopPropagation();
-              openBrowser();
-            }}
-            className="absolute right-1.5 z-10 inline-flex items-center justify-center rounded text-[color:var(--ui-text-faint)] hover:text-[color:var(--ui-text-strong)] hover:bg-[var(--ui-item-hover-bg)] disabled:opacity-40 disabled:pointer-events-none"
-            style={{ width: icon.box, height: icon.box }}
-          >
-            <BookOpen size={icon.icon} strokeWidth={2} aria-hidden="true" />
-          </button>
-        )}
-      </div>
+          },
+          onBlur: handleBlur,
+        }}
+        setInputNode={setInputNode}
+        icon={icon}
+        showBookButton={!!onOpenBrowser}
+        readOnly={readOnly}
+        onBookClick={openBrowser}
+      />
 
-      {showPreviewRow && previewData && (
-        <div
-          data-formula-preview
-          data-formula-error={previewError ? 'true' : 'false'}
-          className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 px-0.5 text-xs leading-snug"
-        >
-          {previewData.equation && (
-            <span className="tabular-nums text-[color:var(--ui-text-muted)]" data-formula-equation>
-              {previewData.equation.left} {previewData.equation.right} → {previewData.equation.result}
-            </span>
-          )}
-          <span
-            data-formula-result
-            {...(errorIsResult ? { id: errorId, role: 'alert' } : {})}
-            className={previewError ? 'font-semibold text-red-600 dark:text-red-400' : 'font-semibold text-[color:var(--ui-text-strong)]'}
-          >
-            {previewData.result}
-          </span>
-          {previewData.error && !errorIsResult && (
-            <span id={errorId} role="alert" className="text-red-600 dark:text-red-400">
-              {previewData.error}
-            </span>
-          )}
-          {previewData.detail && (
-            <span data-formula-detail className="break-words text-[color:var(--ui-text-muted)]">
-              {previewData.detail}
-            </span>
-          )}
-        </div>
+      {previewPlacement === 'below' && showPreviewRow && previewData && (
+        <FormulaPreviewContent
+          preview={previewData}
+          errorId={errorId}
+          errorIsResult={errorIsResult}
+          placement="below"
+        />
       )}
 
+      <FormulaPreviewPopover
+        open={popoverOpen}
+        anchorRef={anchorRef}
+        preview={previewData}
+        errorId={errorId}
+        errorIsResult={errorIsResult}
+      />
+
       {suggestionsOpen && suggestionResult && (
-        <SearchMenu
-          key={menuKey}
-          ref={menuRef}
-          mode="inline"
-          hideTrigger
-          open
+        <FormulaSuggestionMenu
+          menuKey={menuKey}
+          menuRef={menuRef}
           anchorRef={anchorRef}
-          placeholder="Formula suggestions"
-          items={searchItems}
-          groups={searchGroups}
-          browseAll={suggestionResult.browseAll ?? searchGroups.length === 0}
-          browseExpanded={suggestionResult.browseExpanded ?? (searchGroups.length > 0 && !suggestionResult.query)}
-          expandableGroups={suggestionResult.expandableGroups ?? false}
-          groupExpandMode="single"
-          highlightOnOpen={suggestionResult.highlightOnOpen ?? suggestionQuery.trim().length > 0}
-          query={suggestionQuery}
+          suggestionResult={suggestionResult}
+          searchItems={searchItems}
+          searchGroups={searchGroups}
           panelWidth={panelWidth}
-          maxMenuHeight={280}
-          onOpenChange={nextOpen => {
-            if (!nextOpen) setDismissedDraft(draft);
-          }}
-          onSelect={item => {
-            const match = suggestionResult.items.find(candidate => candidate.id === item.id);
-            if (match) applySuggestion(match);
-          }}
+          menuMaxHeight={menuMaxHeight}
+          renderSuggestion={renderSuggestion}
+          onSelectSuggestion={applySuggestion}
+          onDismiss={() => setDismissedDraft(draft)}
         />
       )}
     </div>
