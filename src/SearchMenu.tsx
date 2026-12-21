@@ -1248,7 +1248,8 @@ export function SearchMenu({
     if (isOpenControlled) {
       const typed = query.trim().toLowerCase();
       const exact = !!typed && items.some(item =>
-        item.id.toLowerCase() === typed || item.label.toLowerCase() === typed);
+        item.tone !== 'create'
+        && (item.id.toLowerCase() === typed || item.label.toLowerCase() === typed));
       if (exact) {
         setHighlighted(-1);
         return;
