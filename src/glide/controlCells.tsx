@@ -359,22 +359,23 @@ function toneHoverBg(tone: KitGlyphTone | undefined, theme: Theme, dark: boolean
  * the "stuck red rectangle border". */
 const FILL_INSET = 1;
 
-/** Fill the target rectangle, stopping at the cell's own 1px border line. */
-function paintFill(ctx: CanvasRenderingContext2D, rect: Rect, color: string, alpha = 1): void {
-  const width = rect.width - FILL_INSET * 2;
-  const height = rect.height - FILL_INSET * 2;
+/** Fill the target rectangle. Full-lane controls paint the whole cell; inset
+ *  controls stop at the cell's own 1px border line. */
+function paintFill(ctx: CanvasRenderingContext2D, rect: Rect, color: string, alpha = 1, inset = FILL_INSET): void {
+  const width = rect.width - inset * 2;
+  const height = rect.height - inset * 2;
   if (width <= 0 || height <= 0) return;
   ctx.save();
   ctx.globalAlpha = alpha;
   ctx.fillStyle = color;
-  ctx.fillRect(rect.x + FILL_INSET, rect.y + FILL_INSET, width, height);
+  ctx.fillRect(rect.x + inset, rect.y + inset, width, height);
   ctx.restore();
 }
 
 /** A short neutral flash over the pressed rectangle. */
-function paintPress(ctx: CanvasRenderingContext2D, rect: Rect, dark: boolean, amount: number): void {
+function paintPress(ctx: CanvasRenderingContext2D, rect: Rect, dark: boolean, amount: number, inset = FILL_INSET): void {
   if (amount <= 0) return;
-  paintFill(ctx, rect, dark ? '#ffffff' : '#000000', (dark ? 0.16 : 0.10) * amount);
+  paintFill(ctx, rect, dark ? '#ffffff' : '#000000', (dark ? 0.16 : 0.10) * amount, inset);
 }
 
 function glyphColor(tone: KitGlyphTone | undefined, theme: Theme, dark: boolean, hovered: boolean): string {
@@ -482,9 +483,10 @@ const kitGlyphRenderer: CustomRenderer<KitGlyphCell> = {
     // (when enabled) or the short press flash lights them.
     const lit = (inLane && hoverActive) || (args.highlighted && hoverActive);
     const flash = pressAmount(args.row, data.label, args.frameTime, args.requestAnimationFrame);
+    const fillInset = laneSpec === 'full' ? 0 : FILL_INSET;
 
-    if (lit) paintFill(ctx, lane, data.hoverBg ?? toneHoverBg(data.tone, theme, dark));
-    paintPress(ctx, lane, dark, flash);
+    if (lit) paintFill(ctx, lane, data.hoverBg ?? toneHoverBg(data.tone, theme, dark), 1, fillInset);
+    paintPress(ctx, lane, dark, flash, fillInset);
 
     const iconSize = Math.max(12, Math.min(16, rect.height - 12));
     drawIcon(
@@ -673,6 +675,7 @@ const kitGlyphGroupRenderer: CustomRenderer<KitGlyphGroupCell> = {
     const lane = controlRect(rect, laneSpec);
     const count = Math.max(1, data.buttons.length);
     const hoverActive = (theme as { glideHoverMode?: string }).glideHoverMode !== 'none';
+    const fillInset = laneSpec === 'full' ? 0 : FILL_INSET;
     // `hoverX` is CELL-LOCAL; the lane is canvas-absolute. Compare in cell space.
     const hovered = segmentIndex(laneStart(rect.width, laneSpec), lane.width, count, hoverX);
 
@@ -680,8 +683,8 @@ const kitGlyphGroupRenderer: CustomRenderer<KitGlyphGroupCell> = {
       const segment = segmentRect(lane, count, index);
       const flash = pressAmount(args.row, button.label, args.frameTime, args.requestAnimationFrame);
       const lit = hoverActive && (index === hovered || (args.highlighted && index === 0));
-      if (lit) paintFill(ctx, segment, button.hoverBg ?? toneHoverBg(button.tone, theme, dark));
-      paintPress(ctx, segment, dark, flash);
+      if (lit) paintFill(ctx, segment, button.hoverBg ?? toneHoverBg(button.tone, theme, dark), 1, fillInset);
+      paintPress(ctx, segment, dark, flash, fillInset);
       const iconSize = Math.max(10, Math.min(16, Math.min(segment.width - 8, rect.height - 12)));
       if (iconSize <= 0) return;
       drawIcon(
