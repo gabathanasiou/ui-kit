@@ -187,7 +187,10 @@ export function FormulaInput({
   useEffect(() => {
     const isOpen = browserOpen === true;
     browserOpenRef.current = isOpen;
-    if (prevBrowserOpenRef.current && !isOpen) setDismissedDraft(null);
+    if (prevBrowserOpenRef.current && !isOpen) {
+      setDismissedDraft(null);
+      setFocused(true);
+    }
     if (prevBrowserOpenRef.current && !isOpen && restoreBrowserFocusRef.current) {
       restoreBrowserFocusRef.current = false;
       requestAnimationFrame(() => {
