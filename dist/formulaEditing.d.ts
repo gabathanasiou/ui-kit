@@ -68,6 +68,10 @@ export interface FormulaDecorationSegment {
 export declare function formulaDecorationSegments(draft: string, decorations: readonly FormulaReferenceDecoration[] | null | undefined, options?: {
     valid?: boolean;
 }): FormulaDecorationSegment[];
+/** Tone shared by book result/summary lines and suggestion details. */
+export type FormulaTone = 'normal' | 'warning' | 'error';
+/** Primary action a rich (book) browser row supports. */
+export type FormulaBrowserEntryAction = 'insert' | 'reference-line' | 'copy' | 'none';
 export interface FormulaCatalogEntry {
     /** Stable entry id (host-defined). */
     key: string;
@@ -82,6 +86,18 @@ export interface FormulaCatalogEntry {
     /** Optional group label/order key (defaults to `kind`). */
     category?: string;
     disabled?: boolean;
+    /** Short right-aligned summary shown in the book result row. */
+    summary?: string;
+    summaryTone?: FormulaTone;
+    /** Evaluated result / status line shown in the book details pane. */
+    result?: {
+        text: string;
+        tone: FormulaTone;
+    };
+    /** Primary action in the book browser (default `insert`). */
+    action?: FormulaBrowserEntryAction;
+    /** Text copied by the `copy` action (defaults to `insert ?? key`). */
+    copyText?: string;
 }
 export interface FormulaCatalogGroup {
     key: string;
@@ -91,6 +107,15 @@ export interface FormulaCatalogGroup {
 export declare function formulaCatalogCategory(entry: FormulaCatalogEntry): string;
 /** Free-text search: whitespace/comma separated terms AND-match the entry. */
 export declare function searchFormulaCatalog(entries: readonly FormulaCatalogEntry[], query: string): FormulaCatalogEntry[];
+/**
+ * Resolve the primary action a rich (book) browser shows for an entry.
+ * `showInsert: false` swaps every insert/reference entry to `copy` (the
+ * reference-only host face); `reference-line` requires a host handler.
+ */
+export declare function resolveFormulaBrowserAction(entry: FormulaCatalogEntry, options?: {
+    showInsert?: boolean;
+    canReferenceLine?: boolean;
+}): FormulaBrowserEntryAction;
 /** Group entries by category preserving registry order unless `order` is given. */
 export declare function formulaCatalogGroups(entries: readonly FormulaCatalogEntry[], options?: {
     /** Preferred category order; unlisted categories follow in first-seen order. */
@@ -113,12 +138,16 @@ export interface FormulaSuggestion {
     };
     disabled?: boolean;
     keywords?: string;
-    /** Host-defined extra payload? not needed in the generic contract. */
+    /** Host-defined extra payload (passed back to onSuggestionApplied). */
+    payload?: unknown;
+    /** Host-defined kind tag (e.g. line action / property / entry). */
     kind?: string;
 }
 export interface FormulaSuggestionGroup {
     key: string;
     label: string;
+    /** Optional record count shown on the category row. */
+    count?: number;
 }
 export interface FormulaSuggestionContext {
     draft: string;
@@ -135,7 +164,16 @@ export interface FormulaSuggestionResult {
     browseAll?: boolean;
     browseExpanded?: boolean;
     expandableGroups?: boolean;
+    groupExpandMode?: 'multiple' | 'single';
     highlightOnOpen?: boolean;
+    /** Mark/scroll a row as the current value (host-selected row). */
+    selectedId?: string;
+    /** Optional stable menu identity (host context key, e.g. property picker). */
+    key?: string;
+    /** SearchMenu panel width override. */
+    panelWidth?: number | string;
+    /** SearchMenu max height override. */
+    maxMenuHeight?: number;
 }
 export type FormulaSuggestionProvider = (context: FormulaSuggestionContext) => FormulaSuggestionResult | null;
 export interface CatalogSuggestionOptions {
