@@ -1248,7 +1248,10 @@ export function SearchMenu({
     if (isOpenControlled) {
       const typed = query.trim().toLowerCase();
       const exact = !!typed && items.some(item =>
-        item.tone !== 'create'
+        // Multi pickers ignore the synthetic create row so a typed prefix
+        // lights the first real record; single free-text fields keep the
+        // create row as the exact "commit what I typed" match.
+        (item.tone !== 'create' || !multipleActive)
         && (item.id.toLowerCase() === typed || item.label.toLowerCase() === typed));
       if (exact) {
         setHighlighted(-1);
