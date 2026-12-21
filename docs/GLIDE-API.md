@@ -11,7 +11,9 @@ The kit's shared editing/data primitives live in **`docs/GLIDE-EDITING.md`**
 (`editTransactions.ts`), headless selection statistics + optional
 `SelectionStatsBar` (`selectionStats.ts`, `SelectionStatsBar.tsx`),
 formula input/browser/reference decorations (`formulaEditing.ts`,
-`FormulaInput.tsx`, `FormulaBrowser.tsx`), ghost values (`ghostValues.ts`,
+`FormulaInput.tsx`, `FormulaBrowser.tsx` — inline row or anchored preview
+popover, wrap/auto-grow inline-grid core, host keyboard/selection hooks, and
+the simple or three-pane book browser), ghost values (`ghostValues.ts`,
 `GhostValueText.tsx`) and typed date/clock/duration adapters + typed-math
 preview/plans (`dateTimeEntry.ts`). All are root `@gabriel/ui-kit` exports;
 `GlideSheet` stays the grid wrapper documented below.

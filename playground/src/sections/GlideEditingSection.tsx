@@ -1,9 +1,9 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { DemoCard } from '../shell/chrome';
 import {
-  FormulaInput, FormulaBrowserDialog, createCatalogSuggestionProvider,
-  type FormulaCatalogEntry, type FormulaInputHandle, type FormulaPreview,
-} from '../../../src/index';
+  FormulaInputDemo, FormulaPopoverDemo, FormulaWrapDemo, FormulaHookDemo, FormulaBookDemo,
+  FormulaSuggestionsDemo,
+} from '../formulaDemo';
 import {
   GhostValueText, ghostValue, ghostValueFromLayer, type GhostValue,
 } from '../../../src/index';
@@ -15,190 +15,6 @@ import {
   type SelectionStatResult, type SelectionStatView,
 } from '../../../src/index';
 import { InertNavigationDemo, StickyRowsDemo } from '../glideInertDemo';
-
-// ---------------------------------------------------------------------------
-// FormulaInput + FormulaBrowser fixture (RM-469)
-// ---------------------------------------------------------------------------
-
-const FORMULA_CATALOG: FormulaCatalogEntry[] = [
-  { key: 'SHOOT_DAYS', kind: 'global', label: 'Shoot days', detail: 'Production days in the schedule', example: 'SHOOT_DAYS * 2', keywords: 'days schedule', category: 'globals' },
-  { key: 'PREP_WEEKS', kind: 'global', label: 'Prep weeks', detail: 'Prep days ÷ 5', example: 'PREP_WEEKS + 1', category: 'globals' },
-  { key: 'ROUND', kind: 'function', label: 'ROUND', insert: 'ROUND(', detail: 'Round to a number of decimals', example: 'ROUND(Qty * 1.125, 2)', category: 'functions' },
-  { key: 'MAX', kind: 'function', label: 'MAX', insert: 'MAX(', detail: 'Largest argument', example: 'MAX(Qty, 10)', category: 'functions' },
-];
-
-const FORMULA_SUGGESTIONS = createCatalogSuggestionProvider(FORMULA_CATALOG, {
-  groupOrder: ['functions', 'globals'],
-  groupLabels: { functions: 'Functions', globals: 'Schedule values' },
-});
-
-const FORMULA_SYMBOLS: Record<string, number> = { SHOOT_DAYS: 8, PREP_WEEKS: 2 };
-
-function evaluateSimpleFormula(text: string): FormulaPreview {
-  const expr = text.trim();
-  if (!expr) return { result: '' };
-  const tokens: Array<string | number> = [];
-  let pos = 0;
-  while (pos < expr.length) {
-    const ch = expr[pos];
-    if (/\s/.test(ch)) { pos++; continue; }
-    if (/[0-9.]/.test(ch)) {
-      const match = /^\d+(?:\.\d+)?/.exec(expr.slice(pos));
-      if (!match) return { result: '#VALUE!', error: 'Invalid number' };
-      tokens.push(Number(match[0]));
-      pos += match[0].length;
-      continue;
-    }
-    if (/[A-Za-z_]/.test(ch)) {
-      const match = /^[A-Za-z_][A-Za-z0-9_]*/.exec(expr.slice(pos));
-      if (!match) return { result: '#VALUE!', error: 'Invalid name' };
-      tokens.push(match[0]);
-      pos += match[0].length;
-      continue;
-    }
-    if ('+-*/(),'.includes(ch)) { tokens.push(ch); pos++; continue; }
-    return { result: '#VALUE!', error: `Unexpected character “${ch}”` };
-  }
-  let index = 0;
-  const peek = () => tokens[index];
-  const used = new Set<string>();
-  const fail = (code: string, message: string): never => { throw new Error(`${code}\u0000${message}`); };
-  const parseExpression = (): number => {
-    let value = parseTerm();
-    while (peek() === '+' || peek() === '-') {
-      const op = tokens[index++] as string;
-      const rhs = parseTerm();
-      value = op === '+' ? value + rhs : value - rhs;
-    }
-    return value;
-  };
-  const parseTerm = (): number => {
-    let value = parseFactor();
-    while (peek() === '*' || peek() === '/') {
-      const op = tokens[index++] as string;
-      const rhs = parseFactor();
-      if (op === '/') {
-        if (rhs === 0) fail('#DIV/0!', 'Cannot divide by zero');
-        value = value / rhs;
-      } else value = value * rhs;
-    }
-    return value;
-  };
-  const parseFactor = (): number => {
-    const token = tokens[index++];
-    if (typeof token === 'number') return token;
-    if (token === '(') {
-      const value = parseExpression();
-      if (tokens[index++] !== ')') fail('incomplete', 'Incomplete expression');
-      return value;
-    }
-    if (token === '-') return -parseFactor();
-    if (typeof token === 'string' && /^[A-Za-z_]/.test(token)) {
-      if (peek() === '(') {
-        index++;
-        const args: number[] = [];
-        if (peek() !== ')') {
-          args.push(parseExpression());
-          while (peek() === ',') { index++; args.push(parseExpression()); }
-        }
-        if (tokens[index++] !== ')') fail('incomplete', 'Incomplete expression');
-        if (token === 'ROUND') { const digits = args[1] ?? 0; const f = 10 ** Math.trunc(digits); return Math.round(args[0] * f) / f; }
-        if (token === 'MAX') return Math.max(...args);
-        return fail('#REF!', `Unknown function ${token}`);
-      }
-      if (token in FORMULA_SYMBOLS) {
-        used.add(token);
-        return FORMULA_SYMBOLS[token];
-      }
-      return fail('#REF!', `Unknown symbol ${token}`);
-    }
-    return fail('incomplete', 'Incomplete expression');
-  };
-  try {
-    const value = parseExpression();
-    if (index < tokens.length) return { result: '#VALUE!', error: 'Unexpected trailing input' };
-    if (!Number.isFinite(value)) return { result: '#VALUE!', error: 'Result is not finite' };
-    const rounded = Math.round(value * 1e8) / 1e8;
-    const detail = [...used].map(key => `${key} = ${FORMULA_SYMBOLS[key]}`).join(' · ');
-    return {
-      result: String(rounded),
-      ...(detail ? { detail } : {}),
-    };
-  } catch (error) {
-    const [code, message] = (error instanceof Error ? error.message : String(error)).split('\u0000');
-    if (code === 'incomplete') return { result: '…', error: message || 'Incomplete expression' };
-    return { result: code || '#VALUE!', error: message || 'Invalid expression' };
-  }
-}
-
-function decorateSimpleFormula(draft: string) {
-  const decorations = [];
-  const pattern = /\b(?:SHOOT_DAYS|PREP_WEEKS)\b/g;
-  let match: RegExpExecArray | null;
-  while ((match = pattern.exec(draft)) !== null) {
-    const shoot = match[0] === 'SHOOT_DAYS';
-    decorations.push({
-      start: match.index,
-      end: match.index + match[0].length,
-      id: match[0],
-      color: shoot ? '#e0f2fe' : '#dcfce7',
-      backgroundColor: shoot ? '#0369a1' : '#15803d',
-      title: `${match[0]} = ${FORMULA_SYMBOLS[match[0]]}`,
-    });
-  }
-  return decorations;
-}
-
-function FormulaInputDemo() {
-  const inputRef = useRef<FormulaInputHandle>(null);
-  const [committed, setCommitted] = useState('SHOOT_DAYS * 2');
-  const [draft, setDraft] = useState('SHOOT_DAYS * 2');
-  const [commits, setCommits] = useState<string[]>([]);
-  const [cancels, setCancels] = useState(0);
-  const [entryTriggers, setEntryTriggers] = useState(0);
-  const [browserOpen, setBrowserOpen] = useState(false);
-  return (
-    <div className="flex flex-col gap-2" data-testid="formula-input-demo">
-      <div className="flex items-start gap-3">
-        <FormulaInput
-          ref={inputRef}
-          value={committed}
-          ariaLabel="Formula expression"
-          testId="formula-input"
-          suggestions={FORMULA_SUGGESTIONS}
-          preview={evaluateSimpleFormula}
-          decorate={decorateSimpleFormula}
-          onDraftChange={setDraft}
-          onEntryTrigger={() => setEntryTriggers(count => count + 1)}
-          onOpenBrowser={() => setBrowserOpen(true)}
-          browserOpen={browserOpen}
-          onCommit={(expression, info) => {
-            setCommitted(expression);
-            setCommits(previous => [...previous, `${expression}|${info.changed ? 'changed' : 'same'}|${info.movement}`]);
-          }}
-          onCancel={() => setCancels(count => count + 1)}
-        />
-      </div>
-      <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-[color:var(--ui-text-muted)]">
-        <span data-testid="formula-committed-value">committed: {committed}</span>
-        <span data-testid="formula-draft-value">draft: {draft}</span>
-        <span data-testid="formula-commit-log">{commits.join(' / ') || 'no commits'}</span>
-        <span data-testid="formula-entry-triggers">{entryTriggers}</span>
-        <span data-testid="formula-cancel-count">{cancels}</span>
-      </div>
-      <FormulaBrowserDialog
-        open={browserOpen}
-        onClose={() => setBrowserOpen(false)}
-        entries={FORMULA_CATALOG}
-        categoryOrder={['functions', 'globals']}
-        categoryLabels={{ functions: 'Functions', globals: 'Schedule values' }}
-        onInsert={entry => {
-          inputRef.current?.insert(entry.insert ?? entry.key);
-        }}
-      />
-    </div>
-  );
-}
 
 // ---------------------------------------------------------------------------
 // GhostValueText fixture (RM-471)
@@ -447,6 +263,51 @@ export const GlideEditingSection: React.FC = () => (
       testId="formula-input-card"
     >
       <FormulaInputDemo />
+    </DemoCard>
+
+    <DemoCard
+      wide
+      label="Formula input: anchored preview popover"
+      hint="previewPlacement=&quot;popover&quot;: the live result/detail/equation/error renders in a viewport-clamped portal popover anchored to the field, hidden while suggestions or the browser are open. Invalid drafts show role=alert + aria-describedby and block Enter commit; decorations clear on error and blur."
+      testId="formula-popover-card"
+    >
+      <FormulaPopoverDemo />
+    </DemoCard>
+
+    <DemoCard
+      wide
+      label="Formula input: auto-grow / wrap"
+      hint="wrap swaps the single-line input for a textarea once the expression wraps, grows up to maxLines then scrolls, preserves the caret across the swap, and keeps the decoration mirror aligned. Shift+Enter adds no newline; Enter still commits."
+      testId="formula-wrap-card"
+    >
+      <FormulaWrapDemo />
+    </DemoCard>
+
+    <DemoCard
+      wide
+      label="Formula input: host keyboard & selection hooks"
+      hint="onKeyDown receives draft + selection and can return true after rewriting the draft/focus/selection (arrow atom selection, Backspace/Delete peel, Enter picker); onSelectionChange observes the caret/selection for host atom editing."
+      testId="formula-hook-card"
+    >
+      <FormulaHookDemo />
+    </DemoCard>
+
+    <DemoCard
+      wide
+      label="Formula input: grouped suggestions & custom rows"
+      hint="Suggestion results expose SearchMenu options (browseAll/browseExpanded/expandableGroups/groupExpandMode/highlightOnOpen/selectedId/key/panelWidth/maxMenuHeight), group counts, detail rows and a custom renderSuggestion slot. Selecting a row replaces the provider range and forwards the host payload."
+      testId="formula-suggestions-card"
+    >
+      <FormulaSuggestionsDemo />
+    </DemoCard>
+
+    <DemoCard
+      wide
+      label="Formula browser: book variant"
+      hint="variant=&quot;book&quot;: category rail/tabs with counts, compact rows with summaries, a details pane with example/result, keyboard navigation, and host actions — Insert, reference-line (Insert @), and Copy syntax in copy mode."
+      testId="formula-book-card"
+    >
+      <FormulaBookDemo />
     </DemoCard>
 
     <DemoCard

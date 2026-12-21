@@ -133,7 +133,11 @@ const SPEC_CAP = 22;
 //       duplicate IDs; skipComma delimiter+pick; typed max/disabledIds on Tab
 //       and blur; standalone item.disabled Enter and select-all) — browser-only
 //       gesture/suspension wiring.
-const TEST_CAP = 208; // 205 + RM-480 compound tokens (2) + RM-481 boundary space marker
+// 208 = 205 + RM-480 compound tokens (2) + RM-481 boundary space marker
+// 213 = 208 + FormulaInput generic parity (popover preview, wrap/auto-grow,
+//       grouped suggestion options, host keyboard/selection hooks) + the
+//       FormulaBrowser book variant (categories/details/actions/keyboard).
+const TEST_CAP = 213;
 
 const specFiles = readdirSync(SPECS_DIR).filter(f => f.endsWith('.spec.ts')).sort();
 

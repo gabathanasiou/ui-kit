@@ -144,29 +144,76 @@ Generic plain-text mechanics only — the host evaluator stays authoritative
 - `FormulaInput` (controlled text input):
   - props: `value` (canonical expression), `onCommit(expression, { changed,
     movement: 'stay'|'tab'|'shift-tab' })`, `onDraftChange?`, `onCancel?`,
-    `onEntryTrigger?`, `suggestions?`, `onSuggestionApplied?`, `preview?(draft)`
-    → `{ result, detail?, error?, equation? }`, `decorate?(draft)`,
-    `onOpenBrowser?`, `browserOpen?`, `showPreview?`, `blockCommitOnError?`,
-    `commitOnTab?`, `containEscape?`, `readOnly?`, `ariaLabel?`, `placeholder?`,
-    `autoFocus?`, `ref` (`insert(text, range?)`, `focus()`, `getDraft()`,
-    `getCaret()`).
+    `onEntryTrigger?`, `suggestions?`, `onSuggestionApplied?`,
+    `renderSuggestion?(suggestion, { checked, disabled })`, `preview?(draft)`
+    → `{ result, detail?, error?, equation? }`, `previewPlacement?: 'below' |
+    'popover'` (default `'below'`), `decorate?(draft)`, `onOpenBrowser?`,
+    `browserOpen?`, `showPreview?`, `clearDecorationsOnBlur?` (default true),
+    `blockCommitOnError?`, `commitOnTab?`, `containEscape?`, `wrap?` +
+    `maxLines?` (default 6), `bare?`, `leading?`, `inputStyle?`, `readOnly?`,
+    `ariaLabel?`, `placeholder?`, `autoFocus?`, `menuMaxHeight?`, `panelWidth?`,
+    `onKeyDown?(event, context)`, `onSelectionChange?`,
+    `onEditingDraftChange?`, `ref` (`insert(text, range?)`, `focus()`,
+    `getDraft()`, `getCaret()`, `getSelection()`, `setDraft(next, selection?,
+    direction?)`, `focusAt(position, end?, direction?)`, `dismissSuggestions()`,
+    `moveHighlight(dir)`, `activateHighlighted()`).
   - behavior: IME-safe Enter (uses `isImeConfirm`; composition pauses
     suggestions), suggestions rendered by the shared `SearchMenu` hideTrigger
     panel (ArrowUp/Down move highlight, Enter/Tab activate highlighted, Escape
     closes only the panel), plain-text caret insertion (selection preserved;
     `@` linking via provider `replaceRange`), inline preview/error row with
     `aria-invalid` + `role="alert"`, reference overlay painted from
-    `decorate` and cleared on error drafts, leading `=` consumed with
-    `onEntryTrigger`, Enter/blur commit once (`changed:false` when unchanged;
-    Enter followed by blur never double-commits), Escape cancels/reverts (or
-    `containEscape` stops parent-modal bubbling), F1/book button opens the
-    host browser without blurring; `browserOpen` suspends blur commit and
-    restores focus/caret on close.
+    `decorate` (ranges carry `id/color/backgroundColor/className/title`;
+    cleared on error drafts, readOnly and blur; the mirror tracks scroll/wrap),
+    leading `=` consumed with `onEntryTrigger`, Enter/blur commit once
+    (`changed:false` when unchanged; Enter followed by blur never
+    double-commits), Escape cancels/reverts (or `containEscape` stops
+    parent-modal bubbling), F1/book button opens the host browser without
+    blurring; `browserOpen` suspends blur commit and restores focus/caret on
+    close.
+  - popover preview (`previewPlacement="popover"`): the same preview content
+    renders in a `useDropdownPosition` + `useOverlayMorph` portal popover
+    anchored to the field (viewport-clamped, hidden until measured, hidden
+    while suggestions/browser are open, `data-formula-popover`), with
+    `role="alert"` + `aria-describedby` on errors and invalid drafts still
+    blocking Enter/Tab commit. Default below row is unchanged.
+  - wrap/inline-grid (`wrap`, `maxLines`, `bare`, `leading`, `inputStyle`):
+    swaps input ↔ textarea as the draft wraps, auto-grows to `maxLines` then
+    scrolls, collapses newlines to spaces, preserves the caret/selection across
+    the swap, keeps Enter committing (Shift+Enter adds no newline), and renders
+    the input core chromeless (`bare`, `data-formula-inline` on the field) for a
+    host-positioned Glide overlay. The host owns the overlay box/width/portal;
+    the kit owns the input core + mirror.
+  - suggestion results expose `SearchMenu` options (`browseAll`,
+    `browseExpanded`, `expandableGroups`, `groupExpandMode`, `highlightOnOpen`,
+    `selectedId`, `key`, `panelWidth`, `maxMenuHeight`), group `count` and
+    detail rows; `FormulaSuggestion.payload` is forwarded to
+    `onSuggestionApplied`. Hosts with special syntax pass a custom
+    `FormulaSuggestionProvider`.
+  - host hooks: `onKeyDown(event, { draft, selection, suggestionsOpen, setDraft,
+    focusAt, dismissSuggestions })` runs before kit key handling (return `true`
+    to consume — compound reference atom selection/peel/Delete/property picker
+    stays in the host); `onSelectionChange` observes caret/selection;
+    `onEditingDraftChange` reports the live draft while editing (null on blur/
+    readOnly/unmount).
 - `FormulaBrowserDialog({ open, onClose, entries, onInsert, closeOnInsert?,
-  title?, searchPlaceholder?, emptyLabel?, categoryLabels?, categoryOrder?,
-  width? })`: generic kit `Modal` browser with searchable grouped catalog
-  entries, detail/example text, accessible buttons and insert callback. Pair
-  with `FormulaInput` `ref.insert(...)`.
+  title?, icon?, searchPlaceholder?, emptyLabel?, categoryLabels?,
+  categoryOrder?, width?, variant?: 'simple' | 'book', allCategoryLabel?,
+  showInsert?, onReferenceLine?, onCopy?, entryAction?, readOnly? })`:
+  - `'simple'` (default) is the flat searchable grouped catalog list with
+    detail/example text and accessible buttons; `onInsert` returning `false`
+    keeps the dialog open.
+  - `'book'` is the three-pane reference browser: category rail (tabs on
+    narrow screens) with counts, compact rows (`summary`/`summaryTone`), a
+    details pane (`result` tone, detail, example), keyboard navigation
+    (ArrowUp/Down/Home/End/Enter, double-click), empty clear-search and footer
+    hints. Host actions: `insert` (closes), `reference-line` → `Insert @`
+    (`onReferenceLine`), `copy` in `showInsert={false}` mode (copies
+    `copyText ?? insert ?? key` via `onCopy` or the clipboard, shows Copied
+    without closing), `none` hides the hero; `entryAction(entry)` overrides the
+    per-entry action, `readOnly` disables insert/reference. `FormulaCatalogEntry`
+    carries `summary/summaryTone/result/action/copyText`; search matches them
+    too. Pair with `FormulaInput` `ref.insert(...)` / `browserOpen`.
 
 ## 471 — Ghost values
 

@@ -76,6 +76,222 @@ test('formula input: suggestions insert at the caret, Escape reverts, error bloc
   await expect(demo.locator('[data-formula-reference="PREP_WEEKS"]')).toHaveCount(1);
 });
 
+test('formula input: preview popover shows result/detail/equation/error, describes errors and hides on blur', async ({ page }) => {
+  await page.goto('/');
+  const demo = page.getByTestId('formula-popover-demo');
+  const input = demo.getByTestId('formula-popover-input').locator('[role="combobox"]');
+  await input.scrollIntoViewIfNeeded();
+  await input.focus();
+  await input.evaluate(el => el.setSelectionRange(el.value.length, el.value.length));
+  const popover = page.locator('[data-formula-popover]');
+  await expect(popover).toBeVisible();
+  await expect(popover).toHaveCSS('position', 'fixed');
+  await expect(popover.locator('[data-formula-preview] [data-formula-result]')).toHaveText('16');
+  await expect(popover.locator('[data-formula-equation]')).toContainText('× 2');
+  await expect(popover.locator('[data-formula-detail]')).toContainText('SHOOT_DAYS = 8');
+  const box = await popover.boundingBox();
+  const viewport = page.viewportSize()!;
+  expect(box).not.toBeNull();
+  expect(box!.x).toBeGreaterThanOrEqual(0);
+  expect(box!.y).toBeGreaterThanOrEqual(0);
+  expect(box!.x + box!.width).toBeLessThanOrEqual(viewport.width + 1);
+  expect(box!.y + box!.height).toBeLessThanOrEqual(viewport.height + 1);
+
+  await expect(demo.locator('[data-formula-reference="SHOOT_DAYS"]')).toHaveCount(1);
+  await input.fill('NOPE + 1');
+  await expect(input).toHaveAttribute('aria-invalid', 'true');
+  const describedBy = await input.getAttribute('aria-describedby');
+  expect(describedBy).toBeTruthy();
+  const errorText = page.locator(`[id="${describedBy}"]`);
+  await expect(errorText).toHaveRole('alert');
+  await expect(errorText).toContainText('Unknown symbol NOPE');
+  await expect(demo.locator('[data-formula-reference]')).toHaveCount(0);
+  await input.press('Enter');
+  await expect(demo.getByTestId('formula-popover-commits')).toHaveText('commits: 0');
+
+  await input.fill('SHOOT_DAYS * 3');
+  await expect(popover.locator('[data-formula-preview] [data-formula-result]')).toHaveText('24');
+  await input.press('Enter');
+  await expect(demo.getByTestId('formula-popover-commits')).toHaveText('commits: 1');
+  await page.getByTestId('formula-popover-card').locator('.pg-card-hint').click();
+  await expect(page.locator('[data-formula-popover]')).toHaveCount(0);
+});
+
+test('formula input: wrap mode swaps to an auto-growing textarea, caps height, preserves caret and commits on Enter', async ({ page }) => {
+  await page.goto('/');
+  const demo = page.getByTestId('formula-wrap-demo');
+  const wrapRoot = demo.getByTestId('formula-wrap-input');
+  const field = wrapRoot.locator('[role="combobox"]');
+  await field.scrollIntoViewIfNeeded();
+  await field.click();
+  await expect(wrapRoot.locator('input[role="combobox"]')).toHaveCount(1);
+  await expect(field).toHaveValue('SHOOT_DAYS * 2');
+  const mirror = wrapRoot.locator('[data-formula-decorations]');
+  await expect(mirror).toHaveCount(1);
+
+  const longDraft = 'SHOOT_DAYS * 2 + SHOOT_DAYS * 2 + SHOOT_DAYS * 2 + SHOOT_DAYS * 2 + SHOOT_DAYS * 2';
+  await field.evaluate(el => { el.focus(); el.select(); });
+  await page.keyboard.insertText(longDraft);
+  const textarea = wrapRoot.locator('textarea[role="combobox"]');
+  await expect(textarea).toHaveCount(1);
+  await expect(textarea).toHaveValue(longDraft);
+  await expect(mirror).toContainText('SHOOT_DAYS');
+  const [fieldBox, mirrorBox] = await Promise.all([textarea.boundingBox(), mirror.boundingBox()]);
+  expect(fieldBox).not.toBeNull();
+  expect(mirrorBox).not.toBeNull();
+  expect(Math.abs(fieldBox!.x - mirrorBox!.x)).toBeLessThan(1);
+  expect(Math.abs(fieldBox!.width - mirrorBox!.width)).toBeLessThan(1);
+  const metrics = await textarea.evaluate(el => ({
+    clientHeight: el.clientHeight,
+    scrollHeight: el.scrollHeight,
+    overflowY: getComputedStyle(el).overflowY,
+    lineHeight: parseFloat(getComputedStyle(el).lineHeight) || 16,
+    padY: (parseFloat(getComputedStyle(el).paddingTop) || 0) + (parseFloat(getComputedStyle(el).paddingBottom) || 0),
+  }));
+  expect(metrics.overflowY).toBe('auto');
+  expect(metrics.scrollHeight).toBeGreaterThan(metrics.clientHeight);
+  expect(metrics.clientHeight).toBeLessThanOrEqual(metrics.lineHeight * 3 + metrics.padY + 1);
+  expect(await textarea.evaluate(el => el.selectionStart)).toBe(longDraft.length);
+
+  await textarea.evaluate(el => { el.focus(); el.select(); });
+  await page.keyboard.insertText('SHOOT_DAYS * 3');
+  const back = wrapRoot.locator('input[role="combobox"]');
+  await expect(back).toHaveCount(1);
+  await expect(back).toHaveValue('SHOOT_DAYS * 3');
+  expect(await back.evaluate(el => el.selectionStart)).toBe('SHOOT_DAYS * 3'.length);
+  await back.press('Shift+Enter');
+  await expect(back).toHaveValue('SHOOT_DAYS * 3');
+  await expect(demo.getByTestId('formula-wrap-commits')).toHaveText('no commits');
+  await back.press('Enter');
+  await expect(demo.getByTestId('formula-wrap-commits')).toHaveText('SHOOT_DAYS * 3');
+  await page.getByTestId('formula-wrap-card').locator('.pg-card-hint').click();
+  await expect(wrapRoot.locator('[data-formula-decorations]')).toHaveCount(0);
+
+  // Bare inline-grid core: host prefix slot, no field chrome, inline marker.
+  const bare = demo.getByTestId('formula-bare-input').locator('[role="combobox"]');
+  await expect(bare).toHaveAttribute('data-formula-inline', '');
+  await expect(demo.getByTestId('formula-bare-prefix')).toHaveText('=');
+  await expect(bare).toHaveCSS('border-top-width', '0px');
+  await expect(bare).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+});
+
+test('formula input: grouped suggestions expose counts, detail rows, selectedId and custom render', async ({ page }) => {
+  await page.goto('/');
+  const demo = page.getByTestId('formula-suggestions-demo');
+  const input = demo.locator('[role="combobox"]');
+  await input.scrollIntoViewIfNeeded();
+  await input.focus();
+  const panel = page.locator('[data-search-panel]');
+  await expect(panel).toBeVisible();
+  await expect(panel).toContainText('Properties');
+  await expect(panel).toContainText('References');
+  const rateRow = panel.locator('[data-search-item="prop:Rate"]');
+  await expect(rateRow.locator('[data-suggestion-detail]')).toHaveText('rate in the line currency');
+  await expect(rateRow.locator('[data-suggestion-checked]')).toHaveText('selected');
+  await rateRow.click();
+  await expect(input).toHaveValue('Rate');
+  await expect(demo.getByTestId('formula-suggestions-draft')).toHaveText('draft: Rate');
+  await expect(demo.getByTestId('formula-suggestions-applied')).toHaveText('prop:Rate|payload');
+});
+
+test('formula input: host keyboard hook edits atoms and selection changes are observable', async ({ page }) => {
+  await page.goto('/');
+  const demo = page.getByTestId('formula-hook-demo');
+  const input = demo.locator('[role="combobox"]');
+  await input.scrollIntoViewIfNeeded();
+  await input.focus();
+  await input.evaluate(el => el.setSelectionRange(el.value.length, el.value.length));
+  await input.press('ArrowLeft');
+  await expect(demo.getByTestId('formula-hook-selection')).toHaveText('5:7');
+  await input.press('Enter');
+  await expect(demo.getByTestId('formula-hook-picks')).toHaveText('1');
+  await expect(input).toHaveValue('@A + @B');
+
+  // Backspace with the selected atom lets native delete the selection; then
+  // Backspace at an atom's end peels it via the host hook.
+  await input.press('Backspace');
+  await expect(input).toHaveValue('@A + ');
+  await expect(demo.getByTestId('formula-hook-selection')).toHaveText('5:5');
+  await input.press('ArrowLeft');
+  await input.press('ArrowLeft');
+  await input.press('ArrowLeft');
+  await expect(demo.getByTestId('formula-hook-selection')).toHaveText('2:2');
+  await input.press('Backspace');
+  await expect(input).toHaveValue(' + ');
+  await expect(demo.getByTestId('formula-hook-draft')).toHaveText('draft:  + ');
+  await expect(demo.getByTestId('formula-hook-selection')).toHaveText('0:0');
+
+  // Delete at an atom's start removes it via the host hook.
+  await demo.getByTestId('formula-hook-reset').click();
+  await expect(input).toHaveValue('@A + @B');
+  await expect(demo.getByTestId('formula-hook-selection')).toHaveText('5:5');
+  await input.press('Delete');
+  await expect(input).toHaveValue('@A + ');
+  await expect(demo.getByTestId('formula-hook-draft')).toHaveText('draft: @A + ');
+});
+
+test('formula browser book variant: categories, details, insert/reference/copy actions and keyboard navigation', async ({ page }) => {
+  await page.goto('/');
+  const demo = page.getByTestId('formula-book-demo');
+  await demo.scrollIntoViewIfNeeded();
+  await demo.getByTestId('formula-book-open-insert').click();
+  let dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  let search = dialog.locator('[data-formula-browser-search]');
+  await expect(search).toBeFocused();
+  const functions = dialog.locator('[data-formula-browser-category="functions"]');
+  await expect(functions).toContainText('Functions');
+  await expect(functions).toContainText('2');
+  await expect(dialog.locator('[data-formula-browser-details]')).toContainText('Shoot days');
+  await expect(dialog.locator('[data-formula-browser-example]')).toContainText('SHOOT_DAYS * 2');
+
+  await functions.click();
+  await expect(dialog.locator('[data-formula-browser-entry]')).toHaveCount(2);
+  await dialog.locator('[data-formula-browser-entry="MAX"]').click();
+  await expect(dialog.locator('[data-formula-browser-details]')).toContainText('MAX');
+  await expect(dialog.locator('[data-formula-browser-example]')).toContainText('MAX(Qty, 10)');
+  await expect(dialog.locator('[data-formula-browser-action="insert"]')).toContainText('Insert');
+  await dialog.locator('[data-formula-browser-action="insert"]').click();
+  await expect(dialog).toHaveCount(0);
+  await expect(demo.getByTestId('formula-book-inserted')).toHaveText('MAX(');
+
+  await demo.getByTestId('formula-book-open-insert').click();
+  dialog = page.getByRole('dialog');
+  search = dialog.locator('[data-formula-browser-search]');
+  await expect(search).toBeFocused();
+  await expect(dialog.locator('[data-formula-browser-details]')).toContainText('Shoot days');
+  await search.press('ArrowDown');
+  await expect(dialog.locator('[data-formula-browser-details]')).toContainText('Prep weeks');
+  await search.press('Enter');
+  await expect(dialog).toHaveCount(0);
+  await expect(demo.getByTestId('formula-book-inserted')).toHaveText('MAX( / PREP_WEEKS');
+
+  await demo.getByTestId('formula-book-open-insert').click();
+  dialog = page.getByRole('dialog');
+  search = dialog.locator('[data-formula-browser-search]');
+  await search.fill('reference another');
+  const referenceAction = dialog.locator('[data-formula-browser-action="reference"]');
+  await expect(referenceAction).toContainText('Insert @');
+  await referenceAction.click();
+  await expect(dialog).toHaveCount(0);
+  await expect(demo.getByTestId('formula-book-references')).toHaveText('1');
+
+  await demo.getByTestId('formula-book-open-copy').click();
+  dialog = page.getByRole('dialog');
+  search = dialog.locator('[data-formula-browser-search]');
+  await search.fill('ROUND');
+  await expect(dialog.locator('[data-formula-browser-entry]')).toHaveCount(1);
+  const copyAction = dialog.locator('[data-formula-browser-action="copy"]');
+  await expect(copyAction).toContainText('Copy syntax');
+  await copyAction.click();
+  await expect(copyAction).toContainText('Copied');
+  await expect(dialog).toBeVisible();
+  await expect(demo.getByTestId('formula-book-copied')).toHaveText('ROUND(');
+  await search.fill('#REF');
+  await expect(dialog.locator('[data-formula-browser-entry="ERR_REF"]')).toBeVisible();
+  await expect(dialog.locator('[data-formula-browser-action]')).toHaveCount(0);
+});
+
 test('formula browser opens from the field, inserts at the caret, closes and restores focus (RM-469)', async ({ page }) => {
   await page.goto('/');
   const demo = page.getByTestId('formula-input-demo');

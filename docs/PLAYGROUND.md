@@ -170,7 +170,24 @@ Consequences (learned the hard way):
     `[data-formula-preview]` + `[data-formula-result]`, `[data-formula-reference]`
     decorations and role `alert` errors; the generic `FormulaBrowserDialog`
     opens from the book/F1 and inserts at the caret
-    (`[data-formula-browser-search]`).
+    (`[data-formula-browser-search]`). Generic parity cards:
+    `formula-popover-card` → `formula-popover-demo` (`formula-popover-input`,
+    `formula-popover-commits`; portal `[data-formula-popover]`);
+    `formula-wrap-card` → `formula-wrap-demo` (`formula-wrap-input`,
+    `formula-wrap-commits`, `formula-wrap-selection`, plus the bare inline-grid
+    specimen `formula-bare-demo` / `formula-bare-input` / `formula-bare-prefix`);
+    `formula-suggestions-card` → `formula-suggestions-demo`
+    (`formula-suggestions-input`, `formula-suggestions-draft`,
+    `formula-suggestions-applied`; custom `[data-suggestion-detail]` /
+    `[data-suggestion-checked]` rows); `formula-hook-card` →
+    `formula-hook-demo` (`formula-hook-input`, `formula-hook-draft`,
+    `formula-hook-selection`, `formula-hook-picks`, `formula-hook-committed`,
+    `formula-hook-reset`); `formula-book-card` → `formula-book-demo`
+    (`formula-book-open-insert`, `formula-book-open-copy`,
+    `formula-book-inserted`, `formula-book-copied`, `formula-book-references`;
+    book dialog `[data-formula-browser-variant="book"]`,
+    `[data-formula-browser-category]`, `[data-formula-browser-details]`,
+    `[data-formula-browser-example]`, `[data-formula-browser-action]`).
   - `ghost-value-card` → `ghost-value-demo`: `ghost-computed`,
     `ghost-relative`, `ghost-arrival`, `ghost-reset-count`; triggers expose
     `data-ghost-tone` (`muted`/`normal`), `[data-ghost-indicator]` and
