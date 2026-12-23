@@ -1014,7 +1014,6 @@ export function PickerField({
       open={open}
       onOpenChange={handlePanelOpenChange}
       anchorRef={appearance === 'morph' ? morphFieldRef : autoGrow ? editorAnchorRef : rootRef}
-      morph={!autoGrow}
       items={panelItems}
       groups={groups}
       query={searchQuery}

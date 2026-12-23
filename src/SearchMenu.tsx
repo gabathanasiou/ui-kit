@@ -415,7 +415,7 @@ export function SearchMenu({
   const [anchorWidth, setAnchorWidth] = useState(0);
   // An inline editor can mount already open. Measure its final menu width
   // before positioning so the first visible frame is already clamped.
-  const needsInlineWidth = hideTrigger && !morph && panelWidth == null;
+  const needsInlineWidth = hideTrigger && panelWidth == null;
   useDropdownPosition({
     anchorRef: anchorRef ?? rootRef,
     panelRef,

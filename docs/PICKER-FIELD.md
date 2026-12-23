@@ -44,7 +44,7 @@ are conveniences for the default row.
 
 | Face | Use |
 |---|---|
-| `inline` | cell editor: thin, transparent, fills the row (`autoGrow` grows with content) |
+| `inline` | cell editor: thin, transparent, fills the row (`autoGrow` grows with content). Anchor to the full Glide editor and measure before positioning; keep the normal `SearchMenu` open/close morph. |
 | `wrap` | multi-line cell editor (textarea, full-box hitbox) |
 | `chip` | bordered form trigger with a chevron (Link Manager / rules) |
 | `morph` | a button that morphs into the field (form header rows) |

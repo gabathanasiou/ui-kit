@@ -113,7 +113,9 @@ test.describe('Glide canvas-native cell controls', () => {
     await expect(panel).toHaveCount(0);
     await expect(page.getByTestId('glide-native-cells-status')).toHaveText('cast → 1. GEORGE, 2. MARY');
     await expect(page.getByTestId('glide-native-cells-commits')).toHaveText('1 commit');
-    await expect(sheetCanvas(page, 'breakdown')).toBeFocused();
+    // Glide can return focus to the selected accessibility cell inside the canvas.
+    const canvas = sheetCanvas(page, 'breakdown');
+    await expect.poll(() => canvas.evaluate(el => el.contains(document.activeElement))).toBe(true);
   });
 
   test('a body click selects without an editor; Enter then opens the picker', async ({ page }) => {
