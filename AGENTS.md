@@ -33,10 +33,10 @@ future apps). The kit ships a committed `dist/`; consumers pin a github tag.
 5. **Complexity reset.** When a second special case would extend the same
    abstraction, stop, re-read the requirement, redesign narrower instead of patching.
 6. **Small focused commits**, imperative mood, one revertible unit each.
-7. **Verify before done.** Every change runs the typecheck above. Behavior /
-   regression changes run `npm run test:playground` (full suite before done/commit;
-   never claim done on a failing suite). Visual-only changes (class strings,
-   colors, padding) skip the suite: typecheck + a manual playground check is enough.
+7. **Verify before done.** Run `npm run lint` (includes Glide drift). Run the full
+   playground for behavior changes. After a simple isolated fix, rerun only the
+   affected cases, including for Glide; report gaps (`docs/TESTING.md` §Targeted
+   reruns). Visual-only changes: lint + manual playground check.
 
 ## Explaining to the User (plain language)
 
@@ -192,9 +192,9 @@ stays mounted while the close morph plays; `onClosed` drops persisted):
 
 ## Release flow (bring kit fixes to the app)
 
-1. Fix in `src/`, verify in the playground (manual + `npm run test:playground`).
+1. Fix in `src/`, verify in the playground per rule 7.
 2. `npm run build`, bump `package.json` version, commit, tag `v0.1.x`, push.
 3. In lemon_schedule: bump `"@gabriel/ui-kit": "github:gabathanasiou/ui-kit#v0.1.x"`,
-   `npm install`, clear `node_modules/.vite-*` if Vite errors, run the app e2e.
+   `npm install`, clear `node_modules/.vite-*` if Vite errors, verify per app rule 7.
 
 `AGENTS.md` stays ≤ 200 lines (enforced by `npm run lint`) — move detail to `docs/*.md`.

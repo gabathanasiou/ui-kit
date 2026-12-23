@@ -15,6 +15,24 @@ Ported (right-sized) from lemon_schedule's `docs/TESTING.md` — the app proves 
 3. **A red run is not proof of a regression.** Answer "was it me?" with
    `npm run test:baseline` — never by `git checkout`/`git stash` (destroys work).
 
+## Targeted reruns
+
+After a broader run, **rerun only the affected cases for a straightforward,
+isolated fix**. Keep passing results. For a corrected accessible name, use
+`npm run test:playground -- playground/specs/glide-native-cells.spec.ts -g 'picker cell'`
+if those are the affected cases. For unit tests pass the affected file or
+`-t` to `npm run test:unit --`. Run `npm run lint` as usual.
+
+This includes `src/glide/` and the custom vendored fork. Keep drift checks
+and any required consumer verification. Test each affected runtime directly;
+a kit pass cannot cover Lemon's local patches. A release does not by itself
+require repeating an unchanged suite.
+
+Run the full playground for initial behavior changes. Expand coverage again
+if a follow-up changes shared behavior, data handling or persistence, or if
+its impact is uncertain. Report failures, skipped or unrun cases and targeted
+results separately. Never describe a partial run as a full pass.
+
 ## Test sizes & the pyramid
 
 | Size | Here | Use it for | Cost |

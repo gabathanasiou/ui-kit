@@ -1,5 +1,9 @@
 # Glide data grid (kit module) — `src/glide/`
 
+Testing the wrapper or vendored fork: follow [Targeted reruns](TESTING.md#targeted-reruns).
+Keep `npm run lint:glide` and the vendor README's consumer checks. A simple
+follow-up fix only needs affected test cases rerun.
+
 Status: **released runtime, experimental wrapper.** The kit owns the grid
 runtime — a vendored fork of Glide Data Grid (`vendor/glide-data-grid/README.md`)
 — and publishes the painted control cells as `@gabriel/ui-kit/glide-controls`
