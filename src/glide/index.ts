@@ -104,6 +104,43 @@ export { createGlideCellEditor, useGlideEscapeCancel } from './editors';
 export { PickerChevron, pickerDomCell } from './pickerCell';
 export { RowDisclosureButton } from './RowDisclosure';
 export type { RowDisclosureButtonProps } from './RowDisclosure';
+export {
+  GLIDE_ANNOTATION_KINDS,
+  GLIDE_ANNOTATION_SEVERITIES,
+  GLIDE_ANNOTATION_LANE,
+  GLIDE_ANNOTATION_FILL_GUARD,
+  glideAnnotationSeverity,
+  normalizeGlideAnnotationCount,
+  summarizeGlideAnnotations,
+  formatGlideAnnotationCount,
+  glideAnnotationColor,
+  glideAnnotationLaneGeometry,
+  drawGlideAnnotationLane,
+} from './annotations';
+export type {
+  GlideAnnotationKind,
+  GlideAnnotationSeverity,
+  GlideCellAnnotation,
+  GlideAnnotationSummaryItem,
+  GlideAnnotationSummary,
+  GlideAnnotationLaneGeometry,
+} from './annotations';
+export {
+  GLIDE_FOCUS_QUIET_FILL,
+  resolveGlideFocusRow,
+  isGlideFocusQuietRow,
+  glideFocusQuietFill,
+} from './focus';
+export type { GlideFocusQuietArgs } from './focus';
+export {
+  GlideAnnotationIcon,
+  GlideAnnotationSummaryView,
+  GlidePeekOverlay,
+} from './GlideInteractions';
+export type {
+  GlideAnnotationSummaryProps,
+  GlidePeekOverlayProps,
+} from './GlideInteractions';
 export type { PickerDomCellOptions } from './pickerCell';
 export type {
   GlideColumnEditor,

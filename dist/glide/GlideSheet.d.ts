@@ -1,5 +1,6 @@
 import React from 'react';
 import { type CellActivatedEventArgs, type CellClickedEventArgs, type CustomRenderer, type GridCell, type Item, type Theme } from '@glideapps/glide-data-grid';
+import { type GlideCellAnnotation } from './annotations';
 import { type GlideColumnEditor } from './editors';
 import type { GlideSheetColumn, GlideSheetEdit } from './types';
 import { type GlideHoverMode } from './roles';
@@ -69,6 +70,10 @@ export interface GlideSheetApi {
     selectCell: (row: number, colKey: string) => void;
     /** Drops the selection (the grid keeps focus). */
     clearSelection: () => void;
+    /** Opens the read-only peek overlay for a cell (explicit touch / menu / host action). */
+    openPeek: (row: number, colKey: string) => void;
+    /** Closes the peek overlay and returns focus to the grid. */
+    closePeek: () => void;
 }
 export interface GlideSheetProps {
     columns: GlideSheetColumn[];
@@ -186,6 +191,28 @@ export interface GlideSheetProps {
     rowDetailEstimate?: number;
     /** Invalidate cached detail heights when detail content changes (revision). */
     rowDetailRevision?: string | number;
+    /** Shared cell annotations (RM-473): notes, validation, overrides and links.
+     *  Painted in a reserved trailing lane on text cells (errors first, repeated
+     *  counts grouped), summarised accessibly on hover/selection/peek and never
+     *  written to clipboard or data. */
+    getCellAnnotations?: (row: number, colKey: string) => readonly GlideCellAnnotation[] | null | undefined;
+    /** True for rows that keep full contrast in focus mode (errors, blockers). */
+    isRowPriority?: (row: number) => boolean;
+    /** Optional read-only cell preview (RM-473): Space-hold on a focused eligible
+     *  cell, an explicit touch Preview action, the context menu, or `api.openPeek`. */
+    renderPeek?: (row: number, colKey: string) => React.ReactNode | null;
+    /** Accessible label for the peek overlay / touch trigger. */
+    peekLabel?: (row: number, colKey: string) => string;
+    /** Quiet unrelated rows around the focus row; selection, errors/priority
+     *  rows and DOM/peer indicators keep full contrast. No data edits. */
+    focusMode?: boolean;
+    /** Row kept prominent in focus mode; defaults to the focused/selected row. */
+    focusRow?: number | null;
+    /** Fires when the current active cell changes (or selection clears). */
+    onCurrentCellChange?: (cell: {
+        row: number;
+        colKey: string;
+    } | null) => void;
 }
 export declare const GlideSheet: React.FC<GlideSheetProps>;
 export default GlideSheet;

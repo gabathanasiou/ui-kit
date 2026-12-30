@@ -14,10 +14,21 @@ import DataEditor, {
   type Theme,
 } from '@glideapps/glide-data-grid';
 import { DataEditorWithDomCells } from '@glideapps/glide-data-grid';
-import { ClipboardPaste, Copy, Scissors, Trash2 } from 'lucide-react';
+import { ClipboardPaste, Copy, Eye, Scissors, Trash2 } from 'lucide-react';
 import { ContextMenu, ContextMenuDivider, ContextMenuItem } from '../ContextMenu';
 import { useCurrentDocument, usePortalTarget } from '../popout';
 import { useKitTheme } from '../ThemeScope';
+import { glideCellColors } from './theme';
+import { getLastPointerType, IS_TOUCH_CAPABLE } from '../device';
+import {
+  drawGlideAnnotationLane,
+  GLIDE_ANNOTATION_LANE,
+  summarizeGlideAnnotations,
+  type GlideAnnotationSummary,
+  type GlideCellAnnotation,
+} from './annotations';
+import { glideFocusQuietFill, isGlideFocusQuietRow, resolveGlideFocusRow } from './focus';
+import { GlideAnnotationSummaryView, GlidePeekOverlay } from './GlideInteractions';
 import { useGlideTheme } from './theme';
 import { actionGlyphCell, buildCopyText, buildCutPlan } from './cells';
 import { withGlideRoleSurface } from './cellTint';
@@ -121,6 +132,10 @@ export interface GlideSheetApi {
   selectCell: (row: number, colKey: string) => void;
   /** Drops the selection (the grid keeps focus). */
   clearSelection: () => void;
+  /** Opens the read-only peek overlay for a cell (explicit touch / menu / host action). */
+  openPeek: (row: number, colKey: string) => void;
+  /** Closes the peek overlay and returns focus to the grid. */
+  closePeek: () => void;
 }
 
 export interface GlideSheetProps {
@@ -239,11 +254,55 @@ export interface GlideSheetProps {
   rowDetailEstimate?: number;
   /** Invalidate cached detail heights when detail content changes (revision). */
   rowDetailRevision?: string | number;
+  /** Shared cell annotations (RM-473): notes, validation, overrides and links.
+   *  Painted in a reserved trailing lane on text cells (errors first, repeated
+   *  counts grouped), summarised accessibly on hover/selection/peek and never
+   *  written to clipboard or data. */
+  getCellAnnotations?: (row: number, colKey: string) => readonly GlideCellAnnotation[] | null | undefined;
+  /** True for rows that keep full contrast in focus mode (errors, blockers). */
+  isRowPriority?: (row: number) => boolean;
+  /** Optional read-only cell preview (RM-473): Space-hold on a focused eligible
+   *  cell, an explicit touch Preview action, the context menu, or `api.openPeek`. */
+  renderPeek?: (row: number, colKey: string) => React.ReactNode | null;
+  /** Accessible label for the peek overlay / touch trigger. */
+  peekLabel?: (row: number, colKey: string) => string;
+  /** Quiet unrelated rows around the focus row; selection, errors/priority
+   *  rows and DOM/peer indicators keep full contrast. No data edits. */
+  focusMode?: boolean;
+  /** Row kept prominent in focus mode; defaults to the focused/selected row. */
+  focusRow?: number | null;
+  /** Fires when the current active cell changes (or selection clears). */
+  onCurrentCellChange?: (cell: { row: number; colKey: string } | null) => void;
 }
 
 const DEFAULT_ROW_HEIGHT = 28;
 const DEFAULT_HEADER_HEIGHT = 30;
 const EMPTY_DETAIL_HEIGHTS: ReadonlyMap<string, number> = new Map();
+const VISUALLY_HIDDEN: React.CSSProperties = {
+  position: 'absolute',
+  width: 1,
+  height: 1,
+  padding: 0,
+  margin: -1,
+  overflow: 'hidden',
+  clip: 'rect(0, 0, 0, 0)',
+  whiteSpace: 'nowrap',
+  border: 0,
+};
+
+/** Detect light/dark from the resolved canvas theme (a host may pass dark
+ *  `themeOverrides` without a matching kit ThemeScope, e.g. the published
+ *  `glide-sheet` entry inside Lemon's dark Element Breakdown). */
+function canvasThemeIsDark(theme: Theme): boolean {
+  const bg = String(theme.bgCell ?? '').trim();
+  const match = /^#([0-9a-f]{6})$/i.exec(bg);
+  if (match) {
+    const value = Number.parseInt(match[1], 16);
+    const luminance = (0.2126 * ((value >> 16) & 255) + 0.7152 * ((value >> 8) & 255) + 0.0722 * (value & 255)) / 255;
+    return luminance < 0.45;
+  }
+  return theme.textDark === '#ffffff';
+}
 const EMPTY_SELECTION: GridSelection = {
   columns: CompactSelection.empty(),
   rows: CompactSelection.empty(),
@@ -378,14 +437,22 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
   renderRowDetail,
   rowDetailEstimate = 56,
   rowDetailRevision,
+  getCellAnnotations,
+  isRowPriority,
+  renderPeek,
+  peekLabel,
+  focusMode = false,
+  focusRow,
+  onCurrentCellChange,
 }) => {
   const rowsRef = useRef(rows);
   rowsRef.current = rows;
   const readOnlyRef = useRef(!!readOnly);
   readOnlyRef.current = !!readOnly;
   const kit = useKitTheme();
-  const { theme, cellColors } = useGlideTheme(fontSize, themeOverrides);
-  const mode = kit?.mode ?? 'light';
+  const { theme } = useGlideTheme(fontSize, themeOverrides);
+  const mode: 'light' | 'dark' = canvasThemeIsDark(theme) ? 'dark' : (kit?.mode ?? 'light');
+  const cellColors = useMemo(() => glideCellColors(mode), [mode]);
   const effectiveHoverMode = normalizeGlideHoverMode(hoverMode);
   const gridTheme = useMemo(() => withGlideHoverMode(theme, effectiveHoverMode), [theme, effectiveHoverMode]);
 
@@ -565,6 +632,231 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; row: number; col: number } | null>(null);
   const hoveredCellRef = useRef<{ col: number; row: number } | null>(null);
 
+  /* ── Shared annotations, peek & focus mode (RM-473) ───────────────────── */
+  type CellBounds = { x: number; y: number; width: number; height: number };
+  type PeekState = { row: number; colKey: string; mode: 'hold' | 'pinned'; bounds: CellBounds };
+  const [peekState, setPeekState] = useState<PeekState | null>(null);
+  const peekStateRef = useRef<PeekState | null>(peekState);
+  peekStateRef.current = peekState;
+  const peekPanelRef = useRef<HTMLDivElement>(null);
+  const [hoverAnnotation, setHoverAnnotation] = useState<{
+    row: number;
+    colKey: string;
+    bounds: CellBounds;
+    summary: GlideAnnotationSummary;
+  } | null>(null);
+  const [touchPeekBounds, setTouchPeekBounds] = useState<CellBounds | null>(null);
+
+  const editableKeysRef = useRef(editableKeys);
+  editableKeysRef.current = editableKeys;
+  const COLUMNSRef = useRef(COLUMNS);
+  COLUMNSRef.current = COLUMNS;
+  const getCellAnnotationsRef = useRef(getCellAnnotations);
+  getCellAnnotationsRef.current = getCellAnnotations;
+  const isRowPriorityRef = useRef(isRowPriority);
+  isRowPriorityRef.current = isRowPriority;
+  const renderPeekRef = useRef(renderPeek);
+  renderPeekRef.current = renderPeek;
+  const peekLabelRef = useRef(peekLabel);
+  peekLabelRef.current = peekLabel;
+  const focusModeRef = useRef(focusMode);
+  focusModeRef.current = focusMode;
+  const focusRowRef = useRef(focusRow);
+  focusRowRef.current = focusRow;
+  const onCurrentCellChangeRef = useRef(onCurrentCellChange);
+  onCurrentCellChangeRef.current = onCurrentCellChange;
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
+  const freezeColumnsRef = useRef(freezeColumns);
+  freezeColumnsRef.current = freezeColumns;
+  const getCellContentRef = useRef(getCellContent);
+  getCellContentRef.current = getCellContent;
+  const visibleRegionRef = useRef<{
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    freezeRegions?: readonly { x: number; y: number; width: number; height: number }[];
+  } | null>(null);
+
+  const cellInVisibleRegion = useCallback((col: number, row: number): boolean => {
+    const vr = visibleRegionRef.current;
+    if (!vr) return true;
+    const inRange = col >= vr.x && col < vr.x + vr.width && row >= vr.y && row < vr.y + vr.height;
+    const inFrozen = col < freezeColumnsRef.current
+      || (vr.freezeRegions?.some(r => col >= r.x && col < r.x + r.width && row >= r.y && row < r.y + r.height) ?? false);
+    return inRange || inFrozen;
+  }, []);
+
+  const measureCellBounds = useCallback((row: number, colKey: string): CellBounds | null => {
+    const col = COLUMNSRef.current.findIndex(c => c.key === colKey);
+    if (col < 0 || row < 0) return null;
+    if (!cellInVisibleRegion(col, row)) return null;
+    const b = gridRef.current?.getBounds(col, row);
+    if (!b || b.width <= 0 || b.height <= 0) return null;
+    return { x: b.x, y: b.y, width: b.width, height: b.height };
+  }, [cellInVisibleRegion]);
+
+  const closePeek = useCallback((opts?: { restoreFocus?: boolean }) => {
+    const prev = peekStateRef.current;
+    setPeekState(null);
+    if (prev?.mode === 'pinned' && opts?.restoreFocus !== false) {
+      gridRef.current?.focus();
+    }
+  }, []);
+
+  const openPeekAt = useCallback((row: number, colKey: string, mode: 'hold' | 'pinned'): boolean => {
+    if (row < 0 || row >= rowsRef.current.length) return false;
+    if (!COLUMNSRef.current.some(c => c.key === colKey)) return false;
+    if (renderPeekRef.current?.(row, colKey) == null) return false;
+    const bounds = measureCellBounds(row, colKey);
+    if (!bounds) return false;
+    setHoverAnnotation(null);
+    setPeekState({ row, colKey, mode, bounds });
+    return true;
+  }, [measureCellBounds]);
+
+  const canSpacePeekCell = useCallback((cell: Item): boolean => {
+    const [col, row] = cell;
+    const colDef = COLUMNSRef.current[col];
+    const rowObj = rowsRef.current[row];
+    if (!colDef || !rowObj) return false;
+    const raw = getCellContentRef.current(colDef, rowObj, row) as {
+      kind?: string | number;
+      readonly?: boolean;
+      allowOverlay?: boolean;
+      selectable?: boolean;
+      glideRole?: any;
+    } | null;
+    if (!raw || raw.selectable === false) return false;
+    // Never steal Space from checkboxes or custom controls (picker chevrons,
+    // glyph buttons, disclosure/action fields, menus).
+    if (raw.kind === GridCellKind.Boolean || raw.kind === GridCellKind.Custom) return false;
+    const role = resolveGlideCellRole(raw, {
+      columnEditable: editableKeysRef.current.has(colDef.key),
+      gridReadOnly: !!readOnlyRef.current,
+    });
+    if (role === 'editable' || role === 'action') return false;
+    return renderPeekRef.current?.(row, colDef.key) != null;
+  }, []);
+
+  const selectionCell = gridSelection.current?.cell;
+  const selectedRow = selectionCell ? selectionCell[1] : null;
+  const selectedColKey = selectionCell && COLUMNS[selectionCell[0]] ? COLUMNS[selectionCell[0]].key : null;
+  const selectedColKeyRef = useRef<string | null>(selectedColKey);
+  selectedColKeyRef.current = selectedColKey;
+  const selectedRowRef = useRef<number | null>(selectedRow);
+  selectedRowRef.current = selectedRow;
+  const resolvedFocusRow = resolveGlideFocusRow(focusRow, selectedRow);
+  const resolvedFocusRowRef = useRef<number | null>(resolvedFocusRow);
+  resolvedFocusRowRef.current = resolvedFocusRow;
+  useEffect(() => {
+    onCurrentCellChangeRef.current?.(
+      selectedRow != null && selectedColKey ? { row: selectedRow, colKey: selectedColKey } : null,
+    );
+  }, [selectedRow, selectedColKey]);
+
+  const measureTouchPeek = useCallback(() => {
+    if (!IS_TOUCH_CAPABLE) return;
+    const row = selectedRowRef.current;
+    const colKey = selectedColKeyRef.current;
+    if (row == null || !colKey || peekStateRef.current) {
+      setTouchPeekBounds(prev => (prev ? null : prev));
+      return;
+    }
+    const next = renderPeekRef.current?.(row, colKey) != null ? measureCellBounds(row, colKey) : null;
+    setTouchPeekBounds(prev => {
+      if (!next) return prev ? null : prev;
+      if (prev && prev.x === next.x && prev.y === next.y && prev.width === next.width && prev.height === next.height) return prev;
+      return next;
+    });
+  }, [measureCellBounds]);
+
+  useEffect(() => {
+    measureTouchPeek();
+  }, [measureTouchPeek, selectedRow, selectedColKey, gridWidth, rows, COLUMNS]);
+
+  // Structural changes (sort/filter/category/width) invalidate open previews.
+  useEffect(() => {
+    setPeekState(prev => (prev ? null : prev));
+    setHoverAnnotation(prev => (prev ? null : prev));
+  }, [rows, columns, gridWidth]);
+
+  // Peek lifecycle: Escape / Space release / blur / outside pointer (pinned).
+  const peekOpen = peekState != null;
+  const peekMode = peekState?.mode;
+  useEffect(() => {
+    if (!peekOpen) return undefined;
+    const doc = currentDocument ?? (typeof document !== 'undefined' ? document : null);
+    const win = doc?.defaultView ?? null;
+    if (!doc) return undefined;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const current = peekStateRef.current;
+      if (!current) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        closePeek({ restoreFocus: true });
+        return;
+      }
+      if (e.key === ' ' && current.mode === 'hold') {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      const current = peekStateRef.current;
+      if (e.key === ' ' && current?.mode === 'hold') {
+        e.preventDefault();
+        e.stopPropagation();
+        closePeek({ restoreFocus: false });
+      }
+    };
+    const onFocusIn = (e: FocusEvent) => {
+      const target = e.target as Node | null;
+      if (!target) return;
+      if (wrapperRef.current?.contains(target) || peekPanelRef.current?.contains(target)) return;
+      closePeek({ restoreFocus: false });
+    };
+    const onBlur = () => closePeek({ restoreFocus: false });
+    const onPointerDown = (e: PointerEvent) => {
+      const current = peekStateRef.current;
+      if (!current || current.mode !== 'pinned') return;
+      const target = e.target as Node | null;
+      if (target && peekPanelRef.current?.contains(target)) return;
+      closePeek({ restoreFocus: false });
+    };
+    doc.addEventListener('keydown', onKeyDown, true);
+    doc.addEventListener('keyup', onKeyUp, true);
+    doc.addEventListener('focusin', onFocusIn, true);
+    doc.addEventListener('pointerdown', onPointerDown, true);
+    win?.addEventListener('blur', onBlur);
+    return () => {
+      doc.removeEventListener('keydown', onKeyDown, true);
+      doc.removeEventListener('keyup', onKeyUp, true);
+      doc.removeEventListener('focusin', onFocusIn, true);
+      doc.removeEventListener('pointerdown', onPointerDown, true);
+      win?.removeEventListener('blur', onBlur);
+    };
+  }, [peekOpen, peekMode, currentDocument, closePeek]);
+
+  useEffect(() => {
+    if (!peekState) return;
+    if (renderPeekRef.current?.(peekState.row, peekState.colKey) == null) {
+      closePeek({ restoreFocus: false });
+      return;
+    }
+    const bounds = measureCellBounds(peekState.row, peekState.colKey);
+    if (!bounds) {
+      closePeek({ restoreFocus: false });
+      return;
+    }
+    if (bounds.x !== peekState.bounds.x || bounds.y !== peekState.bounds.y
+      || bounds.width !== peekState.bounds.width || bounds.height !== peekState.bounds.height) {
+      setPeekState({ ...peekState, bounds });
+    }
+  }, [peekState, measureCellBounds, closePeek]);
+
   /* ── DOM cells ────────────────────────────────────────────────────────────
      Real controls live in the FORK's DOM layer: `getDomCell` is called per
      visible cell and the wrapper pins its own boxes (see
@@ -612,9 +904,11 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
       },
       selectCell,
       clearSelection,
+      openPeek: (row, colKey) => { openPeekAt(row, colKey, 'pinned'); },
+      closePeek: () => closePeek({ restoreFocus: true }),
     };
     return () => { apiRef.current = null; };
-  }, [apiRef, COLUMNS, selectCell, clearSelection]);
+  }, [apiRef, COLUMNS, selectCell, clearSelection, openPeekAt, closePeek]);
 
   const getDomCell = useCallback(
     (col: number, row: number) => domCellMap.get(`${col}:${row}`) ?? null,
@@ -662,6 +956,30 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
     const prev = hoveredCellRef.current;
     if (prev?.col === next?.col && prev?.row === next?.row) return;
     hoveredCellRef.current = next;
+    // Shared annotations: show the summary on pointer hover (not for touch,
+    // which gets the explicit Preview action). Works even with hoverMode none.
+    if (next && getCellAnnotationsRef.current && !peekStateRef.current) {
+      const colKey = COLUMNSRef.current[next.col]?.key;
+      const raw = colKey ? getCellAnnotationsRef.current(next.row, colKey) : null;
+      const summary = summarizeGlideAnnotations(raw);
+      const pointerType = getLastPointerType();
+      if (summary.items.length > 0 && pointerType !== 'touch' && pointerType !== 'pen') {
+        const b = measureCellBounds(next.row, colKey!);
+        if (b) {
+          setHoverAnnotation(prevHover => {
+            if (prevHover && prevHover.row === next.row && prevHover.colKey === colKey
+              && prevHover.summary.text === summary.text
+              && prevHover.bounds.x === b.x && prevHover.bounds.y === b.y
+              && prevHover.bounds.width === b.width && prevHover.bounds.height === b.height) return prevHover;
+            return { row: next.row, colKey: colKey!, bounds: b, summary };
+          });
+        }
+      } else {
+        setHoverAnnotation(prevHover => (prevHover ? null : prevHover));
+      }
+    } else {
+      setHoverAnnotation(prevHover => (prevHover ? null : prevHover));
+    }
     if (effectiveHoverMode === 'none') return;
     const damage = new Map<string, { cell: Item }>();
     const addCell = (col: number, row: number) => {
@@ -677,7 +995,7 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
       for (const row of rowsToRepaint) for (let c = 0; c < COLUMNS.length; c++) addCell(c, row);
     }
     if (damage.size) gridRef.current?.updateCells([...damage.values()]);
-  }, [COLUMNS.length, effectiveHoverMode]);
+  }, [COLUMNS.length, effectiveHoverMode, measureCellBounds]);
 
   /** Repaint the whole grid when the hover policy changes (stale washes). */
   useEffect(() => {
@@ -689,9 +1007,6 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
     }
     if (damage.length) gridRef.current.updateCells(damage);
   }, [effectiveHoverMode, rows.length, COLUMNS.length]);
-
-  const getCellContentRef = useRef(getCellContent);
-  getCellContentRef.current = getCellContent;
 
   const getCell = useCallback(([col, row]: Item): GridCell => {
     const colDef = COLUMNS[col];
@@ -785,6 +1100,54 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
     return applyRowTheme(cell);
   }, [COLUMNS, getCellContent, cellColors, editableKeys, effectiveHoverMode, selectCell, getRowThemeOverride]);
 
+  /** Shared canvas layer (RM-473): focus-mode quiet wash (background only,
+   *  before content — contrast untouched), annotation lane on text cells
+   *  clipped clear of the marker, and the priority marker itself. */
+  const drawCell = useCallback((args: any, drawContent: () => void) => {
+    const { ctx, rect, theme } = args;
+    const colKey = COLUMNSRef.current[args.col]?.key;
+    const annotations = colKey && getCellAnnotationsRef.current
+      ? getCellAnnotationsRef.current(args.row, colKey)
+      : null;
+    const summary = annotations && annotations.length > 0
+      ? summarizeGlideAnnotations(annotations)
+      : null;
+    const priority = isRowPriorityRef.current?.(args.row) ?? false;
+    const quiet = isGlideFocusQuietRow({
+      focusMode: focusModeRef.current,
+      focusRow: focusModeRef.current ? resolvedFocusRowRef.current : null,
+      row: args.row,
+      highlighted: !!args.highlighted,
+      priority: priority || !!summary?.hasErrors,
+    });
+    if (quiet) {
+      ctx.save();
+      ctx.fillStyle = glideFocusQuietFill(modeRef.current);
+      ctx.fillRect(rect.x, rect.y, rect.width, rect.height);
+      ctx.restore();
+    }
+    const annotatable = args.cell?.kind === GridCellKind.Text || args.cell?.kind === GridCellKind.Number;
+    const lane = summary?.primary && annotatable && rect.width >= GLIDE_ANNOTATION_LANE + 12
+      ? GLIDE_ANNOTATION_LANE
+      : 0;
+    if (lane > 0) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(rect.x, rect.y, rect.width - lane, rect.height);
+      ctx.clip();
+      drawContent();
+      ctx.restore();
+      drawGlideAnnotationLane(
+        ctx,
+        { rect, theme, hoverAmount: args.hoverAmount, highlighted: args.highlighted },
+        summary!,
+        modeRef.current,
+      );
+    } else {
+      drawContent();
+    }
+  }, []);
+
   /** Glide draws header text left-aligned only; repaint centered/wrapped titles
    *  so they line up with their cells. */
   const drawHeader = useCallback((args: any, drawContent: () => void) => {
@@ -870,6 +1233,8 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
    *  focus (a group cell fires its FIRST button); a picker needs nothing
    *  (Glide's own reselect opens its overlay editor, the ONE `select` editor). */
   const handleCellActivated = useCallback((cell: Item, event: CellActivatedEventArgs) => {
+    setHoverAnnotation(null);
+    if (peekStateRef.current) closePeek({ restoreFocus: false });
     const [col, row] = cell;
     const colDef = COLUMNS[col];
     const r = rowsRef.current[row];
@@ -910,7 +1275,7 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
     // Only cells that can open an editor arm the Escape-cancel guard.
     escapeCancel.onCellActivated();
     onCellActivated?.(cell, event);
-  }, [COLUMNS, getCellContent, onCellActivated, escapeCancel, editableKeys, selectCell]);
+  }, [COLUMNS, getCellContent, onCellActivated, escapeCancel, editableKeys, selectCell, closePeek]);
 
   /** Applies a set of planned edits as ONE commit. Writes are gated by the
    *  same shared role rules as paint: only editable cells accept paste/fill/
@@ -1076,13 +1441,15 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
     e.preventDefault();
     const [col, row] = cell;
     if (row < 0 || row >= rowsRef.current.length) return;
+    setHoverAnnotation(null);
+    if (peekStateRef.current) closePeek({ restoreFocus: false });
     setContextMenu({
       x: (e.bounds?.x ?? 0) + (e.localEventX ?? 0),
       y: (e.bounds?.y ?? 0) + (e.localEventY ?? 0),
       row,
       col,
     });
-  }, []);
+  }, [closePeek]);
 
   const hasSelection = gridSelection.current?.range !== undefined
     || gridSelection.rows.length > 0
@@ -1101,6 +1468,47 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
     ],
     [customRenderers],
   );
+
+  /* ── Derived peek / annotation / touch-trigger values ───────────────────── */
+  const peekContent = peekState && renderPeek ? renderPeek(peekState.row, peekState.colKey) ?? null : null;
+  const peekAnnotations = peekState && getCellAnnotations
+    ? getCellAnnotations(peekState.row, peekState.colKey)
+    : null;
+  const peekAnnotationSummary = summarizeGlideAnnotations(peekAnnotations);
+  const peekColumnLabel = peekState ? COLUMNS.find(c => c.key === peekState.colKey)?.label ?? peekState.colKey : '';
+  const peekTitle = peekState
+    ? peekLabel?.(peekState.row, peekState.colKey) ?? `${peekColumnLabel || 'Cell'} preview`
+    : '';
+  const selectedAnnotations = selectedRow != null && selectedColKey && getCellAnnotations
+    ? getCellAnnotations(selectedRow, selectedColKey)
+    : null;
+  const selectedAnnotationSummary = summarizeGlideAnnotations(selectedAnnotations);
+  const selectedColumnLabel = selectedColKey ? COLUMNS.find(c => c.key === selectedColKey)?.label ?? selectedColKey : '';
+  const canPeekSelected = selectedRow != null && selectedColKey != null
+    && renderPeek?.(selectedRow, selectedColKey) != null;
+  const showTouchPeek = IS_TOUCH_CAPABLE && !peekState && canPeekSelected && touchPeekBounds != null;
+  const touchPeekLabel = selectedRow != null && selectedColKey && peekLabel
+    ? peekLabel(selectedRow, selectedColKey)
+    : 'Preview selected cell';
+  const hoverAnnotationColumnLabel = hoverAnnotation
+    ? COLUMNS.find(c => c.key === hoverAnnotation.colKey)?.label ?? hoverAnnotation.colKey
+    : '';
+  const menuPeekColKey = contextMenu ? COLUMNS[contextMenu.col]?.key ?? null : null;
+  const menuPeek = contextMenu && menuPeekColKey && renderPeek?.(contextMenu.row, menuPeekColKey) != null
+    ? { row: contextMenu.row, colKey: menuPeekColKey }
+    : null;
+  const viewportWin = currentDocument?.defaultView ?? (typeof window !== 'undefined' ? window : null);
+  const viewportWidth = viewportWin?.innerWidth ?? 1024;
+  const viewportHeight = viewportWin?.innerHeight ?? 768;
+  const touchTriggerLeft = touchPeekBounds
+    ? Math.min(Math.max(8, touchPeekBounds.x + touchPeekBounds.width - 78), Math.max(8, viewportWidth - 86))
+    : 0;
+  const touchTriggerBelow = touchPeekBounds ? touchPeekBounds.y + touchPeekBounds.height + 4 : 0;
+  const touchTriggerTop = touchPeekBounds
+    ? (touchTriggerBelow + 34 <= viewportHeight - 8
+      ? touchTriggerBelow
+      : Math.max(8, touchPeekBounds.y - 36))
+    : 0;
 
   return (
     <div
@@ -1125,14 +1533,41 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
         '--glide-header-focus-bg': theme.bgHeaderHasFocus,
       } as React.CSSProperties}
       onBlur={e => {
+        const next = e.relatedTarget as Node | null;
+        const inside = !!next && (
+          wrapperRef.current?.contains(next)
+          || gridPortalRef.current?.contains(next)
+          || peekPanelRef.current?.contains(next)
+        );
+        if (peekStateRef.current && !inside) closePeek({ restoreFocus: false });
+        if (!inside) setHoverAnnotation(prev => (prev ? null : prev));
         if (!deselectOnBlur) return;
         // Focus moving to the overlay editor (portaled) or another node inside
         // this sheet is still "inside" — keep the selection.
-        const next = e.relatedTarget as Node | null;
-        if (next && (wrapperRef.current?.contains(next) || gridPortalRef.current?.contains(next))) return;
+        if (inside) return;
         clearSelection();
       }}
       onKeyDownCapture={e => {
+        // Space-hold peek (RM-473): only on an eligible focused non-editable
+        // data cell; never intercepts typing, checkboxes, disclosure controls
+        // or menu keys. Document-capture Esc/Space release closes it.
+        if (e.key === ' ' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) {
+          const target = e.target as HTMLElement | null;
+          if (target?.closest('input, textarea, select, button, a, [contenteditable="true"], [role="menu"], [role="dialog"], [role="listbox"], [role="option"], [data-glide-dom-cell]')) {
+            // interactive control / editor owns Space
+          } else if (!peekStateRef.current) {
+            const selection = gridSelectionRef.current?.current?.cell;
+            if (selection && canSpacePeekCell(selection)) {
+              const colDef = COLUMNSRef.current[selection[0]];
+              if (colDef) {
+                e.preventDefault();
+                e.stopPropagation();
+                openPeekAt(selection[1], colDef.key, 'hold');
+                return;
+              }
+            }
+          }
+        }
         // Alt+Enter on an editable action-field cell opens its action (details)
         // without stealing plain Enter/double-click/type-to-edit from text.
         if (e.key !== 'Enter' || !e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return;
@@ -1145,10 +1580,18 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
         content.data.action.onActivate?.();
         requestAnimationFrame(() => gridRef.current?.updateCells([{ cell: selection }]));
       }}
+      onKeyUpCapture={e => {
+        if (e.key === ' ' && peekStateRef.current?.mode === 'hold') {
+          e.preventDefault();
+          e.stopPropagation();
+          closePeek({ restoreFocus: false });
+        }
+      }}
       onPointerLeave={() => {
         const prev = hoveredCellRef.current;
-        if (prev == null) return;
         hoveredCellRef.current = null;
+        setHoverAnnotation(prevHover => (prevHover ? null : prevHover));
+        if (prev == null) return;
         if (effectiveHoverMode === 'none') return;
         const damage: { cell: Item }[] = [];
         if (effectiveHoverMode === 'cell') damage.push({ cell: [prev.col, prev.row] });
@@ -1183,6 +1626,29 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
             gridSelection={gridSelection}
             onGridSelectionChange={onGridSelectionChange}
             theme={gridTheme}
+            drawCell={drawCell}
+            onVisibleRegionChanged={(range, _tx, _ty, extras) => {
+              visibleRegionRef.current = {
+                x: range.x,
+                y: range.y,
+                width: range.width,
+                height: range.height,
+                freezeRegions: extras?.freezeRegions,
+              };
+              const peek = peekStateRef.current;
+              if (peek) {
+                const bounds = measureCellBounds(peek.row, peek.colKey);
+                if (!bounds) closePeek({ restoreFocus: false });
+                else if (
+                  bounds.x !== peek.bounds.x || bounds.y !== peek.bounds.y
+                  || bounds.width !== peek.bounds.width || bounds.height !== peek.bounds.height
+                ) {
+                  setPeekState({ ...peek, bounds });
+                }
+              }
+              measureTouchPeek();
+              setHoverAnnotation(prev => (prev ? null : prev));
+            }}
             rowHeight={rowH}
             {...(detailsEnabled ? {
               getRowDetailHeight,
@@ -1222,6 +1688,73 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
         )}
       </div>
 
+      <div aria-live="polite" data-glide-annotation-live="" style={VISUALLY_HIDDEN}>
+        {selectedAnnotationSummary.items.length > 0
+          ? `${selectedColumnLabel ? `${selectedColumnLabel}: ` : ''}${selectedAnnotationSummary.text}`
+          : ''}
+      </div>
+
+      {showTouchPeek && touchPeekBounds && (
+        <button
+          type="button"
+          data-glide-peek-trigger=""
+          aria-label={touchPeekLabel}
+          style={{
+            position: 'fixed',
+            left: touchTriggerLeft,
+            top: touchTriggerTop,
+            zIndex: 9998,
+          }}
+          className="inline-flex items-center gap-1 rounded-md border border-[color:var(--ui-border-strong)] bg-[var(--ui-panel-bg)] px-2 py-1 text-[11px] font-semibold text-[color:var(--ui-text-strong)] shadow-lg transition-colors hover:bg-[var(--ui-card-hover)] active:bg-[var(--ui-card-hover)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[color:var(--ui-accent-solid)]"
+          onPointerDown={e => e.stopPropagation()}
+          onClick={e => {
+            e.stopPropagation();
+            if (selectedRow != null && selectedColKey) openPeekAt(selectedRow, selectedColKey, 'pinned');
+          }}
+        >
+          <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+          Preview
+        </button>
+      )}
+
+      <GlidePeekOverlay
+        open={!!peekState && !!peekContent}
+        anchorRect={peekState ? { left: peekState.bounds.x, top: peekState.bounds.y, width: peekState.bounds.width, height: peekState.bounds.height } : null}
+        anchorRef={wrapperRef}
+        label={peekTitle}
+        interactive={peekState?.mode === 'pinned'}
+        onClose={() => closePeek({ restoreFocus: true })}
+        dataAttr="data-glide-peek"
+        testId="glide-peek-overlay"
+        panelRef={peekPanelRef}
+        mode={mode}
+      >
+        {peekAnnotationSummary.items.length > 0 && (
+          <div className={peekContent ? 'mb-2 border-b border-[color:var(--ui-border)] pb-2' : ''}>
+            <GlideAnnotationSummaryView summary={peekAnnotationSummary} compact />
+          </div>
+        )}
+        {peekContent}
+      </GlidePeekOverlay>
+
+      <GlidePeekOverlay
+        open={!!hoverAnnotation && !peekState}
+        anchorRect={hoverAnnotation ? {
+          left: hoverAnnotation.bounds.x,
+          top: hoverAnnotation.bounds.y,
+          width: hoverAnnotation.bounds.width,
+          height: hoverAnnotation.bounds.height,
+        } : null}
+        anchorRef={wrapperRef}
+        label={`Annotations for ${hoverAnnotationColumnLabel}`}
+        interactive={false}
+        dataAttr="data-glide-annotation-hover"
+        role="tooltip"
+        mode={mode}
+      >
+        {hoverAnnotation && <GlideAnnotationSummaryView summary={hoverAnnotation.summary} compact />}
+      </GlidePeekOverlay>
+
       <ContextMenu
         open={!!contextMenu}
         x={contextMenu?.x ?? 0}
@@ -1229,6 +1762,21 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
         onClose={() => setContextMenu(null)}
         theme={mode}
       >
+        {menuPeek && (
+          <>
+            <ContextMenuItem
+              onClick={() => {
+                const target = menuPeek;
+                setContextMenu(null);
+                openPeekAt(target.row, target.colKey, 'pinned');
+              }}
+              icon={<Eye className="w-3.5 h-3.5" />}
+            >
+              Preview
+            </ContextMenuItem>
+            <ContextMenuDivider />
+          </>
+        )}
         <ContextMenuItem onClick={() => void handleCopy()} icon={<Copy className="w-3.5 h-3.5" />} disabled={!hasSelection}>
           Copy
         </ContextMenuItem>
