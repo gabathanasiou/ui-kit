@@ -181,7 +181,10 @@ if (specFiles.length > SPEC_CAP || testCount > TEST_CAP) {
 // --- Orphan specs -------------------------------------------------------------
 // Every spec must be reachable from the smart-test RULES map; otherwise
 // `npm run test:smart` never selects it — the feature silently loses coverage.
-const smartSrc = readFileSync(join(ROOT, 'scripts/smart-test.mjs'), 'utf8');
+// RULES moved to the typed selection module (roadmap 447); scan both the CLI
+// entry and the module so the orphan-spec guard still sees every base.
+const smartSrc = readFileSync(join(ROOT, 'scripts/smart-test.mjs'), 'utf8') + '\n' +
+  readFileSync(join(ROOT, 'scripts/smartTestSelection.ts'), 'utf8');
 const orphanSpecs = [];
 for (const f of specFiles) {
   const base = f.replace(/\.spec\.ts$/, '');
