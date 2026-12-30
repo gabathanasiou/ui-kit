@@ -21,6 +21,8 @@ export type { PickerDomCellOptions } from './pickerCell';
 export type { GlideColumnEditor, GlideEditorOptions, GlideTextEditor, GlideSelectEditor, } from './editors';
 export { createGlideTheme, glideCellColors, readGlideAccent, useGlideTheme, } from './theme';
 export type { GlideMode, GlideCellColors, GlideThemeOptions } from './theme';
+export { GLIDE_ROW_WASH_WEIGHT, glideRowTheme, mixGlideHexColors, } from './rowTheme';
+export type { GlideRowTheme, GlideRowStyle } from './rowTheme';
 export { GLIDE_CELL_ROLES, GLIDE_HOVER_MODES, DEFAULT_GLIDE_HOVER_MODE, normalizeGlideHoverMode, glideHoverIsActive, isGlideCellHovered, resolveGlideCellRole, isGlideCellEditable, isGlideCellSelectable, withGlideCellSelectable, glideRoleAcceptsWrites, glideRoleShowsDataFocus, glideRoleAllowsFill, glideRoleDescription, withGlideCellRole, glideCellRoleOf, withGlideHoverMode, } from './roles';
 export type { GlideCellRole, GlideHoverMode, GlideRoleCarrier, GlideCellRoleContext, } from './roles';
 export { editCellKey, normalizeEditOperation, planEditOperation, buildEditCommitBatch, commitEditOperation, createEditSession, } from './editTransactions';

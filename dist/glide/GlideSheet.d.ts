@@ -106,6 +106,13 @@ export interface GlideSheetProps {
     selectionKey?: string;
     /** Merged over the kit theme (a host's one-off palette tweak). */
     themeOverrides?: Partial<Theme>;
+    /** Per-row canvas theme (roadmap 328): merged over the row's DATA cells
+     *  (`bgCell`, `bgCellMedium`, `textDark`, …). Return `undefined` for off /
+     *  out-of-range / the trailing add row. Applied per data cell (never through
+     *  Glide's native prop) so the numbered row-marker gutter stays neutral and
+     *  legible; an explicit cell background beats the row theme, and the hovered
+     *  cell uses `bgCellMedium` when present. */
+    getRowThemeOverride?: (rowIndex: number) => Partial<Theme> | undefined;
     /** Drag-fill handle (default true). */
     fillHandle?: boolean;
     /** Disable the host's clipboard shortcuts/paste interception (a grid inside
