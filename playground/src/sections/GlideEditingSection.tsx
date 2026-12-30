@@ -4,6 +4,7 @@ import {
   FormulaInputDemo, FormulaPopoverDemo, FormulaWrapDemo, FormulaHookDemo, FormulaBookDemo,
   FormulaSuggestionsDemo,
 } from '../formulaDemo';
+import { FormulaMathDemo } from '../formulaMathDemo';
 import {
   GhostValueText, ghostValue, ghostValueFromLayer, type GhostValue,
 } from '../../../src/index';
@@ -273,6 +274,15 @@ export const GlideEditingSection: React.FC = () => (
       testId="formula-popover-card"
     >
       <FormulaPopoverDemo />
+    </DemoCard>
+
+    <DemoCard
+      wide
+      label="Formula input: math adjustment & absolute replace"
+      hint="Generic host-only proof (no Budget): the kit owns the field, leading ghost, preview popover and keyboard hooks; this fixture owns a tiny evaluator and numeric storage. Math reads +, −, × or ÷; Replace resolves CELL/ME; Enter commits once, Escape cancels, Undo restores."
+      testId="formula-math-card"
+    >
+      <FormulaMathDemo />
     </DemoCard>
 
     <DemoCard

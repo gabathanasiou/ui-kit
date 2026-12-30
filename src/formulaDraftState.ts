@@ -24,6 +24,7 @@ export interface FormulaDraftState {
   emitSelection(selection: FormulaSelection, draftText: string): void;
   syncCaret(): void;
   focusAt(position: number, end?: number, direction?: FormulaSelectionDirection): void;
+  noteFocusChange(): void;
   applyDraft(next: string, selection?: FormulaSelection, direction?: FormulaSelectionDirection): string;
   resetDraft(): void;
   commitDraft(movement?: 'stay' | 'tab' | 'shift-tab'): void;
@@ -65,6 +66,8 @@ export function useFormulaDraftState({
   const selectionDirRef = useRef<FormulaSelectionDirection>('none');
   const savedBrowserCaretRef = useRef(initial.length);
   const lastCommittedDraftRef = useRef<string | null>(null);
+  const interactionEpochRef = useRef(0);
+  const pendingFocusFrameRef = useRef<number | null>(null);
 
   const emitSelection = useCallback((selection: FormulaSelection, draftText: string) => {
     selectionRef.current = selection;
@@ -84,6 +87,25 @@ export function useFormulaDraftState({
     onSelectionChange?.({ ...selection, draft: draftRef.current });
   };
 
+  const noteFocusChange = useCallback(() => {
+    interactionEpochRef.current += 1;
+  }, []);
+
+  /** Coalesce delayed caret/focus restores and skip them if focus moved in
+   *  between (e.g. Escape blur then an immediate refocus by the next edit). */
+  const scheduleFocusFrame = useCallback((run: () => void) => {
+    if (pendingFocusFrameRef.current !== null) {
+      cancelAnimationFrame(pendingFocusFrameRef.current);
+      pendingFocusFrameRef.current = null;
+    }
+    const epoch = interactionEpochRef.current;
+    pendingFocusFrameRef.current = requestAnimationFrame(() => {
+      pendingFocusFrameRef.current = null;
+      if (interactionEpochRef.current !== epoch) return;
+      run();
+    });
+  }, []);
+
   const focusAt = useCallback((position: number, end?: number, direction: FormulaSelectionDirection = 'none') => {
     const length = draftRef.current.length;
     const clamped = clampSelection({ start: position, end: end ?? position }, length);
@@ -99,8 +121,8 @@ export function useFormulaDraftState({
       emitSelection(live, draftRef.current);
     };
     apply();
-    requestAnimationFrame(apply);
-  }, [emitSelection]);
+    scheduleFocusFrame(apply);
+  }, [emitSelection, scheduleFocusFrame]);
 
   const applyDraft = useCallback((
     next: string,
@@ -125,7 +147,7 @@ export function useFormulaDraftState({
     lastCommittedDraftRef.current = null;
     onDraftChange?.(next);
     onSelectionChange?.({ start: clamped.start, end: clamped.end, draft: next });
-    requestAnimationFrame(() => {
+    scheduleFocusFrame(() => {
       const el = inputRef.current;
       if (!el) return;
       el.focus();
@@ -135,7 +157,7 @@ export function useFormulaDraftState({
       emitSelection(live, draftRef.current);
     });
     return next;
-  }, [clearDismissedDraft, emitSelection, onDraftChange, onSelectionChange, readOnly]);
+  }, [clearDismissedDraft, emitSelection, onDraftChange, onSelectionChange, readOnly, scheduleFocusFrame]);
 
   const resetDraft = useCallback(() => {
     const next = preserveEntryPrefix ? String(value ?? '').trim() : stripFormulaEntryPrefix(value);
@@ -149,7 +171,7 @@ export function useFormulaDraftState({
     lastCommittedDraftRef.current = null;
     onDraftChange?.(next);
     onSelectionChange?.({ start: next.length, end: next.length, draft: next });
-    requestAnimationFrame(() => {
+    scheduleFocusFrame(() => {
       const el = inputRef.current;
       // Only restore the caret while this input still owns focus: a cancel
       // that blurs synchronously must not race a later focus/fill (iPadOS)
@@ -157,7 +179,7 @@ export function useFormulaDraftState({
       if (!el || el.ownerDocument.activeElement !== el) return;
       el.setSelectionRange(next.length, next.length);
     });
-  }, [clearDismissedDraft, onDraftChange, onSelectionChange, preserveEntryPrefix, value]);
+  }, [clearDismissedDraft, onDraftChange, onSelectionChange, preserveEntryPrefix, scheduleFocusFrame, value]);
 
   const commitDraft = useCallback((movement: 'stay' | 'tab' | 'shift-tab' = 'stay') => {
     if (cancelRef.current) return;
@@ -187,6 +209,7 @@ export function useFormulaDraftState({
     emitSelection,
     syncCaret,
     focusAt,
+    noteFocusChange,
     applyDraft,
     resetDraft,
     commitDraft,
