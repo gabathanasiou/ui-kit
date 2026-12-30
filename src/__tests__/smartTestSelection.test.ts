@@ -100,6 +100,7 @@ describe('smart-test selection — changed-file rules', () => {
     ['global tokens', 'src/styles/tokens.css'],
     ['core menu', 'src/DropdownMenu.tsx'],
     ['kit barrel', 'src/index.ts'],
+    ['glide sheet entry', 'src/glide-sheet.ts'],
   ])('core shared change %s escalates to the full suite', (_label, file) => {
     const result = select([file]);
     expect(result.mode).toBe('full');
@@ -119,7 +120,7 @@ describe('smart-test selection — changed-file rules', () => {
   });
 
   it('build/config changes escalate to the full suite (including the shared glide alias)', () => {
-    for (const file of ['vite.config.ts', 'vitest.config.ts', 'tsconfig.build.json', 'package.json', 'scripts/glide-fork.mjs', 'playground/playwright.config.ts']) {
+    for (const file of ['vite.config.ts', 'vitest.config.ts', 'tsconfig.build.json', 'package.json', 'scripts/glide-fork.mjs', 'playground/playwright.config.ts', 'src/glide-sheet.ts']) {
       const result = select([file]);
       expect(result.mode, file).toBe('full');
       expect(result.full, file).toBe(true);
@@ -127,7 +128,7 @@ describe('smart-test selection — changed-file rules', () => {
   });
 
   it('tooling and type-only files select canaries with no unmatched warning', () => {
-    for (const file of ['scripts/smart-test.mjs', 'scripts/smartTestSelection.ts', 'src/__tests__/themeScope.test.ts', 'src/morphFieldTypes.ts', 'src/FloatingChrome.tsx']) {
+    for (const file of ['scripts/smart-test.mjs', 'scripts/smartTestSelection.ts', 'src/__tests__/themeScope.test.ts', 'src/__tests__/packageBuild.test.ts', 'src/morphFieldTypes.ts', 'src/FloatingChrome.tsx']) {
       const result = select([file]);
       expect(result.mode, file).toBe('specs');
       expect(result.specs, file).toEqual(CANARIES);
@@ -154,6 +155,7 @@ describe('smart-test selection — changed-file rules', () => {
       ['src/morphFieldTypes.ts', ''],
       ['src/ThemeScope.tsx', 'ALL'],
       ['src/selection.ts', 'ALL'],
+      ['src/glide-sheet.ts', 'ALL'],
     ];
     for (const [file, kind] of expectations) {
       const rule = firstMatch(file);

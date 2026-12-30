@@ -53,6 +53,10 @@ export const RULES: Rule[] = [
   { g: 'playground/playwright*.config.ts', s: 'ALL' },
   { g: 'playground/pw-*.mjs', s: 'ALL' },
   { g: 'playground/specs/helpers.ts', s: 'ALL' },
+  /* Multi-entry package build (RM-465): the glide-sheet entry shares runtime
+     chunks with the root and owns the GridSheet contract — treat it like a
+     kit barrel change (full suite). */
+  { g: 'src/glide-sheet.ts', s: 'ALL' },
   { g: 'vite.config.*', s: 'ALL' },
   { g: 'vitest.config.*', s: 'ALL' },
   { g: 'tsconfig*.json', s: 'ALL' },
