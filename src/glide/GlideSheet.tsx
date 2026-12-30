@@ -55,6 +55,7 @@ import {
   wrapActionFieldActivation,
 } from './controlCells';
 import type { GlideRange, GlideSheetColumn, GlideSheetEdit } from './types';
+import { pendingDraftRowPalette } from './pendingDraftRows';
 import {
   DEFAULT_GLIDE_HOVER_MODE,
   isGlideCellEditable,
@@ -181,6 +182,17 @@ export interface GlideSheetProps {
    *  legible; an explicit cell background beats the row theme, and the hovered
    *  cell uses `bgCellMedium` when present. */
   getRowThemeOverride?: (rowIndex: number) => Partial<Theme> | undefined;
+  /** Opt-in pending draft rows (roadmap 467): return true for local draft
+   *  rows. The sheet paints the shared tinted band (unless a host row theme
+   *  wins) plus the inset dashed perimeter across the whole row; real rows are
+   *  unchanged. Pair with the headless `createPendingDraftRows` controller and
+   *  `pendingDraftTextCell` / `pendingDraftActionCell`. */
+  pendingDraftRow?: (row: Record<string, string>, rowIndex: number) => boolean;
+  /** Opt-in grid keyboard hook (roadmap 467): called in capture before
+   *  Glide's own key handling when focus is on the grid (never for overlay
+   *  editors/menus). Return true to consume the key (e.g. Enter confirms and
+   *  Escape discards the selected draft row). */
+  onCellKeyDown?: (cell: Item, key: string, event: React.KeyboardEvent<HTMLDivElement>) => boolean;
   /** Drag-fill handle (default true). */
   fillHandle?: boolean;
   /** Disable the host's clipboard shortcuts/paste interception (a grid inside
@@ -411,6 +423,8 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
   selectionKey,
   themeOverrides,
   getRowThemeOverride,
+  pendingDraftRow,
+  onCellKeyDown,
   fillHandle = true,
   disableClipboard,
   domCells,
@@ -453,6 +467,8 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
   const { theme } = useGlideTheme(fontSize, themeOverrides);
   const mode: 'light' | 'dark' = canvasThemeIsDark(theme) ? 'dark' : (kit?.mode ?? 'light');
   const cellColors = useMemo(() => glideCellColors(mode), [mode]);
+  const pendingDraftRowRef = useRef(pendingDraftRow);
+  pendingDraftRowRef.current = pendingDraftRow;
   const effectiveHoverMode = normalizeGlideHoverMode(hoverMode);
   const gridTheme = useMemo(() => withGlideHoverMode(theme, effectiveHoverMode), [theme, effectiveHoverMode]);
 
@@ -1012,7 +1028,10 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
     const colDef = COLUMNS[col];
     const r = rowsRef.current[row];
     if (!colDef || !r) return actionGlyphCell({ readonly: true });
-    const raw = getCellContent(colDef, r, row);
+    // Use the ref: DataEditor's imperative openCellEditor keeps its first
+    // getCellContent closure, so reading the latest prop here lets newly added
+    // rows open their overlay (e.g. pending draft rows) without remounting.
+    const raw = getCellContentRef.current(colDef, r, row);
     const gridReadOnly = !!readOnlyRef.current;
     const role = resolveGlideCellRole(raw as { glideRole?: any; readonly?: boolean; allowOverlay?: boolean }, {
       columnEditable: editableKeys.has(colDef.key),
@@ -1052,7 +1071,15 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
      *  surface while keeping explicit cell tints/text overrides; hovered cells
      *  deepen to `bgCellMedium`. The row-marker gutter never passes through
      *  `getCell`, so it stays neutral. */
-    const rowTheme = getRowThemeOverride?.(row);
+    const isPendingDraft = pendingDraftRowRef.current?.(r, row) ?? false;
+    const draftPalette = isPendingDraft ? pendingDraftRowPalette(mode) : null;
+    const rowTheme = getRowThemeOverride?.(row) ?? (draftPalette ? {
+      bgCell: draftPalette.bgCell,
+      bgCellMedium: draftPalette.bgCellMedium,
+      textDark: draftPalette.textDark,
+      textMedium: draftPalette.textMedium,
+      textLight: draftPalette.textLight,
+    } : undefined);
     const applyRowTheme = (target: GridCell): GridCell => {
       if (!rowTheme) return target;
       const existing = (target as { themeOverride?: Record<string, unknown> }).themeOverride ?? {};
@@ -1098,7 +1125,42 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
     if (role === 'calculated') return applyRowTheme(hasOwnBg ? cell : withBg(calculatedBg));
     if (role === 'read-only' && hovered) return applyRowTheme(hasOwnBg ? cell : withBg(cellColors.readonlyHoverBg));
     return applyRowTheme(cell);
-  }, [COLUMNS, getCellContent, cellColors, editableKeys, effectiveHoverMode, selectCell, getRowThemeOverride]);
+  }, [COLUMNS, getCellContent, cellColors, editableKeys, effectiveHoverMode, selectCell, getRowThemeOverride, mode]);
+
+  /** Opt-in pending draft row perimeter (roadmap 467): one inset dashed
+   *  band across the whole row; existing consumers pass no predicate. */
+  const drawCell = useCallback<NonNullable<React.ComponentProps<typeof DataEditorWithDomCells>['drawCell']>>((args, drawContent) => {
+    drawContent();
+    const { ctx, rect } = args;
+    if (args.row < 0 || args.col < 0) return;
+    const rowObj = rowsRef.current[args.row];
+    if (!rowObj || !pendingDraftRowRef.current?.(rowObj, args.row)) return;
+    const palette = pendingDraftRowPalette(modeRef.current);
+    const isFirst = args.col === 0;
+    const isLast = args.col === COLUMNS.length - 1;
+    const inset = 2.5;
+    const left = rect.x + (isFirst ? inset : 0);
+    const right = rect.x + rect.width - (isLast ? inset : 0);
+    ctx.save();
+    ctx.strokeStyle = palette.outline;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath();
+    ctx.moveTo(left, rect.y + inset);
+    ctx.lineTo(right, rect.y + inset);
+    ctx.moveTo(left, rect.y + rect.height - inset);
+    ctx.lineTo(right, rect.y + rect.height - inset);
+    if (isFirst) {
+      ctx.moveTo(rect.x + inset, rect.y + inset);
+      ctx.lineTo(rect.x + inset, rect.y + rect.height - inset);
+    }
+    if (isLast) {
+      ctx.moveTo(rect.x + rect.width - inset, rect.y + inset);
+      ctx.lineTo(rect.x + rect.width - inset, rect.y + rect.height - inset);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }, [COLUMNS.length]);
 
   /** Shared canvas layer (RM-473): focus-mode quiet wash (background only,
    *  before content — contrast untouched), annotation lane on text cells
@@ -1548,6 +1610,16 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
         clearSelection();
       }}
       onKeyDownCapture={e => {
+        if (onCellKeyDown) {
+          const target = e.target as Element | null;
+          const inField = target?.closest?.('input, textarea, select, [contenteditable="true"], [contenteditable=""], [role="menu"], [role="listbox"]');
+          const selection = gridSelectionRef.current?.current?.cell;
+          if (!inField && selection && onCellKeyDown(selection, e.key, e)) {
+            e.preventDefault();
+            e.stopPropagation();
+            return;
+          }
+        }
         // Space-hold peek (RM-473): only on an eligible focused non-editable
         // data cell; never intercepts typing, checkboxes, disclosure controls
         // or menu keys. Document-capture Esc/Space release closes it.
@@ -1566,6 +1638,8 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
                 return;
               }
             }
+          }
+        }
           }
         }
         // Alt+Enter on an editable action-field cell opens its action (details)
@@ -1659,6 +1733,7 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
             } : {})}
             headerHeight={headerH}
             drawHeader={drawHeader}
+            drawCell={pendingDraftRow ? drawCell : undefined}
             {...(onColumnMoved ? { onColumnMoved: handleColumnMoved } : {})}
             {...(onColumnProposeMove ? { onColumnProposeMove: handleColumnProposeMove } : {})}
             {...(onColumnResize ? { onColumnResize: handleColumnResize } : {})}

@@ -17,6 +17,7 @@ import {
 import { InertNavigationDemo, StickyRowsDemo } from '../glideInertDemo';
 import { NumericEntryDemo, NumericGridDemo } from '../glideNumericDemo';
 import { DateTimeEntryDemo } from '../glideDateTimeDemo';
+import { PendingDraftRowsDemo } from '../glidePendingDraftsDemo';
 
 // ---------------------------------------------------------------------------
 // GhostValueText fixture (RM-471)
@@ -299,6 +300,15 @@ export const GlideEditingSection: React.FC = () => (
       testId="numeric-grid-card"
     >
       <NumericGridDemo />
+    </DemoCard>
+
+    <DemoCard
+      wide
+      label="Pending draft rows — local drafts, confirm/discard, conflict & lock"
+      hint="RM-467: opt-in pending draft rows built on the kit edit sessions. Add a draft (or insert one below Pension): its row gets the shared tinted dashed band, placeholders, ✓/× cells and inline validation; edits stay local until Enter/✓ rechecks a fresh snapshot and commits once. Try dependent fields (Kind must be chosen before Rate), blank vs valid 0, multiple drafts with grouped warnings, peer-change conflict + Refresh, Lock rows, discard, and Undo."
+      testId="pending-drafts-card"
+    >
+      <PendingDraftRowsDemo />
     </DemoCard>
   </>
 );

@@ -143,7 +143,9 @@ const SPEC_CAP = 23;
 // 220 = 214 + six RM-465 detail-panel wiring cases (geometry, wrap, keyboard, anchor).
 // 222 = 220 + two RM-465 detail follow-ups (wheel pass-through, keyed focus on reorder).
 // 226 = 222 + four RM-473 peek/focus/annotation/virtualization wiring cases.
-const TEST_CAP = 226;
+// 229 = 226 + three RM-467 pending draft row wiring cases (draft workflow, multi/insert,
+//       conflict/lock over the kit edit sessions).
+const TEST_CAP = 229;
 
 const specFiles = readdirSync(SPECS_DIR).filter(f => f.endsWith('.spec.ts')).sort();
 

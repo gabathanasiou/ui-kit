@@ -71,6 +71,8 @@ per-column hint on the trailing add row.
 | `renderRowDetail(row, key)` | — | Returns the controlled detail node for an expanded row (`null` = none). Wrap it in the host's `role="region"` + id/`aria-labelledby` element. |
 | `rowDetailEstimate` | `56` | Detail height (px) used until ResizeObserver measures the content. |
 | `rowDetailRevision` | — | String/number revision: changing it invalidates the cached detail heights (content revision). Width changes invalidate automatically. |
+| `pendingDraftRow(row, rowIndex)` | — | Opt-in RM-467: true for local draft rows; paints the tinted draft band (host `getRowThemeOverride` wins) + inset dashed perimeter across the row. Existing consumers are unchanged. |
+| `onCellKeyDown(cell, key, event)` | — | Opt-in grid capture hook before Glide handles a key (never overlay editors/menus). Return true to consume (e.g. Enter confirms / Escape discards the selected draft row). |
 
 `GlideSheetApi` (via `apiRef`): `openCellEditor(row, colKey)` (the double-click
 path), `getCellBounds(row, colKey)` (viewport rect for lane clicks/anchors),
@@ -81,7 +83,7 @@ path), `getCellBounds(row, colKey)` (viewport rect for lane clicks/anchors),
 
 ### Published `@gabriel/ui-kit/glide-sheet` entry (RM-465)
 
-Exports `GlideSheet`, `RowDisclosureButton` (`{ expanded, controlsId, label, onToggle, id?, testId?, buttonRef?, className? }` — `aria-label="Expand|Collapse <label>"`, `aria-expanded`, `aria-controls`), `textCell`/`staticCell`/`seededTextCell`/`withGlideCellTint`/`withGlideCellSelectable`, `GridCellKind`, the Glide cell/grid types and `GlideSheetColumn`/`GlideSheetEdit`/`GlideRange`/`GlideSheetProps`/`GlideDomCellSpec`/`GlideSheetApi`. `@glideapps/glide-data-grid` stays external — the host's fork is the one runtime.
+Exports `GlideSheet`, `RowDisclosureButton` (`{ expanded, controlsId, label, onToggle, id?, testId?, buttonRef?, className? }` — `aria-label="Expand|Collapse <label>"`, `aria-expanded`, `aria-controls`), `textCell`/`staticCell`/`seededTextCell`/`withGlideCellTint`/`withGlideCellSelectable`, `GridCellKind`, the Glide cell/grid types and `GlideSheetColumn`/`GlideSheetEdit`/`GlideRange`/`GlideSheetProps`/`GlideDomCellSpec`/`GlideSheetApi`. RM-467 adds the pure `createPendingDraftRows` controller + `composePendingDraftRows`/`summarizePendingDraftIssues`/`pendingDraftRowPalette` and the `pendingDraftTextCell`/`pendingDraftActionCell`/`pendingDraftRowTheme` helpers (also on `glide-controls` where applicable). `@glideapps/glide-data-grid` stays external — the host's fork is the one runtime.
 
 ### Fork prop: `getRowDetailHeight(row)` (patch 16)
 
@@ -232,7 +234,7 @@ const custom = withGlideCellTint(textCell('Custom value'), '#f5f3ff');
 | Factory | Data | Notes |
 | --- | --- | --- |
 | `kitPickerCell({ value, label?, placeholder?, seedValue?, hoverBg?, onOpen?, align? })` | `KitPickerCellData` | Value + 24px chevron lane (`CONTROL_LANE`). Lane click calls `onOpen`; body click only selects. |
-| `kitGlyphCell({ icon, label, tone?, hoverBg?, onActivate?, lane? })` | `KitGlyphCellData` | One painted glyph button. `icon` = `trash \| plus \| chevron \| check \| info \| lock \| unlock`; `tone` = `neutral \| danger \| accent`; `lane` = px from the right edge (factory default `GLYPH_LANE = 28`) or `'full'`. |
+| `kitGlyphCell({ icon, label, tone?, hoverBg?, onActivate?, lane? })` | `KitGlyphCellData` | One painted glyph button. `icon` = `trash \| plus \| chevron \| check \| x \| info \| lock \| unlock`; `tone` = `neutral \| danger \| accent`; `lane` = px from the right edge (factory default `GLYPH_LANE = 28`) or `'full'`. |
 | `kitGlyphGroupCell({ buttons, lane? })` | `KitGlyphGroupCellData` | 2+ `KitGlyphButton`s split into equal lanes; the first is primary. |
 | `kitActionFieldCell({ value, displayValue?, placeholder?, align?, readonly?, allowOverlay?, role?, span?, cursor?, themeOverride?, action?, lane?, actionPlacement? })` | `KitActionFieldCellData` | Text/value + ONE action glyph lane (`ACTION_LANE = 24`; `action: KitGlyphButton`). Placement: `trailing` (right edge) for editable/plain rows, `after-text` by default for `role: 'structural'` headings (lane 4px after the measured label, clipped before the lane; clamped right for long labels). Glyph always painted; lane click calls `action.onActivate` (body click selects/edits). `copyData` = value only. Supports `span`/`role`; report the same cell for every column of a span (fork click bounds expand to the span); readonly defaults `allowOverlay` false. |
 
@@ -321,6 +323,7 @@ Three separate things live below the last data row; do not confuse them:
 | Export | Use |
 | --- | --- |
 | `kitPickerCell`, `kitGlyphCell`, `kitGlyphGroupCell`, `kitActionFieldCell` | the four painted control-cell factories |
+| `pendingDraftTextCell`, `pendingDraftActionCell`, `pendingDraftRowTheme`, `pendingDraftRowPalette` | RM-467 opt-in pending draft row cells/palette |
 | `wrapActionFieldActivation`, `actionFieldCellText`, `clearActionFieldCell` | select-before-act wrapper, committed-text extractor and Delete-clear helper for the in-cell action lane |
 | `controlCellRenderers` | register on the host's `DataEditor` (`customRenderers`) |
 | `isControlCell`, `isKitPickerCell`, `isKitGlyphCell`, `isKitGlyphGroupCell`, `isKitActionFieldCell` | guards for host hit-testing/press-repaint |

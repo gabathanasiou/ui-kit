@@ -69,6 +69,9 @@ imports its own fork's CSS.
 | `gridModel.ts` | pure geometry: selection → rect, range fill, paste, clear, clipboard parsing (`effectiveGridRange`, `expandRangeFill`, `planGridPaste`, `planGridClear`, `parseClipboardGrid`) + `remapGlideSelectionAfterRows` |
 | `customCells.tsx` | `kitBadgeCell`, `kitFieldCell` + renderers + the morph editor; the shared `drawIcon`/`roundRect`/`isDark` paint helpers. There is deliberately **no** `kitButtonCell` |
 | `controlCells.tsx` | `kitPickerCell`, `kitGlyphCell`, `kitGlyphGroupCell`, `kitActionFieldCell` (+ `wrapActionFieldActivation`, `actionFieldCellText`) + renderers and guards: painted affordances (no DOM) |
+| `pendingDraftRowModel.ts` | pure RM-467 model: types, light/dark palette, validation normalization, insert-after display-row composition, issue summaries, revision hash |
+| `pendingDraftRows.ts` | opt-in headless `createPendingDraftRows` controller over edit sessions (RM-467): temp keys, insert-after display rows, validation, conflict/lock/discard, created-key mapping (re-exports the model) |
+| `pendingDraftCells.tsx` | opt-in `pendingDraftTextCell` (placeholder/disabled/error) + `pendingDraftActionCell` (check/x group) + `pendingDraftRowTheme` |
 | `controlGeometry.ts` | pure lane hit-test (`CONTROL_LANE`, `ACTION_LANE`, `GLYPH_LANE`, `PRESS_MS`, `isControlHit`) |
 | `editors.tsx` | `createGlideCellEditor`, `useGlideEscapeCancel` (text + kit `PickerField` select; seeds painted picker cells) |
 | `pickerCell.tsx` | the legacy `PickerChevron` / `pickerDomCell` passthrough affordance for native picker cells |
@@ -104,7 +107,7 @@ The behavior sections below assume those shapes.
   The value uses Glide's own `drawTextCell` (same metrics/padding/baseline),
   clipped before the lane.
 - **`kitGlyphCell`** — a painted button with NO DOM box. Icon-only (trash /
-  plus / chevron / check / info / lock / unlock — the unlocked padlock lifts its
+  plus / chevron / check / x / info / lock / unlock — the unlocked padlock lifts its
   shackle clear of the body with an unmistakable open gap); the lane is a pixel strip at the right edge (factory
   default `GLYPH_LANE = 28`) or `'full'` for a dedicated action column.
   Full-target hover fill (`hoverBg` or the tone's tint), a ~90ms painted press
@@ -150,6 +153,13 @@ The behavior sections below assume those shapes.
   width so draw and click share `actionFieldLaneGeometry`), and the host's
   select-before-act selects the span's first column. The hidden ARIA mirror
   announces `Action: <label>` from `glideActionLabel`.
+- **Pending draft row cells (opts in, RM-467):** `pendingDraftTextCell` paints
+  a useful placeholder (empty `data` so the overlay opens blank), an inert `—`
+  for disabled dependent fields, inline error text, and keeps valid `0` as a
+  value; `pendingDraftActionCell` returns a `kitGlyphGroupCell` with check/x
+  buttons and named confirm/discard labels. Pair with `pendingDraftRow` on
+  `GlideSheet` (band + dashed perimeter) and `onCellKeyDown` for Enter/Escape.
+  No existing grid changes unless it imports/opts in.
 - **Buttons** — there is deliberately **no `kitButtonCell`**: an interactive
   button with a text label is either a real kit `Button` mounted with
   `domCells` (native focus/tab order) or a painted `kitGlyphCell` /
