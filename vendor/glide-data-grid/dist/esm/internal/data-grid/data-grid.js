@@ -63,7 +63,7 @@ const getVisiblePinnedSticky = (band, row) => {
     return slice.bottom > slice.top ? { pin, slice } : undefined;
 };
 const DataGrid = (p, forwardedRef) => {
-    const { width, height, accessibilityHeight, columns, cellXOffset: cellXOffsetReal, cellYOffset, headerHeight, fillHandle = false, groupHeaderHeight, rowHeight, rows, getCellContent, getRowThemeOverride, onHeaderMenuClick, onHeaderIndicatorClick, enableGroups, isFilling, onCanvasFocused, onCanvasBlur, isFocused, selection, freezeColumns, onContextMenu, freezeTrailingRows, fixedShadowX = true, fixedShadowY = true, drawFocusRing, onMouseDown, onMouseUp, onMouseMoveRaw, onMouseMove, onItemHovered, dragAndDropState, firstColAccessible, onKeyDown, onKeyUp, highlightRegions, canvasRef, onDragStart, onDragEnd, eventTargetRef, isResizing, resizeColumn: resizeCol, isDragging, isDraggable = false, allowResize, disabledRows, hasAppendRow, getGroupDetails, theme, prelightCells, headerIcons, verticalBorder, drawCell: drawCellCallback, drawHeader: drawHeaderCallback, onCellFocused, onDragOverCell, onDrop, onDragLeave, imageWindowLoader, smoothScrollX = false, smoothScrollY = false, experimental, getCellRenderer, resizeIndicator = "full", } = p;
+    const { width, height, accessibilityHeight, columns, cellXOffset: cellXOffsetReal, cellYOffset, headerHeight, fillHandle = false, groupHeaderHeight, rowHeight, rows, getCellContent, getRowThemeOverride, onHeaderMenuClick, onHeaderIndicatorClick, enableGroups, isFilling, onCanvasFocused, onCanvasBlur, isFocused, selection, freezeColumns, onContextMenu, freezeTrailingRows, getRowDetailHeight, fixedShadowX = true, fixedShadowY = true, drawFocusRing, onMouseDown, onMouseUp, onMouseMoveRaw, onMouseMove, onItemHovered, dragAndDropState, firstColAccessible, onKeyDown, onKeyUp, highlightRegions, canvasRef, onDragStart, onDragEnd, eventTargetRef, isResizing, resizeColumn: resizeCol, isDragging, isDraggable = false, allowResize, disabledRows, hasAppendRow, getGroupDetails, theme, prelightCells, headerIcons, verticalBorder, drawCell: drawCellCallback, drawHeader: drawHeaderCallback, onCellFocused, onDragOverCell, onDrop, onDragLeave, imageWindowLoader, smoothScrollX = false, smoothScrollY = false, experimental, getCellRenderer, resizeIndicator = "full", } = p;
     const translateX = p.translateX ?? 0;
     const translateY = p.translateY ?? 0;
     const cellXOffset = Math.max(freezeColumns, Math.min(columns.length - 1, cellXOffsetReal));
@@ -112,7 +112,7 @@ const DataGrid = (p, forwardedRef) => {
             return undefined;
         }
         const scale = rect.width / width;
-        const result = computeBounds(col, row, width, height, groupHeaderHeight, totalHeaderHeight, cellXOffset, cellYOffset, translateX, translateY, rows, freezeColumns, freezeTrailingRows, mappedColumns, rowHeight);
+        const result = computeBounds(col, row, width, height, groupHeaderHeight, totalHeaderHeight, cellXOffset, cellYOffset, translateX, translateY, rows, freezeColumns, freezeTrailingRows, mappedColumns, rowHeight, getRowDetailHeight);
         if (scale !== 1) {
             result.x *= scale;
             result.y *= scale;
@@ -136,6 +136,7 @@ const DataGrid = (p, forwardedRef) => {
         freezeTrailingRows,
         mappedColumns,
         rowHeight,
+        getRowDetailHeight,
     ]);
     /* fork: a cell's rect in CONTENT space — canvas-relative, independent of
        the scroll position — which is what a scroll-driven DOM overlay pins its
@@ -144,7 +145,7 @@ const DataGrid = (p, forwardedRef) => {
     const getContentBoundsForItem = React.useCallback((canvas, col, row) => {
         const rect = canvas.getBoundingClientRect();
         const scale = rect.width / width;
-        const result = computeBounds(col, row, width, height, groupHeaderHeight, totalHeaderHeight, freezeColumns, 0, 0, 0, rows, freezeColumns, freezeTrailingRows, mappedColumns, rowHeight);
+        const result = computeBounds(col, row, width, height, groupHeaderHeight, totalHeaderHeight, freezeColumns, 0, 0, 0, rows, freezeColumns, freezeTrailingRows, mappedColumns, rowHeight, getRowDetailHeight);
         if (scale !== 1) {
             result.x *= scale;
             result.y *= scale;
@@ -162,13 +163,14 @@ const DataGrid = (p, forwardedRef) => {
         freezeTrailingRows,
         mappedColumns,
         rowHeight,
+        getRowDetailHeight,
     ]);
     const getBoundsForPinnedItem = React.useCallback((canvas, col, hit, slice) => {
         const rect = canvas.getBoundingClientRect();
         if (col >= mappedColumns.length)
             return undefined;
         const scale = rect.width / width;
-        const result = computeBounds(col, hit.row, width, height, groupHeaderHeight, totalHeaderHeight, cellXOffset, cellYOffset, translateX, translateY, rows, freezeColumns, freezeTrailingRows, mappedColumns, rowHeight);
+        const result = computeBounds(col, hit.row, width, height, groupHeaderHeight, totalHeaderHeight, cellXOffset, cellYOffset, translateX, translateY, rows, freezeColumns, freezeTrailingRows, mappedColumns, rowHeight, getRowDetailHeight);
         result.x *= scale;
         result.width *= scale;
         result.y = hit.y * scale;
@@ -196,6 +198,7 @@ const DataGrid = (p, forwardedRef) => {
         freezeTrailingRows,
         mappedColumns,
         rowHeight,
+        getRowDetailHeight,
     ]);
     const getMouseArgsForPosition = React.useCallback((canvas, posX, posY, ev) => {
         const rect = canvas.getBoundingClientRect();
@@ -234,7 +237,7 @@ const DataGrid = (p, forwardedRef) => {
         // undefined: offbottom
         const row = stickyHit !== undefined
             ? stickyHit.row
-            : getRowIndexForY(y, height, enableGroups, headerHeight, groupHeaderHeight, rows, rowHeight, cellYOffset, translateY, freezeTrailingRows);
+            : getRowIndexForY(y, height, enableGroups, headerHeight, groupHeaderHeight, rows, rowHeight, cellYOffset, translateY, freezeTrailingRows, getRowDetailHeight);
         const shiftKey = ev?.shiftKey === true;
         const ctrlKey = ev?.ctrlKey === true;
         const metaKey = ev?.metaKey === true;
@@ -378,6 +381,7 @@ const DataGrid = (p, forwardedRef) => {
         groupHeaderHeight,
         rows,
         rowHeight,
+        getRowDetailHeight,
         cellYOffset,
         translateY,
         freezeTrailingRows,
@@ -465,6 +469,7 @@ const DataGrid = (p, forwardedRef) => {
             groupHeaderHeight,
             disabledRows: disabledRows ?? CompactSelection.empty(),
             rowHeight,
+            getRowDetailHeight,
             verticalBorder,
             isResizing,
             resizeCol,
@@ -536,6 +541,7 @@ const DataGrid = (p, forwardedRef) => {
         groupHeaderHeight,
         disabledRows,
         rowHeight,
+        getRowDetailHeight,
         verticalBorder,
         isResizing,
         hasAppendRow,

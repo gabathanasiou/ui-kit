@@ -17,6 +17,8 @@ export { ACTION_LANE, ACTION_LANE_GAP, CONTROL_LANE, GLYPH_LANE, PRESS_MS, actio
 export type { ActionFieldLaneGeometry, ActionFieldPlacement, ControlLane } from './controlGeometry';
 export { createGlideCellEditor, useGlideEscapeCancel } from './editors';
 export { PickerChevron, pickerDomCell } from './pickerCell';
+export { RowDisclosureButton } from './RowDisclosure';
+export type { RowDisclosureButtonProps } from './RowDisclosure';
 export type { PickerDomCellOptions } from './pickerCell';
 export type { GlideColumnEditor, GlideEditorOptions, GlideTextEditor, GlideSelectEditor, } from './editors';
 export { createGlideTheme, glideCellColors, readGlideAccent, useGlideTheme, } from './theme';

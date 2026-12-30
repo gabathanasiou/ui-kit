@@ -4,6 +4,7 @@ import { ButtonTypesDemo, CapabilityNotes, CellLayoutsDemo, CellGalleryDemo, Cre
 import { RolesDemo } from '../glideRolesDemo';
 import { ColumnViewDemo } from '../glideColumnManagerDemo';
 import { ColoredCellsDemo } from '../glideColoredCellsDemo';
+import { RowDetailsDemo } from '../glideDetailsDemo';
 
 /* Glide data grid: the canvas spreadsheet primitives. The crew card is the
    Day Manager's real card rebuilt on the kit's GlideSheet; the gallery is the
@@ -27,6 +28,15 @@ export const GlideSection: React.FC = () => (
       testId="glide-crew-demo"
     >
       <CrewCardDemo />
+    </DemoCard>
+
+    <DemoCard
+      wide
+      label="Expandable row details — measured heights (RM-465)"
+      hint="An expansion opens one full-width React detail region below its row body: placement summary + wrapping scene chips (Uncle Billy), measured with ResizeObserver and pinned to the row through scroll. Expand several, Expand all, open the narrow dark sheet and resize; arrows skip detail space, Tab reaches the disclosure and controls, Escape inside a detail collapses it and returns focus to its disclosure."
+      testId="glide-details-demo"
+    >
+      <RowDetailsDemo />
     </DemoCard>
 
     <DemoCard

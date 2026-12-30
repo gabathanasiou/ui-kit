@@ -116,6 +116,7 @@ Consequences (learned the hard way):
   `morph-search-icon` / `morph-search-swap` / `morph-search-reveal`
   (+ `morph-search-icon-status`).
 - Glide data grid (`#glide`, experimental): `glide-column-view-demo`
+- Row details (RM-465): `glide-details-demo` (card) with `glide-details-light`, `glide-details-dark-narrow`, `glide-details-count-light`; `[data-glide-detail-region]` regions, `[data-row-disclosure]` buttons (ary `aria-label` Expand/Collapse <name>), `glide-details-sheet-light` / `-narrow` sheet attrs. Spec `glide-details.spec.ts`.
   (`glide-column-view-status`, `glide-column-view-trigger`) is the roadmap
   402 / 433 View menu / **Manage columns…** / preset demo with a live DOM table
   preview (including a locked `ID` column). Presets sit in the `Column views`

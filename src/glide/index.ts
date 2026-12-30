@@ -102,6 +102,8 @@ export {
 export type { ActionFieldLaneGeometry, ActionFieldPlacement, ControlLane } from './controlGeometry';
 export { createGlideCellEditor, useGlideEscapeCancel } from './editors';
 export { PickerChevron, pickerDomCell } from './pickerCell';
+export { RowDisclosureButton } from './RowDisclosure';
+export type { RowDisclosureButtonProps } from './RowDisclosure';
 export type { PickerDomCellOptions } from './pickerCell';
 export type {
   GlideColumnEditor,

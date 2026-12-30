@@ -25,6 +25,17 @@ export interface DomCellEditorProps extends DataEditorAllProps {
     /** Px at the bottom covered by a sticky row (the trailing add row): the
      *  body bands end there, so boxes never float on the add row. */
     domCellBottomInset?: number;
+    /** fork: expanding row details (RM-465). Render a full-width React detail
+     *  region below an expanded row (return null/false when collapsed). The
+     *  region mounts only for visible rows plus overscan and scrolls with the
+     *  body (never horizontally). Pair with `getRowDetailHeight` (the measured
+     *  height geometry) on the editor props. */
+    renderRowDetail?: (row: number) => React.ReactNode | null | false;
+    /** Measured detail heights (batched once per frame, row index + px). */
+    onRowDetailHeights?: (heights: ReadonlyArray<{ row: number; height: number }>) => void;
+    /** Change this string when the row→detail mapping changes (sort/filter/
+     *  content revision) so cached per-row measurements refresh. */
+    detailLayoutRevision?: string;
 }
 
 /** DataEditor + a real DOM layer pinned over requested cells. */

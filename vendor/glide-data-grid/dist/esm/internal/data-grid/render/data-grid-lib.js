@@ -132,6 +132,23 @@ export function getStickyWidth(columns, dndState) {
     }
     return result;
 }
+/* fork: expanding row details (RM-465) */
+/* A data row can carry a measured detail region below its body. Geometry walks
+   advance by body+detail; every painted cell / hit test / outline uses the
+   body height only so detail space is never a cell. */
+export function getRowBodyHeight(rowHeight, row) {
+    return typeof rowHeight === "number" ? rowHeight : rowHeight(row);
+}
+export function getRowDetailHeightAt(getRowDetailHeight, row) {
+    if (getRowDetailHeight === undefined || row < 0)
+        return 0;
+    const value = getRowDetailHeight(row);
+    return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0;
+}
+export function getRowSpanHeight(rowHeight, getRowDetailHeight, row) {
+    return getRowBodyHeight(rowHeight, row) + getRowDetailHeightAt(getRowDetailHeight, row);
+}
+/* fork: expanding row details end (RM-465) */
 export function getFreezeTrailingHeight(rows, freezeTrailingRows, getRowHeight) {
     if (typeof getRowHeight === "number") {
         return freezeTrailingRows * getRowHeight;
@@ -185,7 +202,7 @@ export function getColumnIndexForX(targetX, effectiveColumns, translateX) {
     }
     return -1;
 }
-export function getRowIndexForY(targetY, height, hasGroups, headerHeight, groupHeaderHeight, rows, rowHeight, cellYOffset, translateY, freezeTrailingRows) {
+export function getRowIndexForY(targetY, height, hasGroups, headerHeight, groupHeaderHeight, rows, rowHeight, cellYOffset, translateY, freezeTrailingRows, getRowDetailHeight) {
     const totalHeaderHeight = headerHeight + groupHeaderHeight;
     if (hasGroups && targetY <= groupHeaderHeight)
         return -2;
@@ -194,7 +211,7 @@ export function getRowIndexForY(targetY, height, hasGroups, headerHeight, groupH
     let y = height;
     for (let fr = 0; fr < freezeTrailingRows; fr++) {
         const row = rows - 1 - fr;
-        const rh = typeof rowHeight === "number" ? rowHeight : rowHeight(row);
+        const rh = getRowSpanHeight(rowHeight, getRowDetailHeight, row);
         y -= rh;
         if (targetY >= y) {
             return row;
@@ -202,7 +219,7 @@ export function getRowIndexForY(targetY, height, hasGroups, headerHeight, groupH
     }
     const effectiveRows = rows - freezeTrailingRows;
     const ty = targetY - (translateY ?? 0);
-    if (typeof rowHeight === "number") {
+    if (typeof rowHeight === "number" && getRowDetailHeight === undefined) {
         const target = Math.floor((ty - totalHeaderHeight) / rowHeight) + cellYOffset;
         if (target >= effectiveRows)
             return undefined;
@@ -211,10 +228,14 @@ export function getRowIndexForY(targetY, height, hasGroups, headerHeight, groupH
     else {
         let curY = totalHeaderHeight;
         for (let i = cellYOffset; i < effectiveRows; i++) {
-            const rh = rowHeight(i);
-            if (ty <= curY + rh)
+            const body = getRowBodyHeight(rowHeight, i);
+            const detail = getRowDetailHeightAt(getRowDetailHeight, i);
+            /* fork: detail space is not a cell — a pointer there hits nothing (RM-465). */
+            if (ty <= curY + body)
                 return i;
-            curY += rh;
+            if (ty <= curY + body + detail)
+                return undefined;
+            curY += body + detail;
         }
         return undefined;
     }
@@ -530,7 +551,7 @@ export function roundedPoly(ctx, points, radiusAll) {
     }
     ctx.closePath();
 }
-export function computeBounds(col, row, width, height, groupHeaderHeight, totalHeaderHeight, cellXOffset, cellYOffset, translateX, translateY, rows, freezeColumns, freezeTrailingRows, mappedColumns, rowHeight) {
+export function computeBounds(col, row, width, height, groupHeaderHeight, totalHeaderHeight, cellXOffset, cellYOffset, translateX, translateY, rows, freezeColumns, freezeTrailingRows, mappedColumns, rowHeight, getRowDetailHeight) {
     const result = {
         x: 0,
         y: totalHeaderHeight + translateY,
@@ -594,28 +615,29 @@ export function computeBounds(col, row, width, height, groupHeaderHeight, totalH
         }
     }
     else if (row >= rows - freezeTrailingRows) {
+        /* fork: expanding row details — trailing rows stack by span but paint body (RM-465). */
         let dy = rows - row;
         result.y = height;
+        result.height = getRowBodyHeight(rowHeight, row);
         while (dy > 0) {
             const r = row + dy - 1;
-            result.height = typeof rowHeight === "number" ? rowHeight : rowHeight(r);
-            result.y -= result.height;
+            result.y -= getRowSpanHeight(rowHeight, getRowDetailHeight, r);
             dy--;
         }
         result.height += 1;
     }
     else {
         const dir = cellYOffset > row ? -1 : 1;
-        if (typeof rowHeight === "number") {
+        if (typeof rowHeight === "number" && getRowDetailHeight === undefined) {
             const delta = row - cellYOffset;
             result.y += delta * rowHeight;
         }
         else {
             for (let r = cellYOffset; r !== row; r += dir) {
-                result.y += rowHeight(r) * dir;
+                result.y += getRowSpanHeight(rowHeight, getRowDetailHeight, r) * dir;
             }
         }
-        result.height = (typeof rowHeight === "number" ? rowHeight : rowHeight(row)) + 1;
+        result.height = getRowBodyHeight(rowHeight, row) + 1;
     }
     return result;
 }

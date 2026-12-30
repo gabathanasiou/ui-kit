@@ -39,7 +39,7 @@ const COL_OVERSCAN = 2;
 const WINDOW_SLACK = 1;
 
 export const DataEditorWithDomCells = React.forwardRef(function DataEditorWithDomCells(props, ref) {
-    const { getDomCell, getDomHeaderCell, onVisibleRegionChanged, onCellActivated, domCellClassName, gridSelection, freezeColumns = 0, domCellBottomInset = 0, ...rest } = props;
+    const { getDomCell, getDomHeaderCell, onVisibleRegionChanged, onCellActivated, domCellClassName, gridSelection, freezeColumns = 0, domCellBottomInset = 0, renderRowDetail, onRowDetailHeights, detailLayoutRevision, ...rest } = props;
     const focusedCell = gridSelection?.current?.cell;
     const columns = props.columns;
     const columnCount = columns != null ? columns.length : 0;
@@ -59,6 +59,33 @@ export const DataEditorWithDomCells = React.forwardRef(function DataEditorWithDo
     smoothYRef.current = props.smoothScrollY === true;
     const bottomInsetRef = React.useRef(domCellBottomInset);
     bottomInsetRef.current = domCellBottomInset;
+    /* fork: expanding row details (RM-465) — a full-width React detail band
+       below each expanded row, measured with ResizeObserver and anchored. */
+    const getRowDetailHeightRef = React.useRef(props.getRowDetailHeight);
+    getRowDetailHeightRef.current = props.getRowDetailHeight;
+    const onRowDetailHeightsRef = React.useRef(onRowDetailHeights);
+    onRowDetailHeightsRef.current = onRowDetailHeights;
+    const detailBandRef = React.useRef(null);
+    const detailMoverRef = React.useRef(null);
+    const measuredDetailHeightsRef = React.useRef(new Map());
+    const pendingDetailHeightsRef = React.useRef(new Map());
+    const detailReportFrameRef = React.useRef(0);
+    const detailObserverRef = React.useRef(null);
+    const observedDetailElsRef = React.useRef(new Set());
+    const detailLayoutKeyRef = React.useRef(detailLayoutRevision);
+    const prevDetailHeightRef = React.useRef(props.getRowDetailHeight);
+    const anchorRef = React.useRef(null);
+    const detailOfRow = row => {
+        const fn = getRowDetailHeightRef.current;
+        if (fn == null || row < 0)
+            return 0;
+        const h = fn(row);
+        return typeof h === "number" && Number.isFinite(h) && h > 0 ? h : 0;
+    };
+    const bodyOfRow = row => {
+        const rh = rowHeightRef.current;
+        return typeof rh === "number" ? rh : rh(row);
+    };
 
     const innerRef = React.useRef(null);
     React.useImperativeHandle(ref, () => innerRef.current, []);
@@ -108,8 +135,9 @@ export const DataEditorWithDomCells = React.forwardRef(function DataEditorWithDo
         const scrollY = scroller != null ? scroller.scrollTop : 0;
         let x = scrollX;
         let y = scrollY;
-        if (!smoothYRef.current) {
-            /* Non-smooth scrolling snaps to whole rows (Glide's own rule). */
+        if (!smoothYRef.current && getRowDetailHeightRef.current === undefined) {
+            /* Non-smooth scrolling snaps to whole rows (Glide's own rule).
+               Detail rows scroll continuously (the fork's own scan). */
             const rowHeight = rowHeightRef.current;
             const rowCount = rowsRef.current;
             if (typeof rowHeight === "number" && rowHeight > 0 && rowCount > 0) {
@@ -132,6 +160,7 @@ export const DataEditorWithDomCells = React.forwardRef(function DataEditorWithDo
         if (bodyMoverRef.current != null) bodyMoverRef.current.style.transform = "translate3d(" + -x + "px," + -y + "px,0)";
         if (frozenBodyMoverRef.current != null) frozenBodyMoverRef.current.style.transform = "translate3d(0," + -y + "px,0)";
         if (headerMoverRef.current != null) headerMoverRef.current.style.transform = "translate3d(" + -x + "px,0,0)";
+        if (detailMoverRef.current != null) detailMoverRef.current.style.transform = "translate3d(0," + -y + "px,0)";
     }, []);
 
     /* Lay the bands out for the current sizes and pin each mounted box to its
@@ -162,6 +191,8 @@ export const DataEditorWithDomCells = React.forwardRef(function DataEditorWithDo
         const freeze = Math.max(0, Math.min(freezeRef.current, cols));
         const headerBounds = grid.getContentBounds(0, -1);
         const headerHeight = headerBounds != null ? Math.round(headerBounds.y + headerBounds.height) : 0;
+        const stickyBandEl = wrap.querySelector("[data-glide-sticky-band]");
+        const stickyBandHeight = stickyBandEl != null ? Math.max(0, Number(stickyBandEl.getAttribute("data-glide-sticky-band")) || 0) : 0;
         /* The frozen pane: the row-marker gutter plus the frozen data columns
            (the scroller's own x = 0 is that pane's right edge). */
         let frozenWidth = 0;
@@ -203,6 +234,15 @@ export const DataEditorWithDomCells = React.forwardRef(function DataEditorWithDo
             right: "0px",
             height: headerHeight + "px",
         });
+        /* Detail band: full viewport width once across frozen panes, pinned
+           horizontally and clipped below the column headers (and any pinned
+           sticky ancestor band). */
+        band(detailBandRef.current, {
+            left: canvasLeft + "px",
+            top: canvasTop + headerHeight + stickyBandHeight + "px",
+            right: "0px",
+            bottom: bottomInset + "px",
+        });
         const edges = [];
         for (let col = freeze; col < cols; col++) {
             const bounds = grid.getContentBounds(col, -1);
@@ -236,6 +276,19 @@ export const DataEditorWithDomCells = React.forwardRef(function DataEditorWithDo
                 el.style.width = Math.round(bounds.width) + "px";
                 el.style.height = Math.round(bounds.height) + "px";
             }
+            for (const el of layer.querySelectorAll("[data-glide-row-detail]")) {
+                const row = Number(el.getAttribute("data-glide-row-detail"));
+                if (!Number.isFinite(row))
+                    continue;
+                const bounds = grid.getContentBounds(0, row);
+                if (bounds == null)
+                    continue;
+                const top = bounds.y - headerHeight + bodyOfRow(row) - stickyBandHeight;
+                el.style.left = "0px";
+                el.style.top = Math.round(top) + "px";
+                el.style.width = "100%";
+                el.style.height = Math.round(detailOfRow(row)) + "px";
+            }
         }
         applyScroll();
     }, [applyScroll]);
@@ -244,6 +297,55 @@ export const DataEditorWithDomCells = React.forwardRef(function DataEditorWithDo
        visible band: a canvas grid must never mount a control per cell. The
        window is a superset with overscan, so scrolling never waits for React
        to mount a control that just entered the view. */
+    /* Measure detail content (ResizeObserver, batched one callback per frame).
+       The host keeps the height cache by row KEY; row indices stay stable. */
+    const reportDetailHeight = React.useCallback((row, height) => {
+        if (!Number.isFinite(row) || !Number.isFinite(height))
+            return;
+        const rounded = Math.max(0, Math.round(height));
+        if (measuredDetailHeightsRef.current.get(row) === rounded)
+            return;
+        measuredDetailHeightsRef.current.set(row, rounded);
+        pendingDetailHeightsRef.current.set(row, rounded);
+        if (detailReportFrameRef.current !== 0)
+            return;
+        detailReportFrameRef.current = requestAnimationFrame(() => {
+            detailReportFrameRef.current = 0;
+            const entries = Array.from(pendingDetailHeightsRef.current, ([r, h]) => ({ row: r, height: h }));
+            pendingDetailHeightsRef.current.clear();
+            onRowDetailHeightsRef.current?.(entries);
+        });
+    }, []);
+    React.useEffect(() => {
+        if (typeof ResizeObserver === "undefined")
+            return undefined;
+        const ro = new ResizeObserver(entries => {
+            for (const entry of entries) {
+                const el = entry.target;
+                const row = Number(el.getAttribute("data-glide-row-detail-content"));
+                if (Number.isFinite(row))
+                    reportDetailHeight(row, el.offsetHeight);
+            }
+        });
+        detailObserverRef.current = ro;
+        return () => {
+            ro.disconnect();
+            detailObserverRef.current = null;
+            observedDetailElsRef.current.clear();
+            if (detailReportFrameRef.current !== 0) {
+                cancelAnimationFrame(detailReportFrameRef.current);
+                detailReportFrameRef.current = 0;
+            }
+        };
+    }, [reportDetailHeight]);
+    const contentTopOf = React.useCallback((grid, row) => {
+        const b = grid.getContentBounds(0, row);
+        if (b == null)
+            return null;
+        const hb = grid.getContentBounds(0, -1);
+        const header = hb != null ? hb.y + hb.height : 0;
+        return b.y - header;
+    }, []);
     const updateWindow = React.useCallback(range => {
         const rowCount = rowsRef.current;
         const colCount = columnCountRef.current;
@@ -289,8 +391,65 @@ export const DataEditorWithDomCells = React.forwardRef(function DataEditorWithDo
             layoutKeyRef.current = layoutKey;
             windowRef.current = null;
         }
+        if (detailLayoutKeyRef.current !== detailLayoutRevision) {
+            detailLayoutKeyRef.current = detailLayoutRevision;
+            measuredDetailHeightsRef.current.clear();
+            pendingDetailHeightsRef.current.clear();
+        }
+        const grid = innerRef.current;
+        const scroller = scrollerRef.current;
+        // Preserve the top visible row's content offset when measured detail
+        // heights change the geometry (expand/collapse/resize/reflow).
+        const detailHeightFn = props.getRowDetailHeight;
+        if (prevDetailHeightRef.current !== detailHeightFn) {
+            prevDetailHeightRef.current = detailHeightFn;
+            const anchor = anchorRef.current;
+            if (grid != null && scroller != null && anchor != null) {
+                const newTop = contentTopOf(grid, anchor.row);
+                if (newTop != null && Number.isFinite(newTop)) {
+                    const delta = newTop - anchor.contentTop;
+                    if (Math.abs(delta) > 0.25)
+                        scroller.scrollTop = scroller.scrollTop + delta;
+                }
+            }
+        }
         if (visibleRef.current != null && windowRef.current == null) updateWindow(visibleRef.current);
+        // Measure mounted detail content (layout size, before paint) and
+        // observe it for later reflow (width changes, wrapping, content edits).
+        const layer = layerRef.current;
+        if (layer != null) {
+            const els = [];
+            for (const el of layer.querySelectorAll("[data-glide-row-detail-content]")) {
+                const row = Number(el.getAttribute("data-glide-row-detail-content"));
+                if (Number.isFinite(row)) {
+                    els.push(el);
+                    reportDetailHeight(row, el.offsetHeight);
+                }
+            }
+            const ro = detailObserverRef.current;
+            if (ro != null) {
+                const seen = new Set(els);
+                for (const el of observedDetailElsRef.current) {
+                    if (!seen.has(el)) {
+                        ro.unobserve(el);
+                        observedDetailElsRef.current.delete(el);
+                    }
+                }
+                for (const el of els) {
+                    if (!observedDetailElsRef.current.has(el)) {
+                        ro.observe(el);
+                        observedDetailElsRef.current.add(el);
+                    }
+                }
+            }
+        }
         measure();
+        if (grid != null && visibleRef.current != null) {
+            const row = Math.max(0, Math.min(rowsRef.current - 1, visibleRef.current.y));
+            const top = contentTopOf(grid, row);
+            if (top != null)
+                anchorRef.current = { row, contentTop: top };
+        }
     });
 
     // The scroller is replaced when the grid re-measures (width 0 → sized), so
@@ -335,10 +494,19 @@ export const DataEditorWithDomCells = React.forwardRef(function DataEditorWithDo
 
     const handleVisible = React.useCallback((range, tx, ty, extras) => {
         visibleRef.current = range;
+        /* Capture the top visible row's content offset BEFORE any geometry
+           change so measured detail heights can preserve the view anchor. */
+        const grid = innerRef.current;
+        if (grid != null && range != null && rowsRef.current > 0) {
+            const anchorRow = Math.max(0, Math.min(rowsRef.current - 1, range.y));
+            const top = contentTopOf(grid, anchorRow);
+            if (top != null && Number.isFinite(top))
+                anchorRef.current = { row: anchorRow, contentTop: top };
+        }
         updateWindow(range);
         applyScroll();
         onVisibleRegionChanged?.(range, tx, ty, extras);
-    }, [updateWindow, applyScroll, onVisibleRegionChanged]);
+    }, [updateWindow, applyScroll, onVisibleRegionChanged, contentTopOf]);
 
     /* ── nodes ─────────────────────────────────────────────────────────────── */
     const groupClass = "group" + (domCellClassName ? " " + domCellClassName : "");
@@ -442,6 +610,40 @@ export const DataEditorWithDomCells = React.forwardRef(function DataEditorWithDo
         ));
     }
 
+    const detailBoxes = [];
+    if (renderRowDetail != null) {
+        const seenRows = new Set();
+        for (const box of boxes) {
+            if (seenRows.has(box.row))
+                continue;
+            seenRows.add(box.row);
+            if (!(detailOfRow(box.row) > 0))
+                continue;
+            const node = renderRowDetail(box.row);
+            if (node == null || node === false)
+                continue;
+            detailBoxes.push(React.createElement(
+                "div",
+                {
+                    key: "d:" + box.row,
+                    "data-glide-row-detail": String(box.row),
+                    style: {
+                        position: "absolute",
+                        left: 0,
+                        top: 0,
+                        width: "100%",
+                        boxSizing: "border-box",
+                        pointerEvents: "auto",
+                    },
+                },
+                React.createElement(
+                    "div",
+                    { "data-glide-row-detail-content": String(box.row), style: { width: "100%" } },
+                    node
+                )
+            ));
+        }
+    }
     const bandStyle = {
         position: "absolute",
         overflow: "hidden",
@@ -473,6 +675,8 @@ export const DataEditorWithDomCells = React.forwardRef(function DataEditorWithDo
             { ref: layerRef, style: { position: "absolute", inset: 0, pointerEvents: "none", zIndex: 1 }, "data-glide-dom-layer": "" },
             renderBand(frozenBodyRef, frozenBody, frozenBodyMoverRef),
             renderBand(bodyRef, scrolledBody, bodyMoverRef),
+            React.createElement("div", { ref: detailBandRef, style: bandStyle, "data-glide-row-detail-band": "" },
+                React.createElement("div", { ref: detailMoverRef, style: moverStyle }, detailBoxes)),
             // Frozen headers are pinned on BOTH axes: no mover.
             React.createElement("div", { ref: frozenHeaderRef, style: bandStyle }, frozenHeaderBoxes),
             renderBand(headerRef, scrolledHeaderBoxes, headerMoverRef)

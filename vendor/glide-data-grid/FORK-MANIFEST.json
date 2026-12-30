@@ -465,12 +465,119 @@
           ]
         }
       ]
+    },
+    {
+      "id": 16,
+      "title": "Expanding row details: measured body+detail row geometry, full-width DOM detail band (RM-465)",
+      "files": [
+        "dist/dts/data-editor/data-editor.d.ts",
+        "dist/dts/dom-cells/index.d.ts",
+        "dist/esm/data-editor/data-editor.js",
+        "dist/esm/dom-cells/index.js",
+        "dist/esm/internal/data-grid/data-grid.js",
+        "dist/esm/internal/data-grid/render/data-grid-lib.js",
+        "dist/esm/internal/data-grid/render/data-grid-render.blit.js",
+        "dist/esm/internal/data-grid/render/data-grid-render.cells.js",
+        "dist/esm/internal/data-grid/render/data-grid-render.lines.js",
+        "dist/esm/internal/data-grid/render/data-grid-render.walk.js",
+        "dist/esm/internal/data-grid/render/data-grid-render.js",
+        "dist/esm/internal/data-grid/render/data-grid.render.rings.js",
+        "dist/esm/internal/data-grid-search/data-grid-search.js",
+        "dist/esm/internal/scrolling-data-grid/scrolling-data-grid.js",
+        "dist/esm/internal/data-grid-dnd/data-grid-dnd.js"
+      ],
+      "markers": [
+        {
+          "file": "dist/dts/data-editor/data-editor.d.ts",
+          "contains": [
+            "fork: expanding row details (RM-465)"
+          ]
+        },
+        {
+          "file": "dist/dts/dom-cells/index.d.ts",
+          "contains": [
+            "fork: expanding row details (RM-465)"
+          ]
+        },
+        {
+          "file": "dist/esm/data-editor/data-editor.js",
+          "contains": [
+            "/* fork: expanding row details (RM-465)"
+          ]
+        },
+        {
+          "file": "dist/esm/dom-cells/index.js",
+          "contains": [
+            "fork: expanding row details (RM-465)"
+          ]
+        },
+        {
+          "file": "dist/esm/internal/data-grid/data-grid.js",
+          "contains": [
+            "getRowDetailHeight"
+          ]
+        },
+        {
+          "file": "dist/esm/internal/data-grid/render/data-grid-lib.js",
+          "contains": [
+            "/* fork: expanding row details (RM-465)"
+          ]
+        },
+        {
+          "file": "dist/esm/internal/data-grid/render/data-grid-render.blit.js",
+          "contains": [
+            "/* fork: expanding row details (RM-465)"
+          ]
+        },
+        {
+          "file": "dist/esm/internal/data-grid/render/data-grid-render.cells.js",
+          "contains": [
+            "/* fork: expanding row details (RM-465)"
+          ]
+        },
+        {
+          "file": "dist/esm/internal/data-grid/render/data-grid-render.lines.js",
+          "contains": [
+            "/* fork: expanding row details (RM-465)"
+          ]
+        },
+        {
+          "file": "dist/esm/internal/data-grid/render/data-grid-render.walk.js",
+          "contains": [
+            "/* fork: expanding row details (RM-465)"
+          ]
+        },
+        {
+          "file": "dist/esm/internal/data-grid/render/data-grid-render.js",
+          "contains": [
+            "/* fork: expanding row details (RM-465)"
+          ]
+        },
+        {
+          "file": "dist/esm/internal/data-grid/render/data-grid.render.rings.js",
+          "contains": [
+            "/* fork: expanding row details (RM-465)"
+          ]
+        },
+        {
+          "file": "dist/esm/internal/scrolling-data-grid/scrolling-data-grid.js",
+          "contains": [
+            "/* fork: expanding row details (RM-465)"
+          ]
+        },
+        {
+          "file": "dist/esm/internal/data-grid-dnd/data-grid-dnd.js",
+          "contains": [
+            "getRowDetailHeight"
+          ]
+        }
+      ]
     }
   ],
   "fileCount": 194,
   "files": {
     "LICENSE": "2b170413ac49c921a3aa773706367d11d149ddd6b9d536ce460f2860da0d7636",
-    "README.md": "91d933c16ca405b34a8bd14060ff4025baaa30d1df8bb54b65bf8bc378355e1e",
+    "README.md": "6eeb4ffadf1d4f617e37bda92614a15388e5b76d9acd62efb3f749614539efdc",
     "UPSTREAM-README.md": "9c63cf5ae2242ddb8c3e91d982db0335dcbe46a3f827a08cfe8702273f65befb",
     "dist/dts/cells/boolean-cell.d.ts": "458fa164dfbe0df4709718e10d784e1a6a9f7472a64902f8c92ea34aba46738e",
     "dist/dts/cells/bubble-cell.d.ts": "e49b8fe26eb88fb5973f886ca78733aabae6571e4561e790d38f716db907751b",
@@ -500,7 +607,7 @@
     "dist/dts/data-editor/copy-paste.d.ts": "c59e31d6498f06a2a3dce91ea745d1e858ddecb2b9da02aca1b683300d18e178",
     "dist/dts/data-editor/data-editor-fns.d.ts": "c59d2ed60c77d790b2102aa24c420e1cd3b878768cf3f931671ba781a3ea203b",
     "dist/dts/data-editor/data-editor-keybindings.d.ts": "19078435b130d395053ce7829b0f276c445c1fd2c9dc22009b32529b563771b7",
-    "dist/dts/data-editor/data-editor.d.ts": "4eabe638441879bba287ecbf50d25a0fcf9842a85b1e68e5f11d4cc44fbec635",
+    "dist/dts/data-editor/data-editor.d.ts": "478dd1740c02e2b8c1f3b2fdf3da45aeb7b062b28c85938c07a069e9b2b7f485",
     "dist/dts/data-editor/group-rename.d.ts": "5bd85d9d04a765728298d044153798a93569d1f68fd457a2f953c123b2b3685e",
     "dist/dts/data-editor/row-grouping-api.d.ts": "523537b309cc8257f984ce816b8bfe22aa12582b5ce4c70f9990155afe928f5b",
     "dist/dts/data-editor/row-grouping.d.ts": "1d9737facca6b008b9d5d22d6374a234ec68a792193334b17298d297a15e3c9c",
@@ -510,7 +617,7 @@
     "dist/dts/data-editor/use-initial-scroll-offset.d.ts": "86e1f461aceae7325fda722f579a79d0899fc59737da202369e5548a268f2875",
     "dist/dts/data-editor/use-rem-adjuster.d.ts": "853539e3ebc3e2bcd97eaf5e251c6c52939a51ded1031f229f3f3724b1011ec3",
     "dist/dts/data-editor/visible-region.d.ts": "ea58d096d750dfd2d72148aa61b1fd1babbcb3645afb1341597dd51b32d3bc43",
-    "dist/dts/dom-cells/index.d.ts": "259138d1d55ce6c37151ddc535d8b261d006cf5fd86a0a9dbcb1030e9bb91dd4",
+    "dist/dts/dom-cells/index.d.ts": "3d690a4ef5749bafad1dc49b2303d4e881bed43377c2f79993f13688309149d0",
     "dist/dts/index.d.ts": "21a1a40d46c99fb28164451dfb51c1a269f270f56a25e85d721dc7f8f3d0a207",
     "dist/dts/internal/click-outside-container/click-outside-container.d.ts": "a95f3d229aff1a7f2946a00802e36f6113bac3ee12b0c65bc5ed7112e434ffa8",
     "dist/dts/internal/data-editor-container/data-grid-container.d.ts": "061fa960dd8317f4f59fbc2ee94b757978371dfd1c50768503ff3350f3c55fa7",
@@ -588,7 +695,7 @@
     "dist/esm/data-editor/copy-paste.js": "8d0afeec3f7134ad3a4c2bb157aee8e6b56097ced4f4f415fab904d5589b3ed9",
     "dist/esm/data-editor/data-editor-fns.js": "740cdcbf30173bfa05ec7d4754d4f9851cb240aaca47f5378d013ab6b91295f1",
     "dist/esm/data-editor/data-editor-keybindings.js": "65b21b615756075a5d19e3b326395b532fcbf817b8cf06b33dccfdc7c1daefec",
-    "dist/esm/data-editor/data-editor.js": "b93e443112c3e2d41031484ec8ed647ee9426bf93de24620ce567792f15ba555",
+    "dist/esm/data-editor/data-editor.js": "aa056ab40034b1a74bc6d321846f05a2601c9edac39715103b3ae6bf4e7ce66b",
     "dist/esm/data-editor/group-rename.css": "4ae757c9b996ccb4b45bce87700b360004161fe7bd0b5a74fd37f910ff34f621",
     "dist/esm/data-editor/group-rename.js": "a9e977ec7fc074a9e936bd1f998596c25f08e7357a74c84488f7296262993f3c",
     "dist/esm/data-editor/row-grouping-api.js": "7ee8346cb0bd117bb2f98602a5f60c167366aed973f248b31fec2748673e1742",
@@ -599,12 +706,12 @@
     "dist/esm/data-editor/use-initial-scroll-offset.js": "6e0e77b96828828e544bcaac87b3677304bf36e4605cd20b1089b1a0affdc673",
     "dist/esm/data-editor/use-rem-adjuster.js": "7fd8321333d8e63d46b829249443fe6ad0cccbddcae14e1bf702ec91bab14dad",
     "dist/esm/data-editor/visible-region.js": "793d0591a40a7707a6f8bc088094431f624a481ec1c191397e988acb3638d4cb",
-    "dist/esm/dom-cells/index.js": "c56468b2410d91e286c0fa23cec03b98404c5c670e98d6d88633444767710a8e",
+    "dist/esm/dom-cells/index.js": "5d639bfc1b89ed66d46588122a3cbd731ae437b938ad492802652a9b2a37efbf",
     "dist/esm/index.js": "9dbf4d0838b75286e351e044713825ceedc14ca801212d0fc21435bbac434cf5",
     "dist/esm/internal/click-outside-container/click-outside-container.js": "28784906a4c19231eab1c11b7fd1f35f5cb724df5e6e452af0f161a062424c32",
     "dist/esm/internal/data-editor-container/data-grid-container.css": "279cf081f023cd099be61fa65e27fcc15ed1bffee37847c2d1a9c0506e3dc009",
     "dist/esm/internal/data-editor-container/data-grid-container.js": "e02f03df0d38656718ccc5eaf6dbf1de72827d154c28a4442316e003e731afea",
-    "dist/esm/internal/data-grid-dnd/data-grid-dnd.js": "7cc942db62e7dfd6c0f610f5b01180a3ac395ad180fd573f82147cf8da7aae60",
+    "dist/esm/internal/data-grid-dnd/data-grid-dnd.js": "c0d2a0dd035e288b8364a6af678fa5d76ce4245febbe43e69896a294f5980ed0",
     "dist/esm/internal/data-grid-overlay-editor/data-grid-overlay-editor-style.css": "b3b2d97a83e67788a8390f037dc9e7e5fedd8814d1c067dd234f82828ed65e65",
     "dist/esm/internal/data-grid-overlay-editor/data-grid-overlay-editor-style.js": "ce1ddaed38f700400a3dafdfd7e3b57faf994e046969e8c01d4f67d45a59ec45",
     "dist/esm/internal/data-grid-overlay-editor/data-grid-overlay-editor.js": "57cd2b008dbc356b94185675ddbf257eda2ab3de578ca829c15aefdf90d5d781",
@@ -628,23 +735,23 @@
     "dist/esm/internal/data-grid-overlay-editor/use-stay-on-screen.js": "52738bc76583ecadbf164603786ee86eb7de19887702165fdffcd1b1c4f364b9",
     "dist/esm/internal/data-grid-search/data-grid-search-style.css": "77d3598bb47a17631f819ea922f1b9523e2a1d17e7e05ddf162a18dba9135026",
     "dist/esm/internal/data-grid-search/data-grid-search-style.js": "f27f6f0400bc92623552ef1ea69c5be58f84ff730ec28d8eb9ed8f59bf47d98c",
-    "dist/esm/internal/data-grid-search/data-grid-search.js": "a094d58140e062628ab51ca5530addd5ec4ddf29733f07cbd08cdf1180fb29aa",
+    "dist/esm/internal/data-grid-search/data-grid-search.js": "d1fcd88a9bacc51dfd0a05e938150db77f0f245a0c5d0fbc7d59509536712776",
     "dist/esm/internal/data-grid/animation-manager.js": "e194951c5dc2cdb647712ce26852c7d180f8372a458caa3cf743c198cae3e7fa",
     "dist/esm/internal/data-grid/cell-set.js": "d15abe5b7263ea7e09d672db7893238bc101f6b7f38bff796750166f64fcce6d",
     "dist/esm/internal/data-grid/color-parser.js": "17de3af724fd54fe95a11b2b20ce0487e85ec4d91e9866ca86854df9badd0c1e",
     "dist/esm/internal/data-grid/data-grid-sprites.js": "3694fe2124572f50849e1b1fbf77c5a8cc9796936a2c01280352ece3f006d815",
     "dist/esm/internal/data-grid/data-grid-types.js": "fa8eeebac5571116960a5a9d805ae01b0652f046f7283820e881826d2085f2e2",
-    "dist/esm/internal/data-grid/data-grid.js": "b3c1a1f094d1e185166db525752232c73e2d1822416c74a35b491c82e669c4b8",
+    "dist/esm/internal/data-grid/data-grid.js": "f3b077c3d710f838f76b6fa0bcd860cf604c1cfbdc5703cab0e991d570a130d0",
     "dist/esm/internal/data-grid/event-args.js": "95f30c89bc7dc7d6758014af8d6769d6e2db5b868b82f1ee27cd7a130aa22a1e",
     "dist/esm/internal/data-grid/image-window-loader-interface.js": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
-    "dist/esm/internal/data-grid/render/data-grid-lib.js": "a320bd940ec5d163387271c799a408720cecb03c588226c069e47b0c93fdb130",
-    "dist/esm/internal/data-grid/render/data-grid-render.blit.js": "70d1dc7ad332049abba97ba52c1d56e8f1cc461619addfe367923146228c0ba7",
-    "dist/esm/internal/data-grid/render/data-grid-render.cells.js": "030f399b5b6830cc4aabf0dfa6a6aed04cfb2811bc62dbcab8f9d6d64a6e21f0",
+    "dist/esm/internal/data-grid/render/data-grid-lib.js": "ca92640abe3949196f87cf4103328bcc79a164520e1eb9fcb685be6648b3e95c",
+    "dist/esm/internal/data-grid/render/data-grid-render.blit.js": "86f4d99de08e428afe45b74670a705b535fa0cb03c394fb802fd9c09c58544ee",
+    "dist/esm/internal/data-grid/render/data-grid-render.cells.js": "4fa8ebdccca4392a8ef15fa20f6a638f8df2b32a0b3756cbbf4b9996ae96d2a9",
     "dist/esm/internal/data-grid/render/data-grid-render.header.js": "b6185897494b0e0c27242b09b60dea22841fd6dbe8f680e5a6ba2d56118b0980",
-    "dist/esm/internal/data-grid/render/data-grid-render.js": "7a6f8dcd623a60a73dad360320b9030a37b5af82d1e867ee3c257a81b9778eaf",
-    "dist/esm/internal/data-grid/render/data-grid-render.lines.js": "a4308ef7eda3a49ec5a038ad4d61689fb4b2d914d3d7456e176f0d0ae9b5b59a",
-    "dist/esm/internal/data-grid/render/data-grid-render.walk.js": "df9f81af910899bea612c40506d731ac162982810d6b534ab87457598b738152",
-    "dist/esm/internal/data-grid/render/data-grid.render.rings.js": "bfd7424b3fcd6a3db8fbc3afb3dbf8201690d80c7967b70ade2938b2dd5886cb",
+    "dist/esm/internal/data-grid/render/data-grid-render.js": "3661ff5c3c6d001c8e219ef97bea8dfed7b2c98784f42d6a36706e3d04b8c9a4",
+    "dist/esm/internal/data-grid/render/data-grid-render.lines.js": "2721dc5c4194345361d5b714bd9d0251b9d1f542ef2e9135ff38c19e10e1af1f",
+    "dist/esm/internal/data-grid/render/data-grid-render.walk.js": "0c916184d6a4feff1e70283eb324d28e5670b20a7879ce3eda63cf0ee9fb24b7",
+    "dist/esm/internal/data-grid/render/data-grid.render.rings.js": "faf17ee0425943fc43ef5efdd1b0867b46a9099902ecca8199b41e69da6009ad",
     "dist/esm/internal/data-grid/render/draw-checkbox.js": "af7f3cc5b9cdd8100ba73d4552e0c4fd672ff4b049cb796311efe2fafcea9b5b",
     "dist/esm/internal/data-grid/render/draw-edit-hover-indicator.js": "6e8c89138310e3651bc07b7bb077bfe33da8287465c7048f5ef15f0c9f916b6c",
     "dist/esm/internal/data-grid/render/draw-grid-arg.js": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
@@ -659,7 +766,7 @@
     "dist/esm/internal/markdown-div/private/markdown-container.js": "ae08a7a3f3cb4fda8ce2824d70d78fa51b5e6f62de483a4d805b503cf54df3b8",
     "dist/esm/internal/scrolling-data-grid/infinite-scroller.css": "dcdf4298a33dde0308c091fd59bf06d6563cc0e0e912d958e194abe3cd211fb5",
     "dist/esm/internal/scrolling-data-grid/infinite-scroller.js": "b00aadbd6335f675e923ccfc22cd92e320af23ffd6c470671a00b3aed045621d",
-    "dist/esm/internal/scrolling-data-grid/scrolling-data-grid.js": "821c4a16adfe36788837a04b1f23f24a45b680d2fa7290ed47c307c72b1ab848",
+    "dist/esm/internal/scrolling-data-grid/scrolling-data-grid.js": "10f9fd37aae2ef4e16a5ad9944c1a3d91df8e5e95f2ffef3f9f5884276b260fa",
     "dist/esm/internal/scrolling-data-grid/use-kinetic-scroll.js": "ce2ce6626c145402395194a218a185d05ef5d67295ff6a766d3be61483bfb682",
     "dist/index.css": "301c790e0af912902e0efb7971ad1fa8a33bef0cae07a1a5a31a538969e34099",
     "upstream-package.json": "d0641fe50449a039dad9a65586699be474e96333bd0d0231920a788f7993430b"

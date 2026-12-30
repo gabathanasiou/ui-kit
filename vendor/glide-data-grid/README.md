@@ -9,8 +9,8 @@ release. MIT licensed; copyright typeguard, Inc. (see `LICENSE`).
   integrity `sha512-o3hq7n5XKS1R7lXZ5vGyTG6O/11qPmu9DQyxPnqOej3UMuQDEe4bJth75pcnYueLCAoffpa8vTB2hz5Q0qZLHg==`)
 - **Authoritative baseline:** **this kit tree** (`ui-kit/vendor/glide-data-grid`).
   Lemon's `vendor/glide-data-grid` is the canonical distribution target plus
-  explicitly declared app-local patches (currently patch 16, the eased change
-  flash fade), verified by the manifests below. Never maintain independent
+  explicitly declared app-local patches (patches outside the kit manifest),
+  verified by the manifests below. Never maintain independent
   fixes in the two copies and never edit `node_modules`; `--sync` refuses a
   target carrying local patches instead of deleting them.
 - **What is here:** the published build — `dist/esm` (readable ESM; TypeScript
@@ -400,3 +400,18 @@ Vendored edits are part of our code review. Do not add `.map` files.
    for observability/tests. Markers: `/* fork: sticky ancestor rows (RM-472)`,
    `fork: sticky band hit testing maps to the pinned ancestor row (RM-472).`,
    `/* fork: a pinned sticky row is already visible; body rows`.
+16. **Expanding row details (RM-465)** — `DataEditor` accepts optional
+   `getRowDetailHeight(row)`. Every geometry walk (`data-grid-lib.js` bounds /
+   hit test, `data-grid-render.walk.js` row walking, cell/line/blit/ring/fill
+   paint, `scrolling-data-grid.js` visible range + content height,
+   `data-editor.js` totals + sticky band, `data-grid-dnd.js` forwarding)
+   advances by body + detail while cell bodies, selection, hit tests and bounds
+   use the body height only; detail space hits nothing. `data-grid-render.blit.js`
+   compares the callback so settled heights repaint. `DataEditorWithDomCells`
+   (`dom-cells/index.js`) renders `renderRowDetail(row)` for visible rows +
+   overscan in a full-width React detail band below the body mover (vertical
+   scroll only, clipped below headers + pinned sticky band), measures content
+   with ResizeObserver in one batched callback, and preserves the top visible
+   row's content offset when heights change. Markers: `/* fork: expanding row
+   details (RM-465)`, `getRowDetailHeight`, `/* fork: expanding row details
+   end (RM-465) */`. Files and exact markers: `FORK-MANIFEST.json` patch 16.
