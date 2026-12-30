@@ -411,6 +411,19 @@ dead-end focus bump, sticky ancestor band — `FORK-MANIFEST.json` patches
 store/evaluator/policy): **`docs/GLIDE-EDITING.md`**; playground
 `#glide-editing`; spec `playground/specs/glide-editing.spec.ts`.
 
+## Scene-colour row themes (roadmap 328)
+
+`GlideSheet.getRowThemeOverride(row)` paints a whole data row from a partial
+canvas theme (`bgCell`/`bgCellMedium`/`textDark`). It is applied inside the
+wrapper's per-cell paint rather than as Glide's native prop: the native prop
+also fills the numbered row-marker gutter, making its pale numbers unreadable.
+The row band replaces automatic editable/calculated/read-only hover surfaces
+(explicit host tints and text overrides still win), the hovered cell uses
+`bgCellMedium`, and selection keeps the low-alpha tinted-cell wash. Pair it
+with `glideRowTheme({ background, color })` for the scene-colour fallback
+mapping; the `#breakdown` playground exposes the `Scene colours` toggle with a
+fixture palette mirroring the app fallbacks (light + dark).
+
 ## Spreadsheet plumbing (already in `GlideSheet`)
 
 - **One commit per operation**: an edit, a range fill, a paste, a cut/clear each

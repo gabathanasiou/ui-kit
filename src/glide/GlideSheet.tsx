@@ -159,6 +159,13 @@ export interface GlideSheetProps {
   selectionKey?: string;
   /** Merged over the kit theme (a host's one-off palette tweak). */
   themeOverrides?: Partial<Theme>;
+  /** Per-row canvas theme (roadmap 328): merged over the row's DATA cells
+   *  (`bgCell`, `bgCellMedium`, `textDark`, …). Return `undefined` for off /
+   *  out-of-range / the trailing add row. Applied per data cell (never through
+   *  Glide's native prop) so the numbered row-marker gutter stays neutral and
+   *  legible; an explicit cell background beats the row theme, and the hovered
+   *  cell uses `bgCellMedium` when present. */
+  getRowThemeOverride?: (rowIndex: number) => Partial<Theme> | undefined;
   /** Drag-fill handle (default true). */
   fillHandle?: boolean;
   /** Disable the host's clipboard shortcuts/paste interception (a grid inside
@@ -326,6 +333,7 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
   onCellActivated,
   selectionKey,
   themeOverrides,
+  getRowThemeOverride,
   fillHandle = true,
   disableClipboard,
   domCells,
@@ -404,7 +412,7 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
     }
     const id = setTimeout(() => gridRef.current?.updateCells(damage), 0);
     return () => clearTimeout(id);
-  }, [rows, COLUMNS]);
+  }, [rows, COLUMNS, getRowThemeOverride]);
 
   /* Glide REQUIRES a portal element for its overlay editor and positions it in
      viewport coordinates. A 0×0 fixed layer at the origin is the recipe; inside
@@ -635,33 +643,57 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
     const withBg = (bg: string): GridCell => withBgOn(cell, bg);
     const editableBg = hovered ? cellColors.editableHoverBg : cellColors.editableBg;
     const calculatedBg = hovered ? cellColors.calculatedHoverBg : cellColors.calculatedBg;
+    /** Row band (roadmap 328): replaces GlideSheet's automatic role/hover
+     *  surface while keeping explicit cell tints/text overrides; hovered cells
+     *  deepen to `bgCellMedium`. The row-marker gutter never passes through
+     *  `getCell`, so it stays neutral. */
+    const rowTheme = getRowThemeOverride?.(row);
+    const applyRowTheme = (target: GridCell): GridCell => {
+      if (!rowTheme) return target;
+      const existing = (target as { themeOverride?: Record<string, unknown> }).themeOverride ?? {};
+      const rowHasBg = rowTheme.bgCell !== undefined || rowTheme.bgCellMedium !== undefined;
+      const nextTheme: Record<string, unknown> = { ...rowTheme, ...existing };
+      const band = rowHasBg && !hasOwnBg;
+      if (band) {
+        const baseBg = rowTheme.bgCell ?? rowTheme.bgCellMedium;
+        const rowBg = hovered ? (rowTheme.bgCellMedium ?? baseBg) : baseBg;
+        const medium = rowTheme.bgCellMedium ?? rowBg;
+        if (rowBg !== undefined) nextTheme.bgCell = rowBg;
+        if (medium !== undefined) nextTheme.bgCellMedium = medium;
+      }
+      const next = { ...target, themeOverride: nextTheme } as GridCell & { glideRoleBg?: boolean };
+      // A row band is a deliberate tint: selection washes over it instead of
+      // the opaque role-surface slab.
+      if (band) delete next.glideRoleBg;
+      return next;
+    };
     // Painted control cells keep their own faces; the picker is an editable
     // data face, glyphs are action controls (no selection wash), badges quiet.
     if (cell.kind === GridCellKind.Custom) {
       if (isKitPickerCell(cell)) {
-        return role === 'editable' && !hasOwnBg ? withBg(editableBg) : cell;
+        return applyRowTheme(role === 'editable' && !hasOwnBg ? withBg(editableBg) : cell);
       }
       if (isKitGlyphCell(cell) || isKitGlyphGroupCell(cell)) {
-        return hovered && role === 'action' && !hasOwnBg ? withBg(cellColors.readonlyHoverBg) : cell;
+        return applyRowTheme(hovered && role === 'action' && !hasOwnBg ? withBg(cellColors.readonlyHoverBg) : cell);
       }
       if (isKitActionFieldCell(cell)) {
         // Select this cell (the span's first column for a merged heading)
         // before the action opens (details modals, etc.).
         const key = COLUMNS[cell.span ? cell.span[0] : col]?.key ?? colDef.key;
         const selected = wrapActionFieldActivation(cell, () => selectCell(row, key));
-        if (role === 'editable') return hasOwnBg ? selected : withBgOn(selected, editableBg);
-        if (role === 'calculated') return hasOwnBg ? selected : withBgOn(selected, calculatedBg);
-        if (role === 'read-only' && hovered) return hasOwnBg ? selected : withBgOn(selected, cellColors.readonlyHoverBg);
-        return selected;
+        if (role === 'editable') return applyRowTheme(hasOwnBg ? selected : withBgOn(selected, editableBg));
+        if (role === 'calculated') return applyRowTheme(hasOwnBg ? selected : withBgOn(selected, calculatedBg));
+        if (role === 'read-only' && hovered) return applyRowTheme(hasOwnBg ? selected : withBgOn(selected, cellColors.readonlyHoverBg));
+        return applyRowTheme(selected);
       }
       // Other custom cells (field face, badge) paint their own surface.
-      return cell;
+      return applyRowTheme(cell);
     }
-    if (role === 'editable') return hasOwnBg ? cell : withBg(editableBg);
-    if (role === 'calculated') return hasOwnBg ? cell : withBg(calculatedBg);
-    if (role === 'read-only' && hovered) return hasOwnBg ? cell : withBg(cellColors.readonlyHoverBg);
-    return cell;
-  }, [COLUMNS, getCellContent, cellColors, editableKeys, effectiveHoverMode, selectCell]);
+    if (role === 'editable') return applyRowTheme(hasOwnBg ? cell : withBg(editableBg));
+    if (role === 'calculated') return applyRowTheme(hasOwnBg ? cell : withBg(calculatedBg));
+    if (role === 'read-only' && hovered) return applyRowTheme(hasOwnBg ? cell : withBg(cellColors.readonlyHoverBg));
+    return applyRowTheme(cell);
+  }, [COLUMNS, getCellContent, cellColors, editableKeys, effectiveHoverMode, selectCell, getRowThemeOverride]);
 
   /** Glide draws header text left-aligned only; repaint centered/wrapped titles
    *  so they line up with their cells. */

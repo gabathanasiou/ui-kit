@@ -195,6 +195,72 @@ test.describe('Glide data grid', () => {
     await expect(page).toHaveURL(/#glide$/);
   });
 
+  test('breakdown: Scene colours toggle paints rows, keeps the gutter neutral, and works in light + dark', async ({ page }) => {
+    const GUTTER = { x: 8, y: (row: number) => 34 + row * 34 + 17 };
+    const SET_X = 600;
+    const sample = async (x: number, y: number): Promise<Rgb> =>
+      page.getByTestId('glide-breakdown-demo').evaluate((root, pt) => {
+        const canvas = [...root.querySelectorAll('canvas')].sort((a, b) => b.width * b.height - a.width * a.height)[0];
+        const rect = canvas.getBoundingClientRect();
+        const ctx = canvas.getContext('2d')!;
+        const px = Math.max(0, Math.min(canvas.width - 1, Math.round(pt.x * (canvas.width / rect.width))));
+        const py = Math.max(0, Math.min(canvas.height - 1, Math.round(pt.y * (canvas.height / rect.height))));
+        const d = ctx.getImageData(px, py, 1, 1).data;
+        return [d[0], d[1], d[2]] as Rgb;
+      }, { x, y });
+    const near = (a: readonly number[], b: readonly number[]) => colorDistance(a, b) < 3;
+
+    for (const mode of ['dark', 'light'] as const) {
+      await page.goto('/#theme-lab');
+      await page.getByTestId(`theme-mode-${mode}`).click();
+      await page.evaluate(() => { location.hash = 'breakdown'; });
+      const demo = page.getByTestId('glide-breakdown-demo');
+      await expect(demo).toBeVisible();
+      await expect(demo).toHaveAttribute('data-scene-colours', 'true');
+      const toggle = page.getByTestId('breakdown-scene-colours');
+      await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+      await expect(toggle).toHaveAccessibleName('Scene colours: on');
+
+      const gutterBg: Rgb = mode === 'dark' ? [24, 24, 27] : [255, 255, 255]; // #18181b / #ffffff
+      const editableBg: Rgb = mode === 'dark' ? [39, 39, 42] : [239, 246, 255]; // #27272a / #eff6ff
+      const rows: { row: number; bg: Rgb }[] = [
+        { row: 2, bg: [215, 218, 80] }, // EXT DAY #d7da50 (light row)
+        { row: 4, bg: [65, 163, 26] }, // INT NIGHT #41a31a (dark row, white text)
+        { row: 5, bg: [0, 92, 147] }, // EXT NIGHT #005c93 (dark row, white text)
+      ];
+      for (const { row, bg } of rows) {
+        await expect.poll(async () => near(await sample(SET_X, GUTTER.y(row)), bg)).toBe(true);
+        await expect.poll(async () => near(await sample(GUTTER.x, GUTTER.y(row)), gutterBg)).toBe(true);
+      }
+
+      // Hover deepens only the data cell to the medium wash; gutter stays neutral.
+      if (test.info().project.name === 'desktop') {
+        const canvas = page.locator('[data-glide-breakdown-sheet] canvas').first();
+        const box = (await canvas.boundingBox())!;
+        await page.mouse.move(box.x + SET_X, box.y + GUTTER.y(2));
+        await expect.poll(async () => near(await sample(SET_X, GUTTER.y(2)), [189, 192, 70])).toBe(true);
+        await expect.poll(async () => near(await sample(GUTTER.x, GUTTER.y(2)), gutterBg)).toBe(true);
+        await page.mouse.move(0, 0);
+      }
+
+      // Off: rows fall back to the editable role surface; gutter stays neutral.
+      await toggle.click();
+      await expect(demo).toHaveAttribute('data-scene-colours', 'false');
+      await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+      await expect(toggle).toHaveAccessibleName('Scene colours: off');
+      for (const { row } of rows) {
+        await expect.poll(async () => near(await sample(SET_X, GUTTER.y(row)), editableBg)).toBe(true);
+        await expect.poll(async () => near(await sample(GUTTER.x, GUTTER.y(row)), gutterBg)).toBe(true);
+      }
+
+      // Back on via the keyboard (Enter activates the kit Button).
+      await toggle.focus();
+      await page.keyboard.press('Enter');
+      await expect(demo).toHaveAttribute('data-scene-colours', 'true');
+      await expect.poll(async () => near(await sample(SET_X, GUTTER.y(2)), [215, 218, 80])).toBe(true);
+    }
+  });
+
   test('breakdown: Add scene and Undo each land as ONE commit', async ({ page }) => {
     await page.goto('/#breakdown');
     const count = page.getByTestId('breakdown-scene-count');

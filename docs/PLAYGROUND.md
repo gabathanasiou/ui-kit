@@ -243,7 +243,10 @@ Consequences (learned the hard way):
 `#breakdown` (experimental) LEAVES the showroom: the app tab fills the window
 (no rail/top bar), and `breakdown-back` returns to `#glide`. Testids:
 `glide-breakdown-demo` (the page surface), `breakdown-freeze` (frozen-column
-Seg: Off / Scene # / + Pages / + Script / + I/E / + Set), `breakdown-scene-count`,
+Seg: Off / Scene # / + Pages / + Script / + I/E / + Set), `breakdown-scene-colours`
+(the Scene colours on/off toggle, `aria-pressed`; paints rows from the fixture
+palette mirroring the app fallbacks while keeping the row-marker gutter
+neutral), `breakdown-scene-count`,
 `breakdown-add-scene`, `breakdown-undo`, `breakdown-status`, `breakdown-commits`.
 Row-marker gutter, up to six frozen leading columns, smooth scrolling, a
 sticky header, kit editors in the cells, a trash DOM cell per row, and real DOM

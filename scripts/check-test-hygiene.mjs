@@ -137,7 +137,9 @@ const SPEC_CAP = 22;
 // 213 = 208 + FormulaInput generic parity (popover preview, wrap/auto-grow,
 //       grouped suggestion options, host keyboard/selection hooks) + the
 //       FormulaBrowser book variant (categories/details/actions/keyboard).
-const TEST_CAP = 213;
+// 214 = 213 + roadmap 328 Breakdown Scene colours toggle (row-theme paint,
+//       neutral row-marker gutter pixels, medium hover wash, light + dark).
+const TEST_CAP = 214;
 
 const specFiles = readdirSync(SPECS_DIR).filter(f => f.endsWith('.spec.ts')).sort();
 

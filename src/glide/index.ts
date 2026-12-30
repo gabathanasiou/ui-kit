@@ -117,6 +117,12 @@ export {
 } from './theme';
 export type { GlideMode, GlideCellColors, GlideThemeOptions } from './theme';
 export {
+  GLIDE_ROW_WASH_WEIGHT,
+  glideRowTheme,
+  mixGlideHexColors,
+} from './rowTheme';
+export type { GlideRowTheme, GlideRowStyle } from './rowTheme';
+export {
   GLIDE_CELL_ROLES,
   GLIDE_HOVER_MODES,
   DEFAULT_GLIDE_HOVER_MODE,
