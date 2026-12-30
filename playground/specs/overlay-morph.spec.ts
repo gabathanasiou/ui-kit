@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { sampleTransformsFromClick } from './helpers';
 
 /* Debugging spec: useOverlayMorph clone panels (the app DropdownPanel
    pattern — panel + cloneOnUnmount).
@@ -15,22 +16,6 @@ import { test, expect } from '@playwright/test';
    runs with `reducedMotion: 'reduce'` (the kit skips all morphs) — opt back
    in here. The waits below are true ANIMATION pacing, not sync sleeps. */
 test.use({ contextOptions: { reducedMotion: 'no-preference' } });
-
-/** Samples computed transform of `selector` for `ms` — polls so it picks the
- *  element up whenever it mounts (the panel is conditional). */
-async function sampleTransforms(page: import('@playwright/test').Page, selector: string, ms: number) {
-  return page.evaluate(({ selector, ms }) => new Promise<string[]>(resolve => {
-    const samples: string[] = [];
-    const start = performance.now();
-    const tick = () => {
-      const el = document.querySelector(selector);
-      if (el) samples.push(getComputedStyle(el).transform);
-      if (performance.now() - start < ms) requestAnimationFrame(tick);
-      else resolve(samples);
-    };
-    requestAnimationFrame(tick);
-  }), { selector, ms });
-}
 
 test('reopening the panel does not spawn a phantom close clone', async ({ page }) => {
   await page.goto('/');
@@ -108,16 +93,12 @@ test('open and close morphs animate (transform frames mid-flight)', async ({ pag
   await page.goto('/');
   const t = page.getByTestId('panel-trigger');
 
-  const openSamplesP = sampleTransforms(page, '[data-testid="panel"]', 320);
-  await t.click();
-  const openSamples = await openSamplesP;
+  const openSamples = await sampleTransformsFromClick(page, t, '[data-testid="panel"]', 320);
   expect(openSamples.length).toBeGreaterThan(3);
   expect(openSamples.some(s => s !== 'none'), 'open morph animates').toBe(true);
   await page.waitForTimeout(300);
 
-  const closeSamplesP = sampleTransforms(page, '[data-morph-clone]', 320);
-  await t.click();
-  const closeSamples = await closeSamplesP;
+  const closeSamples = await sampleTransformsFromClick(page, t, '[data-morph-clone]', 320);
   expect(closeSamples.length).toBeGreaterThan(3);
   expect(closeSamples.some(s => s !== 'none'), 'close morph animates').toBe(true);
 });
