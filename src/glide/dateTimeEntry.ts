@@ -49,7 +49,8 @@ export type DateTimeErrorCode =
   | 'unsupported-operator'
   | 'unsupported-operand'
   | 'zero-divisor'
-  | 'incompatible-kind';
+  | 'incompatible-kind'
+  | 'missing-base';
 
 export interface DateTimeError {
   code: DateTimeErrorCode;
@@ -105,10 +106,10 @@ export const DATE_TIME_SUPPORTED_OPERATORS: Record<DateTimeKind, readonly DateTi
 // ---------------------------------------------------------------------------
 
 export interface DateParseOptions {
-  /** Local numeric date order for `28/02/2028` or `28.02.2028`. ISO
-   *  `YYYY-MM-DD` is always accepted. Without an order ambiguous local dates
-   *  are rejected. */
-  order?: 'dmy' | 'mdy';
+  /** Explicit numeric date order: `dmy` (`28/02/2028`), `mdy` (`02/28/2028`)
+   *  or `ymd` (`2028/02/28`, also dot-separated). ISO `YYYY-MM-DD` is always
+   *  accepted. Without an order ambiguous local dates are rejected. */
+  order?: 'dmy' | 'mdy' | 'ymd';
 }
 
 function dateError(code: DateTimeErrorCode, message: string): { status: 'invalid'; code: DateTimeErrorCode; message: string } {
@@ -139,16 +140,30 @@ export function parseDateInput(raw: string, options: DateParseOptions = {}): Dat
     }
     return validDateParts(year, month, day);
   }
-  const local = /^(\d{1,2})[/.](\d{1,2})[/.](\d{4})$/.exec(text);
-  if (!local) return dateError('invalid', 'Enter a date as YYYY-MM-DD.');
   if (!options.order) {
-    return dateError('ambiguous-date', 'Enter dates as YYYY-MM-DD or configure a local date order.');
+    if (/^(?:\d{1,2}[/.]\d{1,2}[/.]\d{4}|\d{4}[/.]\d{1,2}[/.]\d{1,2})$/.test(text)) {
+      return dateError('ambiguous-date', 'Enter dates as YYYY-MM-DD or configure a local date order.');
+    }
+    return dateError('invalid', 'Enter a date as YYYY-MM-DD.');
   }
-  const a = Number(local[1]);
-  const b = Number(local[2]);
-  const year = Number(local[3]);
-  const day = options.order === 'dmy' ? a : b;
-  const month = options.order === 'dmy' ? b - 1 : a - 1;
+  let year: number;
+  let month: number;
+  let day: number;
+  if (options.order === 'ymd') {
+    const ymd = /^(\d{4})[/.](\d{1,2})[/.](\d{1,2})$/.exec(text);
+    if (!ymd) return dateError('invalid', 'Enter a date as YYYY-MM-DD.');
+    year = Number(ymd[1]);
+    month = Number(ymd[2]) - 1;
+    day = Number(ymd[3]);
+  } else {
+    const local = /^(\d{1,2})[/.](\d{1,2})[/.](\d{4})$/.exec(text);
+    if (!local) return dateError('invalid', 'Enter a date as YYYY-MM-DD.');
+    const a = Number(local[1]);
+    const b = Number(local[2]);
+    year = Number(local[3]);
+    day = options.order === 'dmy' ? a : b;
+    month = options.order === 'dmy' ? b - 1 : a - 1;
+  }
   if (month < 0 || month > 11 || day < 1 || day > daysInMonth(year, month)) {
     return dateError('invalid', 'Enter a valid date.');
   }
@@ -581,8 +596,8 @@ export function previewTypedMath<T>(
 // ---------------------------------------------------------------------------
 
 export interface DateAdapterOptions {
-  /** Local numeric order accepted for slash/dot input. */
-  order?: 'dmy' | 'mdy';
+  /** Explicit numeric order accepted for slash/dot input. */
+  order?: 'dmy' | 'mdy' | 'ymd';
   /** Host display formatter (storage/export remain ISO date keys). */
   format?: (value: string) => string;
   parse?: (raw: string) => DateTimeParseOutcome<string>;
@@ -903,4 +918,225 @@ export function planDateTimeMathAcrossTargets(
   rawAfterEquals: string,
 ): DateTimeMathPlan<unknown> {
   return planDateTimeMathInternal(targets, rawAfterEquals);
+}
+
+// ---------------------------------------------------------------------------
+// Standalone field entry (typing + explicit `=` typed Math + live policy)
+// ---------------------------------------------------------------------------
+
+export type DateTimeFieldKind = 'empty' | 'plain' | 'math' | 'live';
+export type DateTimeFieldStatus = 'empty' | 'valid' | 'live' | 'incomplete' | 'invalid';
+
+export interface DateTimeFieldPlanOptions {
+  /** Treat a leading operator (`+ - × ÷ * /`) as typed Math without a leading
+   *  `=`. Off by default: outside Math a signed expression (`+30m`, `-1h`) is
+   *  host domain data (a live offset / reference) and must not be consumed. */
+  directOperator?: boolean;
+  /** Host-owned live-expression policy: a plain (non-Math) draft that matches
+   *  passes through raw as `kind: 'live'`, never parsed or normalised. Falls
+   *  back to `adapter.anchor.keepsLiveExpression`. */
+  keepsLiveExpression?: (draft: string) => boolean;
+  /** The captured base value is itself linked/computed, so a successful typed
+   *  Math result replaces it with a fixed value (explained by the adapter's
+   *  `anchor.fixedOverrideNote`). */
+  baseIsLinked?: boolean;
+}
+
+export interface DateTimeFieldPlan<T> {
+  kind: DateTimeFieldKind;
+  status: DateTimeFieldStatus;
+  /** Trimmed draft as typed (including any leading `=`). */
+  draft: string;
+  /** Parsed/adjusted value for `status: 'valid'` (`0` is a real value). */
+  value?: T;
+  /** Host-formatted display of `value`. */
+  display?: string;
+  /** Formatted captured base (Math left side) when a base was available. */
+  left?: string;
+  /** Formatted operator + operand (Math right side, e.g. `+ 2h 5m`). */
+  right?: string;
+  /** Raw host text for `live` (kept verbatim) or `empty` (`''`). */
+  raw?: string;
+  operator?: DateTimeOperator;
+  operandRaw?: string;
+  dayCarry?: number;
+  /** Typed Math replaced a host-declared linked base. */
+  fixedOverride?: boolean;
+  /** Explanation from `adapter.anchor.fixedOverrideNote` when fixedOverride. */
+  note?: string;
+  error?: DateTimeError;
+}
+
+const FIELD_OPERATOR_GLYPHS = new Set(['+', '-', '*', '/', '×', '÷']);
+
+/** One draft against one adapter + captured base snapshot: the shared path for
+ *  standalone fields (typing, preview, commit) and Glide cells. Typed Math is
+ *  explicit (`=` or host-opted direct operator) and never falls back to plain
+ *  parsing, a live expression or a stored formula; a live expression outside
+ *  Math stays raw; invalid plain input stays an error distinct from empty. */
+export function planDateTimeFieldEntry<T>(
+  adapter: DateTimeAdapter<T>,
+  baseValue: T | null | undefined,
+  raw: string,
+  options: DateTimeFieldPlanOptions = {},
+): DateTimeFieldPlan<T> {
+  const draft = String(raw ?? '').trim();
+  if (!draft) return { kind: 'empty', status: 'empty', draft: '', raw: '' };
+
+  const explicitMath = draft.startsWith('=');
+  const afterEquals = explicitMath ? draft.slice(1).trimStart() : draft;
+  const directMath = options.directOperator === true
+    && !explicitMath
+    && afterEquals.length > 0
+    && FIELD_OPERATOR_GLYPHS.has(afterEquals[0]);
+  if (explicitMath || directMath) {
+    const baseLeft = baseValue === null || baseValue === undefined ? undefined : adapter.format(baseValue);
+    if (!afterEquals.trim()) {
+      return { kind: 'math', status: 'incomplete', draft, ...(baseLeft ? { left: baseLeft } : {}) };
+    }
+    if (baseValue === null || baseValue === undefined) {
+      const error: DateTimeError = {
+        code: 'missing-base',
+        message: 'Enter a current value before using a calculation.',
+      };
+      return { kind: 'math', status: 'invalid', draft, error };
+    }
+    const math = previewTypedMath(adapter, baseValue, afterEquals);
+    if (math.status === 'empty') {
+      return { kind: 'math', status: 'incomplete', draft, ...(baseLeft ? { left: baseLeft } : {}) };
+    }
+    if (math.status === 'incomplete') {
+      return {
+        kind: 'math',
+        status: 'incomplete',
+        draft,
+        ...(baseLeft ? { left: baseLeft } : {}),
+        operator: math.operator,
+        right: `${formatDateTimeOperator(math.operator)} `,
+      };
+    }
+    if (math.status === 'invalid') {
+      return {
+        kind: 'math',
+        status: 'invalid',
+        draft,
+        ...(baseLeft ? { left: baseLeft } : {}),
+        ...(math.operator ? { operator: math.operator } : {}),
+        ...(math.operator && baseLeft ? { right: `${formatDateTimeOperator(math.operator)} ${afterEquals.slice(1).trim()}` } : {}),
+        error: { code: math.code, message: math.message },
+      };
+    }
+    const fixedOverride = options.baseIsLinked === true;
+    const note = fixedOverride ? adapter.anchor?.fixedOverrideNote : undefined;
+    const glyph = formatDateTimeOperator(math.operator);
+    return {
+      kind: 'math',
+      status: 'valid',
+      draft,
+      value: math.value,
+      display: adapter.format(math.value),
+      ...(baseLeft ? { left: baseLeft } : {}),
+      right: `${glyph} ${math.operandRaw}`,
+      operator: math.operator,
+      operandRaw: math.operandRaw,
+      ...(math.dayCarry !== undefined ? { dayCarry: math.dayCarry } : {}),
+      ...(fixedOverride ? { fixedOverride: true } : {}),
+      ...(note ? { note } : {}),
+    };
+  }
+
+  const livePolicy = options.keepsLiveExpression ?? adapter.anchor?.keepsLiveExpression;
+  if (livePolicy?.(draft)) {
+    return { kind: 'live', status: 'live', draft, raw: draft };
+  }
+
+  const parsed = adapter.parse(draft);
+  if (parsed.status === 'empty') {
+    return { kind: 'empty', status: 'empty', draft, raw: '' };
+  }
+  if (parsed.status === 'invalid') {
+    return {
+      kind: 'plain',
+      status: 'invalid',
+      draft,
+      error: { code: parsed.code, message: parsed.message },
+    };
+  }
+  return {
+    kind: 'plain',
+    status: 'valid',
+    draft,
+    value: parsed.value,
+    display: adapter.format(parsed.value),
+  };
+}
+
+export interface DateTimeFieldPreview {
+  status: 'valid' | 'incomplete' | 'invalid';
+  /** One-line accessible text (`08:00 + 2h 5m → 10:05`). */
+  text: string;
+  /** Result display (right-hand side of the equation or the literal). */
+  result?: string;
+  /** Equation parts for the shared FormulaPreview renderer. */
+  equation?: { left: string; right: string; result: string };
+  detail?: string;
+  error?: string;
+}
+
+function describeDayCarry(dayCarry: number): string {
+  if (dayCarry === 1) return '+1 day';
+  if (dayCarry === -1) return '-1 day';
+  return `${dayCarry > 0 ? '+' : ''}${dayCarry} days`;
+}
+
+/** Shared preview model for a field plan. Valid Math always previews the
+ *  equation; a valid plain entry previews only when the host opts in (so plain
+ *  typing stays calm); invalid drafts always preview their message. */
+export function dateTimeFieldPreview<T>(
+  plan: DateTimeFieldPlan<T>,
+  adapter: DateTimeAdapter<T>,
+  options: {
+    showLiteralPreview?: boolean;
+    /** Display of the captured base for incomplete Math previews. */
+    baseLabel?: string;
+  } = {},
+): DateTimeFieldPreview | null {
+  if (plan.status === 'empty' || plan.status === 'live') return null;
+  if (plan.status === 'invalid') {
+    const message = plan.error?.message ?? 'Enter a valid value.';
+    return { status: 'invalid', text: message, error: message };
+  }
+  if (plan.status === 'incomplete') {
+    const left = plan.left ?? options.baseLabel ?? '';
+    const right = plan.right ?? '';
+    const prefix = left ? `${left} ` : '';
+    return {
+      status: 'incomplete',
+      text: `${prefix}${right}…`,
+      result: '…',
+      ...(left && plan.operator ? { equation: { left, right, result: '' } } : {}),
+      detail: plan.operator ? 'Finish the adjustment.' : 'Enter an adjustment like +2h 5m.',
+    };
+  }
+  if (plan.kind === 'math' && plan.value !== undefined && plan.operator && plan.operandRaw !== undefined) {
+    const left = plan.left ?? options.baseLabel ?? '';
+    const right = plan.right ?? `${formatDateTimeOperator(plan.operator)} ${plan.operandRaw}`;
+    const result = plan.display ?? adapter.format(plan.value);
+    const details: string[] = [];
+    if (plan.dayCarry) details.push(describeDayCarry(plan.dayCarry));
+    if (plan.note) details.push(plan.note);
+    return {
+      status: 'valid',
+      text: `${left ? `${left} ` : ''}${right} → ${result}`,
+      result,
+      ...(left ? { equation: { left, right, result: '' } } : {}),
+      ...(details.length ? { detail: details.join(' · ') } : {}),
+    };
+  }
+  if (plan.kind === 'plain' && plan.status === 'valid') {
+    if (!options.showLiteralPreview) return null;
+    const text = plan.display ?? (plan.value !== undefined ? adapter.format(plan.value) : '');
+    return text ? { status: 'valid', text, result: text } : null;
+  }
+  return null;
 }
