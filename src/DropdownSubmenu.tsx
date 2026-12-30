@@ -184,7 +184,7 @@ export default function DropdownSubmenu({ id, label, icon, width, side = 'right'
   // (nearestOverlayOrigin turns the trigger rect into the left/right edge).
   const anchor = useCallback(() => {
     const el = subTriggerRef.current;
-    if (!el) return null;
+    if (!el || !el.isConnected) return null;
     const r = el.getBoundingClientRect();
     return { left: r.left, top: r.top, width: r.width, height: r.height };
   }, []);

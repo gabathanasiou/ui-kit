@@ -31,6 +31,147 @@ export const ZOOM_FROM = 0.94;
 
 export type OverlayRect = { left: number; top: number; width: number; height: number };
 
+/** Last painted state of an overlay about to be torn down by its host. The
+ *  clone replays the close from this snapshot instead of re-measuring a
+ *  detached/removed node: exact layout box, painted transform/opacity, scroll
+ *  offsets, field values, theme/row-metric ancestor state and the original
+ *  anchor rect (point anchors included). */
+export interface OverlayCloseSnapshot {
+  /** Untransformed layout box (CSS px, viewport space). */
+  rect: OverlayRect;
+  /** Computed transform at the last painted frame ('none' or a matrix). */
+  transform: string;
+  opacity: number;
+  /** Computed transform-origin in px relative to the border box. */
+  transformOrigin: string;
+  /** Last valid anchor rect. Zero-size rects are legitimate point anchors. */
+  anchor: OverlayRect | null;
+  /** Immediate parent classes (e.g. app state classes that restyle rows). */
+  ancestorClass: string;
+  /** Nearest theme axes from ancestors for panels without their own attr. */
+  ancestorAttrs: Record<string, string>;
+  fields: { index: number; value: string; checked?: boolean }[];
+  scroll: { index: number; top: number; left: number }[];
+}
+
+const ANCESTOR_THEME_ATTRS = ['data-theme', 'data-mode', 'data-accent', 'data-surface', 'data-context'] as const;
+
+type MatrixParts = [number, number, number, number, number, number];
+
+function parseMatrix(transform: string): MatrixParts {
+  if (!transform || transform === 'none') return [1, 0, 0, 1, 0, 0];
+  const m = transform.match(/^matrix\(([^)]+)\)$/);
+  if (!m) return [1, 0, 0, 1, 0, 0];
+  const parts = m[1].split(',').map(Number);
+  if (parts.length !== 6 || parts.some(n => !Number.isFinite(n))) return [1, 0, 0, 1, 0, 0];
+  return parts as MatrixParts;
+}
+
+function isIdentityTransform(transform: string): boolean {
+  if (!transform || transform === 'none') return true;
+  const [a, b, c, d, e, f] = parseMatrix(transform);
+  return Math.abs(a - 1) < 0.0005 && Math.abs(b) < 0.0005 && Math.abs(c) < 0.0005
+    && Math.abs(d - 1) < 0.0005 && Math.abs(e) < 0.0005 && Math.abs(f) < 0.0005;
+}
+
+function readAnchorRect(getAnchor: (() => OverlayRect | null) | null): OverlayRect | null {
+  if (!getAnchor) return null;
+  try {
+    const a = getAnchor();
+    if (!a) return null;
+    return { left: a.left, top: a.top, width: a.width, height: a.height };
+  } catch {
+    return null;
+  }
+}
+
+/** Layout box (untransformed) from the live painted box + computed matrix.
+ *  Panels are position:fixed/absolute; the painted rect includes the scale
+ *  around transform-origin, so invert that mapping to recover layout left/top. */
+function readLayoutRect(el: HTMLElement): OverlayRect | null {
+  const width = el.offsetWidth;
+  const height = el.offsetHeight;
+  if (width <= 0 && height <= 0) return null;
+  const cs = getComputedStyle(el);
+  if (cs.visibility === 'hidden') return null;
+  const painted = el.getBoundingClientRect();
+  if (painted.width <= 0 && painted.height <= 0) return null;
+  const [a, b, c, d, e, f] = parseMatrix(cs.transform);
+  const origin = cs.transformOrigin.split(' ').map(parseFloat);
+  const ox = Number.isFinite(origin[0]) ? origin[0] : 0;
+  const oy = Number.isFinite(origin[1]) ? origin[1] : 0;
+  // painted top-left = layout + origin + M * (-origin)
+  const dx = ox - (a * ox + c * oy) + e;
+  const dy = oy - (b * ox + d * oy) + f;
+  return {
+    left: painted.left - dx,
+    top: painted.top - dy,
+    width,
+    height,
+  };
+}
+
+function readAncestorState(el: HTMLElement): { ancestorClass: string; ancestorAttrs: Record<string, string> } {
+  const parent = el.parentElement;
+  const ancestorAttrs: Record<string, string> = {};
+  let node: HTMLElement | null = parent;
+  while (node && node !== el.ownerDocument.documentElement) {
+    for (const name of ANCESTOR_THEME_ATTRS) {
+      if (!(name in ancestorAttrs) && node.hasAttribute(name)) ancestorAttrs[name] = node.getAttribute(name) ?? '';
+    }
+    node = node.parentElement;
+  }
+  return {
+    ancestorClass: parent?.getAttribute('class') ?? '',
+    ancestorAttrs,
+  };
+}
+
+function captureCloseSnapshot(el: HTMLElement, anchor: OverlayRect | null): OverlayCloseSnapshot | null {
+  if (!el.isConnected) return null;
+  const rect = readLayoutRect(el);
+  if (!rect) return null;
+  const cs = getComputedStyle(el);
+  const opacity = parseFloat(cs.opacity);
+  const fields = Array.from(el.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea')).map((node, index) => {
+    const input = node as HTMLInputElement;
+    const check = node.tagName === 'INPUT' && (input.type === 'checkbox' || input.type === 'radio');
+    return {
+      index,
+      value: node.value,
+      ...(check ? { checked: input.checked } : {}),
+    };
+  });
+  const ancestor = readAncestorState(el);
+  return {
+    rect,
+    transform: cs.transform || 'none',
+    opacity: Number.isFinite(opacity) ? opacity : 1,
+    transformOrigin: cs.transformOrigin,
+    anchor,
+    ancestorClass: ancestor.ancestorClass,
+    ancestorAttrs: ancestor.ancestorAttrs,
+    fields,
+    scroll: [],
+  };
+}
+
+function withScrollSnapshot(
+  el: HTMLElement,
+  snapshot: OverlayCloseSnapshot,
+  scrollMap: Map<Element, { top: number; left: number }>,
+): OverlayCloseSnapshot {
+  if (scrollMap.size === 0) return snapshot;
+  const children = Array.from(el.querySelectorAll('*'));
+  const scroll: OverlayCloseSnapshot['scroll'] = [];
+  for (const [node, pos] of scrollMap) {
+    if (!pos.top && !pos.left) continue;
+    const index = node === el ? -1 : children.indexOf(node);
+    if (index >= 0 || node === el) scroll.push({ index, top: pos.top, left: pos.left });
+  }
+  return scroll.length ? { ...snapshot, scroll } : snapshot;
+}
+
 /** The FLIP transform that paints a box currently at `to` as if it were at
  *  `from` (translate + scale, origin top-left). Shared by the Modal's stack
  *  morph and the nested dropdown replace morph — ONE implementation. */
@@ -156,10 +297,17 @@ export function playOverlayOpen(token: Token, el: HTMLElement, getAnchor: (() =>
 export function playOverlayClose(token: Token, el: HTMLElement, getAnchor: (() => OverlayRect | null) | null, onDone?: () => void) {
   const my = ++token.current;
   const prev = { transition: el.style.transition, transform: el.style.transform, transformOrigin: el.style.transformOrigin, opacity: el.style.opacity, pointerEvents: el.style.pointerEvents, visibility: el.style.visibility };
+  const cs = getComputedStyle(el);
+  const currentOpacity = parseFloat(cs.opacity);
+  const midFlight = !isIdentityTransform(cs.transform) || (Number.isFinite(currentOpacity) && currentOpacity < 0.999);
   const o = anchorOf(el, getAnchor);
   el.style.transition = `transform ${MORPH_MS}ms ${MORPH_EASE}, opacity ${MORPH_OPACITY_MS}ms ease`;
-  el.style.transformOrigin = `${o.x * 100}% ${o.y * 100}%`;
-  el.style.transform = `scale(${ZOOM_FROM})`;
+  /* Interrupted opening (or a close restart) reverses from the currently
+     painted transform/opacity around the origin it is already using — never
+     snapping to the settled size or switching origin mid-flight. A settled
+     panel keeps the anchor-facing origin. */
+  if (!midFlight) el.style.transformOrigin = `${o.x * 100}% ${o.y * 100}%`;
+  el.style.transform = midFlight ? `matrix(${ZOOM_FROM}, 0, 0, ${ZOOM_FROM}, 0, 0)` : `scale(${ZOOM_FROM})`;
   el.style.opacity = '0';
   el.style.pointerEvents = 'none';
   window.setTimeout(() => {
@@ -189,10 +337,32 @@ export function playOverlayClose(token: Token, el: HTMLElement, getAnchor: (() =
  *  zero-size rect makes nearestOverlayOrigin pick the far corner — the clone
  *  would shrink toward its bottom-right, visibly sliding right as it fades
  *  instead of collapsing to the anchor. */
-export function cloneOverlayClose(el: HTMLElement, getAnchor: (() => OverlayRect | null) | null, fallbackRect?: OverlayRect | null) {
+export function cloneOverlayClose(
+  el: HTMLElement,
+  getAnchor: (() => OverlayRect | null) | null,
+  fallbackRect?: OverlayRect | null,
+  snapshot?: OverlayCloseSnapshot | null,
+) {
   const clone = el.cloneNode(true) as HTMLElement;
   const live = el.getBoundingClientRect();
-  const r = (live.width > 0 || live.height > 0) ? live : (fallbackRect ?? live);
+  const snap = snapshot ?? null;
+  const base = snap
+    ? snap.rect
+    : ((live.width > 0 || live.height > 0) ? live : (fallbackRect ?? live));
+  const r: OverlayRect = { left: base.left, top: base.top, width: base.width, height: base.height };
+  let a = snap?.anchor ?? null;
+  /* A zero-size rect is a legitimate point anchor (press point): keep the
+     cached anchor whenever one exists; only ask the live supplier when the
+     element is still attached. */
+  if (!a && (!snap || el.isConnected)) a = readAnchorRect(getAnchor);
+  const o = a
+    ? nearestOverlayOrigin({ left: r.left, top: r.top, width: r.width, height: r.height }, a)
+    : { x: 0.5, y: 0.5 };
+  const currentOpacity = snap ? snap.opacity : 1;
+  const midFlight = snap
+    ? (!isIdentityTransform(snap.transform) || (Number.isFinite(currentOpacity) && currentOpacity < 0.999))
+    : false;
+
   clone.setAttribute('data-morph-clone', '');
   clone.setAttribute('aria-hidden', 'true');
   clone.style.pointerEvents = 'none';
@@ -202,21 +372,66 @@ export function cloneOverlayClose(el: HTMLElement, getAnchor: (() => OverlayRect
   clone.style.margin = '0';
   clone.style.visibility = 'visible';
   clone.style.transition = 'none';
-  const a = getAnchor?.() ?? null;
-  const o = a
-    ? nearestOverlayOrigin({ left: r.left, top: r.top, width: r.width, height: r.height }, a)
-    : { x: 0.5, y: 0.5 };
-  clone.style.transformOrigin = `${o.x * 100}% ${o.y * 100}%`;
+  if (snap) {
+    clone.style.width = `${r.width}px`;
+    clone.style.height = `${r.height}px`;
+    clone.style.boxSizing = 'border-box';
+  }
+  if (snap && midFlight) {
+    /* Continue the reversal from the exact painted size/opacity around the
+       origin the live panel was using (e.g. interrupted opening). */
+    clone.style.transformOrigin = snap.transformOrigin;
+    clone.style.transform = snap.transform;
+    clone.style.opacity = String(Number.isFinite(currentOpacity) ? currentOpacity : 1);
+  } else {
+    clone.style.transformOrigin = `${o.x * 100}% ${o.y * 100}%`;
+    clone.style.transform = 'none';
+    clone.style.opacity = snap ? String(Number.isFinite(currentOpacity) ? currentOpacity : 1) : '';
+  }
+
   const doc = el.ownerDocument;
-  doc.body.appendChild(clone);
+  const shell = doc.createElement('div');
+  shell.setAttribute('data-morph-clone-shell', '');
+  shell.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;pointer-events:none;';
+  if (snap?.ancestorClass) shell.setAttribute('class', snap.ancestorClass);
+  if (snap?.ancestorAttrs) {
+    for (const [name, value] of Object.entries(snap.ancestorAttrs)) shell.setAttribute(name, value);
+  }
+  shell.appendChild(clone);
+  doc.body.appendChild(shell);
+
+  if (snap) {
+    /* Restore scrolled lists and edited fields on the already-mounted clone
+       before its first painted frame (cloneNode resets scrollTop to 0). */
+    const nodes = Array.from(clone.querySelectorAll('*'));
+    for (const entry of snap.scroll) {
+      const target = entry.index === -1 ? clone : (nodes[entry.index] as HTMLElement | undefined);
+      if (!target) continue;
+      target.scrollTop = entry.top;
+      target.scrollLeft = entry.left;
+    }
+    const fields = clone.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea');
+    for (const field of snap.fields) {
+      const node = fields[field.index];
+      if (!node) continue;
+      if (field.checked !== undefined) (node as HTMLInputElement).checked = field.checked;
+      else node.value = field.value;
+    }
+  }
+
   void clone.getBoundingClientRect();
   requestAnimationFrame(() => {
     requestAnimationFrame(() => {
       if (!clone.isConnected) return;
       clone.style.transition = `transform ${MORPH_MS}ms ${MORPH_EASE}, opacity ${MORPH_OPACITY_MS}ms ease`;
-      clone.style.transform = `scale(${ZOOM_FROM})`;
+      clone.style.transform = midFlight
+        ? `matrix(${ZOOM_FROM}, 0, 0, ${ZOOM_FROM}, 0, 0)`
+        : `scale(${ZOOM_FROM})`;
       clone.style.opacity = '0';
-      window.setTimeout(() => { if (clone.isConnected) clone.remove(); }, MORPH_MS + 60);
+      window.setTimeout(() => {
+        if (clone.isConnected) clone.remove();
+        if (shell.isConnected) shell.remove();
+      }, MORPH_MS + 60);
     });
   });
 }
@@ -249,6 +464,16 @@ export function useOverlayMorph<T extends HTMLElement>(opts: {
      by then its own rect reads all zeros — the clone pins this cached rect
      instead. */
   const lastRectRef = useRef<OverlayRect | null>(null);
+  /* Last painted visual snapshot + original anchor. These keep the close
+     clone faithful even when the host removes the trigger/editor or the
+     portal host class before the panel's ref detaches. */
+  const lastVisualRef = useRef<OverlayCloseSnapshot | null>(null);
+  const lastAnchorRef = useRef<OverlayRect | null>(null);
+  const scrollMapRef = useRef(new Map<Element, { top: number; left: number }>());
+  /** A close morph is running on the live node; if the host unmounts it
+   *  before `onClosed`, the clone must continue from the last painted frame
+   *  even though `visible` has already flipped false. */
+  const closingRef = useRef(false);
   /* The ref callback fires with null whenever the panel element leaves the
      DOM — both when the whole component unmounts AND when a conditional
      panel is removed while its host stays mounted (SelectDropdown closes by
@@ -261,10 +486,17 @@ export function useOverlayMorph<T extends HTMLElement>(opts: {
     if (node) {
       nullTaskRef.current = 0;
       elRef.current = node;
+      closingRef.current = false;
+      lastVisualRef.current = null;
+      scrollMapRef.current.clear();
+      const liveAnchor = readAnchorRect(anchorRef.current);
+      if (liveAnchor) lastAnchorRef.current = liveAnchor;
       const r = node.getBoundingClientRect();
       if (r.width > 0 || r.height > 0) {
         lastRectRef.current = { left: r.left, top: r.top, width: r.width, height: r.height };
       }
+      const snap = captureCloseSnapshot(node, lastAnchorRef.current);
+      if (snap) lastVisualRef.current = snap;
       setReady(true);
       return;
     }
@@ -280,30 +512,43 @@ export function useOverlayMorph<T extends HTMLElement>(opts: {
       if (elRef.current !== el) return; // re-attached — StrictMode remount, not a close
       elRef.current = null;
       setReady(false);
-      if (!el || !opts.cloneOnUnmount || !visibleRef.current) return;
-      if (el.style.visibility === 'hidden') return; // never painted visible
+      if (!el || !opts.cloneOnUnmount) return;
+      if (el.style.visibility === 'hidden') return; // already hidden by a completed close
       if (!overlayMorphEnabled(morphRef.current)) return;
-      cloneOverlayClose(el, anchorRef.current, lastRectRef.current);
+      /* visibleRef is false during a live-close teardown: closingRef carries
+         that state so the clone still replays from the current frame. */
+      if (!visibleRef.current && !closingRef.current) return;
+      const snapshot = lastVisualRef.current;
+      closingRef.current = false;
+      if (!snapshot) return;
+      cloneOverlayClose(
+        el,
+        anchorRef.current,
+        lastRectRef.current,
+        withScrollSnapshot(el, snapshot, scrollMapRef.current),
+      );
     });
   }, []);
-  /* The clone cache must track the panel's CURRENT rect, never a stale or
-     mid-motion frame. Three traps: (a) fixed panels mount at their INITIAL
-     position state (0,0) and only reach their real spot after a positioning
-     rAF (the shared useDropdownPosition engine) — the rect read at
-     ref-attach is the stale one, and an unmount-driven close then pins its
-     clone at (0,0); (b) a gBCR read while the open zoom is ANIMATING returns
-     the scaled box (an origin/rect a few px off); (c) panels follow the
-     trigger on scroll/resize. Poll once per frame while the element is
-     attached and cache only UNTRANSFORMED frames — the cache is then the
-     last painted, settled rect at any close. One overlay is open at a time,
-     so the loop costs ~one style+layout read per frame while it is. */
-  const refreshRect = useCallback(() => {
+  /* Per-frame snapshot of the panel while attached: the exact painted box
+     (including an in-flight open/close transform), painted opacity, layout
+     rect, ancestor state and anchor. Unlike the old settled-only rect cache,
+     this records interrupted openings too — the clone reverses from the last
+     painted size/opacity rather than snapping or finishing the open first.
+     One overlay is open at a time; the loop costs one style+layout read per
+     frame. */
+  const refreshSnapshot = useCallback(() => {
     const el = elRef.current;
-    if (!el) return;
-    if (getComputedStyle(el).transform !== 'none') return; // mid open-morph
-    const r = el.getBoundingClientRect();
-    if (r.width > 0 || r.height > 0) {
-      lastRectRef.current = { left: r.left, top: r.top, width: r.width, height: r.height };
+    if (!el || !el.isConnected) return;
+    const liveAnchor = readAnchorRect(anchorRef.current);
+    if (liveAnchor) lastAnchorRef.current = liveAnchor;
+    const snap = captureCloseSnapshot(el, lastAnchorRef.current);
+    if (snap) lastVisualRef.current = snap;
+    const cs = getComputedStyle(el);
+    if (cs.transform === 'none') {
+      const r = el.getBoundingClientRect();
+      if (r.width > 0 || r.height > 0) {
+        lastRectRef.current = { left: r.left, top: r.top, width: r.width, height: r.height };
+      }
     }
   }, []);
   const visibleRef = useRef(opts.visible);
@@ -323,21 +568,39 @@ export function useOverlayMorph<T extends HTMLElement>(opts: {
     if (!ready || !visibleRef.current || !overlayMorphEnabled(morphRef.current)) return;
     const el = elRef.current;
     if (!el) return;
+    closingRef.current = false;
     playOverlayOpen(token, el, anchorRef.current);
   }, [ready, opts.visible]);
 
-  // Per-frame cache poll (see refreshRect above).
+  // Per-frame snapshot poll (see refreshSnapshot above). It keeps running
+  // through a live close so an unmount mid-close still has the current frame.
   useEffect(() => {
-    if (!ready || !visibleRef.current) return;
+    if (!ready) return;
     let raf = 0;
     const tick = () => {
       raf = 0;
-      refreshRect();
+      refreshSnapshot();
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => { if (raf) cancelAnimationFrame(raf); };
-  }, [ready, refreshRect]);
+  }, [ready, refreshSnapshot]);
+
+  // Scroll positions of list scrollers (scroll events do not bubble; capture
+  // catches every descendant scroller) for the close clone.
+  useEffect(() => {
+    if (!ready) return;
+    const el = elRef.current;
+    if (!el) return;
+    const onScroll = (event: Event) => {
+      const target = event.target as Element | null;
+      if (!target || target.nodeType !== 1) return;
+      const scroller = target as HTMLElement;
+      scrollMapRef.current.set(scroller, { top: scroller.scrollTop, left: scroller.scrollLeft });
+    };
+    el.addEventListener('scroll', onScroll, true);
+    return () => el.removeEventListener('scroll', onScroll, true);
+  }, [ready]);
 
   // Close morph — visible flipped false while the element is still mounted.
   useLayoutEffect(() => {
@@ -345,8 +608,21 @@ export function useOverlayMorph<T extends HTMLElement>(opts: {
     prevVisibleRef.current = opts.visible;
     if (opts.visible || !wasVisible) return;
     const el = elRef.current;
-    if (!el || !overlayMorphEnabled(morphRef.current)) { onClosedRef.current?.(); return; }
-    playOverlayClose(token, el, anchorRef.current, () => onClosedRef.current?.());
+    if (!el || !overlayMorphEnabled(morphRef.current)) {
+      closingRef.current = false;
+      onClosedRef.current?.();
+      return;
+    }
+    closingRef.current = true;
+    const liveAnchor = readAnchorRect(anchorRef.current);
+    if (liveAnchor) lastAnchorRef.current = liveAnchor;
+    const snap = captureCloseSnapshot(el, lastAnchorRef.current);
+    if (snap) lastVisualRef.current = snap;
+    const closeAnchor = () => lastAnchorRef.current ?? readAnchorRect(anchorRef.current);
+    playOverlayClose(token, el, closeAnchor, () => {
+      closingRef.current = false;
+      onClosedRef.current?.();
+    });
   }, [opts.visible]);
 
   /* Wheel interceptor: an open Modal's scroll lock (Radix Dialog →

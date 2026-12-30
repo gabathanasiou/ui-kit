@@ -29,7 +29,7 @@ const SPECS = join(ROOT, 'playground/specs');
 
 // ---- Spec buckets (base names under playground/specs/, no extension) ----
 const MENUS = ['dropdown-menu', 'dropdown-highlight', 'context-menu', 'searchable-dropdown', 'modal-portal', 'modal-drag-dismiss'];
-const SEARCH = ['searchable-dropdown', 'search-menu-morph', 'morph-action-field'];
+const SEARCH = ['searchable-dropdown', 'search-menu-morph', 'morph-action-field', 'picker-close-snapshot'];
 const RICH = ['rich-text-formatting', 'rich-text-staged-tokens'];
 const CANARY = ['dropdown-menu', 'overlay-morph'];
 const GRID = ['glide'];

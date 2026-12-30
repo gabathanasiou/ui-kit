@@ -754,7 +754,7 @@ export default function DropdownMenu({
 
   const anchor = useCallback(() => {
     const el = triggerRef.current;
-    if (!el) return null;
+    if (!el || !el.isConnected) return null;
     const r = el.getBoundingClientRect();
     return { left: r.left, top: r.top, width: r.width, height: r.height };
   }, []);

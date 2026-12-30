@@ -8,6 +8,36 @@ export type OverlayRect = {
     width: number;
     height: number;
 };
+/** Last painted state of an overlay about to be torn down by its host. The
+ *  clone replays the close from this snapshot instead of re-measuring a
+ *  detached/removed node: exact layout box, painted transform/opacity, scroll
+ *  offsets, field values, theme/row-metric ancestor state and the original
+ *  anchor rect (point anchors included). */
+export interface OverlayCloseSnapshot {
+    /** Untransformed layout box (CSS px, viewport space). */
+    rect: OverlayRect;
+    /** Computed transform at the last painted frame ('none' or a matrix). */
+    transform: string;
+    opacity: number;
+    /** Computed transform-origin in px relative to the border box. */
+    transformOrigin: string;
+    /** Last valid anchor rect. Zero-size rects are legitimate point anchors. */
+    anchor: OverlayRect | null;
+    /** Immediate parent classes (e.g. app state classes that restyle rows). */
+    ancestorClass: string;
+    /** Nearest theme axes from ancestors for panels without their own attr. */
+    ancestorAttrs: Record<string, string>;
+    fields: {
+        index: number;
+        value: string;
+        checked?: boolean;
+    }[];
+    scroll: {
+        index: number;
+        top: number;
+        left: number;
+    }[];
+}
 /** The FLIP transform that paints a box currently at `to` as if it were at
  *  `from` (translate + scale, origin top-left). Shared by the Modal's stack
  *  morph and the nested dropdown replace morph — ONE implementation. */
@@ -59,7 +89,7 @@ export declare function playOverlayClose(token: Token, el: HTMLElement, getAncho
  *  zero-size rect makes nearestOverlayOrigin pick the far corner — the clone
  *  would shrink toward its bottom-right, visibly sliding right as it fades
  *  instead of collapsing to the anchor. */
-export declare function cloneOverlayClose(el: HTMLElement, getAnchor: (() => OverlayRect | null) | null, fallbackRect?: OverlayRect | null): void;
+export declare function cloneOverlayClose(el: HTMLElement, getAnchor: (() => OverlayRect | null) | null, fallbackRect?: OverlayRect | null, snapshot?: OverlayCloseSnapshot | null): void;
 /** The overlay-morph controller. Returns a callback ref for the panel/content
  *  element (compose it with your own ref — e.g. Radix content refs, the app
  *  panel's positioning ref). The OPEN morph fires when the element mounts

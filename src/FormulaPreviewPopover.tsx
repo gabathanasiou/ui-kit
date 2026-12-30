@@ -84,7 +84,12 @@ export function FormulaPreviewPopover({ open, anchorRef, preview, errorId, error
   });
   const morphRef = useOverlayMorph<HTMLDivElement>({
     visible: open,
-    anchor: () => anchorRef.current?.getBoundingClientRect() ?? null,
+    anchor: () => {
+      const el = anchorRef.current;
+      if (!el || !el.isConnected) return null;
+      const r = el.getBoundingClientRect();
+      return { left: r.left, top: r.top, width: r.width, height: r.height };
+    },
     ref: panelRef,
     cloneOnUnmount: false,
   });

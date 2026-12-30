@@ -64,7 +64,9 @@ const WAIT_BASELINE = 9;
 //      matrix — every primitive, plus the coarse submenu replace-in-place).
 // 22 = 21 + glide-editing.spec.ts (RM-469/471/468/477 browser wiring for
 //      FormulaInput/Browser, GhostValueText, SelectionStatsBar and date/time math).
-const SPEC_CAP = 22;
+// 23 = 22 + picker-close-snapshot.spec.ts (RM-534: unmount/live-close clone
+//      snapshot — dimensions, ancestor row metrics, scroll, anchor, interrupted open).
+const SPEC_CAP = 23;
 // 116 = 111 + the five glide grid cases (incl. Enter → button).
 // 120 = 116 + the breakdown page (the frozen Scene # edit after a sideways
 //       scroll, the add-row/undo one-commit contract, the full-page route, and
@@ -137,7 +139,9 @@ const SPEC_CAP = 22;
 // 213 = 208 + FormulaInput generic parity (popover preview, wrap/auto-grow,
 //       grouped suggestion options, host keyboard/selection hooks) + the
 //       FormulaBrowser book variant (categories/details/actions/keyboard).
-const TEST_CAP = 213;
+// 217 = 213 + RM-534 picker-close snapshot (unmount metrics/scroll/anchor,
+//       interrupted opening, live-close teardown, point anchor).
+const TEST_CAP = 217;
 
 const specFiles = readdirSync(SPECS_DIR).filter(f => f.endsWith('.spec.ts')).sort();
 

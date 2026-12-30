@@ -442,7 +442,12 @@ export function SearchMenu({
   const setPanelRef = useOverlayMorph<HTMLDivElement>({
     visible: open,
     morph,
-    anchor: () => (anchorRef?.current ?? rootRef.current)?.getBoundingClientRect() ?? null,
+    anchor: () => {
+      const el = anchorRef?.current ?? rootRef.current;
+      if (!el || !el.isConnected) return null;
+      const r = el.getBoundingClientRect();
+      return { left: r.left, top: r.top, width: r.width, height: r.height };
+    },
     ref: panelRef,
     cloneOnUnmount: true,
     onClosed: () => setPersisted(false),
