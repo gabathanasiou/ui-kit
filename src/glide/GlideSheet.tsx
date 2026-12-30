@@ -1127,44 +1127,9 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
     return applyRowTheme(cell);
   }, [COLUMNS, getCellContent, cellColors, editableKeys, effectiveHoverMode, selectCell, getRowThemeOverride, mode]);
 
-  /** Opt-in pending draft row perimeter (roadmap 467): one inset dashed
-   *  band across the whole row; existing consumers pass no predicate. */
-  const drawCell = useCallback<NonNullable<React.ComponentProps<typeof DataEditorWithDomCells>['drawCell']>>((args, drawContent) => {
-    drawContent();
-    const { ctx, rect } = args;
-    if (args.row < 0 || args.col < 0) return;
-    const rowObj = rowsRef.current[args.row];
-    if (!rowObj || !pendingDraftRowRef.current?.(rowObj, args.row)) return;
-    const palette = pendingDraftRowPalette(modeRef.current);
-    const isFirst = args.col === 0;
-    const isLast = args.col === COLUMNS.length - 1;
-    const inset = 2.5;
-    const left = rect.x + (isFirst ? inset : 0);
-    const right = rect.x + rect.width - (isLast ? inset : 0);
-    ctx.save();
-    ctx.strokeStyle = palette.outline;
-    ctx.lineWidth = 1;
-    ctx.setLineDash([4, 3]);
-    ctx.beginPath();
-    ctx.moveTo(left, rect.y + inset);
-    ctx.lineTo(right, rect.y + inset);
-    ctx.moveTo(left, rect.y + rect.height - inset);
-    ctx.lineTo(right, rect.y + rect.height - inset);
-    if (isFirst) {
-      ctx.moveTo(rect.x + inset, rect.y + inset);
-      ctx.lineTo(rect.x + inset, rect.y + rect.height - inset);
-    }
-    if (isLast) {
-      ctx.moveTo(rect.x + rect.width - inset, rect.y + inset);
-      ctx.lineTo(rect.x + rect.width - inset, rect.y + rect.height - inset);
-    }
-    ctx.stroke();
-    ctx.restore();
-  }, [COLUMNS.length]);
-
-  /** Shared canvas layer (RM-473): focus-mode quiet wash (background only,
-   *  before content — contrast untouched), annotation lane on text cells
-   *  clipped clear of the marker, and the priority marker itself. */
+  /** Shared canvas layer: focus-mode quiet wash (background only, before
+   *  content), annotation lane on text cells clipped clear of the marker,
+   *  priority marker, and opt-in pending-draft row perimeter (RM-467). */
   const drawCell = useCallback((args: any, drawContent: () => void) => {
     const { ctx, rect, theme } = args;
     const colKey = COLUMNSRef.current[args.col]?.key;
@@ -1208,6 +1173,36 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
     } else {
       drawContent();
     }
+    // Opt-in pending draft row perimeter (RM-467): one inset dashed band
+    // across the whole row; existing consumers pass no predicate.
+    if (args.row < 0 || args.col < 0) return;
+    const rowObj = rowsRef.current[args.row];
+    if (!rowObj || !pendingDraftRowRef.current?.(rowObj, args.row)) return;
+    const palette = pendingDraftRowPalette(modeRef.current);
+    const isFirst = args.col === 0;
+    const isLast = args.col === COLUMNSRef.current.length - 1;
+    const inset = 2.5;
+    const left = rect.x + (isFirst ? inset : 0);
+    const right = rect.x + rect.width - (isLast ? inset : 0);
+    ctx.save();
+    ctx.strokeStyle = palette.outline;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath();
+    ctx.moveTo(left, rect.y + inset);
+    ctx.lineTo(right, rect.y + inset);
+    ctx.moveTo(left, rect.y + rect.height - inset);
+    ctx.lineTo(right, rect.y + rect.height - inset);
+    if (isFirst) {
+      ctx.moveTo(rect.x + inset, rect.y + inset);
+      ctx.lineTo(rect.x + inset, rect.y + rect.height - inset);
+    }
+    if (isLast) {
+      ctx.moveTo(rect.x + rect.width - inset, rect.y + inset);
+      ctx.lineTo(rect.x + rect.width - inset, rect.y + rect.height - inset);
+    }
+    ctx.stroke();
+    ctx.restore();
   }, []);
 
   /** Glide draws header text left-aligned only; repaint centered/wrapped titles
@@ -1640,8 +1635,6 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
             }
           }
         }
-          }
-        }
         // Alt+Enter on an editable action-field cell opens its action (details)
         // without stealing plain Enter/double-click/type-to-edit from text.
         if (e.key !== 'Enter' || !e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return;
@@ -1700,7 +1693,6 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
             gridSelection={gridSelection}
             onGridSelectionChange={onGridSelectionChange}
             theme={gridTheme}
-            drawCell={drawCell}
             onVisibleRegionChanged={(range, _tx, _ty, extras) => {
               visibleRegionRef.current = {
                 x: range.x,
@@ -1733,7 +1725,7 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
             } : {})}
             headerHeight={headerH}
             drawHeader={drawHeader}
-            drawCell={pendingDraftRow ? drawCell : undefined}
+            drawCell={drawCell}
             {...(onColumnMoved ? { onColumnMoved: handleColumnMoved } : {})}
             {...(onColumnProposeMove ? { onColumnProposeMove: handleColumnProposeMove } : {})}
             {...(onColumnResize ? { onColumnResize: handleColumnResize } : {})}
