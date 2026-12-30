@@ -120,11 +120,5 @@ export { stripFormulaEntryPrefix, splitFormulaEntry, formulaFragmentAt, insertFo
 export type { FormulaDraftKind, FormulaEntrySplit, FormulaFragment, FormulaInsertResult, FormulaReferenceDecoration, FormulaDecorationSegment, FormulaCatalogEntry, FormulaCatalogGroup, FormulaSuggestion, FormulaSuggestionGroup, FormulaSuggestionContext, FormulaSuggestionResult, FormulaSuggestionProvider, CatalogSuggestionOptions, FormulaTone, FormulaBrowserEntryAction, } from './formulaEditing';
 export { FormulaInput } from './FormulaInput';
 export type { FormulaPreview, FormulaPreviewPlacement, FormulaSelection, FormulaSelectionDirection, FormulaSelectionChange, FormulaKeyContext, FormulaInputHandle, FormulaInputCommitInfo, FormulaInputProps, } from './FormulaInput';
-export { FormulaPreviewContent, FormulaPreviewPopover } from './FormulaPreviewPopover';
-export type { FormulaPreviewContentProps, FormulaPreviewPopoverProps, } from './FormulaPreviewPopover';
-export { normalizeNumericExpression, formatNumericOperator, hasNumericSnapshotToken, substituteNumericSnapshotTokens, classifyNumericDraft, planNumericEntry, planNumericPaste, createNumericAdapter, } from './glide/numericEntry';
-export { NumericEntryField } from './glide/NumericEntryField';
-export type { NumericDraftKind, NumericOperator, NumericErrorCode, NumericError, NumericClassifyOptions, NumericDraft, NumericEvaluationOk, NumericEvaluationFailure, NumericEvaluation, NumericConstrainContext, NumericAdapter, NumericAdapterOptions, NumericEquation, NumericTarget, NumericTargetStatus, NumericTargetPlan, NumericPlan, NumericPasteCell, NumericPasteCellPlan, NumericPastePlan, NumericPasteOptions, } from './glide/numericEntry';
-export type { NumericEntryMovement, NumericEntryCommit, NumericEntryFieldProps, } from './glide/NumericEntryField';
 export { FormulaBrowserDialog } from './FormulaBrowser';
 export type { FormulaBrowserDialogProps } from './FormulaBrowser';

@@ -197,9 +197,24 @@ export function hasNumericSnapshotToken(text: string): boolean {
   return /\b(?:CELL|ME)\b/i.test(String(text ?? ''));
 }
 
+/** Full-precision plain-decimal snapshot literal (no premature 6-dp rounding;
+ *  exponent strings expand so the host evaluator receives ordinary digits). */
 function formatSnapshotLiteral(value: number): string {
-  const rounded = Math.round(value * 1e6) / 1e6;
-  return String(Object.is(rounded, -0) ? 0 : rounded);
+  const normalized = value === 0 ? 0 : value;
+  const raw = String(normalized);
+  if (!/[eE]/.test(raw)) return raw;
+  const negative = raw.startsWith('-');
+  const unsigned = negative ? raw.slice(1) : raw;
+  const [mantissa, exponentText] = unsigned.toLowerCase().split('e');
+  const exponent = Number(exponentText);
+  const [intPart, fracPart = ''] = mantissa.split('.');
+  const digits = `${intPart}${fracPart}`;
+  const pointIndex = intPart.length + exponent;
+  let expanded: string;
+  if (pointIndex <= 0) expanded = `0.${'0'.repeat(-pointIndex)}${digits}`;
+  else if (pointIndex >= digits.length) expanded = `${digits}${'0'.repeat(pointIndex - digits.length)}`;
+  else expanded = `${digits.slice(0, pointIndex)}.${digits.slice(pointIndex)}`;
+  return negative ? `-${expanded}` : expanded;
 }
 
 /**
