@@ -200,6 +200,8 @@ export { GlideViewMenu } from './glide/ViewMenu';
 export type { GlideViewMenuProps } from './glide/ViewMenu';
 export { GlideColumnManagerDialog } from './glide/ColumnManager';
 export type { GlideColumnManagerDialogProps } from './glide/ColumnManager';
+export { RowDisclosureButton } from './glide/RowDisclosure';
+export type { RowDisclosureButtonProps } from './glide/RowDisclosure';
 
 /* Glide's published entry is `@gabriel/ui-kit/glide-controls` (the painted
    control cells). `src/glide` itself is source-only — importing the root must

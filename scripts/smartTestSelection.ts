@@ -20,6 +20,7 @@ export const CANARY = ['dropdown-menu', 'overlay-morph'];
 const GRID = ['glide'];
 const EDITING = ['glide-editing'];
 const NATIVE = ['glide-native-cells'];
+const DETAILS = ['glide-details'];
 /* Roadmap 331/182 — the phone touch matrix. Any primitive change runs it; the
    desktop project skips it, the iPad + iphone projects run it (coarse placement). */
 const TOUCH = ['iphone-touch'];
@@ -127,9 +128,9 @@ export const RULES: Rule[] = [
   // control cells also drive the native-cells page; editing's inert grid uses
   // the same GlideSheet shell.
   { g: 'src/glide/control*', s: [...GRID, ...NATIVE, ...EDITING] },
-  { g: 'src/glide/**', s: [...GRID, ...NATIVE, ...EDITING] },
+  { g: 'src/glide/**', s: [...GRID, ...NATIVE, ...EDITING, ...DETAILS] },
   // Vendored Glide fork runtime/types/CSS — every grid surface can regress.
-  { g: 'vendor/glide-data-grid/**', s: [...GRID, ...NATIVE, ...EDITING] },
+  { g: 'vendor/glide-data-grid/**', s: [...GRID, ...NATIVE, ...EDITING, ...DETAILS] },
   { g: 'src/DatePicker.tsx', s: ['datepicker'] },
   { g: 'src/datePickerModel.ts', s: ['datepicker', ...EDITING] },
   // rich text

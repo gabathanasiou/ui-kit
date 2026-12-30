@@ -64,13 +64,34 @@ per-column hint on the trailing add row.
 | `hoverMode` | `cell` | Decorative hover policy: `none` \| `cell` \| `row` (`DEFAULT_GLIDE_HOVER_MODE = 'cell'`; `row`/`none` are opt-ins). Off removes hover paint only — focus, click, tooltips and touch keep working. |
 | `stickyRowAncestors(topRow, totalRows)` | — | Ordered sticky ancestor row indexes pinned under the column headers (fork patch 15): capped to half the body height, hit-tests/focuses/actions the real rows, mirrors focus/range outlines + dead-end bump, exposes `data-glide-sticky-rows`. |
 | `stickyRowPush(pinnedRow, topRow, totalRows)` | — | Sibling push-out lookup for sticky ancestors (RM-472): return the next sibling row index that pushes `pinnedRow` up as it reaches the band (clamped bottom, earlier pinned rows clip over it, visible-slice hit testing falls through to body rows); omit/null keeps it pinned. External bounds of a clipped pin use its visible slice, and a fully hidden pin falls back to its body row. |
+| `onColumnResize(colKey, width)` | — | Native header-edge resize hook (RM-465): receive the stable column key + new rendered width and persist it in the host's width map. |
+| `getRowKey(row)` | row index | Stable key per data row (RM-465); expansion + measured detail heights follow keys through sort/filter. |
+| `expandedRowKeys` | — | `ReadonlySet<string>` of open row keys (host-owned). Enables row-detail geometry when `renderRowDetail` is also set. |
+| `renderRowDetail(row, key)` | — | Returns the controlled detail node for an expanded row (`null` = none). Wrap it in the host's `role="region"` + id/`aria-labelledby` element. |
+| `rowDetailEstimate` | `56` | Detail height (px) used until ResizeObserver measures the content. |
+| `rowDetailRevision` | — | String/number revision: changing it invalidates the cached detail heights (content revision). Width changes invalidate automatically. |
 
 `GlideSheetApi` (via `apiRef`): `openCellEditor(row, colKey)` (the double-click
 path), `getCellBounds(row, colKey)` (viewport rect for lane clicks/anchors),
 `selectCell(row, colKey)` (moves + focuses + scrolls; used after a row delete),
 `clearSelection()` (drops it; the grid keeps focus).
 
-`GlideSheetColumn` also accepts `role?: GlideCellRole` (`calculated` paints the header `ƒ` cue and adds the ARIA description).
+`GlideSheetColumn` also accepts `role?: GlideCellRole` (`calculated` paints the header `ƒ` cue and adds the ARIA description). `align: 'right'` right-aligns the painted header title (the host still sets per-cell `contentAlign`).
+
+### Published `@gabriel/ui-kit/glide-sheet` entry (RM-465)
+
+Exports `GlideSheet`, `RowDisclosureButton` (`{ expanded, controlsId, label, onToggle, id?, testId?, buttonRef?, className? }` — `aria-label="Expand|Collapse <label>"`, `aria-expanded`, `aria-controls`), `textCell`/`staticCell`/`seededTextCell`/`withGlideCellTint`/`withGlideCellSelectable`, `GridCellKind`, the Glide cell/grid types and `GlideSheetColumn`/`GlideSheetEdit`/`GlideRange`/`GlideSheetProps`/`GlideDomCellSpec`/`GlideSheetApi`. `@glideapps/glide-data-grid` stays external — the host's fork is the one runtime.
+
+### Fork prop: `getRowDetailHeight(row)` (patch 16)
+
+Optional callback on `DataEditor` (and `DataEditorWithDomCells`): measured
+detail height below a row body. Geometry walks by body + detail; body paint,
+selection, hit tests, `getBounds`/`getContentBounds`, overlays and fill/copy
+rectangles stay body-only. `DataEditorWithDomCells` adds
+`renderRowDetail(row)` (visible rows + overscan, full-width band, no horizontal
+scroll, clipped below headers/pinned band) and reports batched heights; the
+host supplies the same function as measured geometry. See `GLIDE.md`
+§Expandable row details.
 
 `GlideDomCellSpec` = `{ row, colKey, node, passthrough?, bleed? }`. `colKey`
 must match a real column; an unknown key is ignored. `passthrough` makes the

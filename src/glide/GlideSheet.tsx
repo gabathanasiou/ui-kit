@@ -178,6 +178,9 @@ export interface GlideSheetProps {
   /** Optional header column-drag guard: return false to reject a proposed drop
    *  (zone / locked / frozen boundary). Receives stable column keys. */
   onColumnProposeMove?: (fromKey: string, toKey: string) => boolean;
+  /** Optional native header-edge resize hook: drag a column edge and receive
+   *  the stable column key + new rendered width (host persists the width). */
+  onColumnResize?: (colKey: string, width: number) => void;
   /** Optional sticky ancestor rows (RM-472): receives the top visible row
    *  index and total rows; return row indexes to pin under the column headers. */
   stickyRowAncestors?: (topRow: number, totalRows: number) => readonly number[];
@@ -217,10 +220,23 @@ export interface GlideSheetProps {
   /** Decorative hover policy: `none` | `cell` | `row` (default `cell`). Off
    *  removes only hover paint — focus, clicks, tooltips and touch keep working. */
   hoverMode?: GlideHoverMode;
+  /** Expandable row details (RM-465): stable key per data row. Defaults to the
+   *  row index. Expansion state follows keys through sort/filter. */
+  getRowKey?: (row: number) => string;
+  /** Host-owned set of expanded row keys (empty/undefined = no details). */
+  expandedRowKeys?: ReadonlySet<string>;
+  /** Detail content below an expanded row. Return the controlled region node
+   *  (role="region" + id/aria-labelledby are the host's accessibility job). */
+  renderRowDetail?: (row: number, key: string) => React.ReactNode;
+  /** Estimated detail height (px) before ResizeObserver measures the content. */
+  rowDetailEstimate?: number;
+  /** Invalidate cached detail heights when detail content changes (revision). */
+  rowDetailRevision?: string | number;
 }
 
 const DEFAULT_ROW_HEIGHT = 28;
 const DEFAULT_HEADER_HEIGHT = 30;
+const EMPTY_DETAIL_HEIGHTS: ReadonlyMap<string, number> = new Map();
 const EMPTY_SELECTION: GridSelection = {
   columns: CompactSelection.empty(),
   rows: CompactSelection.empty(),
@@ -332,6 +348,7 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
   headerCells,
   onColumnMoved,
   onColumnProposeMove,
+  onColumnResize,
   stickyRowAncestors,
   stickyRowPush,
   overscrollY,
@@ -346,6 +363,11 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
   smoothScroll,
   deselectOnBlur = false,
   hoverMode = DEFAULT_GLIDE_HOVER_MODE,
+  getRowKey,
+  expandedRowKeys,
+  renderRowDetail,
+  rowDetailEstimate = 56,
+  rowDetailRevision,
 }) => {
   const rowsRef = useRef(rows);
   rowsRef.current = rows;
@@ -389,9 +411,69 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
     [COLUMNS],
   );
 
+  /* ── Expandable row details (RM-465) ──────────────────────────────────────
+     Host owns expanded keys + content; the fork owns geometry and DOM. Heights
+     are cached by row KEY for the current width / content revision: an
+     unmeasured detail uses the estimate until ResizeObserver reports. */
+  const detailsEnabled = expandedRowKeys != null && renderRowDetail != null;
+  const [detailCache, setDetailCache] = useState<{
+    width: number;
+    revision: string | number | undefined;
+    heights: Map<string, number>;
+  }>(() => ({ width: -1, revision: undefined, heights: new Map() }));
+  const detailCacheCurrent = detailCache.width === gridWidth && detailCache.revision === rowDetailRevision;
+  const detailHeights = detailCacheCurrent ? detailCache.heights : EMPTY_DETAIL_HEIGHTS;
+  const rowKeyOf = useCallback((row: number) => (getRowKey ? getRowKey(row) : String(row)), [getRowKey]);
+  const getRowDetailHeight = useCallback((row: number) => {
+    if (!detailsEnabled || !expandedRowKeys.has(rowKeyOf(row))) return 0;
+    return detailHeights.get(rowKeyOf(row)) ?? rowDetailEstimate;
+  }, [detailsEnabled, expandedRowKeys, detailHeights, rowKeyOf, rowDetailEstimate]);
+  const renderRowDetailForRow = useCallback((row: number): React.ReactNode => {
+    if (!detailsEnabled) return null;
+    const key = rowKeyOf(row);
+    if (!expandedRowKeys.has(key)) return null;
+    return renderRowDetail(row, key) ?? null;
+  }, [detailsEnabled, expandedRowKeys, renderRowDetail, rowKeyOf]);
+  const handleRowDetailHeights = useCallback((entries: ReadonlyArray<{ row: number; height: number }>) => {
+    if (!entries || entries.length === 0) return;
+    setDetailCache(prev => {
+      const base = prev.width === gridWidth && prev.revision === rowDetailRevision ? prev.heights : null;
+      let next: Map<string, number> | null = base != null ? null : new Map();
+      for (const entry of entries) {
+        const key = rowKeyOf(entry.row);
+        const old = base?.get(key);
+        if (old != null && Math.abs(old - entry.height) < 0.5) continue;
+        if (old === entry.height) continue;
+        if (next == null) next = new Map(base ?? undefined);
+        next.set(key, entry.height);
+      }
+      if (next == null) {
+        return prev.width === gridWidth && prev.revision === rowDetailRevision
+          ? prev
+          : { width: gridWidth, revision: rowDetailRevision, heights: base ?? new Map() };
+      }
+      return { width: gridWidth, revision: rowDetailRevision, heights: next };
+    });
+  }, [gridWidth, rowDetailRevision, rowKeyOf]);
+  const rowKeysOrder = useMemo(() => {
+    if (!detailsEnabled) return '';
+    const keys: string[] = [];
+    for (let i = 0; i < rows.length; i++) keys.push(rowKeyOf(i));
+    return keys.join('\u0001');
+  }, [detailsEnabled, rows, rowKeyOf]);
+  const detailLayoutRevision = detailsEnabled
+    ? `${Math.round(gridWidth)}:${String(rowDetailRevision ?? '')}:${rowKeysOrder}`
+    : undefined;
+  let detailsTotalHeight = 0;
+  if (detailsEnabled) {
+    for (let r = 0; r < rows.length; r++) detailsTotalHeight += getRowDetailHeight(r);
+  }
+
   // The trailing add-row is drawn by Glide OUTSIDE `rows` — it needs its own
   // row's height in the content measurement.
-  const contentHeight = headerH + Math.max(rows.length + (onAddRow ? 1 : 0), 1) * rowH;
+  const contentHeight = headerH
+    + Math.max(rows.length + (onAddRow ? 1 : 0), 1) * rowH
+    + detailsTotalHeight;
   const gridHeight = height ?? contentHeight;
 
   /* Glide caches painted cells: a data/column change only repaints after an
@@ -543,6 +625,10 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
   /* Glide's header drag reports DATA column indices (row-marker gutter
      already subtracted); expose stable column keys so hosts can wire the
      callbacks straight to the shared column view's `reorderColumn`. */
+  const handleColumnResize = useCallback((_column: unknown, newSize: number, colIndex: number) => {
+    const key = COLUMNS[colIndex]?.key;
+    if (key && Number.isFinite(newSize)) onColumnResize?.(key, Math.max(40, Math.round(newSize)));
+  }, [COLUMNS, onColumnResize]);
   const COLUMN_KEYS = useMemo(() => COLUMNS.map(c => c.key), [COLUMNS]);
   const handleColumnMoved = useCallback((startIndex: number, endIndex: number) => {
     const move = resolveColumnMoveKeys(COLUMN_KEYS, startIndex, endIndex);
@@ -670,11 +756,13 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
     const { ctx, rect, column, columnIndex, theme: headerTheme } = args;
     const colDef = COLUMNS[columnIndex];
     if (!colDef) return;
-    const centered = (colDef.align ?? 'left') === 'center';
+    const align = colDef.align ?? 'left';
+    const centered = align === 'center';
+    const right = align === 'right';
     // A column with a real header control keeps its title on the canvas but
     // reserves the control's lane on the right (never an overlap).
     const hasControl = headerCellMap.has(columnIndex);
-    if (!centered && !wrapHeaders && !hasControl) return;
+    if (!centered && !right && !wrapHeaders && !hasControl) return;
     const reserve = hasControl ? 18 : 0;
     ctx.save();
     /* Repaint the header's own background BEFORE the centred/wrapped title.
@@ -695,12 +783,12 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
     ctx.fillStyle = args.isSelected || args.hasSelectedCell
       ? headerTheme.textDark
       : headerTheme.textHeader;
-    ctx.textAlign = centered ? 'center' : 'left';
+    ctx.textAlign = centered ? 'center' : right ? 'right' : 'left';
     ctx.textBaseline = 'middle';
     ctx.beginPath();
     ctx.rect(rect.x, rect.y, rect.width - reserve, rect.height);
     ctx.clip();
-    const x = centered ? rect.x + (rect.width - reserve) / 2 : rect.x + 6;
+    const x = centered ? rect.x + (rect.width - reserve) / 2 : right ? rect.x + rect.width - reserve - 6 : rect.x + 6;
     const title = String(column.title);
     if (!wrapHeaders) {
       ctx.fillText(title, x, rect.y + rect.height / 2);
@@ -1060,10 +1148,17 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
             onGridSelectionChange={onGridSelectionChange}
             theme={gridTheme}
             rowHeight={rowH}
+            {...(detailsEnabled ? {
+              getRowDetailHeight,
+              renderRowDetail: renderRowDetailForRow,
+              onRowDetailHeights: handleRowDetailHeights,
+              detailLayoutRevision,
+            } : {})}
             headerHeight={headerH}
             drawHeader={drawHeader}
             {...(onColumnMoved ? { onColumnMoved: handleColumnMoved } : {})}
             {...(onColumnProposeMove ? { onColumnProposeMove: handleColumnProposeMove } : {})}
+            {...(onColumnResize ? { onColumnResize: handleColumnResize } : {})}
             onCellClicked={onCellClicked}
             onItemHovered={onItemHovered}
             onCellContextMenu={onCellContextMenu}

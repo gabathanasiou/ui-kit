@@ -19,6 +19,11 @@
       "types": "./dist/glide/controls.d.ts",
       "import": "./dist/glide-controls.js",
       "require": "./dist/glide-controls.cjs"
+    },
+    "./glide-sheet": {
+      "types": "./dist/glide-sheet.d.ts",
+      "import": "./dist/glide-sheet.js",
+      "require": "./dist/glide-sheet.cjs"
     }
   },
   "files": [
@@ -29,7 +34,7 @@
   ],
   "scripts": {
     "prepare": "npm run build",
-    "build": "npm run build:js && npm run build:controls && npm run build:types && npm run build:css",
+    "build": "npm run build:js && npm run build:controls && npm run build:glide-sheet && npm run build:types && npm run build:css",
     "build:controls": "vite build -c vite.controls.config.ts",
     "build:js": "vite build",
     "build:types": "tsc -p tsconfig.build.json",
@@ -43,7 +48,8 @@
     "test:baseline": "node scripts/test-baseline.mjs",
     "lint": "tsc -p tsconfig.build.json --noEmit && tsc --noEmit && node scripts/check-test-hygiene.mjs && node scripts/glide-fork-drift.mjs --check",
     "lint:tests": "node scripts/check-test-hygiene.mjs",
-    "lint:glide": "node scripts/glide-fork-drift.mjs --check"
+    "lint:glide": "node scripts/glide-fork-drift.mjs --check",
+    "build:glide-sheet": "vite build -c vite.glide.config.ts"
   },
   "peerDependencies": {
     "@floating-ui/react-dom": "^2.1.8",

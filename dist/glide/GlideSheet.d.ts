@@ -125,6 +125,9 @@ export interface GlideSheetProps {
     /** Optional header column-drag guard: return false to reject a proposed drop
      *  (zone / locked / frozen boundary). Receives stable column keys. */
     onColumnProposeMove?: (fromKey: string, toKey: string) => boolean;
+    /** Optional native header-edge resize hook: drag a column edge and receive
+     *  the stable column key + new rendered width (host persists the width). */
+    onColumnResize?: (colKey: string, width: number) => void;
     /** Optional sticky ancestor rows (RM-472): receives the top visible row
      *  index and total rows; return row indexes to pin under the column headers. */
     stickyRowAncestors?: (topRow: number, totalRows: number) => readonly number[];
@@ -164,6 +167,18 @@ export interface GlideSheetProps {
     /** Decorative hover policy: `none` | `cell` | `row` (default `cell`). Off
      *  removes only hover paint — focus, clicks, tooltips and touch keep working. */
     hoverMode?: GlideHoverMode;
+    /** Expandable row details (RM-465): stable key per data row. Defaults to the
+     *  row index. Expansion state follows keys through sort/filter. */
+    getRowKey?: (row: number) => string;
+    /** Host-owned set of expanded row keys (empty/undefined = no details). */
+    expandedRowKeys?: ReadonlySet<string>;
+    /** Detail content below an expanded row. Return the controlled region node
+     *  (role="region" + id/aria-labelledby are the host's accessibility job). */
+    renderRowDetail?: (row: number, key: string) => React.ReactNode;
+    /** Estimated detail height (px) before ResizeObserver measures the content. */
+    rowDetailEstimate?: number;
+    /** Invalidate cached detail heights when detail content changes (revision). */
+    rowDetailRevision?: string | number;
 }
 export declare const GlideSheet: React.FC<GlideSheetProps>;
 export default GlideSheet;

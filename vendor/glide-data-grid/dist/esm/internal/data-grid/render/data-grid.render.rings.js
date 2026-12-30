@@ -2,17 +2,24 @@
 /* eslint-disable unicorn/no-for-loop */
 import { DEFAULT_FILL_HANDLE } from "../data-grid-types.js";
 import { getStickyWidth, computeBounds, getFreezeTrailingHeight } from "./data-grid-lib.js";
+/* fork: expanding row details (RM-465) */
+function rowDetailOf(getRowDetailHeight, row) {
+    if (getRowDetailHeight === undefined)
+        return 0;
+    const h = getRowDetailHeight(row);
+    return typeof h === "number" && Number.isFinite(h) && h > 0 ? h : 0;
+}
 import {} from "../../../common/styles.js";
 import { blend, withAlpha } from "../color-parser.js";
 import { hugRectToTarget, intersectRect, rectContains, splitRectIntoRegions } from "../../../common/math.js";
 import { getSpanBounds, walkColumns, walkRowsInCol } from "./data-grid-render.walk.js";
 import {} from "./data-grid-render.cells.js";
-export function drawHighlightRings(ctx, width, height, cellXOffset, cellYOffset, translateX, translateY, mappedColumns, freezeColumns, headerHeight, groupHeaderHeight, rowHeight, freezeTrailingRows, rows, allHighlightRegions, theme) {
+export function drawHighlightRings(ctx, width, height, cellXOffset, cellYOffset, translateX, translateY, mappedColumns, freezeColumns, headerHeight, groupHeaderHeight, rowHeight, freezeTrailingRows, rows, allHighlightRegions, theme, getRowDetailHeight) {
     const highlightRegions = allHighlightRegions?.filter(x => x.style !== "no-outline");
     if (highlightRegions === undefined || highlightRegions.length === 0)
         return undefined;
     const freezeLeft = getStickyWidth(mappedColumns);
-    const freezeBottom = getFreezeTrailingHeight(rows, freezeTrailingRows, rowHeight);
+    const freezeBottom = getFreezeTrailingHeight(rows, freezeTrailingRows, (r) => (typeof rowHeight === "number" ? rowHeight : rowHeight(r)) + rowDetailOf(getRowDetailHeight, r));
     const splitIndicies = [freezeColumns, 0, mappedColumns.length, rows - freezeTrailingRows];
     const splitLocations = [freezeLeft, 0, width, height - freezeBottom];
     const drawRects = highlightRegions.map(h => {
@@ -20,10 +27,10 @@ export function drawHighlightRings(ctx, width, height, cellXOffset, cellYOffset,
         const style = h.style ?? "dashed";
         return splitRectIntoRegions(r, splitIndicies, width, height, splitLocations).map(arg => {
             const rect = arg.rect;
-            const topLeftBounds = computeBounds(rect.x, rect.y, width, height, groupHeaderHeight, headerHeight + groupHeaderHeight, cellXOffset, cellYOffset, translateX, translateY, rows, freezeColumns, freezeTrailingRows, mappedColumns, rowHeight);
+            const topLeftBounds = computeBounds(rect.x, rect.y, width, height, groupHeaderHeight, headerHeight + groupHeaderHeight, cellXOffset, cellYOffset, translateX, translateY, rows, freezeColumns, freezeTrailingRows, mappedColumns, rowHeight, getRowDetailHeight);
             const bottomRightBounds = rect.width === 1 && rect.height === 1
                 ? topLeftBounds
-                : computeBounds(rect.x + rect.width - 1, rect.y + rect.height - 1, width, height, groupHeaderHeight, headerHeight + groupHeaderHeight, cellXOffset, cellYOffset, translateX, translateY, rows, freezeColumns, freezeTrailingRows, mappedColumns, rowHeight);
+                : computeBounds(rect.x + rect.width - 1, rect.y + rect.height - 1, width, height, groupHeaderHeight, headerHeight + groupHeaderHeight, cellXOffset, cellYOffset, translateX, translateY, rows, freezeColumns, freezeTrailingRows, mappedColumns, rowHeight, getRowDetailHeight);
             if (rect.x + rect.width >= mappedColumns.length) {
                 bottomRightBounds.width -= 1;
             }
@@ -113,7 +120,7 @@ function isGlideFillableCell(cell) {
         return cell.glideRole === "editable";
     return cell.readonly !== true && cell.allowOverlay !== false;
 }
-export function drawFillHandle(ctx, width, height, cellYOffset, translateX, translateY, effectiveCols, allColumns, theme, totalHeaderHeight, selectedCell, getRowHeight, getCellContent, freezeTrailingRows, hasAppendRow, fillHandle, rows) {
+export function drawFillHandle(ctx, width, height, cellYOffset, translateX, translateY, effectiveCols, allColumns, theme, totalHeaderHeight, selectedCell, getRowHeight, getCellContent, freezeTrailingRows, hasAppendRow, fillHandle, rows, getRowDetailHeight) {
     if (selectedCell.current === undefined)
         return undefined;
     const drawFill = fillHandle !== false && fillHandle !== undefined;
@@ -141,7 +148,7 @@ export function drawFillHandle(ctx, width, height, cellYOffset, translateX, tran
     const targetColSpan = cell.span ?? [targetCol, targetCol];
     const isStickyRow = targetRow >= rows - freezeTrailingRows;
     const stickRowHeight = freezeTrailingRows > 0 && !isStickyRow
-        ? getFreezeTrailingHeight(rows, freezeTrailingRows, getRowHeight) - 1
+        ? getFreezeTrailingHeight(rows, freezeTrailingRows, (r) => getRowHeight(r) + rowDetailOf(getRowDetailHeight, r)) - 1
         : 0;
     const fillHandleRow = fillHandleTarget[1];
     let drawHandleCb = undefined;
@@ -211,7 +218,7 @@ export function drawFillHandle(ctx, width, height, cellYOffset, translateX, tran
                 };
             }
             return drawHandleCb !== undefined;
-        });
+        }, getRowDetailHeight);
         return drawHandleCb !== undefined;
     });
     if (drawHandleCb === undefined)

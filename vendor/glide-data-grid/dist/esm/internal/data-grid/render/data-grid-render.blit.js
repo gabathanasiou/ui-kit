@@ -3,19 +3,27 @@
 import { deepEqual } from "../../../common/support.js";
 import {} from "../data-grid-types.js";
 import { getStickyWidth, getFreezeTrailingHeight } from "./data-grid-lib.js";
+/* fork: expanding row details (RM-465) */
+function rowDetailOf(getRowDetailHeight, row) {
+    if (getRowDetailHeight === undefined)
+        return 0;
+    const h = getRowDetailHeight(row);
+    return typeof h === "number" && Number.isFinite(h) && h > 0 ? h : 0;
+}
 import { walkColumns } from "./data-grid-render.walk.js";
-export function blitLastFrame(ctx, blitSource, blitSourceScroll, targetScroll, last, cellXOffset, cellYOffset, translateX, translateY, freezeTrailingRows, width, height, rows, totalHeaderHeight, dpr, mappedColumns, effectiveCols, getRowHeight, doubleBuffer) {
+export function blitLastFrame(ctx, blitSource, blitSourceScroll, targetScroll, last, cellXOffset, cellYOffset, translateX, translateY, freezeTrailingRows, width, height, rows, totalHeaderHeight, dpr, mappedColumns, effectiveCols, getRowHeight, doubleBuffer, getRowDetailHeight) {
     const drawRegions = [];
     ctx.imageSmoothingEnabled = false;
     const minY = Math.min(last.cellYOffset, cellYOffset);
     const maxY = Math.max(last.cellYOffset, cellYOffset);
     let deltaY = 0;
-    if (typeof getRowHeight === "number") {
+    if (typeof getRowHeight === "number" && getRowDetailHeight === undefined) {
         deltaY += (maxY - minY) * getRowHeight;
     }
     else {
         for (let i = minY; i < maxY; i++) {
-            deltaY += getRowHeight(i);
+            const body = typeof getRowHeight === "number" ? getRowHeight : getRowHeight(i);
+            deltaY += body + rowDetailOf(getRowDetailHeight, i);
         }
     }
     if (cellYOffset > last.cellYOffset) {
@@ -38,7 +46,9 @@ export function blitLastFrame(ctx, blitSource, blitSourceScroll, targetScroll, l
             regions: [],
         };
     }
-    const freezeTrailingRowsHeight = freezeTrailingRows > 0 ? getFreezeTrailingHeight(rows, freezeTrailingRows, getRowHeight) : 0;
+    const freezeTrailingRowsHeight = freezeTrailingRows > 0
+        ? getFreezeTrailingHeight(rows, freezeTrailingRows, (r) => (typeof getRowHeight === "number" ? getRowHeight : getRowHeight(r)) + rowDetailOf(getRowDetailHeight, r))
+        : 0;
     const blitWidth = width - stickyWidth - Math.abs(deltaX);
     const blitHeight = height - totalHeaderHeight - freezeTrailingRowsHeight - Math.abs(deltaY) - 1;
     if (blitWidth > 150 && blitHeight > 150) {
@@ -167,6 +177,8 @@ export function computeCanBlit(current, last) {
         current.theme !== last.theme ||
         current.headerHeight !== last.headerHeight ||
         current.rowHeight !== last.rowHeight ||
+        /* fork: expanding row details (RM-465) — a geometry change must repaint. */
+        current.getRowDetailHeight !== last.getRowDetailHeight ||
         current.rows !== last.rows ||
         current.freezeColumns !== last.freezeColumns ||
         current.getRowThemeOverride !== last.getRowThemeOverride ||
