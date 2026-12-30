@@ -34,8 +34,7 @@
   ],
   "scripts": {
     "prepare": "npm run build",
-    "build": "npm run build:js && npm run build:controls && npm run build:glide-sheet && npm run build:types && npm run build:css",
-    "build:controls": "vite build -c vite.controls.config.ts",
+    "build": "npm run build:js && npm run build:types && npm run build:css",
     "build:js": "vite build",
     "build:types": "tsc -p tsconfig.build.json",
     "build:css": "cp src/styles/tokens.css dist/ui-kit.css",
@@ -48,8 +47,7 @@
     "test:baseline": "node scripts/test-baseline.mjs",
     "lint": "tsc -p tsconfig.build.json --noEmit && tsc --noEmit && node scripts/check-test-hygiene.mjs && node scripts/glide-fork-drift.mjs --check",
     "lint:tests": "node scripts/check-test-hygiene.mjs",
-    "lint:glide": "node scripts/glide-fork-drift.mjs --check",
-    "build:glide-sheet": "vite build -c vite.glide.config.ts"
+    "lint:glide": "node scripts/glide-fork-drift.mjs --check"
   },
   "peerDependencies": {
     "@floating-ui/react-dom": "^2.1.8",
