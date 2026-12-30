@@ -291,6 +291,8 @@ if (typeof window !== 'undefined') {
     if (pasteHandlers.size === 0) return;
     const target = e.target as HTMLElement | null;
     if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
+    // Hosts may own paste for a custom surface (e.g. the plain numeric grid demo).
+    if (target && target.closest?.('[data-paste-owner]')) return;
     const text = e.clipboardData?.getData('text/plain');
     if (!text) return;
     e.preventDefault();
