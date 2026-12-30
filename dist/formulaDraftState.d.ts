@@ -15,6 +15,7 @@ export interface FormulaDraftState {
     emitSelection(selection: FormulaSelection, draftText: string): void;
     syncCaret(): void;
     focusAt(position: number, end?: number, direction?: FormulaSelectionDirection): void;
+    noteFocusChange(): void;
     applyDraft(next: string, selection?: FormulaSelection, direction?: FormulaSelectionDirection): string;
     resetDraft(): void;
     commitDraft(movement?: 'stay' | 'tab' | 'shift-tab'): void;

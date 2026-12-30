@@ -25,7 +25,7 @@ export type DateTimeOperator = '+' | '-' | '*' | '/';
 export type ClockDisplayStyle = '12h' | '24h';
 export type DurationDisplayStyle = 'h-m' | 'compact' | 'elapsed';
 export type DateDisplayStyle = 'iso' | 'dmy' | 'mdy';
-export type DateTimeErrorCode = 'invalid' | 'ambiguous-date' | 'out-of-range' | 'invalid-clock' | 'invalid-duration' | 'invalid-scalar' | 'negative-duration' | 'date-time-unit' | 'unsupported-operator' | 'unsupported-operand' | 'zero-divisor' | 'incompatible-kind';
+export type DateTimeErrorCode = 'invalid' | 'ambiguous-date' | 'out-of-range' | 'invalid-clock' | 'invalid-duration' | 'invalid-scalar' | 'negative-duration' | 'date-time-unit' | 'unsupported-operator' | 'unsupported-operand' | 'zero-divisor' | 'incompatible-kind' | 'missing-base';
 export interface DateTimeError {
     code: DateTimeErrorCode;
     message: string;
@@ -78,10 +78,10 @@ export interface DateTimeAdapter<T = unknown> {
 }
 export declare const DATE_TIME_SUPPORTED_OPERATORS: Record<DateTimeKind, readonly DateTimeOperator[]>;
 export interface DateParseOptions {
-    /** Local numeric date order for `28/02/2028` or `28.02.2028`. ISO
-     *  `YYYY-MM-DD` is always accepted. Without an order ambiguous local dates
-     *  are rejected. */
-    order?: 'dmy' | 'mdy';
+    /** Explicit numeric date order: `dmy` (`28/02/2028`), `mdy` (`02/28/2028`)
+     *  or `ymd` (`2028/02/28`, also dot-separated). ISO `YYYY-MM-DD` is always
+     *  accepted. Without an order ambiguous local dates are rejected. */
+    order?: 'dmy' | 'mdy' | 'ymd';
 }
 /** Strict date-key parser: ISO or one explicitly configured local order. */
 export declare function parseDateInput(raw: string, options?: DateParseOptions): DateTimeParseOutcome<string>;
@@ -176,8 +176,8 @@ export type TypedMathPreview<T = unknown> = {
 /** Preview one target's typed math and build the `left op right → result` text. */
 export declare function previewTypedMath<T>(adapter: DateTimeAdapter<T>, baseValue: T, rawAfterEquals: string): TypedMathPreview<T>;
 export interface DateAdapterOptions {
-    /** Local numeric order accepted for slash/dot input. */
-    order?: 'dmy' | 'mdy';
+    /** Explicit numeric order accepted for slash/dot input. */
+    order?: 'dmy' | 'mdy' | 'ymd';
     /** Host display formatter (storage/export remain ISO date keys). */
     format?: (value: string) => string;
     parse?: (raw: string) => DateTimeParseOutcome<string>;
@@ -268,3 +268,72 @@ export declare function planDateTimeMathAcrossTargets(targets: readonly {
     value: unknown;
     adapter: DateTimeAdapter<unknown>;
 }[], rawAfterEquals: string): DateTimeMathPlan<unknown>;
+export type DateTimeFieldKind = 'empty' | 'plain' | 'math' | 'live';
+export type DateTimeFieldStatus = 'empty' | 'valid' | 'live' | 'incomplete' | 'invalid';
+export interface DateTimeFieldPlanOptions {
+    /** Treat a leading operator (`+ - × ÷ * /`) as typed Math without a leading
+     *  `=`. Off by default: outside Math a signed expression (`+30m`, `-1h`) is
+     *  host domain data (a live offset / reference) and must not be consumed. */
+    directOperator?: boolean;
+    /** Host-owned live-expression policy: a plain (non-Math) draft that matches
+     *  passes through raw as `kind: 'live'`, never parsed or normalised. Falls
+     *  back to `adapter.anchor.keepsLiveExpression`. */
+    keepsLiveExpression?: (draft: string) => boolean;
+    /** The captured base value is itself linked/computed, so a successful typed
+     *  Math result replaces it with a fixed value (explained by the adapter's
+     *  `anchor.fixedOverrideNote`). */
+    baseIsLinked?: boolean;
+}
+export interface DateTimeFieldPlan<T> {
+    kind: DateTimeFieldKind;
+    status: DateTimeFieldStatus;
+    /** Trimmed draft as typed (including any leading `=`). */
+    draft: string;
+    /** Parsed/adjusted value for `status: 'valid'` (`0` is a real value). */
+    value?: T;
+    /** Host-formatted display of `value`. */
+    display?: string;
+    /** Formatted captured base (Math left side) when a base was available. */
+    left?: string;
+    /** Formatted operator + operand (Math right side, e.g. `+ 2h 5m`). */
+    right?: string;
+    /** Raw host text for `live` (kept verbatim) or `empty` (`''`). */
+    raw?: string;
+    operator?: DateTimeOperator;
+    operandRaw?: string;
+    dayCarry?: number;
+    /** Typed Math replaced a host-declared linked base. */
+    fixedOverride?: boolean;
+    /** Explanation from `adapter.anchor.fixedOverrideNote` when fixedOverride. */
+    note?: string;
+    error?: DateTimeError;
+}
+/** One draft against one adapter + captured base snapshot: the shared path for
+ *  standalone fields (typing, preview, commit) and Glide cells. Typed Math is
+ *  explicit (`=` or host-opted direct operator) and never falls back to plain
+ *  parsing, a live expression or a stored formula; a live expression outside
+ *  Math stays raw; invalid plain input stays an error distinct from empty. */
+export declare function planDateTimeFieldEntry<T>(adapter: DateTimeAdapter<T>, baseValue: T | null | undefined, raw: string, options?: DateTimeFieldPlanOptions): DateTimeFieldPlan<T>;
+export interface DateTimeFieldPreview {
+    status: 'valid' | 'incomplete' | 'invalid';
+    /** One-line accessible text (`08:00 + 2h 5m → 10:05`). */
+    text: string;
+    /** Result display (right-hand side of the equation or the literal). */
+    result?: string;
+    /** Equation parts for the shared FormulaPreview renderer. */
+    equation?: {
+        left: string;
+        right: string;
+        result: string;
+    };
+    detail?: string;
+    error?: string;
+}
+/** Shared preview model for a field plan. Valid Math always previews the
+ *  equation; a valid plain entry previews only when the host opts in (so plain
+ *  typing stays calm); invalid drafts always preview their message. */
+export declare function dateTimeFieldPreview<T>(plan: DateTimeFieldPlan<T>, adapter: DateTimeAdapter<T>, options?: {
+    showLiteralPreview?: boolean;
+    /** Display of the captured base for incomplete Math previews. */
+    baseLabel?: string;
+}): DateTimeFieldPreview | null;
