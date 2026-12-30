@@ -118,6 +118,17 @@ export interface GlideSheetProps {
      *  legible; an explicit cell background beats the row theme, and the hovered
      *  cell uses `bgCellMedium` when present. */
     getRowThemeOverride?: (rowIndex: number) => Partial<Theme> | undefined;
+    /** Opt-in pending draft rows (roadmap 467): return true for local draft
+     *  rows. The sheet paints the shared tinted band (unless a host row theme
+     *  wins) plus the inset dashed perimeter across the whole row; real rows are
+     *  unchanged. Pair with the headless `createPendingDraftRows` controller and
+     *  `pendingDraftTextCell` / `pendingDraftActionCell`. */
+    pendingDraftRow?: (row: Record<string, string>, rowIndex: number) => boolean;
+    /** Opt-in grid keyboard hook (roadmap 467): called in capture before
+     *  Glide's own key handling when focus is on the grid (never for overlay
+     *  editors/menus). Return true to consume the key (e.g. Enter confirms and
+     *  Escape discards the selected draft row). */
+    onCellKeyDown?: (cell: Item, key: string, event: React.KeyboardEvent<HTMLDivElement>) => boolean;
     /** Drag-fill handle (default true). */
     fillHandle?: boolean;
     /** Disable the host's clipboard shortcuts/paste interception (a grid inside

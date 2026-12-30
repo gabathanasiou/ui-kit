@@ -136,3 +136,5 @@ export type { NumericDraftKind, NumericOperator, NumericErrorCode, NumericError,
 export type { NumericEntryMovement, NumericEntryCommit, NumericEntryFieldProps, } from './glide/NumericEntryField';
 export { FormulaBrowserDialog } from './FormulaBrowser';
 export type { FormulaBrowserDialogProps } from './FormulaBrowser';
+export { PENDING_DRAFT_ROW_FLAG, PENDING_DRAFT_ROW_KEY, pendingDraftRowPalette, normalizePendingDraftValidation, summarizePendingDraftIssues, composePendingDraftRows, isPendingDraftRow, pendingDraftKeyOf, createPendingDraftRows, } from './glide/pendingDraftRows';
+export type { PendingDraftRowValues, PendingDraftMode, PendingDraftRowColumn, PendingDraftRowPalette, PendingDraftRowContext, PendingDraftRowValidationOk, PendingDraftRowValidationError, PendingDraftRowValidation, PendingDraftRowValidationResult, PendingDraftRowCommit, PendingDraftRowsOptions, PendingDraftRowState, PendingDraftConfirmed, PendingDraftFailed, PendingDraftConfirmResult, PendingDraftDisplayRows, PendingDraftIssueSummary, PendingDraftRowsController, } from './glide/pendingDraftRows';

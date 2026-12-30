@@ -1,16 +1,16 @@
 "use client";
-import { jsx as E, jsxs as nt, Fragment as _o } from "react/jsx-runtime";
-import { useMemo as ce, useRef as k, useEffect as Y, useState as Ie, useCallback as v } from "react";
-import { getDefaultTheme as $o, GridCellKind as L, TextCellEntry as Wo, CompactSelection as wt, DataEditorWithDomCells as Uo } from "@glideapps/glide-data-grid";
-import { GridCellKind as li } from "@glideapps/glide-data-grid";
-import { Eye as An, Copy as zo, ClipboardPaste as jo, Trash2 as Yo, Scissors as Xo } from "lucide-react";
-import { u as Wt, a as $n, P as qo, M as Qo, b as Vo, c as Jo, I as Hn, s as pt, i as Zo, g as er, G as On, d as tr, e as Bn, f as In, C as nr, h as ot, j as Dn, r as or, k as rr } from "./chunks/RowDisclosure-w16HImDM.js";
-import { l as ai, m as si, n as ui, o as di, p as fi, R as hi, q as gi, t as mi, v as bi, w as yi, x as pi } from "./chunks/RowDisclosure-w16HImDM.js";
-import { x as Wn, y as Un, z as ir, B as Gn, n as lr, l as Ln, m as Nn, k as vt, v as Pn, h as cr, s as Kn, D as ar, E as sr, F as ur, H as dr, I as fr, f as hr, u as gr, c as mr } from "./chunks/controlCells-O5cUSCe4.js";
-import { w as wi } from "./chunks/controlCells-O5cUSCe4.js";
-import { l as br, r as _t, w as yr, h as pr, j as $t, i as vr, D as wr, n as xr } from "./chunks/roles-BkDH3g0c.js";
-import { k as ki } from "./chunks/roles-BkDH3g0c.js";
-function zn(i = "light") {
+import { jsx as k, jsxs as it, Fragment as jo } from "react/jsx-runtime";
+import { useMemo as ce, useRef as C, useEffect as q, useState as Pe, useCallback as v } from "react";
+import { getDefaultTheme as Xo, GridCellKind as U, TextCellEntry as qo, CompactSelection as Et, DataEditorWithDomCells as Qo } from "@glideapps/glide-data-grid";
+import { GridCellKind as ui } from "@glideapps/glide-data-grid";
+import { Eye as Ln, Copy as Vo, ClipboardPaste as Jo, Trash2 as Zo, Scissors as er } from "lucide-react";
+import { u as Yt, a as Xn, P as tr, M as nr, b as or, c as rr, I as Bn, s as Ct, i as ir, g as lr, G as Gn, d as ar, e as Pn, f as Nn, C as sr, h as lt, j as _n, r as cr, k as ur } from "./chunks/RowDisclosure-BDM0-f5H.js";
+import { l as fi, m as hi, n as gi, o as mi, p as bi, R as pi, q as yi, t as vi, v as wi, w as xi, x as Ci, y as ki } from "./chunks/RowDisclosure-BDM0-f5H.js";
+import { B as qn, D as Qn, E as dr, F as Kn, H as fr, n as hr, l as $n, m as Wn, k as kt, z as zn, h as gr, v as Un, I as mr, J as br, L as pr, M as yr, N as vr, O as wr, Q as xr, f as Cr, y as kr, c as Er } from "./chunks/pendingDraftCells-CAaR_Fts.js";
+import { s as Ti, t as Si, u as Mi, R as Fi, S as Ai, T as Ri, x as Di } from "./chunks/pendingDraftCells-CAaR_Fts.js";
+import { l as Tr, r as zt, w as Sr, h as Mr, p as Yn, j as Ut, i as Fr, D as Ar, n as Rr } from "./chunks/roles-D7gkMzdR.js";
+import { P as Ii, m as Oi, o as Li, q as Bi, s as Gi, t as Pi, u as Ni, k as _i } from "./chunks/roles-D7gkMzdR.js";
+function Vn(i = "light") {
   return i === "dark" ? {
     muted: "#a1a1aa",
     faint: "#71717a",
@@ -31,7 +31,7 @@ function zn(i = "light") {
     calculatedHoverBg: "#e3ebf3"
   };
 }
-function kr(i = "zinc") {
+function Dr(i = "zinc") {
   switch (i) {
     case "blue":
       return "#2563eb";
@@ -41,10 +41,10 @@ function kr(i = "zinc") {
       return "#52525b";
   }
 }
-function Cr(i = {}) {
-  const { fontSize: l = 12, mode: c = "light", accent: f = "#2563eb", overrides: y } = i, h = $o(), m = c === "light";
+function Hr(i = {}) {
+  const { fontSize: l = 12, mode: c = "light", accent: f = "#2563eb", overrides: w } = i, g = Xo(), m = c === "light";
   return {
-    ...h,
+    ...g,
     accentColor: f,
     accentFg: "#ffffff",
     accentLight: m ? "#dbeafe" : "#3f3f46",
@@ -77,220 +77,151 @@ function Cr(i = {}) {
     lineHeight: 1.4,
     /* fork: role-aware focus reads this; editable focus stays the accent. */
     glideMutedFocusColor: m ? "#71717a" : "#a1a1aa",
-    ...y
+    ...w
   };
 }
-function Er(i = 12, l) {
-  const c = Wt(), f = (c == null ? void 0 : c.mode) ?? "light";
+function Ir(i = 12, l) {
+  const c = Yt(), f = (c == null ? void 0 : c.mode) ?? "light";
   return ce(() => {
-    const y = kr((c == null ? void 0 : c.accent) ?? "zinc");
+    const w = Dr((c == null ? void 0 : c.accent) ?? "zinc");
     return {
-      theme: Cr({ fontSize: i, mode: f, accent: y, overrides: l }),
-      cellColors: zn(f),
+      theme: Hr({ fontSize: i, mode: f, accent: w, overrides: l }),
+      cellColors: Vn(f),
       mode: f
     };
   }, [f, c == null ? void 0 : c.accent, i]);
 }
-function jn(i, l = {}) {
-  return {
-    kind: L.Text,
-    data: i,
-    displayData: l.displayData ?? i,
-    allowOverlay: l.allowOverlay ?? !0,
-    readonly: l.readonly ?? !1,
-    contentAlign: l.align,
-    cursor: l.cursor,
-    themeOverride: l.themeOverride,
-    selectionRange: l.selectionRange,
-    ...l.span ? { span: l.span } : {},
-    ...l.role ? { glideRole: l.role } : {},
-    ...l.selectable !== void 0 ? { selectable: l.selectable } : {}
-  };
-}
-function ti(i, l = {}) {
-  return jn(i, {
-    ...l,
-    selectionRange: i.length > 0 ? [0, i.length] : void 0
-  });
-}
-function ni(i, l = {}) {
-  return jn(i, { ...l, allowOverlay: !1, readonly: !0, cursor: l.cursor ?? "default", role: l.role ?? "read-only" });
-}
-function Tr(i = {}) {
-  return {
-    kind: L.Text,
-    data: "",
-    displayData: "",
-    allowOverlay: !1,
-    readonly: !0,
-    glideRole: "action",
-    cursor: i.readonly ? "default" : "pointer",
-    themeOverride: i.hovered && i.hoverBg ? { bgCell: i.hoverBg, bgCellMedium: i.hoverBg } : void 0
-  };
-}
-function Sr(i, l, c, f) {
-  var h, m;
-  const y = [];
-  for (let T = c.y; T < c.y + c.height; T++) {
-    if (T >= i.length) continue;
-    const S = [];
-    for (let b = c.x; b < c.x + c.width; b++) {
-      const M = (h = l[b]) == null ? void 0 : h.key;
-      !M || M === "actions" || S.push(f && !f(T, b) ? "" : String(((m = i[T]) == null ? void 0 : m[M]) ?? ""));
-    }
-    y.push(S.join("	"));
-  }
-  return y.join(`
-`);
-}
-function Mr(i, l, c, f) {
-  var m, T;
-  const y = [], h = [];
-  for (let S = c.y; S < c.y + c.height; S++) {
-    if (S >= i.length) continue;
-    const b = [];
-    for (let M = c.x; M < c.x + c.width; M++) {
-      const A = (m = l[M]) == null ? void 0 : m.key;
-      if (!A || A === "actions") continue;
-      const $ = f ? f(S, M) : !0;
-      b.push($ ? String(((T = i[S]) == null ? void 0 : T[A]) ?? "") : ""), $ && h.push({ row: S, colKey: A });
-    }
-    y.push(b.join("	"));
-  }
-  return { text: y.join(`
-`), committers: h };
-}
-function Fr(i) {
+function Or(i) {
   const l = /* @__PURE__ */ new Map(), c = /* @__PURE__ */ new Map();
   let f = 0;
-  const y = (h) => {
-    let m = l.get(h);
-    m || (m = { current: null }, l.set(h, m));
-    let T = c.get(h);
-    return T || (T = (S) => {
-      const { value: b, onChange: M, onFinishedEditing: A, isHighlighted: $, validatedSelection: de, initialValue: fe } = S, oe = m.current, { cfg: F, align: D, activation: H, selectAllOnOpen: ae, portal: G } = oe, X = k(b), O = k(!1), xe = k(null), Q = (b == null ? void 0 : b.kind) === L.Custom ? b.data : void 0, he = (Q == null ? void 0 : Q.kind) === "kit-action-field", ke = String(he ? (Q == null ? void 0 : Q.value) ?? "" : (b == null ? void 0 : b.data) ?? ""), V = (R) => {
-        var at, qe, Qe;
-        const N = ((at = X.current) == null ? void 0 : at.kind) === L.Custom && ((qe = X.current.data) == null ? void 0 : qe.kind) === "kit-action-field" ? X.current : (b == null ? void 0 : b.kind) === L.Custom && ((Qe = b.data) == null ? void 0 : Qe.kind) === "kit-action-field" ? b : null, ge = N ? { ...N, copyData: R, data: { ...N.data, value: R, displayValue: R } } : { kind: L.Text, data: R, displayData: R, allowOverlay: !0 };
-        X.current = ge, M(ge);
-      }, Ye = () => A(X.current), Ke = () => A(X.current, [1, 0]), lt = () => A(void 0, [0, 0]);
-      if (Y(() => {
-        if (H < 0) return;
-        he && fe !== void 0 && V(fe);
-        const R = xe.current;
-        R && (R.focus(), ae ? R.select() : R.setSelectionRange(R.value.length, R.value.length));
-      }, [H]), F === null)
-        return /* @__PURE__ */ E(
-          Wo,
+  const w = (g) => {
+    let m = l.get(g);
+    m || (m = { current: null }, l.set(g, m));
+    let D = c.get(g);
+    return D || (D = (P) => {
+      const { value: y, onChange: O, onFinishedEditing: N, isHighlighted: J, validatedSelection: he, initialValue: ge } = P, re = m.current, { cfg: M, align: L, activation: A, selectAllOnOpen: ue, portal: B } = re, Y = C(y), G = C(!1), We = C(null), Q = (y == null ? void 0 : y.kind) === U.Custom ? y.data : void 0, Ee = (Q == null ? void 0 : Q.kind) === "kit-action-field", Te = String(Ee ? (Q == null ? void 0 : Q.value) ?? "" : (y == null ? void 0 : y.data) ?? ""), Z = (F) => {
+        var Ue, Le, dt;
+        const W = ((Ue = Y.current) == null ? void 0 : Ue.kind) === U.Custom && ((Le = Y.current.data) == null ? void 0 : Le.kind) === "kit-action-field" ? Y.current : (y == null ? void 0 : y.kind) === U.Custom && ((dt = y.data) == null ? void 0 : dt.kind) === "kit-action-field" ? y : null, Oe = W ? { ...W, copyData: F, data: { ...W.data, value: F, displayValue: F } } : { kind: U.Text, data: F, displayData: F, allowOverlay: !0 };
+        Y.current = Oe, O(Oe);
+      }, Ie = () => N(Y.current), me = () => N(Y.current, [1, 0]), ct = () => N(void 0, [0, 0]);
+      if (q(() => {
+        if (A < 0) return;
+        Ee && ge !== void 0 && Z(ge);
+        const F = We.current;
+        F && (F.focus(), ue ? F.select() : F.setSelectionRange(F.value.length, F.value.length));
+      }, [A]), M === null)
+        return /* @__PURE__ */ k(
+          qo,
           {
-            style: D ? { textAlign: D } : void 0,
-            highlight: $,
-            autoFocus: (b == null ? void 0 : b.readonly) !== !0,
-            disabled: (b == null ? void 0 : b.readonly) === !0,
+            style: L ? { textAlign: L } : void 0,
+            highlight: J,
+            autoFocus: (y == null ? void 0 : y.readonly) !== !0,
+            disabled: (y == null ? void 0 : y.readonly) === !0,
             altNewline: !0,
-            value: ke,
-            validatedSelection: de,
-            onChange: (R) => V(R.target.value)
+            value: Te,
+            validatedSelection: he,
+            onChange: (F) => Z(F.target.value)
           }
         );
-      if (F.kind === "text") {
-        const R = (N) => V(F.uppercase ? N.toUpperCase() : N);
-        return /* @__PURE__ */ E(
+      if (M.kind === "text") {
+        const F = (W) => Z(M.uppercase ? W.toUpperCase() : W);
+        return /* @__PURE__ */ k(
           "input",
           {
-            ref: xe,
+            ref: We,
             className: "ui-input",
-            value: ke,
+            value: Te,
             style: {
               width: "100%",
               height: "100%",
               border: "none",
               borderRadius: 0,
               background: "transparent",
-              textAlign: F.align ?? D,
+              textAlign: M.align ?? L,
               outline: "none"
             },
-            placeholder: F.placeholder,
-            onChange: (N) => R(N.target.value),
-            onKeyDown: (N) => {
-              if (N.key === "Enter" && !N.shiftKey) {
-                N.preventDefault(), N.stopPropagation();
-                const ge = X.current;
-                window.setTimeout(() => A(ge), 0);
+            placeholder: M.placeholder,
+            onChange: (W) => F(W.target.value),
+            onKeyDown: (W) => {
+              if (W.key === "Enter" && !W.shiftKey) {
+                W.preventDefault(), W.stopPropagation();
+                const Oe = Y.current;
+                window.setTimeout(() => N(Oe), 0);
               }
             }
           }
         );
       }
-      const Re = (b == null ? void 0 : b.kind) === L.Custom ? b.data : void 0, Xe = F.seedValue ?? (Re ? Re.seedValue ?? Re.value ?? "" : (b == null ? void 0 : b.data) ?? ""), ct = (R) => {
-        O.current = !0, V(R[0] ?? "");
+      const Ze = (y == null ? void 0 : y.kind) === U.Custom ? y.data : void 0, ut = M.seedValue ?? (Ze ? Ze.seedValue ?? Ze.value ?? "" : (y == null ? void 0 : y.data) ?? ""), ze = (F) => {
+        G.current = !0, Z(F[0] ?? "");
       };
-      return /* @__PURE__ */ E("div", { style: { width: "100%", height: "100%" }, onKeyDown: (R) => R.stopPropagation(), children: /* @__PURE__ */ E(
-        qo,
+      return /* @__PURE__ */ k("div", { style: { width: "100%", height: "100%" }, onKeyDown: (F) => F.stopPropagation(), children: /* @__PURE__ */ k(
+        tr,
         {
           appearance: "inline",
           mode: "single",
-          values: Xe ? [Xe] : [],
-          items: F.items,
-          groups: F.groups,
-          resolveBy: F.resolveBy ?? "id",
-          onChange: ct,
+          values: ut ? [ut] : [],
+          items: M.items,
+          groups: M.groups,
+          resolveBy: M.resolveBy ?? "id",
+          onChange: ze,
           onExit: () => {
-            O.current ? Ye() : lt();
+            G.current ? Ie() : ct();
           },
-          onTabExit: () => Ke(),
+          onTabExit: () => me(),
           onEscape: () => {
-            O.current = !1, lt();
+            G.current = !1, ct();
           },
-          placeholder: F.placeholder,
+          placeholder: M.placeholder,
           style: { height: "100%" },
           defaultOpen: !0,
           autoFocus: !0,
-          initialQuery: fe,
-          selectAllOnOpen: ae,
-          browse: F.browse,
-          panelMinWidth: F.panelMinWidth,
-          createLabel: F.createLabel,
-          onCreateItem: F.onCreateItem,
-          portalTarget: G,
+          initialQuery: ge,
+          selectAllOnOpen: ue,
+          browse: M.browse,
+          panelMinWidth: M.panelMinWidth,
+          createLabel: M.createLabel,
+          onCreateItem: M.onCreateItem,
+          portalTarget: B,
           allowFreeText: !1
         }
       ) });
-    }, c.set(h, T)), { Editor: T, box: m };
+    }, c.set(g, D)), { Editor: D, box: m };
   };
-  return (h) => {
-    var Ke;
+  return (g) => {
+    var me;
     const m = i();
     if (!m) return;
-    const { readOnlyRef: T, columns: S, getValue: b, editors: M, getEditor: A, portalRef: $ } = m, de = m.columnOffset ?? 0;
-    if (T.current) return;
-    const fe = h == null ? void 0 : h.location, oe = (h == null ? void 0 : h.kind) === L.Custom ? (Ke = h.data) == null ? void 0 : Ke.kind : void 0, F = oe === "kit-picker", D = oe === "kit-action-field";
-    if (!fe || h.kind !== L.Text && !F && !D || h.readonly === !0) return;
-    const [H, ae] = fe, G = S[H - de];
-    if (!G) return;
-    const X = G.key;
-    let O = A ? A(ae, X) : M == null ? void 0 : M[X];
-    (O == null ? void 0 : O.kind) === "text" && O.align === void 0 && G.align && (O = { ...O, align: G.align });
-    const xe = !O && (G.align === "center" || G.align === "right");
-    if (!O && !xe && !D) return;
-    const Q = String(b(ae, X) ?? ""), he = String(F ? h.data.seedValue ?? h.data.value ?? "" : h.data ?? ""), ke = Q === he, { Editor: V, box: Ye } = y(X);
-    return Ye.current = {
-      cfg: O ?? null,
-      align: G.align,
+    const { readOnlyRef: D, columns: P, getValue: y, editors: O, getEditor: N, portalRef: J } = m, he = m.columnOffset ?? 0;
+    if (D.current) return;
+    const ge = g == null ? void 0 : g.location, re = (g == null ? void 0 : g.kind) === U.Custom ? (me = g.data) == null ? void 0 : me.kind : void 0, M = re === "kit-picker", L = re === "kit-action-field";
+    if (!ge || g.kind !== U.Text && !M && !L || g.readonly === !0) return;
+    const [A, ue] = ge, B = P[A - he];
+    if (!B) return;
+    const Y = B.key;
+    let G = N ? N(ue, Y) : O == null ? void 0 : O[Y];
+    (G == null ? void 0 : G.kind) === "text" && G.align === void 0 && B.align && (G = { ...G, align: B.align });
+    const We = !G && (B.align === "center" || B.align === "right");
+    if (!G && !We && !L) return;
+    const Q = String(y(ue, Y) ?? ""), Ee = String(M ? g.data.seedValue ?? g.data.value ?? "" : g.data ?? ""), Te = Q === Ee, { Editor: Z, box: Ie } = w(Y);
+    return Ie.current = {
+      cfg: G ?? null,
+      align: B.align,
       activation: ++f,
-      selectAllOnOpen: ke,
-      portal: $.current
-    }, !O || O.kind === "text" ? { editor: V } : { editor: V, disablePadding: !0, styleOverride: { overflow: "visible" } };
+      selectAllOnOpen: Te,
+      portal: J.current
+    }, !G || G.kind === "text" ? { editor: Z } : { editor: Z, disablePadding: !0, styleOverride: { overflow: "visible" } };
   };
 }
-function Rr() {
-  const i = $n(), l = k(!1);
-  return Y(() => {
+function Lr() {
+  const i = Xn(), l = C(!1);
+  return q(() => {
     const c = i ?? (typeof document < "u" ? document : null), f = c == null ? void 0 : c.defaultView;
     if (!f) return;
-    const y = (h) => {
-      h.key === "Escape" && l.current && h.preventDefault();
+    const w = (g) => {
+      g.key === "Escape" && l.current && g.preventDefault();
     };
-    return f.addEventListener("keydown", y, { capture: !0 }), () => f.removeEventListener("keydown", y, { capture: !0 });
+    return f.addEventListener("keydown", w, { capture: !0 }), () => f.removeEventListener("keydown", w, { capture: !0 });
   }, [i]), {
     onCellActivated: () => {
       l.current = !0;
@@ -300,40 +231,40 @@ function Rr() {
     }
   };
 }
-const Ar = {
+const Br = {
   neutral: { bg: "rgba(113, 113, 122, 0.16)", fg: "#52525b" },
   accent: { bg: "rgba(37, 99, 235, 0.14)", fg: "#1d4ed8" },
   success: { bg: "rgba(5, 150, 105, 0.14)", fg: "#047857" },
   warning: { bg: "rgba(217, 119, 6, 0.16)", fg: "#b45309" },
   danger: { bg: "rgba(220, 38, 38, 0.14)", fg: "#b91c1c" }
-}, Hr = {
+}, Gr = {
   neutral: { bg: "rgba(161, 161, 170, 0.18)", fg: "#d4d4d8" },
   accent: { bg: "rgba(96, 165, 250, 0.2)", fg: "#bfdbfe" },
   success: { bg: "rgba(52, 211, 153, 0.2)", fg: "#a7f3d0" },
   warning: { bg: "rgba(251, 191, 36, 0.2)", fg: "#fde68a" },
   danger: { bg: "rgba(248, 113, 113, 0.2)", fg: "#fecaca" }
 };
-function Or(i, l, c, f) {
-  const y = Wn(c), h = f.variant ?? "subtle", T = Math.max(14, l.height - 4 * 2), S = l.y + (l.height - T) / 2, b = l.x + 4, M = l.width - 8;
-  if (M <= 0) return;
-  let A = null, $ = null, de = c.textDark;
-  h === "primary" ? (A = c.accentColor, de = c.accentFg) : h === "outline" ? $ = c.borderColor : h === "danger" ? (de = y ? "#fca5a5" : "#b91c1c", $ = y ? "rgba(248, 113, 113, 0.4)" : "rgba(220, 38, 38, 0.35)") : A = c.bgBubble, i.save(), i.globalAlpha = f.disabled ? 0.45 : 1, Un(i, b, S, M, T, 6), A && (i.fillStyle = A, i.fill()), f.hoverAmount > 0 && !f.disabled && (i.fillStyle = h === "primary" ? "rgba(255,255,255,0.14)" : "rgba(0,0,0,0.06)", i.globalAlpha *= Math.min(1, f.hoverAmount), i.fill()), f.highlighted && !f.disabled && (i.strokeStyle = c.accentColor, i.globalAlpha = 0.55, i.lineWidth = 1.5, i.stroke(), i.globalAlpha = 1), $ && (i.strokeStyle = $, i.lineWidth = 1, i.stroke());
-  const fe = Math.max(10, Math.min(12, T - 8));
-  i.font = `600 ${fe}px ${c.fontFamily}`, i.textBaseline = "middle";
-  const oe = Math.min(14, T - 6), F = 5, H = i.measureText(f.label).width + (f.icon ? oe + F : 0);
-  let ae = b + Math.max(6, (M - H) / 2);
-  const G = S + T / 2;
-  f.icon && (ir(i, f.icon, ae, G - oe / 2, oe, de), ae += oe + F), i.fillStyle = de, i.textAlign = "left", i.fillText(f.label, ae, G), i.restore();
+function Pr(i, l, c, f) {
+  const w = qn(c), g = f.variant ?? "subtle", D = Math.max(14, l.height - 4 * 2), P = l.y + (l.height - D) / 2, y = l.x + 4, O = l.width - 8;
+  if (O <= 0) return;
+  let N = null, J = null, he = c.textDark;
+  g === "primary" ? (N = c.accentColor, he = c.accentFg) : g === "outline" ? J = c.borderColor : g === "danger" ? (he = w ? "#fca5a5" : "#b91c1c", J = w ? "rgba(248, 113, 113, 0.4)" : "rgba(220, 38, 38, 0.35)") : N = c.bgBubble, i.save(), i.globalAlpha = f.disabled ? 0.45 : 1, Qn(i, y, P, O, D, 6), N && (i.fillStyle = N, i.fill()), f.hoverAmount > 0 && !f.disabled && (i.fillStyle = g === "primary" ? "rgba(255,255,255,0.14)" : "rgba(0,0,0,0.06)", i.globalAlpha *= Math.min(1, f.hoverAmount), i.fill()), f.highlighted && !f.disabled && (i.strokeStyle = c.accentColor, i.globalAlpha = 0.55, i.lineWidth = 1.5, i.stroke(), i.globalAlpha = 1), J && (i.strokeStyle = J, i.lineWidth = 1, i.stroke());
+  const ge = Math.max(10, Math.min(12, D - 8));
+  i.font = `600 ${ge}px ${c.fontFamily}`, i.textBaseline = "middle";
+  const re = Math.min(14, D - 6), M = 5, A = i.measureText(f.label).width + (f.icon ? re + M : 0);
+  let ue = y + Math.max(6, (O - A) / 2);
+  const B = P + D / 2;
+  f.icon && (dr(i, f.icon, ue, B - re / 2, re, he), ue += re + M), i.fillStyle = he, i.textAlign = "left", i.fillText(f.label, ue, B), i.restore();
 }
-const Br = ({ value: i, onFinishedEditing: l }) => {
-  const c = i == null ? void 0 : i.data, f = Wt(), [y, h] = Ie((c == null ? void 0 : c.value) ?? "");
+const Nr = ({ value: i, onFinishedEditing: l }) => {
+  const c = i == null ? void 0 : i.data, f = Yt(), [w, g] = Pe((c == null ? void 0 : c.value) ?? "");
   if (!c) return null;
-  const m = (S) => {
-    var b;
-    S !== void 0 && ((b = c.onSubmit) == null || b.call(c, S)), l(S === void 0 ? void 0 : i);
-  }, T = {
-    value: y,
-    onChange: h,
+  const m = (P) => {
+    var y;
+    P !== void 0 && ((y = c.onSubmit) == null || y.call(c, P)), l(P === void 0 ? void 0 : i);
+  }, D = {
+    value: w,
+    onChange: g,
     triggerLabel: c.label,
     placeholder: c.placeholder ?? (c.mode === "search" ? "Search…" : "Type…"),
     autoFocus: !0,
@@ -342,11 +273,11 @@ const Br = ({ value: i, onFinishedEditing: l }) => {
     cancelOnEscape: !0,
     cancelOnOutside: !0
   };
-  return /* @__PURE__ */ E("div", { style: { width: "100%", height: "100%", display: "flex", alignItems: "center" }, children: c.mode === "search" ? /* @__PURE__ */ E(Qo, { ...T, onSubmit: (S) => m(S), expandedWidth: 260 }) : /* @__PURE__ */ E(Vo, { ...T, variant: c.variant === "danger" ? "outline" : c.variant ?? "primary", triggerIcon: void 0, clearOnSubmit: !1, onSubmit: (S) => m(S) }) });
+  return /* @__PURE__ */ k("div", { style: { width: "100%", height: "100%", display: "flex", alignItems: "center" }, children: c.mode === "search" ? /* @__PURE__ */ k(nr, { ...D, onSubmit: (P) => m(P), expandedWidth: 260 }) : /* @__PURE__ */ k(or, { ...D, variant: c.variant === "danger" ? "outline" : c.variant ?? "primary", triggerIcon: void 0, clearOnSubmit: !1, onSubmit: (P) => m(P) }) });
 };
-function Ir(i, l) {
+function _r(i, l) {
   return {
-    kind: L.Custom,
+    kind: U.Custom,
     isMatch: (c) => {
       var f;
       return ((f = c.data) == null ? void 0 : f.kind) === i;
@@ -355,21 +286,21 @@ function Ir(i, l) {
     needsHover: !0
   };
 }
-const Dr = {
-  kind: L.Custom,
+const Kr = {
+  kind: U.Custom,
   isMatch: (i) => {
     var l;
     return ((l = i.data) == null ? void 0 : l.kind) === "kit-badge";
   },
   draw: ({ ctx: i, rect: l, theme: c }, f) => {
-    const y = f.data.tone ?? "neutral", h = Wn(c) ? Hr[y] : Ar[y], m = Math.max(10, Math.min(11, l.height - 10));
+    const w = f.data.tone ?? "neutral", g = qn(c) ? Gr[w] : Br[w], m = Math.max(10, Math.min(11, l.height - 10));
     i.save(), i.font = `600 ${m}px ${c.fontFamily}`;
-    const T = i.measureText(f.data.label).width, b = Math.min(l.width - 8, T + 7 * 2), M = Math.min(l.height - 8, m + 8), A = l.x + (l.width - b) / 2, $ = l.y + (l.height - M) / 2;
-    Un(i, A, $, b, M, M / 2), i.fillStyle = h.bg, i.fill(), i.fillStyle = h.fg, i.textAlign = "center", i.textBaseline = "middle", i.fillText(f.data.label, l.x + l.width / 2, $ + M / 2), i.restore();
+    const D = i.measureText(f.data.label).width, y = Math.min(l.width - 8, D + 7 * 2), O = Math.min(l.height - 8, m + 8), N = l.x + (l.width - y) / 2, J = l.y + (l.height - O) / 2;
+    Qn(i, N, J, y, O, O / 2), i.fillStyle = g.bg, i.fill(), i.fillStyle = g.fg, i.textAlign = "center", i.textBaseline = "middle", i.fillText(f.data.label, l.x + l.width / 2, J + O / 2), i.restore();
   }
-}, Gr = {
-  ...Ir("kit-field", (i, l) => {
-    Or(i.ctx, i.rect, i.theme, {
+}, $r = {
+  ..._r("kit-field", (i, l) => {
+    Pr(i.ctx, i.rect, i.theme, {
       label: l.data.value ? `${l.data.label}: ${l.data.value}` : l.data.label,
       icon: l.data.icon ?? (l.data.mode === "search" ? "search" : "plus"),
       variant: l.data.variant ?? (l.data.mode === "action" ? "primary" : "subtle"),
@@ -377,11 +308,11 @@ const Dr = {
       highlighted: i.highlighted
     });
   }),
-  provideEditor: () => ({ editor: Br, disablePadding: !0, styleOverride: { overflow: "visible" } })
-}, Lr = [
-  Dr,
-  Gr
-], Nr = Lr, Pr = 28, Kr = 30, _r = /* @__PURE__ */ new Map(), $r = {
+  provideEditor: () => ({ editor: Nr, disablePadding: !0, styleOverride: { overflow: "visible" } })
+}, Wr = [
+  Kr,
+  $r
+], zr = Wr, Ur = 28, Yr = 30, jr = /* @__PURE__ */ new Map(), Xr = {
   position: "absolute",
   width: 1,
   height: 1,
@@ -392,7 +323,7 @@ const Dr = {
   whiteSpace: "nowrap",
   border: 0
 };
-function Wr(i) {
+function qr(i) {
   const l = String(i.bgCell ?? "").trim(), c = /^#([0-9a-f]{6})$/i.exec(l);
   if (c) {
     const f = Number.parseInt(c[1], 16);
@@ -400,13 +331,13 @@ function Wr(i) {
   }
   return i.textDark === "#ffffff";
 }
-const rt = {
-  columns: wt.empty(),
-  rows: wt.empty()
-}, it = /* @__PURE__ */ new Map();
-let Yn = "";
-async function _n(i) {
-  Yn = i;
+const at = {
+  columns: Et.empty(),
+  rows: Et.empty()
+}, st = /* @__PURE__ */ new Map();
+let Jn = "";
+async function jn(i) {
+  Jn = i;
   try {
     await navigator.clipboard.writeText(i);
   } catch {
@@ -414,114 +345,118 @@ async function _n(i) {
     l.value = i, l.style.position = "fixed", l.style.left = "-9999px", document.body.appendChild(l), l.select(), document.execCommand("copy"), document.body.removeChild(l);
   }
 }
-async function Ur() {
+async function Qr() {
   try {
     const i = await navigator.clipboard.readText();
     if (i) return i;
   } catch {
   }
-  return Yn;
+  return Jn;
 }
-const xt = /* @__PURE__ */ new Set();
+const Tt = /* @__PURE__ */ new Set();
 typeof window < "u" && window.addEventListener("paste", (i) => {
-  var f, y;
-  if (xt.size === 0) return;
+  var f, w;
+  if (Tt.size === 0) return;
   const l = i.target;
   if (l && (l.tagName === "INPUT" || l.tagName === "TEXTAREA" || l.isContentEditable) || l && ((f = l.closest) != null && f.call(l, "[data-paste-owner]"))) return;
-  const c = (y = i.clipboardData) == null ? void 0 : y.getData("text/plain");
+  const c = (w = i.clipboardData) == null ? void 0 : w.getData("text/plain");
   if (c) {
     i.preventDefault(), i.stopImmediatePropagation();
-    for (const h of xt) h(c);
+    for (const g of Tt) g(c);
   }
 }, !0);
-function zr(i) {
-  Y(() => (xt.add(i), () => {
-    xt.delete(i);
+function Vr(i) {
+  q(() => (Tt.add(i), () => {
+    Tt.delete(i);
   }), [i]);
 }
-function jr() {
-  const i = k(null), [l, c] = Ie(0);
-  return Y(() => {
+function Jr() {
+  const i = C(null), [l, c] = Pe(0);
+  return q(() => {
     const f = i.current;
     if (!f) return;
-    const y = () => c((m) => m === f.offsetWidth ? m : f.offsetWidth);
-    y();
-    const h = new ResizeObserver(y);
-    return h.observe(f), () => h.disconnect();
+    const w = () => c((m) => m === f.offsetWidth ? m : f.offsetWidth);
+    w();
+    const g = new ResizeObserver(w);
+    return g.observe(f), () => g.disconnect();
   }, []), { ref: i, width: l };
 }
-const oi = ({
+const ai = ({
   columns: i,
   rows: l,
   getCellContent: c,
   onCommit: f,
-  editableKeys: y,
-  readOnly: h,
+  editableKeys: w,
+  readOnly: g,
   emptyLabel: m,
-  baseRowHeight: T = Pr,
-  baseHeaderHeight: S = Kr,
-  fontSize: b = 12,
-  wrapHeaders: M,
-  dataAttr: A,
-  className: $ = "",
-  editors: de,
-  getEditor: fe,
-  customRenderers: oe,
-  onCellClick: F,
-  onCellActivated: D,
-  selectionKey: H,
-  themeOverrides: ae,
-  getRowThemeOverride: G,
-  fillHandle: X = !0,
-  disableClipboard: O,
-  domCells: xe,
-  headerCells: Q,
-  onColumnMoved: he,
-  onColumnProposeMove: ke,
-  onColumnResize: V,
-  stickyRowAncestors: Ye,
-  stickyRowPush: Ke,
-  overscrollY: lt,
-  apiRef: Re,
-  height: Xe,
-  scrollable: ct,
-  freezeColumns: R = 0,
-  rowMarkers: N,
-  onAddRow: ge,
-  addRowHint: at,
-  addRowSticky: qe = !1,
-  smoothScroll: Qe,
-  deselectOnBlur: Xn = !1,
-  hoverMode: qn = wr,
-  getRowKey: kt,
-  expandedRowKeys: _e,
-  renderRowDetail: Ct,
-  rowDetailEstimate: Ut = 56,
-  rowDetailRevision: De,
-  getCellAnnotations: $e,
-  isRowPriority: zt,
-  renderPeek: me,
-  peekLabel: Ge,
-  focusMode: jt = !1,
-  focusRow: Et,
-  onCurrentCellChange: Yt
+  baseRowHeight: D = Ur,
+  baseHeaderHeight: P = Yr,
+  fontSize: y = 12,
+  wrapHeaders: O,
+  dataAttr: N,
+  className: J = "",
+  editors: he,
+  getEditor: ge,
+  customRenderers: re,
+  onCellClick: M,
+  onCellActivated: L,
+  selectionKey: A,
+  themeOverrides: ue,
+  getRowThemeOverride: B,
+  pendingDraftRow: Y,
+  onCellKeyDown: G,
+  fillHandle: We = !0,
+  disableClipboard: Q,
+  domCells: Ee,
+  headerCells: Te,
+  onColumnMoved: Z,
+  onColumnProposeMove: Ie,
+  onColumnResize: me,
+  stickyRowAncestors: ct,
+  stickyRowPush: Ze,
+  overscrollY: ut,
+  apiRef: ze,
+  height: F,
+  scrollable: W,
+  freezeColumns: Oe = 0,
+  rowMarkers: Ue,
+  onAddRow: Le,
+  addRowHint: dt,
+  addRowSticky: jt = !1,
+  smoothScroll: Xt,
+  deselectOnBlur: Zn = !1,
+  hoverMode: eo = Ar,
+  getRowKey: St,
+  expandedRowKeys: Ye,
+  renderRowDetail: Mt,
+  rowDetailEstimate: qt = 56,
+  rowDetailRevision: Ne,
+  getCellAnnotations: je,
+  isRowPriority: Qt,
+  renderPeek: be,
+  peekLabel: _e,
+  focusMode: Vt = !1,
+  focusRow: Ft,
+  onCurrentCellChange: Jt
 }) => {
-  var wn, xn, kn, Cn, En, Tn;
-  const J = k(l);
-  J.current = l;
-  const re = k(!!h);
-  re.current = !!h;
-  const Tt = Wt(), { theme: Ce } = Er(b, ae), Ae = Wr(Ce) ? "dark" : (Tt == null ? void 0 : Tt.mode) ?? "light", Ee = ce(() => zn(Ae), [Ae]), be = xr(qn), Qn = ce(() => br(Ce, be), [Ce, be]), St = T, Mt = S, Vn = Mt <= 0, { ref: Jn, width: U } = jr(), d = ce(() => {
-    if (ct) return i.map((r) => ({ ...r, width: Math.max(40, Math.round(r.width)) }));
+  var Tn, Sn, Mn, Fn, An, Rn;
+  const V = C(l);
+  V.current = l;
+  const ie = C(!!g);
+  ie.current = !!g;
+  const At = Yt(), { theme: Se } = Ir(y, ue), pe = qr(Se) ? "dark" : (At == null ? void 0 : At.mode) ?? "light", Me = ce(() => Vn(pe), [pe]), Ke = C(Y);
+  Ke.current = Y;
+  const ye = Rr(eo), to = ce(() => Tr(Se, ye), [Se, ye]), Rt = D, Dt = P, no = Dt <= 0, { ref: oo, width: j } = Jr(), d = ce(() => {
+    if (W) return i.map((r) => ({ ...r, width: Math.max(40, Math.round(r.width)) }));
     const e = i.reduce((r, a) => r + a.width, 0);
-    if (!U || U <= 0 || e <= 0) return i;
-    const o = Math.max(120, Math.floor(U) - 1), t = Math.min(1, i.length - 1), n = i.map((r) => Math.max(40, Math.floor(r.width / e * o)));
-    if (t >= 0) {
-      const r = n.reduce((a, s) => a + s, 0);
-      n[t] = Math.max(40, n[t] + (o - r));
+    if (!j || j <= 0 || e <= 0) return i;
+    const o = Math.max(120, Math.floor(j) - 1), n = Math.min(1, i.length - 1), t = i.map((r) => Math.max(40, Math.floor(r.width / e * o)));
+    if (n >= 0) {
+      const r = t.reduce((a, s) => a + s, 0);
+      t[n] = Math.max(40, t[n] + (o - r));
     }
-    return i.map((r, a) => ({ ...r, width: n[a] }));
-  }, [i, U, ct]), Zn = ce(
+    return i.map((r, a) => ({ ...r, width: t[a] }));
+  }, [i, j, W]), ro = ce(
     () => d.map((e) => ({
       title: e.label.toUpperCase(),
       width: e.width,
@@ -529,594 +464,611 @@ const oi = ({
       ...e.trailingRowOptions ? { trailingRowOptions: e.trailingRowOptions } : {}
     })),
     [d]
-  ), ye = _e != null && Ct != null && _e.size > 0, [Ft, eo] = Ie(() => ({ width: -1, revision: void 0, heights: /* @__PURE__ */ new Map() })), Xt = Ft.width === U && Ft.revision === De ? Ft.heights : _r, pe = v((e) => kt ? kt(e) : String(e), [kt]), Rt = v((e) => !ye || !_e.has(pe(e)) ? 0 : Xt.get(pe(e)) ?? Ut, [ye, _e, Xt, pe, Ut]), to = v((e) => {
-    if (!ye) return null;
-    const o = pe(e);
-    return _e.has(o) ? Ct(e, o) ?? null : null;
-  }, [ye, _e, Ct, pe]), no = v((e) => {
-    !e || e.length === 0 || eo((o) => {
-      const t = o.width === U && o.revision === De ? o.heights : null;
-      let n = t != null ? null : /* @__PURE__ */ new Map();
+  ), ve = Ye != null && Mt != null && Ye.size > 0, [Ht, io] = Pe(() => ({ width: -1, revision: void 0, heights: /* @__PURE__ */ new Map() })), Zt = Ht.width === j && Ht.revision === Ne ? Ht.heights : jr, we = v((e) => St ? St(e) : String(e), [St]), It = v((e) => !ve || !Ye.has(we(e)) ? 0 : Zt.get(we(e)) ?? qt, [ve, Ye, Zt, we, qt]), lo = v((e) => {
+    if (!ve) return null;
+    const o = we(e);
+    return Ye.has(o) ? Mt(e, o) ?? null : null;
+  }, [ve, Ye, Mt, we]), ao = v((e) => {
+    !e || e.length === 0 || io((o) => {
+      const n = o.width === j && o.revision === Ne ? o.heights : null;
+      let t = n != null ? null : /* @__PURE__ */ new Map();
       for (const r of e) {
-        const a = pe(r.row), s = t == null ? void 0 : t.get(a);
-        s != null && Math.abs(s - r.height) < 0.5 || s !== r.height && (n == null && (n = new Map(t ?? void 0)), n.set(a, r.height));
+        const a = we(r.row), s = n == null ? void 0 : n.get(a);
+        s != null && Math.abs(s - r.height) < 0.5 || s !== r.height && (t == null && (t = new Map(n ?? void 0)), t.set(a, r.height));
       }
-      return n == null ? o.width === U && o.revision === De ? o : { width: U, revision: De, heights: t ?? /* @__PURE__ */ new Map() } : { width: U, revision: De, heights: n };
+      return t == null ? o.width === j && o.revision === Ne ? o : { width: j, revision: Ne, heights: n ?? /* @__PURE__ */ new Map() } : { width: j, revision: Ne, heights: t };
     });
-  }, [U, De, pe]), oo = ce(() => {
-    if (!ye) return "";
+  }, [j, Ne, we]), so = ce(() => {
+    if (!ve) return "";
     const e = [];
-    for (let o = 0; o < l.length; o++) e.push(pe(o));
+    for (let o = 0; o < l.length; o++) e.push(we(o));
     return e.join("");
-  }, [ye, l, pe]), ro = ye ? `${Math.round(U)}:${String(De ?? "")}:${oo}` : void 0, io = ce(() => {
-    if (!ye) return 0;
+  }, [ve, l, we]), co = ve ? `${Math.round(j)}:${String(Ne ?? "")}:${so}` : void 0, uo = ce(() => {
+    if (!ve) return 0;
     let e = 0;
-    for (let o = 0; o < l.length; o++) e += Rt(o);
+    for (let o = 0; o < l.length; o++) e += It(o);
     return e;
-  }, [ye, l, Rt]), qt = Mt + Math.max(l.length + (ge ? 1 : 0), 1) * St + io, lo = Xe ?? qt;
-  Y(() => {
-    if (!P.current) return;
+  }, [ve, l, It]), en = Dt + Math.max(l.length + (Le ? 1 : 0), 1) * Rt + uo, fo = F ?? en;
+  q(() => {
+    if (!_.current) return;
     const e = [];
-    for (let t = 0; t < l.length; t++)
-      for (let n = 0; n < d.length; n++) e.push({ cell: [n, t] });
+    for (let n = 0; n < l.length; n++)
+      for (let t = 0; t < d.length; t++) e.push({ cell: [t, n] });
     const o = setTimeout(() => {
-      var t;
-      return (t = P.current) == null ? void 0 : t.updateCells(e);
+      var n;
+      return (n = _.current) == null ? void 0 : n.updateCells(e);
     }, 0);
     return () => clearTimeout(o);
-  }, [l, d, G]);
-  const co = Jo(), Te = $n(), We = k(null), Ve = k(null);
-  Y(() => {
+  }, [l, d, B]);
+  const ho = rr(), Fe = Xn(), Xe = C(null), et = C(null);
+  q(() => {
     var a;
-    const e = Te ?? (typeof document < "u" ? document : null);
+    const e = Fe ?? (typeof document < "u" ? document : null);
     if (!e) return;
-    const o = !!((a = We.current) != null && a.closest('[role="dialog"]')), t = e.createElement("div");
-    t.setAttribute("data-glide-overlay-layer", ""), t.style.cssText = o ? "position:fixed;left:0;top:0;z-index:10001;pointer-events:auto;width:0;height:0" : "position:fixed;left:0;top:0;z-index:9999;width:0;height:0";
-    const n = (s) => s.stopPropagation();
+    const o = !!((a = Xe.current) != null && a.closest('[role="dialog"]')), n = e.createElement("div");
+    n.setAttribute("data-glide-overlay-layer", ""), n.style.cssText = o ? "position:fixed;left:0;top:0;z-index:10001;pointer-events:auto;width:0;height:0" : "position:fixed;left:0;top:0;z-index:9999;width:0;height:0";
+    const t = (s) => s.stopPropagation();
     let r = null;
-    return o && (t.addEventListener("focusin", n), t.addEventListener("focusout", n), r = (s) => {
-      const g = s.relatedTarget;
-      g && t.contains(g) && s.stopPropagation();
-    }, e.addEventListener("focusout", r, !0)), e.body.appendChild(t), Ve.current = t, () => {
-      r && e.removeEventListener("focusout", r, !0), t.remove(), Ve.current = null;
+    return o && (n.addEventListener("focusin", t), n.addEventListener("focusout", t), r = (s) => {
+      const h = s.relatedTarget;
+      h && n.contains(h) && s.stopPropagation();
+    }, e.addEventListener("focusout", r, !0)), e.body.appendChild(n), et.current = n, () => {
+      r && e.removeEventListener("focusout", r, !0), n.remove(), et.current = null;
     };
-  }, [co, Te]);
-  const Qt = k(null);
-  Qt.current = {
-    readOnlyRef: re,
+  }, [ho, Fe]);
+  const tn = C(null);
+  tn.current = {
+    readOnlyRef: ie,
     columns: d,
     getValue: (e, o) => {
-      var t;
-      return String(((t = J.current[e]) == null ? void 0 : t[o]) ?? "");
+      var n;
+      return String(((n = V.current[e]) == null ? void 0 : n[o]) ?? "");
     },
-    editors: de,
-    getEditor: fe,
-    portalRef: Ve,
+    editors: he,
+    getEditor: ge,
+    portalRef: et,
     // `provideEditor` receives Glide's RAW column index; the row-marker gutter
     // is column 0 when it exists (roadmap: the classic Glide offset trap).
-    columnOffset: N ? 1 : 0
+    columnOffset: Ue ? 1 : 0
   };
-  const ao = ce(() => Fr(() => Qt.current), []), At = Rr(), P = k(null), [Le, st] = Ie(() => (H ? it.get(H) : void 0) ?? rt);
-  Y(() => {
-    st(H ? it.get(H) ?? rt : rt);
-  }, [H]);
-  const He = k(Le);
-  He.current = Le;
-  const [ie, Se] = Ie(null), Ue = k(null), [p, Je] = Ie(null), Z = k(p);
-  Z.current = p;
-  const ut = k(null), [se, ve] = Ie(null), [we, Vt] = Ie(null), Jt = k(y);
-  Jt.current = y;
-  const Ne = k(d);
-  Ne.current = d;
-  const Ze = k($e);
-  Ze.current = $e;
-  const dt = k(zt);
-  dt.current = zt;
-  const ee = k(me);
-  ee.current = me;
-  const so = k(Ge);
-  so.current = Ge;
-  const Ht = k(jt);
-  Ht.current = jt;
-  const uo = k(Et);
-  uo.current = Et;
-  const ft = k(Yt);
-  ft.current = Yt;
-  const Ot = k(Ae);
-  Ot.current = Ae;
-  const Zt = k(R);
-  Zt.current = R;
-  const Bt = k(c);
-  Bt.current = c;
-  const en = k(null), tn = v((e, o) => {
+  const go = ce(() => Or(() => tn.current), []), Ot = Lr(), _ = C(null), [$e, ft] = Pe(() => (A ? st.get(A) : void 0) ?? at);
+  q(() => {
+    ft(A ? st.get(A) ?? at : at);
+  }, [A]);
+  const Ae = C($e);
+  Ae.current = $e;
+  const [le, Re] = Pe(null), qe = C(null), [p, tt] = Pe(null), ee = C(p);
+  ee.current = p;
+  const ht = C(null), [de, xe] = Pe(null), [Ce, nn] = Pe(null), on = C(w);
+  on.current = w;
+  const Be = C(d);
+  Be.current = d;
+  const nt = C(je);
+  nt.current = je;
+  const gt = C(Qt);
+  gt.current = Qt;
+  const te = C(be);
+  te.current = be;
+  const mo = C(_e);
+  mo.current = _e;
+  const Lt = C(Vt);
+  Lt.current = Vt;
+  const bo = C(Ft);
+  bo.current = Ft;
+  const mt = C(Jt);
+  mt.current = Jt;
+  const bt = C(pe);
+  bt.current = pe;
+  const rn = C(Oe);
+  rn.current = Oe;
+  const pt = C(c);
+  pt.current = c;
+  const ln = C(null), an = v((e, o) => {
     var a;
-    const t = en.current;
-    if (!t) return !0;
-    const n = e >= t.x && e < t.x + t.width && o >= t.y && o < t.y + t.height, r = e < Zt.current || (((a = t.freezeRegions) == null ? void 0 : a.some((s) => e >= s.x && e < s.x + s.width && o >= s.y && o < s.y + s.height)) ?? !1);
-    return n || r;
-  }, []), Me = v((e, o) => {
+    const n = ln.current;
+    if (!n) return !0;
+    const t = e >= n.x && e < n.x + n.width && o >= n.y && o < n.y + n.height, r = e < rn.current || (((a = n.freezeRegions) == null ? void 0 : a.some((s) => e >= s.x && e < s.x + s.width && o >= s.y && o < s.y + s.height)) ?? !1);
+    return t || r;
+  }, []), De = v((e, o) => {
     var r;
-    const t = Ne.current.findIndex((a) => a.key === o);
-    if (t < 0 || e < 0 || !tn(t, e)) return null;
-    const n = (r = P.current) == null ? void 0 : r.getBounds(t, e);
-    return !n || n.width <= 0 || n.height <= 0 ? null : { x: n.x, y: n.y, width: n.width, height: n.height };
-  }, [tn]), I = v((e) => {
-    var t;
-    const o = Z.current;
-    Je(null), (o == null ? void 0 : o.mode) === "pinned" && (e == null ? void 0 : e.restoreFocus) !== !1 && ((t = P.current) == null || t.focus());
-  }, []), et = v((e, o, t) => {
-    var r;
-    if (e < 0 || e >= J.current.length || !Ne.current.some((a) => a.key === o) || ((r = ee.current) == null ? void 0 : r.call(ee, e, o)) == null) return !1;
-    const n = Me(e, o);
-    return n ? (ve(null), Je({ row: e, colKey: o, mode: t, bounds: n }), !0) : !1;
-  }, [Me]), fo = v((e) => {
-    var g;
-    const [o, t] = e, n = Ne.current[o], r = J.current[t];
-    if (!n || !r) return !1;
-    const a = Bt.current(n, r, t);
-    if (!a || a.selectable === !1 || a.kind === L.Boolean || a.kind === L.Custom) return !1;
-    const s = _t(a, {
-      columnEditable: Jt.current.has(n.key),
-      gridReadOnly: !!re.current
-    });
-    return s === "editable" || s === "action" ? !1 : ((g = ee.current) == null ? void 0 : g.call(ee, t, n.key)) != null;
-  }, []), tt = (wn = Le.current) == null ? void 0 : wn.cell, z = tt ? tt[1] : null, K = tt && d[tt[0]] ? d[tt[0]].key : null, nn = k(K);
-  nn.current = K;
-  const on = k(z);
-  on.current = z;
-  const rn = or(Et, z), ln = k(rn);
-  ln.current = rn, Y(() => {
-    var e;
-    (e = ft.current) == null || e.call(
-      ft,
-      z != null && K ? { row: z, colKey: K } : null
-    );
-  }, [z, K]);
-  const It = v(() => {
+    const n = Be.current.findIndex((a) => a.key === o);
+    if (n < 0 || e < 0 || !an(n, e)) return null;
+    const t = (r = _.current) == null ? void 0 : r.getBounds(n, e);
+    return !t || t.width <= 0 || t.height <= 0 ? null : { x: t.x, y: t.y, width: t.width, height: t.height };
+  }, [an]), H = v((e) => {
     var n;
-    if (!Hn) return;
-    const e = on.current, o = nn.current;
-    if (e == null || !o || Z.current) {
-      Vt((r) => r && null);
+    const o = ee.current;
+    tt(null), (o == null ? void 0 : o.mode) === "pinned" && (e == null ? void 0 : e.restoreFocus) !== !1 && ((n = _.current) == null || n.focus());
+  }, []), ot = v((e, o, n) => {
+    var r;
+    if (e < 0 || e >= V.current.length || !Be.current.some((a) => a.key === o) || ((r = te.current) == null ? void 0 : r.call(te, e, o)) == null) return !1;
+    const t = De(e, o);
+    return t ? (xe(null), tt({ row: e, colKey: o, mode: n, bounds: t }), !0) : !1;
+  }, [De]), po = v((e) => {
+    var h;
+    const [o, n] = e, t = Be.current[o], r = V.current[n];
+    if (!t || !r) return !1;
+    const a = pt.current(t, r, n);
+    if (!a || a.selectable === !1 || a.kind === U.Boolean || a.kind === U.Custom) return !1;
+    const s = zt(a, {
+      columnEditable: on.current.has(t.key),
+      gridReadOnly: !!ie.current
+    });
+    return s === "editable" || s === "action" ? !1 : ((h = te.current) == null ? void 0 : h.call(te, n, t.key)) != null;
+  }, []), rt = (Tn = $e.current) == null ? void 0 : Tn.cell, X = rt ? rt[1] : null, K = rt && d[rt[0]] ? d[rt[0]].key : null, sn = C(K);
+  sn.current = K;
+  const cn = C(X);
+  cn.current = X;
+  const un = cr(Ft, X), dn = C(un);
+  dn.current = un, q(() => {
+    var e;
+    (e = mt.current) == null || e.call(
+      mt,
+      X != null && K ? { row: X, colKey: K } : null
+    );
+  }, [X, K]);
+  const Bt = v(() => {
+    var t;
+    if (!Bn) return;
+    const e = cn.current, o = sn.current;
+    if (e == null || !o || ee.current) {
+      nn((r) => r && null);
       return;
     }
-    const t = ((n = ee.current) == null ? void 0 : n.call(ee, e, o)) != null ? Me(e, o) : null;
-    Vt((r) => t ? r && r.x === t.x && r.y === t.y && r.width === t.width && r.height === t.height ? r : t : r && null);
-  }, [Me]);
-  Y(() => {
-    It();
-  }, [It, z, K, U, l, d]), Y(() => {
-    Je((e) => e && null), ve((e) => e && null);
-  }, [l, i, U]);
-  const cn = p != null, ho = p == null ? void 0 : p.mode;
-  Y(() => {
-    if (!cn) return;
-    const e = Te ?? (typeof document < "u" ? document : null), o = (e == null ? void 0 : e.defaultView) ?? null;
+    const n = ((t = te.current) == null ? void 0 : t.call(te, e, o)) != null ? De(e, o) : null;
+    nn((r) => n ? r && r.x === n.x && r.y === n.y && r.width === n.width && r.height === n.height ? r : n : r && null);
+  }, [De]);
+  q(() => {
+    Bt();
+  }, [Bt, X, K, j, l, d]), q(() => {
+    tt((e) => e && null), xe((e) => e && null);
+  }, [l, i, j]);
+  const fn = p != null, yo = p == null ? void 0 : p.mode;
+  q(() => {
+    if (!fn) return;
+    const e = Fe ?? (typeof document < "u" ? document : null), o = (e == null ? void 0 : e.defaultView) ?? null;
     if (!e) return;
-    const t = (g) => {
-      const u = Z.current;
+    const n = (h) => {
+      const u = ee.current;
       if (u) {
-        if (g.key === "Escape") {
-          g.preventDefault(), g.stopPropagation(), I({ restoreFocus: !0 });
+        if (h.key === "Escape") {
+          h.preventDefault(), h.stopPropagation(), H({ restoreFocus: !0 });
           return;
         }
-        g.key === " " && u.mode === "hold" && (g.preventDefault(), g.stopPropagation());
+        h.key === " " && u.mode === "hold" && (h.preventDefault(), h.stopPropagation());
       }
-    }, n = (g) => {
-      const u = Z.current;
-      g.key === " " && (u == null ? void 0 : u.mode) === "hold" && (g.preventDefault(), g.stopPropagation(), I({ restoreFocus: !1 }));
-    }, r = (g) => {
-      var x, w;
-      const u = g.target;
-      u && ((x = We.current) != null && x.contains(u) || (w = ut.current) != null && w.contains(u) || I({ restoreFocus: !1 }));
-    }, a = () => I({ restoreFocus: !1 }), s = (g) => {
-      var w;
-      const u = Z.current;
+    }, t = (h) => {
+      const u = ee.current;
+      h.key === " " && (u == null ? void 0 : u.mode) === "hold" && (h.preventDefault(), h.stopPropagation(), H({ restoreFocus: !1 }));
+    }, r = (h) => {
+      var E, x;
+      const u = h.target;
+      u && ((E = Xe.current) != null && E.contains(u) || (x = ht.current) != null && x.contains(u) || H({ restoreFocus: !1 }));
+    }, a = () => H({ restoreFocus: !1 }), s = (h) => {
+      var x;
+      const u = ee.current;
       if (!u || u.mode !== "pinned") return;
-      const x = g.target;
-      x && ((w = ut.current) != null && w.contains(x)) || I({ restoreFocus: !1 });
+      const E = h.target;
+      E && ((x = ht.current) != null && x.contains(E)) || H({ restoreFocus: !1 });
     };
-    return e.addEventListener("keydown", t, !0), e.addEventListener("keyup", n, !0), e.addEventListener("focusin", r, !0), e.addEventListener("pointerdown", s, !0), o == null || o.addEventListener("blur", a), () => {
-      e.removeEventListener("keydown", t, !0), e.removeEventListener("keyup", n, !0), e.removeEventListener("focusin", r, !0), e.removeEventListener("pointerdown", s, !0), o == null || o.removeEventListener("blur", a);
+    return e.addEventListener("keydown", n, !0), e.addEventListener("keyup", t, !0), e.addEventListener("focusin", r, !0), e.addEventListener("pointerdown", s, !0), o == null || o.addEventListener("blur", a), () => {
+      e.removeEventListener("keydown", n, !0), e.removeEventListener("keyup", t, !0), e.removeEventListener("focusin", r, !0), e.removeEventListener("pointerdown", s, !0), o == null || o.removeEventListener("blur", a);
     };
-  }, [cn, ho, Te, I]), Y(() => {
+  }, [fn, yo, Fe, H]), q(() => {
     var o;
     if (!p) return;
-    if (((o = ee.current) == null ? void 0 : o.call(ee, p.row, p.colKey)) == null) {
-      I({ restoreFocus: !1 });
+    if (((o = te.current) == null ? void 0 : o.call(te, p.row, p.colKey)) == null) {
+      H({ restoreFocus: !1 });
       return;
     }
-    const e = Me(p.row, p.colKey);
+    const e = De(p.row, p.colKey);
     if (!e) {
-      I({ restoreFocus: !1 });
+      H({ restoreFocus: !1 });
       return;
     }
-    (e.x !== p.bounds.x || e.y !== p.bounds.y || e.width !== p.bounds.width || e.height !== p.bounds.height) && Je({ ...p, bounds: e });
-  }, [p, Me, I]);
-  const an = ce(() => {
+    (e.x !== p.bounds.x || e.y !== p.bounds.y || e.width !== p.bounds.width || e.height !== p.bounds.height) && tt({ ...p, bounds: e });
+  }, [p, De, H]);
+  const hn = ce(() => {
     const e = /* @__PURE__ */ new Map();
-    for (const o of xe ?? []) {
-      const t = d.findIndex((n) => n.key === o.colKey);
-      t >= 0 && e.set(`${t}:${o.row}`, { node: o.node, passthrough: o.passthrough, bleed: o.bleed });
+    for (const o of Ee ?? []) {
+      const n = d.findIndex((t) => t.key === o.colKey);
+      n >= 0 && e.set(`${n}:${o.row}`, { node: o.node, passthrough: o.passthrough, bleed: o.bleed });
     }
     return e;
-  }, [xe, d]), Dt = v(() => {
-    He.current = rt, st(rt), H && it.delete(H);
-  }, [H]), ze = v((e, o) => {
+  }, [Ee, d]), Gt = v(() => {
+    Ae.current = at, ft(at), A && st.delete(A);
+  }, [A]), Qe = v((e, o) => {
     var a, s;
-    const t = d.findIndex((g) => g.key === o);
-    if (t < 0 || e < 0) return;
+    const n = d.findIndex((h) => h.key === o);
+    if (n < 0 || e < 0) return;
     const r = {
-      current: { cell: [t, e], range: { x: t, y: e, width: 1, height: 1 }, rangeStack: [] },
-      columns: wt.empty(),
-      rows: wt.empty()
+      current: { cell: [n, e], range: { x: n, y: e, width: 1, height: 1 }, rangeStack: [] },
+      columns: Et.empty(),
+      rows: Et.empty()
     };
-    He.current = r, st(r), H && it.set(H, r), (a = P.current) == null || a.focus(), (s = P.current) == null || s.scrollTo(t, e, "vertical");
-  }, [d, H]);
-  Y(() => {
-    if (Re)
-      return Re.current = {
+    Ae.current = r, ft(r), A && st.set(A, r), (a = _.current) == null || a.focus(), (s = _.current) == null || s.scrollTo(n, e, "vertical");
+  }, [d, A]);
+  q(() => {
+    if (ze)
+      return ze.current = {
         openCellEditor: (e, o) => {
-          var n;
-          const t = d.findIndex((r) => r.key === o);
-          t >= 0 && ((n = P.current) == null || n.openCellEditor(t, e));
+          var t;
+          const n = d.findIndex((r) => r.key === o);
+          n >= 0 && ((t = _.current) == null || t.openCellEditor(n, e));
         },
         getCellBounds: (e, o) => {
-          var n;
-          const t = d.findIndex((r) => r.key === o);
-          return t >= 0 ? (n = P.current) == null ? void 0 : n.getBounds(t, e) : void 0;
+          var t;
+          const n = d.findIndex((r) => r.key === o);
+          return n >= 0 ? (t = _.current) == null ? void 0 : t.getBounds(n, e) : void 0;
         },
-        selectCell: ze,
-        clearSelection: Dt,
+        selectCell: Qe,
+        clearSelection: Gt,
         openPeek: (e, o) => {
-          et(e, o, "pinned");
+          ot(e, o, "pinned");
         },
-        closePeek: () => I({ restoreFocus: !0 })
+        closePeek: () => H({ restoreFocus: !0 })
       }, () => {
-        Re.current = null;
+        ze.current = null;
       };
-  }, [Re, d, ze, Dt, et, I]);
-  const go = v(
-    (e, o) => an.get(`${e}:${o}`) ?? null,
-    [an]
-  ), ht = ce(() => {
+  }, [ze, d, Qe, Gt, ot, H]);
+  const vo = v(
+    (e, o) => hn.get(`${e}:${o}`) ?? null,
+    [hn]
+  ), yt = ce(() => {
     const e = /* @__PURE__ */ new Map();
-    for (const [o, t] of Object.entries(Q ?? {})) {
-      const n = d.findIndex((r) => r.key === o);
-      n >= 0 && e.set(n, t);
+    for (const [o, n] of Object.entries(Te ?? {})) {
+      const t = d.findIndex((r) => r.key === o);
+      t >= 0 && e.set(t, n);
     }
     return e;
-  }, [Q, d]), mo = v(
-    (e) => ht.get(e) ?? null,
-    [ht]
-  ), bo = v((e, o, t) => {
+  }, [Te, d]), wo = v(
+    (e) => yt.get(e) ?? null,
+    [yt]
+  ), xo = v((e, o, n) => {
     var r;
-    const n = (r = d[t]) == null ? void 0 : r.key;
-    n && Number.isFinite(o) && (V == null || V(n, Math.max(40, Math.round(o))));
-  }, [d, V]), gt = ce(() => d.map((e) => e.key), [d]), yo = v((e, o) => {
-    const t = Gn(gt, e, o);
-    t && (he == null || he(t.fromKey, t.toKey));
-  }, [gt, he]), po = v((e, o) => {
-    const t = Gn(gt, e, o);
-    return t ? ke ? ke(t.fromKey, t.toKey) !== !1 : !0 : !1;
-  }, [gt, ke]), vo = v((e) => {
-    var s, g;
-    const o = e == null ? void 0 : e.location, t = (e == null ? void 0 : e.kind) === "cell" && o && o[1] >= 0 && o[1] < J.current.length ? { col: o[0], row: o[1] } : null, n = Ue.current;
-    if ((n == null ? void 0 : n.col) === (t == null ? void 0 : t.col) && (n == null ? void 0 : n.row) === (t == null ? void 0 : t.row)) return;
-    if (Ue.current = t, t && Ze.current && !Z.current) {
-      const u = (s = Ne.current[t.col]) == null ? void 0 : s.key, x = u ? Ze.current(t.row, u) : null, w = pt(x), _ = rr();
-      if (w.items.length > 0 && _ !== "touch" && _ !== "pen") {
-        const C = Me(t.row, u);
-        C && ve((B) => B && B.row === t.row && B.colKey === u && B.summary.text === w.text && B.bounds.x === C.x && B.bounds.y === C.y && B.bounds.width === C.width && B.bounds.height === C.height ? B : { row: t.row, colKey: u, bounds: C, summary: w });
+    const t = (r = d[n]) == null ? void 0 : r.key;
+    t && Number.isFinite(o) && (me == null || me(t, Math.max(40, Math.round(o))));
+  }, [d, me]), vt = ce(() => d.map((e) => e.key), [d]), Co = v((e, o) => {
+    const n = Kn(vt, e, o);
+    n && (Z == null || Z(n.fromKey, n.toKey));
+  }, [vt, Z]), ko = v((e, o) => {
+    const n = Kn(vt, e, o);
+    return n ? Ie ? Ie(n.fromKey, n.toKey) !== !1 : !0 : !1;
+  }, [vt, Ie]), Eo = v((e) => {
+    var s, h;
+    const o = e == null ? void 0 : e.location, n = (e == null ? void 0 : e.kind) === "cell" && o && o[1] >= 0 && o[1] < V.current.length ? { col: o[0], row: o[1] } : null, t = qe.current;
+    if ((t == null ? void 0 : t.col) === (n == null ? void 0 : n.col) && (t == null ? void 0 : t.row) === (n == null ? void 0 : n.row)) return;
+    if (qe.current = n, n && nt.current && !ee.current) {
+      const u = (s = Be.current[n.col]) == null ? void 0 : s.key, E = u ? nt.current(n.row, u) : null, x = Ct(E), $ = ur();
+      if (x.items.length > 0 && $ !== "touch" && $ !== "pen") {
+        const b = De(n.row, u);
+        b && xe((T) => T && T.row === n.row && T.colKey === u && T.summary.text === x.text && T.bounds.x === b.x && T.bounds.y === b.y && T.bounds.width === b.width && T.bounds.height === b.height ? T : { row: n.row, colKey: u, bounds: b, summary: x });
       } else
-        ve((C) => C && null);
+        xe((b) => b && null);
     } else
-      ve((u) => u && null);
-    if (be === "none") return;
-    const r = /* @__PURE__ */ new Map(), a = (u, x) => {
-      u >= 0 && u < d.length && x >= 0 && r.set(`${u}:${x}`, { cell: [u, x] });
+      xe((u) => u && null);
+    if (ye === "none") return;
+    const r = /* @__PURE__ */ new Map(), a = (u, E) => {
+      u >= 0 && u < d.length && E >= 0 && r.set(`${u}:${E}`, { cell: [u, E] });
     };
-    if (be === "cell")
-      n && a(n.col, n.row), t && a(t.col, t.row);
+    if (ye === "cell")
+      t && a(t.col, t.row), n && a(n.col, n.row);
     else {
       const u = /* @__PURE__ */ new Set();
-      n && u.add(n.row), t && u.add(t.row);
-      for (const x of u) for (let w = 0; w < d.length; w++) a(w, x);
+      t && u.add(t.row), n && u.add(n.row);
+      for (const E of u) for (let x = 0; x < d.length; x++) a(x, E);
     }
-    r.size && ((g = P.current) == null || g.updateCells([...r.values()]));
-  }, [d.length, be, Me]);
-  Y(() => {
-    if (Ue.current = null, !P.current) return;
+    r.size && ((h = _.current) == null || h.updateCells([...r.values()]));
+  }, [d.length, ye, De]);
+  q(() => {
+    if (qe.current = null, !_.current) return;
     const e = [];
     for (let o = 0; o < l.length; o++)
-      for (let t = 0; t < d.length; t++) e.push({ cell: [t, o] });
-    e.length && P.current.updateCells(e);
-  }, [be, l.length, d.length]);
-  const sn = v(([e, o]) => {
-    var yt;
-    const t = d[e], n = J.current[o];
-    if (!t || !n) return Tr({ readonly: !0 });
-    const r = c(t, n, o), a = !!re.current, s = _t(r, {
-      columnEditable: y.has(t.key),
+      for (let n = 0; n < d.length; n++) e.push({ cell: [n, o] });
+    e.length && _.current.updateCells(e);
+  }, [ye, l.length, d.length]);
+  const gn = v(([e, o]) => {
+    var ke, se;
+    const n = d[e], t = V.current[o];
+    if (!n || !t) return fr({ readonly: !0 });
+    const r = pt.current(n, t, o), a = !!ie.current, s = zt(r, {
+      columnEditable: w.has(n.key),
       gridReadOnly: a
-    }), g = a ? { ...r, readonly: !0, allowOverlay: !1 } : s !== "editable" ? { ...r, allowOverlay: !1 } : r, u = yr(g, s), x = Ue.current, w = pr(
-      be,
-      x ? [x.col, x.row] : null,
+    }), h = a ? { ...r, readonly: !0, allowOverlay: !1 } : s !== "editable" ? { ...r, allowOverlay: !1 } : r, u = Sr(h, s), E = qe.current, x = Mr(
+      ye,
+      E ? [E.col, E.row] : null,
       e,
       o
-    ), _ = u.themeOverride ?? {}, C = _.bgCell !== void 0 || _.bgCellMedium !== void 0, B = (j, W) => gr(j, W), te = (j) => B(u, j), ne = w ? Ee.editableHoverBg : Ee.editableBg, le = w ? Ee.calculatedHoverBg : Ee.calculatedBg, ue = G == null ? void 0 : G(o), q = (j) => {
-      if (!ue) return j;
-      const W = j.themeOverride ?? {}, Be = ue.bgCell !== void 0 || ue.bgCellMedium !== void 0, Pe = { ...ue, ...W }, Sn = Be && !C;
-      if (Sn) {
-        const Fn = ue.bgCell ?? ue.bgCellMedium, Kt = w ? ue.bgCellMedium ?? Fn : Fn, Rn = ue.bgCellMedium ?? Kt;
-        Kt !== void 0 && (Pe.bgCell = Kt), Rn !== void 0 && (Pe.bgCellMedium = Rn);
+    ), $ = u.themeOverride ?? {}, b = $.bgCell !== void 0 || $.bgCellMedium !== void 0, T = (z, fe) => kr(z, fe), I = (z) => T(u, z), ne = x ? Me.editableHoverBg : Me.editableBg, S = x ? Me.calculatedHoverBg : Me.calculatedBg, ae = ((ke = Ke.current) == null ? void 0 : ke.call(Ke, t, o)) ?? !1 ? Yn(pe) : null, oe = (B == null ? void 0 : B(o)) ?? (ae ? {
+      bgCell: ae.bgCell,
+      bgCellMedium: ae.bgCellMedium,
+      textDark: ae.textDark,
+      textMedium: ae.textMedium,
+      textLight: ae.textLight
+    } : void 0), R = (z) => {
+      if (!oe) return z;
+      const fe = z.themeOverride ?? {}, Yo = oe.bgCell !== void 0 || oe.bgCellMedium !== void 0, $t = { ...oe, ...fe }, Dn = Yo && !b;
+      if (Dn) {
+        const In = oe.bgCell ?? oe.bgCellMedium, Wt = x ? oe.bgCellMedium ?? In : In, On = oe.bgCellMedium ?? Wt;
+        Wt !== void 0 && ($t.bgCell = Wt), On !== void 0 && ($t.bgCellMedium = On);
       }
-      const Mn = { ...j, themeOverride: Pe };
-      return Sn && delete Mn.glideRoleBg, Mn;
+      const Hn = { ...z, themeOverride: $t };
+      return Dn && delete Hn.glideRoleBg, Hn;
     };
-    if (u.kind === L.Custom) {
-      if (lr(u))
-        return q(s === "editable" && !C ? te(ne) : u);
-      if (Ln(u) || Nn(u))
-        return q(w && s === "action" && !C ? te(Ee.readonlyHoverBg) : u);
-      if (vt(u)) {
-        const j = ((yt = d[u.span ? u.span[0] : e]) == null ? void 0 : yt.key) ?? t.key, W = Pn(u, () => ze(o, j));
-        return q(s === "editable" ? C ? W : B(W, ne) : s === "calculated" ? C ? W : B(W, le) : s === "read-only" && w ? C ? W : B(W, Ee.readonlyHoverBg) : W);
+    if (u.kind === U.Custom) {
+      if (hr(u))
+        return R(s === "editable" && !b ? I(ne) : u);
+      if ($n(u) || Wn(u))
+        return R(x && s === "action" && !b ? I(Me.readonlyHoverBg) : u);
+      if (kt(u)) {
+        const z = ((se = d[u.span ? u.span[0] : e]) == null ? void 0 : se.key) ?? n.key, fe = zn(u, () => Qe(o, z));
+        return R(s === "editable" ? b ? fe : T(fe, ne) : s === "calculated" ? b ? fe : T(fe, S) : s === "read-only" && x ? b ? fe : T(fe, Me.readonlyHoverBg) : fe);
       }
-      return q(u);
+      return R(u);
     }
-    return q(s === "editable" ? C ? u : te(ne) : s === "calculated" ? C ? u : te(le) : s === "read-only" && w ? C ? u : te(Ee.readonlyHoverBg) : u);
-  }, [d, c, Ee, y, be, ze, G]), wo = v((e, o) => {
-    var C, B, te, ne;
-    const { ctx: t, rect: n, theme: r } = e, a = (C = Ne.current[e.col]) == null ? void 0 : C.key, s = a && Ze.current ? Ze.current(e.row, a) : null, g = s && s.length > 0 ? pt(s) : null, u = ((B = dt.current) == null ? void 0 : B.call(dt, e.row)) ?? !1;
-    Zo({
-      focusMode: Ht.current,
-      focusRow: Ht.current ? ln.current : null,
+    return R(s === "editable" ? b ? u : I(ne) : s === "calculated" ? b ? u : I(S) : s === "read-only" && x ? b ? u : I(Me.readonlyHoverBg) : u);
+  }, [d, c, Me, w, ye, Qe, B, pe]), To = v((e, o) => {
+    var oe, R, ke, se, z;
+    const { ctx: n, rect: t, theme: r } = e, a = (oe = Be.current[e.col]) == null ? void 0 : oe.key, s = a && nt.current ? nt.current(e.row, a) : null, h = s && s.length > 0 ? Ct(s) : null, u = ((R = gt.current) == null ? void 0 : R.call(gt, e.row)) ?? !1;
+    ir({
+      focusMode: Lt.current,
+      focusRow: Lt.current ? dn.current : null,
       row: e.row,
       highlighted: !!e.highlighted,
-      priority: u || !!(g != null && g.hasErrors)
-    }) && (t.save(), t.fillStyle = er(Ot.current), t.fillRect(n.x, n.y, n.width, n.height), t.restore());
-    const w = ((te = e.cell) == null ? void 0 : te.kind) === L.Text || ((ne = e.cell) == null ? void 0 : ne.kind) === L.Number, _ = g != null && g.primary && w && n.width >= On + 12 ? On : 0;
-    _ > 0 ? (t.save(), t.beginPath(), t.rect(n.x, n.y, n.width - _, n.height), t.clip(), o(), t.restore(), tr(
-      t,
-      { rect: n, theme: r, hoverAmount: e.hoverAmount, highlighted: e.highlighted },
-      g,
-      Ot.current
-    )) : o();
-  }, []), xo = v((e, o) => {
+      priority: u || !!(h != null && h.hasErrors)
+    }) && (n.save(), n.fillStyle = lr(bt.current), n.fillRect(t.x, t.y, t.width, t.height), n.restore());
+    const x = ((ke = e.cell) == null ? void 0 : ke.kind) === U.Text || ((se = e.cell) == null ? void 0 : se.kind) === U.Number, $ = h != null && h.primary && x && t.width >= Gn + 12 ? Gn : 0;
+    if ($ > 0 ? (n.save(), n.beginPath(), n.rect(t.x, t.y, t.width - $, t.height), n.clip(), o(), n.restore(), ar(
+      n,
+      { rect: t, theme: r, hoverAmount: e.hoverAmount, highlighted: e.highlighted },
+      h,
+      bt.current
+    )) : o(), e.row < 0 || e.col < 0) return;
+    const b = V.current[e.row];
+    if (!b || !((z = Ke.current) != null && z.call(Ke, b, e.row))) return;
+    const T = Yn(bt.current), I = e.col === 0, ne = e.col === Be.current.length - 1, S = 2.5, Je = t.x + (I ? S : 0), ae = t.x + t.width - (ne ? S : 0);
+    n.save(), n.strokeStyle = T.outline, n.lineWidth = 1, n.setLineDash([4, 3]), n.beginPath(), n.moveTo(Je, t.y + S), n.lineTo(ae, t.y + S), n.moveTo(Je, t.y + t.height - S), n.lineTo(ae, t.y + t.height - S), I && (n.moveTo(t.x + S, t.y + S), n.lineTo(t.x + S, t.y + t.height - S)), ne && (n.moveTo(t.x + t.width - S, t.y + S), n.lineTo(t.x + t.width - S, t.y + t.height - S)), n.stroke(), n.restore();
+  }, []), So = v((e, o) => {
     o();
-    const { ctx: t, rect: n, column: r, columnIndex: a, theme: s } = e, g = d[a];
-    if (!g) return;
-    const u = g.align ?? "left", x = u === "center", w = u === "right", _ = ht.has(a);
-    if (!x && !w && !M && !_) return;
-    const C = _ ? 18 : 0;
-    t.save(), t.fillStyle = s.bgHeader, t.fillRect(n.x + 1, n.y, n.width - 2, n.height), (e.isSelected || e.hasSelectedCell) && (t.fillStyle = s.bgHeaderHasFocus, t.fillRect(n.x + 1, n.y, n.width - 2, n.height)), e.hoverAmount > 0 && (t.globalAlpha = e.hoverAmount, t.fillStyle = s.bgHeaderHovered, t.fillRect(n.x + 1, n.y, n.width - 2, n.height), t.globalAlpha = 1), t.fillStyle = e.isSelected || e.hasSelectedCell ? s.textDark : s.textHeader, t.textAlign = x ? "center" : w ? "right" : "left", t.textBaseline = "middle", t.beginPath(), t.rect(n.x, n.y, n.width - C, n.height), t.clip();
-    const B = x ? n.x + (n.width - C) / 2 : w ? n.x + n.width - C - 6 : n.x + 6, te = String(r.title);
-    if (!M)
-      t.fillText(te, B, n.y + n.height / 2);
+    const { ctx: n, rect: t, column: r, columnIndex: a, theme: s } = e, h = d[a];
+    if (!h) return;
+    const u = h.align ?? "left", E = u === "center", x = u === "right", $ = yt.has(a);
+    if (!E && !x && !O && !$) return;
+    const b = $ ? 18 : 0;
+    n.save(), n.fillStyle = s.bgHeader, n.fillRect(t.x + 1, t.y, t.width - 2, t.height), (e.isSelected || e.hasSelectedCell) && (n.fillStyle = s.bgHeaderHasFocus, n.fillRect(t.x + 1, t.y, t.width - 2, t.height)), e.hoverAmount > 0 && (n.globalAlpha = e.hoverAmount, n.fillStyle = s.bgHeaderHovered, n.fillRect(t.x + 1, t.y, t.width - 2, t.height), n.globalAlpha = 1), n.fillStyle = e.isSelected || e.hasSelectedCell ? s.textDark : s.textHeader, n.textAlign = E ? "center" : x ? "right" : "left", n.textBaseline = "middle", n.beginPath(), n.rect(t.x, t.y, t.width - b, t.height), n.clip();
+    const T = E ? t.x + (t.width - b) / 2 : x ? t.x + t.width - b - 6 : t.x + 6, I = String(r.title);
+    if (!O)
+      n.fillText(I, T, t.y + t.height / 2);
     else {
       const ne = [];
-      let le = "";
-      const ue = n.width - 8 - C;
-      for (const j of te.split(/\s+/)) {
-        const W = le ? `${le} ${j}` : j;
-        if (t.measureText(W).width <= ue) {
-          le = W;
+      let S = "";
+      const Je = t.width - 8 - b;
+      for (const R of I.split(/\s+/)) {
+        const ke = S ? `${S} ${R}` : R;
+        if (n.measureText(ke).width <= Je) {
+          S = ke;
           continue;
         }
-        le && (ne.push(le), le = "");
-        let Be = "";
-        for (const Pe of j)
-          Be && t.measureText(Be + Pe).width > ue ? (ne.push(Be), Be = Pe) : Be += Pe;
-        le = Be;
+        S && (ne.push(S), S = "");
+        let se = "";
+        for (const z of R)
+          se && n.measureText(se + z).width > Je ? (ne.push(se), se = z) : se += z;
+        S = se;
       }
-      le && ne.push(le);
-      const q = Math.min(14, n.height / Math.max(1, ne.length)), yt = n.y + n.height / 2 - (ne.length - 1) * q / 2;
-      ne.forEach((j, W) => t.fillText(j, B, yt + W * q));
+      S && ne.push(S);
+      const ae = Math.min(14, t.height / Math.max(1, ne.length)), oe = t.y + t.height / 2 - (ne.length - 1) * ae / 2;
+      ne.forEach((R, ke) => n.fillText(R, T, oe + ke * ae));
     }
-    t.restore();
-  }, [d, M, ht]), ko = v((e, o) => {
-    F == null || F(e, o);
-    const [t, n] = e, r = d[t], a = J.current[n];
+    n.restore();
+  }, [d, O, yt]), Mo = v((e, o) => {
+    M == null || M(e, o);
+    const [n, t] = e, r = d[n], a = V.current[t];
     if (!r || !a) return;
-    const s = c(r, a, n);
-    !cr(s) && !vt(s) || requestAnimationFrame(() => {
-      var g;
-      return (g = P.current) == null ? void 0 : g.updateCells([{ cell: e }]);
+    const s = c(r, a, t);
+    !gr(s) && !kt(s) || requestAnimationFrame(() => {
+      var h;
+      return (h = _.current) == null ? void 0 : h.updateCells([{ cell: e }]);
     });
-  }, [d, c, F]), Co = v((e, o) => {
-    var u, x, w, _, C;
-    ve(null), Z.current && I({ restoreFocus: !1 });
-    const [t, n] = e, r = d[t], a = J.current[n], s = r && a ? c(r, a, n) : null;
-    if (!$t(s)) return;
-    const g = s && !re.current ? Nn(s) ? s.data.buttons[0] : Ln(s) ? s.data : void 0 : void 0;
-    if (g) {
-      Kn(e, g.label), (u = g.onActivate) == null || u.call(g), (x = P.current) == null || x.updateCells([{ cell: e }]), D == null || D(e, o);
+  }, [d, c, M]), Fo = v((e, o) => {
+    var u, E, x, $, b;
+    xe(null), ee.current && H({ restoreFocus: !1 });
+    const [n, t] = e, r = d[n], a = V.current[t], s = r && a ? c(r, a, t) : null;
+    if (!Ut(s)) return;
+    const h = s && !ie.current ? Wn(s) ? s.data.buttons[0] : $n(s) ? s.data : void 0 : void 0;
+    if (h) {
+      Un(e, h.label), (u = h.onActivate) == null || u.call(h), (E = _.current) == null || E.updateCells([{ cell: e }]), L == null || L(e, o);
       return;
     }
-    if (s && vt(s) && _t(s, {
-      columnEditable: y.has(r.key),
-      gridReadOnly: !!re.current
+    if (s && kt(s) && zt(s, {
+      columnEditable: w.has(r.key),
+      gridReadOnly: !!ie.current
     }) !== "editable" && s.data.action) {
-      const te = Pn(s, () => ze(n, r.key));
-      Kn(e, s.data.action.label), (_ = (w = te.data.action) == null ? void 0 : w.onActivate) == null || _.call(w), (C = P.current) == null || C.updateCells([{ cell: e }]), D == null || D(e, o);
+      const I = zn(s, () => Qe(t, r.key));
+      Un(e, s.data.action.label), ($ = (x = I.data.action) == null ? void 0 : x.onActivate) == null || $.call(x), (b = _.current) == null || b.updateCells([{ cell: e }]), L == null || L(e, o);
       return;
     }
-    At.onCellActivated(), D == null || D(e, o);
-  }, [d, c, D, At, y, ze, I]), Fe = v((e) => {
-    if (re.current) return;
+    Ot.onCellActivated(), L == null || L(e, o);
+  }, [d, c, L, Ot, w, Qe, H]), He = v((e) => {
+    if (ie.current) return;
     const o = [];
-    for (const t of e) {
-      if (!y.has(t.colKey)) continue;
-      const n = J.current[t.row];
-      if (!n) continue;
-      const r = d.find((s) => s.key === t.colKey);
+    for (const n of e) {
+      if (!w.has(n.colKey)) continue;
+      const t = V.current[n.row];
+      if (!t) continue;
+      const r = d.find((s) => s.key === n.colKey);
       if (!r) continue;
-      const a = Bt.current(r, n, t.row);
-      $t(a) && vr(a, {
+      const a = pt.current(r, t, n.row);
+      Ut(a) && Fr(a, {
         columnEditable: !0,
         gridReadOnly: !1
-      }) && o.push({ row: t.row, colKey: t.colKey, value: t.val });
+      }) && o.push({ row: n.row, colKey: n.colKey, value: n.val });
     }
     o.length > 0 && f(o);
-  }, [d, y, f]), Oe = v(
-    () => ar(He.current, l.length, d.length),
+  }, [d, w, f]), Ge = v(
+    () => mr(Ae.current, l.length, d.length),
     [l.length, d.length]
-  ), Eo = v((e) => {
-    if (re.current) return !1;
-    const o = (n) => {
-      if (n.kind === L.Text) return n.data;
-      if (n.kind === L.Boolean) return String(n.data);
-      const r = mr(n);
+  ), Ao = v((e) => {
+    if (ie.current) return !1;
+    const o = (t) => {
+      if (t.kind === U.Text) return t.data;
+      if (t.kind === U.Boolean) return String(t.data);
+      const r = Er(t);
       return r !== void 0 ? r : null;
-    }, t = e.length === 1 ? o(e[0].value) : null;
-    if (t !== null) {
-      const n = Oe();
-      if (n && n.width * n.height > 1) {
-        const r = sr(n, d, t);
+    }, n = e.length === 1 ? o(e[0].value) : null;
+    if (n !== null) {
+      const t = Ge();
+      if (t && t.width * t.height > 1) {
+        const r = br(t, d, n);
         if (r.length > 1)
-          return Fe(r), !0;
+          return He(r), !0;
       }
     }
-    return Fe(e.map((n) => {
+    return He(e.map((t) => {
       var r;
       return {
-        row: n.location[1],
-        colKey: ((r = d[n.location[0]]) == null ? void 0 : r.key) ?? "",
-        val: o(n.value) ?? ""
+        row: t.location[1],
+        colKey: ((r = d[t.location[0]]) == null ? void 0 : r.key) ?? "",
+        val: o(t.value) ?? ""
       };
     })), !0;
-  }, [d, Fe, Oe]), Gt = v((e, o) => {
-    var n, r;
-    if (re.current) return !1;
-    const t = ur(
+  }, [d, He, Ge]), Pt = v((e, o) => {
+    var t, r;
+    if (ie.current) return !1;
+    const n = pr(
       [e[0], e[1]],
       o,
-      J.current.length,
+      V.current.length,
       d,
-      (r = (n = He.current) == null ? void 0 : n.current) == null ? void 0 : r.range
+      (r = (t = Ae.current) == null ? void 0 : t.current) == null ? void 0 : r.range
     );
-    return Fe(t), !1;
-  }, [d, Fe]), mt = v((e, o) => {
-    const t = d[o], n = J.current[e];
-    return !t || !n ? !0 : $t(c(t, n, e));
-  }, [d, c]), un = v(async () => {
-    const e = Oe();
+    return He(n), !1;
+  }, [d, He]), wt = v((e, o) => {
+    const n = d[o], t = V.current[e];
+    return !n || !t ? !0 : Ut(c(n, t, e));
+  }, [d, c]), mn = v(async () => {
+    const e = Ge();
     if (!e) return;
-    const o = Sr(l, d, e, mt);
-    o.length > 0 && await _n(o), Se(null);
-  }, [l, d, mt, Oe]), dn = v(async () => {
-    if (re.current) {
-      Se(null);
+    const o = yr(l, d, e, wt);
+    o.length > 0 && await jn(o), Re(null);
+  }, [l, d, wt, Ge]), bn = v(async () => {
+    if (ie.current) {
+      Re(null);
       return;
     }
-    const e = Oe();
+    const e = Ge();
     if (!e) return;
-    const { text: o, committers: t } = Mr(l, d, e, mt);
-    o.length > 0 && (await _n(o), Fe(t.map((n) => ({ ...n, val: "" })))), Se(null);
-  }, [l, d, Fe, mt, Oe]), To = v(() => {
-    if (re.current) {
-      Se(null);
+    const { text: o, committers: n } = vr(l, d, e, wt);
+    o.length > 0 && (await jn(o), He(n.map((t) => ({ ...t, val: "" })))), Re(null);
+  }, [l, d, He, wt, Ge]), Ro = v(() => {
+    if (ie.current) {
+      Re(null);
       return;
     }
-    const e = Oe();
-    e && (Fe(dr(e, d, y)), Se(null));
-  }, [d, y, Fe, Oe]), fn = v(() => {
-    var t;
-    const e = He.current;
-    let o = (t = e.current) == null ? void 0 : t.cell;
+    const e = Ge();
+    e && (He(wr(e, d, w)), Re(null));
+  }, [d, w, He, Ge]), pn = v(() => {
+    var n;
+    const e = Ae.current;
+    let o = (n = e.current) == null ? void 0 : n.cell;
     if (!o && e.rows.length > 0) {
-      for (let n = 0; n < J.current.length; n++)
-        if (e.rows.hasIndex(n)) {
-          o = [0, n];
+      for (let t = 0; t < V.current.length; t++)
+        if (e.rows.hasIndex(t)) {
+          o = [0, t];
           break;
         }
     }
     return o ?? null;
-  }, []), bt = v((e) => {
-    if (re.current) return;
-    const o = fn();
-    o && Gt(o, fr(e));
-  }, [fn, Gt]), hn = v(async () => {
-    const e = await Ur();
-    e && bt(e), Se(null);
-  }, [bt]);
-  zr(v((e) => {
-    O || bt(e);
-  }, [O, bt]));
-  const gn = k({ copy: () => {
+  }, []), xt = v((e) => {
+    if (ie.current) return;
+    const o = pn();
+    o && Pt(o, xr(e));
+  }, [pn, Pt]), yn = v(async () => {
+    const e = await Qr();
+    e && xt(e), Re(null);
+  }, [xt]);
+  Vr(v((e) => {
+    Q || xt(e);
+  }, [Q, xt]));
+  const vn = C({ copy: () => {
   }, cut: () => {
   }, paste: () => {
   } });
-  gn.current = { copy: un, cut: dn, paste: hn }, Y(() => {
-    if (O) return;
-    const e = Te ?? (typeof document < "u" ? document : null);
+  vn.current = { copy: mn, cut: bn, paste: yn }, q(() => {
+    if (Q) return;
+    const e = Fe ?? (typeof document < "u" ? document : null);
     if (!e) return;
-    const o = (n) => n instanceof HTMLElement ? n.tagName === "INPUT" || n.tagName === "TEXTAREA" || n.isContentEditable : !1, t = (n) => {
-      if (!(n.metaKey || n.ctrlKey) || n.shiftKey || n.altKey) return;
-      const r = n.key.toLowerCase();
-      if (r !== "c" && r !== "x" && r !== "v" || o(n.target)) return;
-      n.preventDefault(), n.stopPropagation();
-      const a = gn.current;
+    const o = (t) => t instanceof HTMLElement ? t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable : !1, n = (t) => {
+      if (!(t.metaKey || t.ctrlKey) || t.shiftKey || t.altKey) return;
+      const r = t.key.toLowerCase();
+      if (r !== "c" && r !== "x" && r !== "v" || o(t.target)) return;
+      t.preventDefault(), t.stopPropagation();
+      const a = vn.current;
       r === "c" ? a.copy() : r === "x" ? a.cut() : a.paste();
     };
-    return e.addEventListener("keydown", t, !0), () => e.removeEventListener("keydown", t, !0);
-  }, [Te, O]);
-  const So = v((e, o) => {
+    return e.addEventListener("keydown", n, !0), () => e.removeEventListener("keydown", n, !0);
+  }, [Fe, Q]);
+  const Do = v((e, o) => {
     var r, a;
     o.preventDefault();
-    const [t, n] = e;
-    n < 0 || n >= J.current.length || (ve(null), Z.current && I({ restoreFocus: !1 }), Se({
+    const [n, t] = e;
+    t < 0 || t >= V.current.length || (xe(null), ee.current && H({ restoreFocus: !1 }), Re({
       x: (((r = o.bounds) == null ? void 0 : r.x) ?? 0) + (o.localEventX ?? 0),
       y: (((a = o.bounds) == null ? void 0 : a.y) ?? 0) + (o.localEventY ?? 0),
-      row: n,
-      col: t
+      row: t,
+      col: n
     }));
-  }, [I]), Lt = ((xn = Le.current) == null ? void 0 : xn.range) !== void 0 || Le.rows.length > 0 || Le.columns.length > 0, Mo = v((e) => {
-    st(e), H && it.set(H, e);
-  }, [H]), Fo = ce(
+  }, [H]), Nt = ((Sn = $e.current) == null ? void 0 : Sn.range) !== void 0 || $e.rows.length > 0 || $e.columns.length > 0, Ho = v((e) => {
+    ft(e), A && st.set(A, e);
+  }, [A]), Io = ce(
     () => [
-      ...Nr,
-      ...hr,
-      ...oe ?? []
+      ...zr,
+      ...Cr,
+      ...re ?? []
     ],
-    [oe]
-  ), Nt = p && me ? me(p.row, p.colKey) ?? null : null, Ro = p && $e ? $e(p.row, p.colKey) : null, mn = pt(Ro), Ao = p ? ((kn = d.find((e) => e.key === p.colKey)) == null ? void 0 : kn.label) ?? p.colKey : "", Ho = p ? (Ge == null ? void 0 : Ge(p.row, p.colKey)) ?? `${Ao || "Cell"} preview` : "", Oo = z != null && K && $e ? $e(z, K) : null, bn = pt(Oo), yn = K ? ((Cn = d.find((e) => e.key === K)) == null ? void 0 : Cn.label) ?? K : "", Bo = z != null && K != null && (me == null ? void 0 : me(z, K)) != null, Io = Hn && !p && Bo && we != null, Do = z != null && K && Ge ? Ge(z, K) : "Preview selected cell", Go = se ? ((En = d.find((e) => e.key === se.colKey)) == null ? void 0 : En.label) ?? se.colKey : "", Pt = ie ? ((Tn = d[ie.col]) == null ? void 0 : Tn.key) ?? null : null, pn = ie && Pt && (me == null ? void 0 : me(ie.row, Pt)) != null ? { row: ie.row, colKey: Pt } : null, je = (Te == null ? void 0 : Te.defaultView) ?? (typeof window < "u" ? window : null), Lo = (je == null ? void 0 : je.innerWidth) ?? 1024, No = (je == null ? void 0 : je.innerHeight) ?? 768, Po = we ? Math.min(Math.max(8, we.x + we.width - 78), Math.max(8, Lo - 86)) : 0, vn = we ? we.y + we.height + 4 : 0, Ko = we ? vn + 34 <= No - 8 ? vn : Math.max(8, we.y - 36) : 0;
-  return /* @__PURE__ */ nt(
+    [re]
+  ), _t = p && be ? be(p.row, p.colKey) ?? null : null, Oo = p && je ? je(p.row, p.colKey) : null, wn = Ct(Oo), Lo = p ? ((Mn = d.find((e) => e.key === p.colKey)) == null ? void 0 : Mn.label) ?? p.colKey : "", Bo = p ? (_e == null ? void 0 : _e(p.row, p.colKey)) ?? `${Lo || "Cell"} preview` : "", Go = X != null && K && je ? je(X, K) : null, xn = Ct(Go), Cn = K ? ((Fn = d.find((e) => e.key === K)) == null ? void 0 : Fn.label) ?? K : "", Po = X != null && K != null && (be == null ? void 0 : be(X, K)) != null, No = Bn && !p && Po && Ce != null, _o = X != null && K && _e ? _e(X, K) : "Preview selected cell", Ko = de ? ((An = d.find((e) => e.key === de.colKey)) == null ? void 0 : An.label) ?? de.colKey : "", Kt = le ? ((Rn = d[le.col]) == null ? void 0 : Rn.key) ?? null : null, kn = le && Kt && (be == null ? void 0 : be(le.row, Kt)) != null ? { row: le.row, colKey: Kt } : null, Ve = (Fe == null ? void 0 : Fe.defaultView) ?? (typeof window < "u" ? window : null), $o = (Ve == null ? void 0 : Ve.innerWidth) ?? 1024, Wo = (Ve == null ? void 0 : Ve.innerHeight) ?? 768, zo = Ce ? Math.min(Math.max(8, Ce.x + Ce.width - 78), Math.max(8, $o - 86)) : 0, En = Ce ? Ce.y + Ce.height + 4 : 0, Uo = Ce ? En + 34 <= Wo - 8 ? En : Math.max(8, Ce.y - 36) : 0;
+  return /* @__PURE__ */ it(
     "div",
     {
-      ref: We,
-      className: `relative ${$}`,
-      ...A ? { [A]: "" } : {},
-      ...Vn ? { "data-glide-no-header": "" } : {},
-      "data-glide-sheet": Ae,
-      ...Xe == null ? { "data-glide-fit": "" } : {},
+      ref: Xe,
+      className: `relative ${J}`,
+      ...N ? { [N]: "" } : {},
+      ...no ? { "data-glide-no-header": "" } : {},
+      "data-glide-sheet": pe,
+      ...F == null ? { "data-glide-fit": "" } : {},
       style: {
-        "--glide-dom-hover-bg": Ee.readonlyHoverBg,
-        "--glide-dom-accent": Ce.accentColor,
+        "--glide-dom-hover-bg": Me.readonlyHoverBg,
+        "--glide-dom-accent": Se.accentColor,
         // The header face, for real DOM header controls (they cover the canvas).
-        "--glide-header-bg": Ce.bgHeader,
-        "--glide-header-fg": Ce.textHeader,
-        "--glide-header-fg-selected": Ce.textHeaderSelected,
-        "--glide-header-hover-bg": Ce.bgHeaderHovered,
-        "--glide-header-focus-bg": Ce.bgHeaderHasFocus
+        "--glide-header-bg": Se.bgHeader,
+        "--glide-header-fg": Se.textHeader,
+        "--glide-header-fg-selected": Se.textHeaderSelected,
+        "--glide-header-hover-bg": Se.bgHeaderHovered,
+        "--glide-header-focus-bg": Se.bgHeaderHasFocus
       },
       onBlur: (e) => {
-        var n, r, a;
-        const o = e.relatedTarget, t = !!o && (((n = We.current) == null ? void 0 : n.contains(o)) || ((r = Ve.current) == null ? void 0 : r.contains(o)) || ((a = ut.current) == null ? void 0 : a.contains(o)));
-        Z.current && !t && I({ restoreFocus: !1 }), t || ve((s) => s && null), Xn && (t || Dt());
+        var t, r, a;
+        const o = e.relatedTarget, n = !!o && (((t = Xe.current) == null ? void 0 : t.contains(o)) || ((r = et.current) == null ? void 0 : r.contains(o)) || ((a = ht.current) == null ? void 0 : a.contains(o)));
+        ee.current && !n && H({ restoreFocus: !1 }), n || xe((s) => s && null), Zn && (n || Gt());
       },
       onKeyDownCapture: (e) => {
-        var n, r, a, s, g, u;
+        var t, r, a, s, h, u, E, x, $;
+        if (G) {
+          const b = e.target, T = (t = b == null ? void 0 : b.closest) == null ? void 0 : t.call(b, 'input, textarea, select, [contenteditable="true"], [contenteditable=""], [role="menu"], [role="listbox"]'), I = (a = (r = Ae.current) == null ? void 0 : r.current) == null ? void 0 : a.cell;
+          if (!T && I && G(I, e.key, e)) {
+            e.preventDefault(), e.stopPropagation();
+            return;
+          }
+        }
         if (e.key === " " && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) {
-          const x = e.target;
-          if (!(x != null && x.closest('input, textarea, select, button, a, [contenteditable="true"], [role="menu"], [role="dialog"], [role="listbox"], [role="option"], [data-glide-dom-cell]'))) {
-            if (!Z.current) {
-              const w = (r = (n = He.current) == null ? void 0 : n.current) == null ? void 0 : r.cell;
-              if (w && fo(w)) {
-                const _ = Ne.current[w[0]];
-                if (_) {
-                  e.preventDefault(), e.stopPropagation(), et(w[1], _.key, "hold");
+          const b = e.target;
+          if (!(b != null && b.closest('input, textarea, select, button, a, [contenteditable="true"], [role="menu"], [role="dialog"], [role="listbox"], [role="option"], [data-glide-dom-cell]'))) {
+            if (!ee.current) {
+              const T = (h = (s = Ae.current) == null ? void 0 : s.current) == null ? void 0 : h.cell;
+              if (T && po(T)) {
+                const I = Be.current[T[0]];
+                if (I) {
+                  e.preventDefault(), e.stopPropagation(), ot(T[1], I.key, "hold");
                   return;
                 }
               }
@@ -1124,194 +1076,194 @@ const oi = ({
           }
         }
         if (e.key !== "Enter" || !e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return;
-        const o = (s = (a = He.current) == null ? void 0 : a.current) == null ? void 0 : s.cell;
+        const o = (E = (u = Ae.current) == null ? void 0 : u.current) == null ? void 0 : E.cell;
         if (!o) return;
-        const t = sn(o);
-        !vt(t) || !t.data.action || (e.preventDefault(), e.stopPropagation(), (u = (g = t.data.action).onActivate) == null || u.call(g), requestAnimationFrame(() => {
-          var x;
-          return (x = P.current) == null ? void 0 : x.updateCells([{ cell: o }]);
+        const n = gn(o);
+        !kt(n) || !n.data.action || (e.preventDefault(), e.stopPropagation(), ($ = (x = n.data.action).onActivate) == null || $.call(x), requestAnimationFrame(() => {
+          var b;
+          return (b = _.current) == null ? void 0 : b.updateCells([{ cell: o }]);
         }));
       },
       onKeyUpCapture: (e) => {
         var o;
-        e.key === " " && ((o = Z.current) == null ? void 0 : o.mode) === "hold" && (e.preventDefault(), e.stopPropagation(), I({ restoreFocus: !1 }));
+        e.key === " " && ((o = ee.current) == null ? void 0 : o.mode) === "hold" && (e.preventDefault(), e.stopPropagation(), H({ restoreFocus: !1 }));
       },
       onPointerLeave: () => {
-        var t;
-        const e = Ue.current;
-        if (Ue.current = null, ve((n) => n && null), e == null || be === "none") return;
+        var n;
+        const e = qe.current;
+        if (qe.current = null, xe((t) => t && null), e == null || ye === "none") return;
         const o = [];
-        if (be === "cell") o.push({ cell: [e.col, e.row] });
-        else for (let n = 0; n < d.length; n++) o.push({ cell: [n, e.row] });
-        (t = P.current) == null || t.updateCells(o);
+        if (ye === "cell") o.push({ cell: [e.col, e.row] });
+        else for (let t = 0; t < d.length; t++) o.push({ cell: [t, e.row] });
+        (n = _.current) == null || n.updateCells(o);
       },
       children: [
-        /* @__PURE__ */ E("div", { ref: Jn, style: { touchAction: "none" }, children: l.length === 0 && m && !ge ? /* @__PURE__ */ E("div", { className: "px-2.5 py-6 text-center text-xs text-[color:var(--ui-text-faint)]", children: m }) : U > 0 ? /* @__PURE__ */ E(
-          Uo,
+        /* @__PURE__ */ k("div", { ref: oo, style: { touchAction: "none" }, children: l.length === 0 && m && !Le ? /* @__PURE__ */ k("div", { className: "px-2.5 py-6 text-center text-xs text-[color:var(--ui-text-faint)]", children: m }) : j > 0 ? /* @__PURE__ */ k(
+          Qo,
           {
-            ref: P,
-            getDomCell: xe && xe.length > 0 ? go : void 0,
-            getDomHeaderCell: Q && Object.keys(Q).length > 0 ? mo : void 0,
-            domCellBottomInset: ge && qe ? St : 0,
-            width: Math.max(120, Math.floor(U) - 1),
-            height: lo,
-            columns: Zn,
+            ref: _,
+            getDomCell: Ee && Ee.length > 0 ? vo : void 0,
+            getDomHeaderCell: Te && Object.keys(Te).length > 0 ? wo : void 0,
+            domCellBottomInset: Le && jt ? Rt : 0,
+            width: Math.max(120, Math.floor(j) - 1),
+            height: fo,
+            columns: ro,
             rows: l.length,
-            getCellContent: sn,
-            onCellsEdited: Eo,
-            onPaste: Gt,
-            provideEditor: ao,
-            ...At,
-            onCellActivated: Co,
+            getCellContent: gn,
+            onCellsEdited: Ao,
+            onPaste: Pt,
+            provideEditor: go,
+            ...Ot,
+            onCellActivated: Fo,
             getCellsForSelection: !0,
-            getStickyRowAncestors: Ye,
-            getStickyRowPush: Ke,
-            gridSelection: Le,
-            onGridSelectionChange: Mo,
-            theme: Qn,
-            drawCell: wo,
-            onVisibleRegionChanged: (e, o, t, n) => {
-              en.current = {
+            getStickyRowAncestors: ct,
+            getStickyRowPush: Ze,
+            gridSelection: $e,
+            onGridSelectionChange: Ho,
+            theme: to,
+            onVisibleRegionChanged: (e, o, n, t) => {
+              ln.current = {
                 x: e.x,
                 y: e.y,
                 width: e.width,
                 height: e.height,
-                freezeRegions: n == null ? void 0 : n.freezeRegions
+                freezeRegions: t == null ? void 0 : t.freezeRegions
               };
-              const r = Z.current;
+              const r = ee.current;
               if (r) {
-                const a = Me(r.row, r.colKey);
-                a ? (a.x !== r.bounds.x || a.y !== r.bounds.y || a.width !== r.bounds.width || a.height !== r.bounds.height) && Je({ ...r, bounds: a }) : I({ restoreFocus: !1 });
+                const a = De(r.row, r.colKey);
+                a ? (a.x !== r.bounds.x || a.y !== r.bounds.y || a.width !== r.bounds.width || a.height !== r.bounds.height) && tt({ ...r, bounds: a }) : H({ restoreFocus: !1 });
               }
-              It(), ve((a) => a && null);
+              Bt(), xe((a) => a && null);
             },
-            rowHeight: St,
-            ...ye ? {
-              getRowDetailHeight: Rt,
-              getRowDetailKey: pe,
-              renderRowDetail: to,
-              onRowDetailHeights: no,
-              detailLayoutRevision: ro
+            rowHeight: Rt,
+            ...ve ? {
+              getRowDetailHeight: It,
+              getRowDetailKey: we,
+              renderRowDetail: lo,
+              onRowDetailHeights: ao,
+              detailLayoutRevision: co
             } : {},
-            headerHeight: Mt,
-            drawHeader: xo,
-            ...he ? { onColumnMoved: yo } : {},
-            ...ke ? { onColumnProposeMove: po } : {},
-            ...V ? { onColumnResize: bo } : {},
-            onCellClicked: ko,
-            onItemHovered: vo,
-            onCellContextMenu: So,
-            customRenderers: Fo,
+            headerHeight: Dt,
+            drawHeader: So,
+            drawCell: To,
+            ...Z ? { onColumnMoved: Co } : {},
+            ...Ie ? { onColumnProposeMove: ko } : {},
+            ...me ? { onColumnResize: xo } : {},
+            onCellClicked: Mo,
+            onItemHovered: Eo,
+            onCellContextMenu: Do,
+            customRenderers: Io,
             editOnType: !0,
             rangeSelect: "rect",
             cellActivationBehavior: "double-click",
-            fillHandle: X && !h,
-            portalElementRef: Ve,
+            fillHandle: We && !g,
+            portalElementRef: et,
             minColumnWidth: 1,
             maxColumnWidth: 1e4,
-            overscrollY: lt,
-            freezeColumns: R,
-            smoothScrollX: Qe,
-            smoothScrollY: Qe,
-            ...N ? { rowMarkers: N } : {},
-            ...ge ? {
-              trailingRowOptions: { hint: at ?? "Add row", sticky: qe },
+            overscrollY: ut,
+            freezeColumns: Oe,
+            smoothScrollX: Xt,
+            smoothScrollY: Xt,
+            ...Ue ? { rowMarkers: Ue } : {},
+            ...Le ? {
+              trailingRowOptions: { hint: dt ?? "Add row", sticky: jt },
               onRowAppended: () => {
-                ge();
+                Le();
               }
             } : {}
           }
-        ) : /* @__PURE__ */ E("div", { style: { height: qt } }) }),
-        /* @__PURE__ */ E("div", { "aria-live": "polite", "data-glide-annotation-live": "", style: $r, children: bn.items.length > 0 ? `${yn ? `${yn}: ` : ""}${bn.text}` : "" }),
-        Io && we && /* @__PURE__ */ nt(
+        ) : /* @__PURE__ */ k("div", { style: { height: en } }) }),
+        /* @__PURE__ */ k("div", { "aria-live": "polite", "data-glide-annotation-live": "", style: Xr, children: xn.items.length > 0 ? `${Cn ? `${Cn}: ` : ""}${xn.text}` : "" }),
+        No && Ce && /* @__PURE__ */ it(
           "button",
           {
             type: "button",
             "data-glide-peek-trigger": "",
-            "aria-label": Do,
+            "aria-label": _o,
             style: {
               position: "fixed",
-              left: Po,
-              top: Ko,
+              left: zo,
+              top: Uo,
               zIndex: 9998
             },
             className: "inline-flex items-center gap-1 rounded-md border border-[color:var(--ui-border-strong)] bg-[var(--ui-panel-bg)] px-2 py-1 text-[11px] font-semibold text-[color:var(--ui-text-strong)] shadow-lg transition-colors hover:bg-[var(--ui-card-hover)] active:bg-[var(--ui-card-hover)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[color:var(--ui-accent-solid)]",
             onPointerDown: (e) => e.stopPropagation(),
             onClick: (e) => {
-              e.stopPropagation(), z != null && K && et(z, K, "pinned");
+              e.stopPropagation(), X != null && K && ot(X, K, "pinned");
             },
             children: [
-              /* @__PURE__ */ E(An, { className: "h-3.5 w-3.5", "aria-hidden": "true" }),
+              /* @__PURE__ */ k(Ln, { className: "h-3.5 w-3.5", "aria-hidden": "true" }),
               "Preview"
             ]
           }
         ),
-        /* @__PURE__ */ nt(
-          Bn,
+        /* @__PURE__ */ it(
+          Pn,
           {
-            open: !!p && !!Nt,
+            open: !!p && !!_t,
             anchorRect: p ? { left: p.bounds.x, top: p.bounds.y, width: p.bounds.width, height: p.bounds.height } : null,
-            anchorRef: We,
-            label: Ho,
+            anchorRef: Xe,
+            label: Bo,
             interactive: (p == null ? void 0 : p.mode) === "pinned",
-            onClose: () => I({ restoreFocus: !0 }),
+            onClose: () => H({ restoreFocus: !0 }),
             dataAttr: "data-glide-peek",
             testId: "glide-peek-overlay",
-            panelRef: ut,
-            mode: Ae,
+            panelRef: ht,
+            mode: pe,
             children: [
-              mn.items.length > 0 && /* @__PURE__ */ E("div", { className: Nt ? "mb-2 border-b border-[color:var(--ui-border)] pb-2" : "", children: /* @__PURE__ */ E(In, { summary: mn, compact: !0 }) }),
-              Nt
+              wn.items.length > 0 && /* @__PURE__ */ k("div", { className: _t ? "mb-2 border-b border-[color:var(--ui-border)] pb-2" : "", children: /* @__PURE__ */ k(Nn, { summary: wn, compact: !0 }) }),
+              _t
             ]
           }
         ),
-        /* @__PURE__ */ E(
-          Bn,
+        /* @__PURE__ */ k(
+          Pn,
           {
-            open: !!se && !p,
-            anchorRect: se ? {
-              left: se.bounds.x,
-              top: se.bounds.y,
-              width: se.bounds.width,
-              height: se.bounds.height
+            open: !!de && !p,
+            anchorRect: de ? {
+              left: de.bounds.x,
+              top: de.bounds.y,
+              width: de.bounds.width,
+              height: de.bounds.height
             } : null,
-            anchorRef: We,
-            label: `Annotations for ${Go}`,
+            anchorRef: Xe,
+            label: `Annotations for ${Ko}`,
             interactive: !1,
             dataAttr: "data-glide-annotation-hover",
             role: "tooltip",
-            mode: Ae,
-            children: se && /* @__PURE__ */ E(In, { summary: se.summary, compact: !0 })
+            mode: pe,
+            children: de && /* @__PURE__ */ k(Nn, { summary: de.summary, compact: !0 })
           }
         ),
-        /* @__PURE__ */ nt(
-          nr,
+        /* @__PURE__ */ it(
+          sr,
           {
-            open: !!ie,
-            x: (ie == null ? void 0 : ie.x) ?? 0,
-            y: (ie == null ? void 0 : ie.y) ?? 0,
-            onClose: () => Se(null),
-            theme: Ae,
+            open: !!le,
+            x: (le == null ? void 0 : le.x) ?? 0,
+            y: (le == null ? void 0 : le.y) ?? 0,
+            onClose: () => Re(null),
+            theme: pe,
             children: [
-              pn && /* @__PURE__ */ nt(_o, { children: [
-                /* @__PURE__ */ E(
-                  ot,
+              kn && /* @__PURE__ */ it(jo, { children: [
+                /* @__PURE__ */ k(
+                  lt,
                   {
                     onClick: () => {
-                      const e = pn;
-                      Se(null), et(e.row, e.colKey, "pinned");
+                      const e = kn;
+                      Re(null), ot(e.row, e.colKey, "pinned");
                     },
-                    icon: /* @__PURE__ */ E(An, { className: "w-3.5 h-3.5" }),
+                    icon: /* @__PURE__ */ k(Ln, { className: "w-3.5 h-3.5" }),
                     children: "Preview"
                   }
                 ),
-                /* @__PURE__ */ E(Dn, {})
+                /* @__PURE__ */ k(_n, {})
               ] }),
-              /* @__PURE__ */ E(ot, { onClick: () => void un(), icon: /* @__PURE__ */ E(zo, { className: "w-3.5 h-3.5" }), disabled: !Lt, children: "Copy" }),
-              /* @__PURE__ */ E(ot, { onClick: () => void hn(), icon: /* @__PURE__ */ E(jo, { className: "w-3.5 h-3.5" }), disabled: h || O, children: "Paste" }),
-              /* @__PURE__ */ E(ot, { onClick: To, icon: /* @__PURE__ */ E(Yo, { className: "w-3.5 h-3.5 text-[color:var(--ui-text-faint)]" }), disabled: !Lt || h, children: "Clear" }),
-              /* @__PURE__ */ E(Dn, {}),
-              /* @__PURE__ */ E(ot, { onClick: () => void dn(), icon: /* @__PURE__ */ E(Xo, { className: "w-3.5 h-3.5 text-[color:var(--ui-text-faint)]" }), disabled: !Lt || h, children: "Cut" })
+              /* @__PURE__ */ k(lt, { onClick: () => void mn(), icon: /* @__PURE__ */ k(Vo, { className: "w-3.5 h-3.5" }), disabled: !Nt, children: "Copy" }),
+              /* @__PURE__ */ k(lt, { onClick: () => void yn(), icon: /* @__PURE__ */ k(Jo, { className: "w-3.5 h-3.5" }), disabled: g || Q, children: "Paste" }),
+              /* @__PURE__ */ k(lt, { onClick: Ro, icon: /* @__PURE__ */ k(Zo, { className: "w-3.5 h-3.5 text-[color:var(--ui-text-faint)]" }), disabled: !Nt || g, children: "Clear" }),
+              /* @__PURE__ */ k(_n, {}),
+              /* @__PURE__ */ k(lt, { onClick: () => void bn(), icon: /* @__PURE__ */ k(er, { className: "w-3.5 h-3.5 text-[color:var(--ui-text-faint)]" }), disabled: !Nt || g, children: "Cut" })
             ]
           }
         )
@@ -1320,30 +1272,42 @@ const oi = ({
   );
 };
 export {
-  ai as GLIDE_ANNOTATION_FILL_GUARD,
-  si as GLIDE_ANNOTATION_KINDS,
-  On as GLIDE_ANNOTATION_LANE,
-  ui as GLIDE_ANNOTATION_SEVERITIES,
-  di as GLIDE_FOCUS_QUIET_FILL,
-  fi as GlideAnnotationIcon,
-  In as GlideAnnotationSummaryView,
-  Bn as GlidePeekOverlay,
-  oi as GlideSheet,
-  li as GridCellKind,
-  hi as RowDisclosureButton,
-  tr as drawGlideAnnotationLane,
-  gi as formatGlideAnnotationCount,
-  mi as glideAnnotationColor,
-  bi as glideAnnotationLaneGeometry,
-  yi as glideAnnotationSeverity,
-  er as glideFocusQuietFill,
-  Zo as isGlideFocusQuietRow,
-  pi as normalizeGlideAnnotationCount,
-  or as resolveGlideFocusRow,
-  ti as seededTextCell,
-  ni as staticCell,
-  pt as summarizeGlideAnnotations,
-  jn as textCell,
-  ki as withGlideCellSelectable,
-  wi as withGlideCellTint
+  fi as GLIDE_ANNOTATION_FILL_GUARD,
+  hi as GLIDE_ANNOTATION_KINDS,
+  Gn as GLIDE_ANNOTATION_LANE,
+  gi as GLIDE_ANNOTATION_SEVERITIES,
+  mi as GLIDE_FOCUS_QUIET_FILL,
+  bi as GlideAnnotationIcon,
+  Nn as GlideAnnotationSummaryView,
+  Pn as GlidePeekOverlay,
+  ai as GlideSheet,
+  ui as GridCellKind,
+  Ii as PENDING_DRAFT_ROW_FLAG,
+  Oi as PENDING_DRAFT_ROW_KEY,
+  pi as RowDisclosureButton,
+  Li as composePendingDraftRows,
+  yi as createPendingDraftRows,
+  ar as drawGlideAnnotationLane,
+  vi as formatGlideAnnotationCount,
+  wi as glideAnnotationColor,
+  xi as glideAnnotationLaneGeometry,
+  Ci as glideAnnotationSeverity,
+  lr as glideFocusQuietFill,
+  ir as isGlideFocusQuietRow,
+  Bi as isPendingDraftRow,
+  ki as normalizeGlideAnnotationCount,
+  Gi as normalizePendingDraftValidation,
+  Ti as pendingDraftActionCell,
+  Pi as pendingDraftKeyOf,
+  Yn as pendingDraftRowPalette,
+  Si as pendingDraftRowTheme,
+  Mi as pendingDraftTextCell,
+  cr as resolveGlideFocusRow,
+  Fi as seededTextCell,
+  Ai as staticCell,
+  Ct as summarizeGlideAnnotations,
+  Ni as summarizePendingDraftIssues,
+  Ri as textCell,
+  _i as withGlideCellSelectable,
+  Di as withGlideCellTint
 };
