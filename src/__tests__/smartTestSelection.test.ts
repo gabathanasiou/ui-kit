@@ -19,7 +19,7 @@ import {
 
 const ALL_SPECS = [
   'context-menu', 'datepicker', 'dialog', 'dropdown-flip', 'dropdown-highlight',
-  'dropdown-menu', 'glide', 'glide-editing', 'glide-native-cells', 'header-tabs',
+  'dropdown-menu', 'glide', 'glide-details', 'glide-editing', 'glide-native-cells', 'header-tabs',
   'iphone-touch', 'modal-drag-dismiss', 'modal-portal', 'morph-action-field',
   'number-input', 'overlay-morph', 'rich-text-formatting', 'rich-text-staged-tokens',
   'search-menu-morph', 'searchable-dropdown', 'seg', 'theme-lab',
@@ -111,11 +111,11 @@ describe('smart-test selection — changed-file rules', () => {
     ['glide src', 'src/glide/GlideSheet.tsx'],
     ['glide fork vendor', 'vendor/glide-data-grid/dist/dts/index.d.ts'],
     ['glide control cells', 'src/glide/controlCells.tsx'],
-  ])('%s selects all three grid specs (never only glide.spec) + canaries', (_label, file) => {
+  ])('%s selects all four grid specs (never only glide.spec) + canaries', (_label, file) => {
     const result = select([file]);
     expect(result.full).toBe(false);
     expect(result.unmatched).toEqual([]);
-    expect(result.specs).toEqual(sortedSpecs([...CANARIES, 'glide', 'glide-native-cells', 'glide-editing']));
+    expect(result.specs).toEqual(sortedSpecs([...CANARIES, 'glide', 'glide-native-cells', 'glide-editing', 'glide-details']));
   });
 
   it('build/config changes escalate to the full suite (including the shared glide alias)', () => {

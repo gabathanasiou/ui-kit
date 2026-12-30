@@ -127,7 +127,7 @@ export const RULES: Rule[] = [
   // Glide data grid — the canvas wrapper + its playground section. Painted
   // control cells also drive the native-cells page; editing's inert grid uses
   // the same GlideSheet shell.
-  { g: 'src/glide/control*', s: [...GRID, ...NATIVE, ...EDITING] },
+  { g: 'src/glide/control*', s: [...GRID, ...NATIVE, ...EDITING, ...DETAILS] },
   { g: 'src/glide/**', s: [...GRID, ...NATIVE, ...EDITING, ...DETAILS] },
   // Vendored Glide fork runtime/types/CSS — every grid surface can regress.
   { g: 'vendor/glide-data-grid/**', s: [...GRID, ...NATIVE, ...EDITING, ...DETAILS] },
