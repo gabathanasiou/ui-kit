@@ -2,20 +2,26 @@ import { defineConfig } from 'vite';
 import { glideForkAlias } from './scripts/glide-fork.mjs';
 import react from '@vitejs/plugin-react';
 
+/* One multi-entry build for every published JS entry. Rollup extracts the
+   shared runtime (ThemeScope/KitThemeContext, popout document/portal contexts,
+   device state, menus/modals) into common chunks imported by BOTH the root and
+   `glide-sheet`, so a host's root providers are the ones the sheet consumes —
+   never a second bundled copy. `@glideapps/glide-data-grid` stays EXTERNAL
+   (the host's vendored fork is the one runtime) and the root entry's import
+   graph never reaches it. */
 export default defineConfig({
   plugins: [react()],
   // The kit runs OUR fork (see vendor/glide-data-grid/README.md).
   resolve: { alias: glideForkAlias },
   build: {
     lib: {
-      entry: 'src/index.ts',
-      formats: ['es', 'cjs'],
-      fileName: (format) => (format === 'es' ? 'index.js' : 'index.cjs'),
+      entry: {
+        index: 'src/index.ts',
+        'glide-sheet': 'src/glide-sheet.ts',
+        'glide-controls': 'src/glide/controls.ts',
+      },
     },
     rollupOptions: {
-      output: {
-        banner: '"use client";',
-      },
       external: [
         'react',
         'react-dom',
@@ -41,6 +47,21 @@ export default defineConfig({
         '@tiptap/extension-placeholder',
         '@tiptap/extension-text-style',
         '@tiptap/extension-underline',
+      ],
+      output: [
+        {
+          format: 'es',
+          entryFileNames: '[name].js',
+          chunkFileNames: 'chunks/[name]-[hash].js',
+          banner: '"use client";',
+        },
+        {
+          format: 'cjs',
+          entryFileNames: '[name].cjs',
+          chunkFileNames: 'chunks/[name]-[hash].cjs',
+          banner: '"use client";',
+          exports: 'named',
+        },
       ],
     },
   },
