@@ -15,3 +15,22 @@ export type { GridCell, GridSelection, EditableGridCell, Item, Theme, CustomCell
 export {
   textCell, staticCell, withGlideCellTint, withGlideCellSelectable, seededTextCell,
 } from './glide/index';
+export {
+  pendingDraftTextCell, pendingDraftActionCell, pendingDraftRowTheme,
+} from './glide/index';
+export type { PendingDraftTextCellOptions, PendingDraftActionCellOptions } from './glide/index';
+export {
+  PENDING_DRAFT_ROW_FLAG, PENDING_DRAFT_ROW_KEY, pendingDraftRowPalette,
+  normalizePendingDraftValidation, summarizePendingDraftIssues,
+  composePendingDraftRows, isPendingDraftRow, pendingDraftKeyOf,
+  createPendingDraftRows,
+} from './glide/index';
+export type {
+  PendingDraftRowValues, PendingDraftMode, PendingDraftRowColumn,
+  PendingDraftRowPalette, PendingDraftRowContext, PendingDraftRowValidationOk,
+  PendingDraftRowValidationError, PendingDraftRowValidation,
+  PendingDraftRowValidationResult, PendingDraftRowCommit,
+  PendingDraftRowsOptions, PendingDraftRowState, PendingDraftConfirmed,
+  PendingDraftFailed, PendingDraftConfirmResult, PendingDraftDisplayRows,
+  PendingDraftIssueSummary, PendingDraftRowsController,
+} from './glide/index';

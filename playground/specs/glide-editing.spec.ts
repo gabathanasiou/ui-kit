@@ -869,3 +869,228 @@ test('sticky category and account ancestors pin under the headers and stay click
   expect(hidden!.y).toBeLessThan(box.y);
   expect(hidden!.y + hidden!.height).toBeLessThanOrEqual(box.y);
 });
+
+/* RM-467 — opt-in generic pending draft rows over the kit edit sessions. The
+   canvas is not queryable; the demo exposes window.__glidePendingDraftsDemo
+   (cellBounds/openEditor) and asserts host-visible results/status. */
+test.describe('Glide pending draft rows (RM-467)', () => {
+  type Bounds = { x: number; y: number; width: number; height: number };
+
+  async function stableBounds(page: Page, row: number, colKey: string): Promise<Bounds> {
+    let previous = '';
+    let current: Bounds | null = null;
+    await expect.poll(async () => {
+      const next = await page.evaluate(({ row, colKey }) => {
+        const api = (window as any).__glidePendingDraftsDemo;
+        return api ? api.cellBounds(row, colKey) as Bounds | null : null;
+      }, { row, colKey });
+      const key = next ? `${Math.round(next.x)},${Math.round(next.y)},${Math.round(next.width)},${Math.round(next.height)}` : '';
+      const stable = !!key && key === previous;
+      previous = key;
+      if (next) current = next;
+      return stable;
+    }, { timeout: 3000 }).toBe(true);
+    if (!current) throw new Error(`no bounds for ${row}:${colKey}`);
+    return current;
+  }
+
+  async function openCard(page: Page) {
+    await page.goto('/#glide-editing');
+    const demo = page.getByTestId('pending-drafts-demo');
+    await demo.scrollIntoViewIfNeeded();
+    await expect(demo).toBeVisible();
+    return demo;
+  }
+
+  async function editorField(page: Page) {
+    const editor = page.locator('[data-glide-overlay-layer] textarea').first();
+    await expect(editor).toBeVisible();
+    await expect(editor).toBeFocused();
+    return editor;
+  }
+
+  async function openEditorViaApi(page: Page, row: number, colKey: string) {
+    await expect.poll(async () => page.evaluate(({ row, colKey }) => {
+      const api = (window as any).__glidePendingDraftsDemo;
+      return api ? !!api.cellBounds(row, colKey) : false;
+    }, { row, colKey }), { timeout: 3000 }).toBe(true);
+    await page.evaluate(({ row, colKey }) => {
+      const api = (window as any).__glidePendingDraftsDemo;
+      api?.openEditor(row, colKey);
+    }, { row, colKey });
+  }
+
+  async function fillCell(page: Page, row: number, colKey: string, value: string) {
+    await openEditorViaApi(page, row, colKey);
+    const editor = await editorField(page);
+    await editor.fill(value);
+    await page.keyboard.press('Enter');
+    await expect(page.locator('[data-glide-overlay-layer] textarea')).toHaveCount(0);
+  }
+
+  async function chooseKind(page: Page, row: number, option: 'Percent' | 'Flat') {
+    await openEditorViaApi(page, row, 'kind');
+    const overlay = page.locator('[data-glide-overlay-layer] [data-picker-field]').first();
+    await expect(overlay).toBeVisible();
+    const panel = page.locator('[data-search-panel]');
+    await expect(panel).toBeVisible();
+    await panel.getByText(option, { exact: true }).first().click();
+    await expect(page.locator('[data-glide-overlay-layer] [data-picker-field]')).toHaveCount(0);
+  }
+
+  async function clickAction(page: Page, row: number, kind: 'confirm' | 'discard') {
+    const b = await stableBounds(page, row, 'actions');
+    await page.mouse.click(b.x + b.width * (kind === 'confirm' ? 0.25 : 0.75), b.y + b.height / 2);
+  }
+
+  test('draft row: placeholders, dependent fields, valid zero, confirm focus, one undo and discard', async ({ page }) => {
+    const demo = await openCard(page);
+    const commits = demo.getByTestId('pending-drafts-commits');
+    const rows = demo.getByTestId('pending-drafts-rows');
+    const count = demo.getByTestId('pending-drafts-count');
+    await expect(count).toHaveText('2 real rows');
+
+    // Add opens on the first editable field (name).
+    await demo.getByTestId('pending-drafts-add').click();
+    const nameEditor = await editorField(page);
+    await expect(demo.getByTestId('pending-drafts-guidance')).toContainText('Draft row');
+    await expect(count).toHaveText('2 real rows');
+    await nameEditor.fill('Employer Tax');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('[data-glide-overlay-layer] textarea')).toHaveCount(0);
+
+    // Blank rate is invalid; rate is disabled until Kind is chosen.
+    await fillCell(page, 2, 'note', 'Payroll based');
+    await expect(demo.getByTestId('pending-drafts-feedback')).toContainText('Choose Percent or Flat.');
+    expect(await commits.textContent()).toBe('no commits');
+    await chooseKind(page, 2, 'Flat');
+    await fillCell(page, 2, 'rate', '0');
+    await expect(demo.getByTestId('pending-drafts-guidance')).toBeVisible();
+    expect(await commits.textContent()).toBe('no commits');
+
+    // Enter on the selected draft row confirms via the shared edit session.
+    await page.keyboard.press('Enter');
+    await expect(count).toHaveText('3 real rows');
+    await expect(rows).toContainText('r3:Employer Tax:Flat:0');
+    await expect(commits).toContainText('create:r3:Employer Tax');
+    await expect(demo.getByTestId('pending-drafts-feedback')).toHaveCount(0);
+    await expect(demo.getByTestId('pending-drafts-history')).toHaveText('1');
+    // Focus lands on the returned REAL row key: Enter opens its name editor.
+    await page.keyboard.press('Enter');
+    const reopened = await editorField(page);
+    await expect(reopened).toHaveValue('Employer Tax');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('[data-glide-overlay-layer] textarea')).toHaveCount(0);
+
+    // One undo removes the created row.
+    await demo.getByTestId('pending-drafts-undo').click();
+    await expect(count).toHaveText('2 real rows');
+    await expect(rows).not.toContainText('Employer Tax');
+    await expect(demo.getByTestId('pending-drafts-history')).toHaveText('0');
+
+    // Discard via × never writes; Escape after closing the editor also discards.
+    await demo.getByTestId('pending-drafts-add').click();
+    const second = await editorField(page);
+    await second.fill('Discard Me');
+    await page.keyboard.press('Enter');
+    await clickAction(page, 2, 'discard');
+    await expect(demo.getByTestId('pending-drafts-feedback')).toHaveCount(0);
+    await expect(count).toHaveText('2 real rows');
+
+    await demo.getByTestId('pending-drafts-add').click();
+    const third = await editorField(page);
+    await third.fill('Escape Me');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('[data-glide-overlay-layer] textarea')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(demo.getByTestId('pending-drafts-feedback')).toHaveCount(0);
+    await expect(count).toHaveText('2 real rows');
+    await expect(rows).not.toContainText('Escape Me');
+  });
+
+  test('multiple drafts summarize repeated warnings, insert after a chosen key, and commit in place', async ({ page }) => {
+    const demo = await openCard(page);
+    const rows = demo.getByTestId('pending-drafts-rows');
+    const count = demo.getByTestId('pending-drafts-count');
+    const feedback = demo.getByTestId('pending-drafts-feedback');
+
+    await demo.getByTestId('pending-drafts-add').click();
+    const first = await editorField(page);
+    await first.fill('First');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('[data-glide-overlay-layer] textarea')).toHaveCount(0);
+    await demo.getByTestId('pending-drafts-add').click();
+    const second = await editorField(page);
+    await second.fill('Second');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('[data-glide-overlay-layer] textarea')).toHaveCount(0);
+
+    await expect(demo.getByTestId('pending-drafts-open')).toHaveText('2 drafts');
+    await expect(feedback).toContainText('+');
+    await feedback.getByTestId('pending-drafts-details').locator('summary').click();
+    await expect(feedback.getByTestId('pending-drafts-details')).toContainText('2× Choose Percent or Flat.');
+    await expect(feedback.getByTestId('pending-drafts-details')).toContainText('First, Second');
+
+    // Insert below Pension → Third sits at row 1 before Insurance (row 2).
+    await demo.getByTestId('pending-drafts-insert-after').click();
+    const third = await editorField(page);
+    await third.fill('Third');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('[data-glide-overlay-layer] textarea')).toHaveCount(0);
+    await chooseKind(page, 1, 'Flat');
+    await fillCell(page, 1, 'rate', '0');
+    await expect(demo.getByTestId('pending-drafts-count')).toHaveText('2 real rows');
+    await clickAction(page, 1, 'confirm');
+    await expect(count).toHaveText('3 real rows');
+    await expect(rows).toContainText('r1:Pension:Percent:5 | r3:Third:Flat:0 | r2:Insurance:Flat:120');
+    await expect(rows).not.toContainText('First');
+    await expect(rows).not.toContainText('Second');
+    await expect(demo.getByTestId('pending-drafts-open')).toHaveText('2 drafts');
+
+    await demo.getByTestId('pending-drafts-discard-all').click();
+    await expect(feedback).toHaveCount(0);
+    await expect(count).toHaveText('3 real rows');
+    await demo.getByTestId('pending-drafts-undo').click();
+    await expect(rows).toContainText('r1:Pension:Percent:5 | r2:Insurance:Flat:120');
+  });
+
+  test('peer-change conflict refreshes/revalidates; lock blocks and recovers after unlock', async ({ page }) => {
+    const demo = await openCard(page);
+    const rows = demo.getByTestId('pending-drafts-rows');
+    const count = demo.getByTestId('pending-drafts-count');
+    const feedback = demo.getByTestId('pending-drafts-feedback');
+
+    await demo.getByTestId('pending-drafts-add').click();
+    const editor = await editorField(page);
+    await editor.fill('Conflict Row');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('[data-glide-overlay-layer] textarea')).toHaveCount(0);
+    await chooseKind(page, 2, 'Percent');
+    await fillCell(page, 2, 'rate', '5');
+    await expect(demo.getByTestId('pending-drafts-guidance')).toBeVisible();
+
+    // A host row change while drafting invalidates the session snapshot.
+    await demo.getByTestId('pending-drafts-peer').click();
+    await expect(count).toHaveText('3 real rows');
+    await clickAction(page, 3, 'confirm');
+    await expect(demo.getByTestId('pending-drafts-conflict')).toContainText('The grid changed since this edit began.');
+    await expect(demo.getByTestId('pending-drafts-refresh')).toBeVisible();
+    await expect(rows).not.toContainText('Conflict Row');
+    await demo.getByTestId('pending-drafts-refresh').click();
+    await expect(demo.getByTestId('pending-drafts-conflict')).toHaveCount(0);
+    await expect(demo.getByTestId('pending-drafts-guidance')).toBeVisible();
+
+    await demo.getByTestId('pending-drafts-lock').click();
+    await expect(demo.getByTestId('pending-drafts-locked')).toBeVisible();
+    await clickAction(page, 3, 'confirm');
+    await expect(demo.getByTestId('pending-drafts-conflict')).toContainText('This version is locked.');
+    await expect(rows).not.toContainText('Conflict Row');
+    await demo.getByTestId('pending-drafts-lock').click();
+    await expect(demo.getByTestId('pending-drafts-locked')).toHaveCount(0);
+    await demo.getByTestId('pending-drafts-refresh').click();
+    await clickAction(page, 3, 'confirm');
+    await expect(count).toHaveText('4 real rows');
+    await expect(rows).toContainText('r4:Conflict Row:Percent:5');
+    await expect(feedback).toHaveCount(0);
+  });
+});

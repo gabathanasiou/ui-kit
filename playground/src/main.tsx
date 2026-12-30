@@ -113,7 +113,7 @@ const SECTIONS: SectionDef[] = [
   },
   {
     id: 'glide-editing', group: 'Data grid', title: 'Glide editing & data APIs',
-    blurb: 'Roadmap 466/468/469/471/477: formula entry with suggestions/decorations/browser, ghost values, headless selection statistics and date/time typed math.',
+    blurb: 'Roadmap 466/467/468/469/471/477: edit sessions and pending draft rows, formula entry with suggestions/decorations/browser, ghost values, headless selection statistics and date/time typed math.',
     render: () => <GlideEditingSection />,
   },
 ];

@@ -14,6 +14,7 @@ Companion pages: behavior/grid plumbing in [`GLIDE.md`](GLIDE.md), field-level
 | Item | Module(s) | Playground |
 | --- | --- | --- |
 | 466 Edit transactions & validation lifecycle | `src/glide/editTransactions.ts` | pure (vitest) |
+| 467 Pending draft rows (opt-in) | `src/glide/pendingDraftRows.ts`, `pendingDraftRowModel.ts`, `pendingDraftCells.tsx` | `pending-drafts-card` |
 | 468 Headless selection statistics + optional bar | `src/glide/selectionStats.ts`, `src/glide/SelectionStatsBar.tsx` | `selection-stats-demo` |
 | 469 Formula editing, references & browser | `src/formulaEditing.ts`, `src/FormulaInput.tsx`, `src/FormulaBrowser.tsx` | `formula-input-demo` |
 | 471 Ghost values | `src/glide/ghostValues.ts`, `src/glide/GhostValueText.tsx` | `ghost-value-demo` |
@@ -386,3 +387,53 @@ cell options (`textCell({ selectable })`, `kitActionFieldCell`,
   still hands focus out. Highlight regions gained optional `offsetX`/`offsetY`
   (applied after `hugRectToTarget`). Markers and hashes are recorded as fork
   patch 14 in `vendor/glide-data-grid/FORK-MANIFEST.json`.
+
+## 467 — Pending draft rows (opt-in, generic)
+
+`createPendingDraftRows<TValue>(options)` is a reusable headless controller over
+`createEditSession` (RM-466) — no app/domain imports and no automatic behavior
+for existing grids. Hosts keep entities, validation, persistence, exports and
+undo; the controller owns temporary `draft:row:<n>` keys (never real ids),
+insert-after placement, dirty tracking, discard, conflict/lock rechecks and
+created-key mapping.
+
+- Options: `columns` (`{ key, editable?, placeholder? }`), `getRows()`,
+  `getRowKey?`, `isLocked? -> boolean`, `createValues?`, `cellAccess?` (dependent
+  fields / permission loss), `validate(values, context)` (`{ ok:true, value }` or
+  `{ ok:false, errors?, messages?, message? }`), `commit(input) -> realRowKey`
+  (called once on a fresh confirm; may throw to keep the draft retryable),
+  `allowMultiple?` (default false), `createDraftKey?`, `getRevision?`,
+  `draftLabel?`, `onDirtyChange?`, `onChange?`.
+- Controller: `createDraft({ insertAfterKey? })`, `stageEdit`, `stageEdits`
+  (paste/fill/relative batches), `removeEdit`, `confirm(draftKey)`
+  (`{ ok:true, draftKey, rowKey, value, values, batch, plan }` or
+  `{ ok:false, reason, conflict?, error?, plan }`), `refresh`, `discard`,
+  `discardAll`, `getDrafts()`/`getDraft(key)` (values, baseline, touched,
+  attempted, validation, `visibleErrors`, conflict/error/status, dirty, label,
+  `editableColKeys`, `firstEditableColKey`), `getDisplayRows(rows?)`
+  (`composePendingDraftRows`: inserts `__pendingDraft`-marked rows after anchors
+  without mutating real rows, returns `isDraftRow`/`draftKeyAt`/index map),
+  `getCreatedKey(draftKey)`, `getDirtyKeys`, `hasDirtyDrafts`, `subscribe`,
+  `dispose`.
+- Validation runs against baseline + staged valid targets before commit; a
+  stale host row change conflicts (`revision`, keep draft), refresh
+  re-baselines and re-validates (duplicate/domain errors), lock/permission
+  conflict keeps the draft; discard cancels the edit session only.
+- Presentation helpers: `pendingDraftRowPalette(mode)` /
+  `pendingDraftRowTheme(mode)`; `pendingDraftTextCell` (placeholder keeps
+  editable `data:''`, disabled shows inert `—`, error paints inline text,
+  zero stays a value); `pendingDraftActionCell` (✓ / × `kitGlyphGroupCell`
+  with named confirm/discard labels; adds the `x` glyph to `KIT_GLYPH_ICONS`).
+  `GlideSheet` opt-ins: `pendingDraftRow?(row, rowIndex)` paints the shared
+  tinted band (unless a host `getRowThemeOverride` wins) + inset dashed
+  perimeter across the row; `onCellKeyDown?(cell, key, event)` lets hosts map
+  Enter/Escape for selected draft rows after overlay editors/pickers consume
+  their own keys. Existing consumers passing neither prop are unchanged.
+- Host responsibilities: keep drafts out of persistence/presence/exports/stat
+  copy, prompt before abandoning dirty work (`hasDirtyDrafts`/`getDirtyKeys`),
+  and map one undo to the single `commit` call. `summarizePendingDraftIssues`
+  groups repeated warnings with counts + draft labels for accessible details.
+- Playground: `#glide-editing` → `pending-drafts-card` (light/dark theme lab);
+  pure coverage `src/__tests__/pendingDraftRows.test.ts` +
+  `pendingDraftCells.test.ts`; browser wiring in
+  `playground/specs/glide-editing.spec.ts` (desktop + iPad).

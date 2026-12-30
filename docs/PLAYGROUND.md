@@ -158,7 +158,8 @@ Consequences (learned the hard way):
   (`glide-buttons-status`; the Search and Add columns are in-cell morph
   fields), `glide-notes`. The canvas is not queryable — specs drive the DOM
   cells only; painting is a manual check.
-- Glide editing & data APIs (`#glide-editing`, roadmap 463/466/468/469/471/477):
+- Glide editing & data APIs (`#glide-editing`, roadmap 463/466/467/468/469/471/477):
+  - `pending-drafts-card` → `pending-drafts-demo`: `pending-drafts-grid` / `[data-pending-drafts-sheet]` plain rate-table `GlideSheet` (`window.__glidePendingDraftsDemo` exposes `cellBounds`/`openEditor`), `pending-drafts-add`, `pending-drafts-insert-after`, `pending-drafts-discard-all`, `pending-drafts-undo`, `pending-drafts-peer`, `pending-drafts-lock`, feedback `pending-drafts-feedback` (`pending-drafts-guidance` / `-error` / `-conflict` / `-locked` / `-details` / `-refresh`), status `pending-drafts-count` / `-open` / `-history` / `-commits` / `-rows`. Spec `glide-editing.spec.ts` (draft workflow, multi/insert, conflict/lock).
   - `glide-inert-card` → `inert-demo-inner`: `inert-grid` (merged Producers /
     Below span headings, entirely inert row, inert cell D, disabled inert
     action, GEORGE/Qty cells), `inert-commits`, `inert-action-clicks`,

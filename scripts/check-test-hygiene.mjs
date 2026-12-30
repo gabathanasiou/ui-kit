@@ -142,7 +142,9 @@ const SPEC_CAP = 23;
 //       neutral row-marker gutter pixels, medium hover wash, light + dark).
 // 220 = 214 + six RM-465 detail-panel wiring cases (geometry, wrap, keyboard, anchor).
 // 222 = 220 + two RM-465 detail follow-ups (wheel pass-through, keyed focus on reorder).
-const TEST_CAP = 222;
+// 225 = 222 + three RM-467 pending draft row wiring cases (draft workflow, multi/insert,
+//       conflict/lock over the kit edit sessions).
+const TEST_CAP = 225;
 
 const specFiles = readdirSync(SPECS_DIR).filter(f => f.endsWith('.spec.ts')).sort();
 

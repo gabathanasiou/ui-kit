@@ -394,3 +394,46 @@ export type {
 } from '../FormulaInput';
 export { FormulaBrowserDialog } from '../FormulaBrowser';
 export type { FormulaBrowserDialogProps } from '../FormulaBrowser';
+
+
+/* Pending draft rows (roadmap 467): opt-in headless controller + cell helpers. */
+export {
+  PENDING_DRAFT_ROW_FLAG,
+  PENDING_DRAFT_ROW_KEY,
+  pendingDraftRowPalette,
+  normalizePendingDraftValidation,
+  summarizePendingDraftIssues,
+  composePendingDraftRows,
+  isPendingDraftRow,
+  pendingDraftKeyOf,
+  createPendingDraftRows,
+} from './pendingDraftRows';
+export type {
+  PendingDraftRowValues,
+  PendingDraftMode,
+  PendingDraftRowColumn,
+  PendingDraftRowPalette,
+  PendingDraftRowContext,
+  PendingDraftRowValidationOk,
+  PendingDraftRowValidationError,
+  PendingDraftRowValidation,
+  PendingDraftRowValidationResult,
+  PendingDraftRowCommit,
+  PendingDraftRowsOptions,
+  PendingDraftRowState,
+  PendingDraftConfirmed,
+  PendingDraftFailed,
+  PendingDraftConfirmResult,
+  PendingDraftDisplayRows,
+  PendingDraftIssueSummary,
+  PendingDraftRowsController,
+} from './pendingDraftRows';
+export {
+  pendingDraftTextCell,
+  pendingDraftActionCell,
+  pendingDraftRowTheme,
+} from './pendingDraftCells';
+export type {
+  PendingDraftTextCellOptions,
+  PendingDraftActionCellOptions,
+} from './pendingDraftCells';

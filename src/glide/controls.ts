@@ -81,3 +81,17 @@ export {
 } from './cellTint';
 export type { GlideCellTint, GlideCellTintOptions } from './cellTint';
 export { remapGlideSelectionAfterRows } from './gridModel';
+
+/* Pending draft row cells + palette (roadmap 467) — opt-in; no existing
+   consumer changes. */
+export {
+  pendingDraftTextCell,
+  pendingDraftActionCell,
+  pendingDraftRowTheme,
+} from './pendingDraftCells';
+export type {
+  PendingDraftTextCellOptions,
+  PendingDraftActionCellOptions,
+} from './pendingDraftCells';
+export { pendingDraftRowPalette } from './pendingDraftRows';
+export type { PendingDraftMode, PendingDraftRowPalette } from './pendingDraftRows';
