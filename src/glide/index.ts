@@ -142,6 +142,45 @@ export type {
   GlideCellRoleContext,
 } from './roles';
 export {
+  normalizeNumericExpression,
+  formatNumericOperator,
+  hasNumericSnapshotToken,
+  substituteNumericSnapshotTokens,
+  classifyNumericDraft,
+  planNumericEntry,
+  planNumericPaste,
+  createNumericAdapter,
+} from './numericEntry';
+export type {
+  NumericDraftKind,
+  NumericOperator,
+  NumericErrorCode,
+  NumericError,
+  NumericClassifyOptions,
+  NumericDraft,
+  NumericEvaluationOk,
+  NumericEvaluationFailure,
+  NumericEvaluation,
+  NumericConstrainContext,
+  NumericAdapter,
+  NumericAdapterOptions,
+  NumericEquation,
+  NumericTarget,
+  NumericTargetStatus,
+  NumericTargetPlan,
+  NumericPlan,
+  NumericPasteCell,
+  NumericPasteCellPlan,
+  NumericPastePlan,
+  NumericPasteOptions,
+} from './numericEntry';
+export { NumericEntryField } from './NumericEntryField';
+export type {
+  NumericEntryMovement,
+  NumericEntryCommit,
+  NumericEntryFieldProps,
+} from './NumericEntryField';
+export {
   editCellKey,
   normalizeEditOperation,
   planEditOperation,

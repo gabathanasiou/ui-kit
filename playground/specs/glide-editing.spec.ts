@@ -1,9 +1,184 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 
 /* Roadmap 466/468/469/471/477 — kit editing & data APIs:
    FormulaInput + FormulaBrowser, GhostValueText, SelectionStatsBar with the
    headless hook, and the date/time typed-math adapter interaction. Pure logic
    is covered by vitest; these prove the browser wiring only. */
+
+async function runNumericDemos(page: Page) {
+  {
+const card = page.getByTestId('numeric-entry-card');
+await card.scrollIntoViewIfNeeded();
+const demo = page.getByTestId('numeric-entry-demo');
+const input = demo.getByTestId('numeric-entry-input');
+await expect(input).toHaveValue('500/2+500');
+await expect(input).toHaveAttribute('data-numeric-status', 'valid');
+await expect(demo.locator('[data-formula-preview]')).toContainText('500/2+500 → 750');
+await input.press('Enter');
+await expect(demo.getByTestId('numeric-entry-commits')).toHaveText('committed 500/2+500');
+await expect(demo.getByTestId('numeric-entry-saved')).toHaveText('base: 750');
+await expect(input).toHaveValue('750');
+
+// Division by zero blocks Enter with an accessible error and no commit.
+await input.fill('1/0');
+await expect(input).toHaveAttribute('data-numeric-status', 'invalid');
+await expect(input).toHaveAttribute('aria-invalid', 'true');
+await expect(demo.getByRole('alert')).toContainText('Cannot divide by zero.');
+await input.press('Enter');
+await expect(input).toHaveValue('1/0');
+await expect(demo.getByTestId('numeric-entry-commits')).toHaveText('committed 500/2+500');
+
+// Escape cancels the draft and restores the saved value.
+await input.press('Escape');
+await expect(input).toHaveValue('750');
+
+// Explicit adjustment previews the baseline equation and commits once.
+await input.fill('*2');
+await expect(demo.locator('[data-formula-preview]')).toContainText('750 × 2 → 1500');
+await input.press('Enter');
+await expect(demo.getByTestId('numeric-entry-saved')).toHaveText('base: 1500');
+await expect(input).toHaveValue('1500');
+
+// Disabled is visibly distinct from a valid zero value.
+const disabled = demo.getByTestId('numeric-entry-disabled');
+await expect(disabled).toHaveValue('0');
+await expect(disabled).toBeDisabled();
+
+  }
+  {
+await page.getByTestId('numeric-grid-card').scrollIntoViewIfNeeded();
+const cell = (id: string) => page.getByTestId(`numeric-cell-${id}`);
+const selection = page.getByTestId('numeric-grid-selection');
+const undo = page.getByTestId('numeric-grid-undo');
+const editor = page.getByTestId('numeric-grid-editor');
+const popover = page.locator('[data-formula-popover]');
+await expect(undo).toBeDisabled();
+await expect(cell('r2-c')).toHaveText('0');
+
+// Direct arithmetic without = previews and stores one value, staying put.
+await cell('r1-a').click();
+await expect(selection).toHaveText('1 cell selected');
+await page.keyboard.press('5');
+await expect(editor).toBeFocused();
+await editor.pressSequentially('00/2+500');
+await expect(editor).toHaveValue('500/2+500');
+await expect(editor).not.toHaveAttribute('aria-invalid', 'true');
+await expect(popover).toContainText('500/2+500 → 750');
+await editor.press('Enter');
+await expect(cell('r1-a')).toHaveAttribute('data-value', '750');
+await expect(cell('r1-a')).toHaveAttribute('aria-selected', 'true');
+await expect(undo).toBeEnabled();
+await undo.click();
+await expect(cell('r1-a')).toHaveAttribute('data-value', '10');
+await expect(undo).toBeDisabled();
+
+// Range adjustment seeds every selected cell from its own snapshot; one undo.
+await cell('r1-a').click();
+await cell('r2-a').click({ modifiers: ['Shift'] });
+await expect(selection).toHaveText('2 cells selected');
+await page.keyboard.press('*');
+await expect(editor).toBeFocused();
+await editor.pressSequentially('2');
+await expect(popover).toContainText('15 × 2 → 30');
+await editor.press('Enter');
+await expect(cell('r1-a')).toHaveAttribute('data-value', '20');
+await expect(cell('r2-a')).toHaveAttribute('data-value', '30');
+await expect(selection).toHaveText('2 cells selected');
+await undo.click();
+await expect(cell('r1-a')).toHaveAttribute('data-value', '10');
+await expect(cell('r2-a')).toHaveAttribute('data-value', '15');
+
+// CELL/ME snapshot resolves per target and never stores the token.
+await cell('r1-a').click();
+await cell('r2-a').click({ modifiers: ['Shift'] });
+await page.keyboard.press('C');
+await expect(editor).toBeFocused();
+await editor.pressSequentially('ELL/2+5');
+await expect(editor).toHaveValue('CELL/2+5');
+await expect(popover).toContainText('CELL/2+5 → 12.5');
+await editor.press('Enter');
+await expect(cell('r1-a')).toHaveAttribute('data-value', '10');
+await expect(cell('r2-a')).toHaveAttribute('data-value', '12.5');
+await expect(cell('r2-a')).not.toContainText('CELL');
+await undo.click();
+await expect(cell('r2-a')).toHaveAttribute('data-value', '15');
+
+// Plain literal Enter moves down; Tab moves right; Escape cancels.
+await cell('r1-a').click();
+await page.keyboard.press('7');
+await expect(editor).toHaveValue('7');
+await editor.press('Enter');
+await expect(cell('r1-a')).toHaveAttribute('data-value', '7');
+await expect(cell('r2-a')).toHaveAttribute('aria-selected', 'true');
+await page.keyboard.press('8');
+await expect(editor).toHaveValue('8');
+await editor.press('Tab');
+await expect(cell('r2-a')).toHaveAttribute('data-value', '8');
+await expect(cell('r2-b')).toHaveAttribute('aria-selected', 'true');
+await cell('r1-b').click();
+await page.keyboard.press('Enter');
+await expect(editor).toHaveValue('100');
+await editor.fill('999');
+await editor.press('Escape');
+await expect(cell('r1-b')).toHaveAttribute('data-value', '100');
+await expect(page.getByTestId('numeric-grid-status')).toHaveText('Edit cancelled');
+
+  }
+  {
+await page.goto('/');
+await page.getByTestId('numeric-grid-card').scrollIntoViewIfNeeded();
+const cell = (id: string) => page.getByTestId(`numeric-cell-${id}`);
+const status = page.getByTestId('numeric-grid-status');
+const pasteText = async (text: string) => {
+  await page.evaluate((value) => {
+    const grid = document.querySelector('[data-testid="numeric-grid"]');
+    if (!grid) throw new Error('numeric grid missing');
+    const data = new DataTransfer();
+    data.setData('text/plain', value);
+    grid.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+  }, text);
+};
+
+await cell('r1-a').click();
+await pasteText('10+5\t1/0');
+// All-or-nothing: the valid cell is not written either.
+await expect(cell('r1-a')).toHaveAttribute('data-value', '10');
+await expect(cell('r1-b')).toHaveAttribute('data-value', '100');
+await expect(status).toHaveText('1 cell not changed — nothing was written');
+const errors = page.getByTestId('numeric-grid-errors');
+await expect(errors).toBeVisible();
+await errors.locator('summary').click();
+await expect(errors).toContainText('Rate row 1: Cannot divide by zero.');
+await expect(page.getByTestId('numeric-grid-undo')).toBeDisabled();
+
+// A valid paste writes both cells in one undo entry.
+await cell('r1-a').click();
+await pasteText('(2+3)*4\t100/2+100');
+await expect(cell('r1-a')).toHaveAttribute('data-value', '20');
+await expect(cell('r1-b')).toHaveAttribute('data-value', '150');
+await expect(errors).toHaveCount(0);
+await expect(status).toHaveText('Pasted 2 cells');
+await page.getByTestId('numeric-grid-undo').click();
+await expect(cell('r1-a')).toHaveAttribute('data-value', '10');
+await expect(cell('r1-b')).toHaveAttribute('data-value', '100');
+
+// Division by zero blocks Enter in the editor; Escape cancels cleanly.
+await cell('r1-c').click();
+await page.keyboard.press('1');
+const editor = page.getByTestId('numeric-grid-editor');
+await expect(editor).toBeFocused();
+await editor.pressSequentially('/0');
+await expect(editor).toHaveAttribute('data-numeric-status', 'invalid');
+await expect(page.locator('[data-formula-popover]')).toContainText('Cannot divide by zero.');
+await editor.press('Enter');
+await expect(editor).toBeVisible();
+await expect(cell('r1-c')).toHaveAttribute('data-value', '2');
+await editor.press('Escape');
+await expect(page.getByTestId('numeric-grid-editor')).toHaveCount(0);
+await expect(cell('r1-c')).toHaveAttribute('data-value', '2');
+await expect(cell('r2-c')).toHaveText('0');
+  }
+}
 
 test('formula input: suggestions insert at the caret, Escape reverts, error blocks commit, references decorate (RM-469)', async ({ page }) => {
   await page.goto('/');
@@ -392,7 +567,7 @@ test('selection stats: money/minutes consumers, mixed units, zero vs empty, copy
   await expect(bar.locator('[data-stat-id="sum"]')).toHaveCount(0);
 });
 
-test('date/time typed math previews 08:00 + 2h 5m → 10:05, applies once with Enter and cancels with Escape (RM-477)', async ({ page }) => {
+test('date/time typed math (RM-477) and inline numeric calculator/plain numeric grid (RM-476)', async ({ page }) => {
   await page.goto('/');
   const demo = page.getByTestId('datetime-entry-demo');
   await demo.scrollIntoViewIfNeeded();
@@ -416,6 +591,9 @@ test('date/time typed math previews 08:00 + 2h 5m → 10:05, applies once with E
   await expect(demo.getByTestId('datetime-value')).toHaveText('10:05');
   await expect(demo.getByTestId('datetime-commits')).toHaveText('1');
   await expect(demo.getByTestId('datetime-preview')).toHaveText('—');
+
+  // RM-476 inline numeric calculator + plain numeric grid (folded in to keep the spec cap).
+  await runNumericDemos(page);
 });
 
 test('inert cells and merged spans: Right/Left exit spans, vertical skips inert, Tab skips inert, entering from below anchors then restores the intended column (RM-463)', async ({ page }) => {

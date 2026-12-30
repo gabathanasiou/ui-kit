@@ -15,6 +15,7 @@ import {
   type SelectionStatResult, type SelectionStatView,
 } from '../../../src/index';
 import { InertNavigationDemo, StickyRowsDemo } from '../glideInertDemo';
+import { NumericEntryDemo, NumericGridDemo } from '../glideNumericDemo';
 
 // ---------------------------------------------------------------------------
 // GhostValueText fixture (RM-471)
@@ -335,6 +336,24 @@ export const GlideEditingSection: React.FC = () => (
       testId="datetime-entry-card"
     >
       <DateTimeEntryDemo />
+    </DemoCard>
+
+    <DemoCard
+      wide
+      label="Inline numeric calculator (no formula book)"
+      hint="RM-476: a small optional numeric editor. Type 500/2+500 for direct arithmetic, *2 for an explicit adjustment, or CELL/2+5 to snapshot the current value. Invalid computed drafts block Enter with an accessible error; Escape cancels. Zero stays a real value; disabled stays visibly non-editable."
+      testId="numeric-entry-card"
+    >
+      <NumericEntryDemo />
+    </DemoCard>
+
+    <DemoCard
+      wide
+      label="Plain numeric grid — arithmetic, snapshots, paste & one-undo ranges"
+      hint="RM-476: a plain numeric grid built only from the kit capability (host supplies evaluation/storage). Type 500/2+500 in a cell, select a range and type *2 (each cell starts from its own snapshot), paste TSV arithmetic, or try 1/0 to see blocked/error/recovery states. All-or-nothing paste errors summarize with counts and expandable details; one undo restores a whole range edit."
+      testId="numeric-grid-card"
+    >
+      <NumericGridDemo />
     </DemoCard>
   </>
 );
