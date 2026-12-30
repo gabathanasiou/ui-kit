@@ -39,7 +39,7 @@ const COL_OVERSCAN = 2;
 const WINDOW_SLACK = 1;
 
 export const DataEditorWithDomCells = React.forwardRef(function DataEditorWithDomCells(props, ref) {
-    const { getDomCell, getDomHeaderCell, onVisibleRegionChanged, onCellActivated, domCellClassName, gridSelection, freezeColumns = 0, domCellBottomInset = 0, renderRowDetail, onRowDetailHeights, detailLayoutRevision, ...rest } = props;
+    const { getDomCell, getDomHeaderCell, onVisibleRegionChanged, onCellActivated, domCellClassName, gridSelection, freezeColumns = 0, domCellBottomInset = 0, renderRowDetail, getRowDetailKey, onRowDetailHeights, detailLayoutRevision, ...rest } = props;
     const focusedCell = gridSelection?.current?.cell;
     const columns = props.columns;
     const columnCount = columns != null ? columns.length : 0;
@@ -63,6 +63,8 @@ export const DataEditorWithDomCells = React.forwardRef(function DataEditorWithDo
        below each expanded row, measured with ResizeObserver and anchored. */
     const getRowDetailHeightRef = React.useRef(props.getRowDetailHeight);
     getRowDetailHeightRef.current = props.getRowDetailHeight;
+    const getRowDetailKeyRef = React.useRef(getRowDetailKey);
+    getRowDetailKeyRef.current = getRowDetailKey;
     const onRowDetailHeightsRef = React.useRef(onRowDetailHeights);
     onRowDetailHeightsRef.current = onRowDetailHeights;
     const detailBandRef = React.useRef(null);
@@ -467,6 +469,113 @@ export const DataEditorWithDomCells = React.forwardRef(function DataEditorWithDo
         };
     }, [applyScroll, measure]);
 
+    /* fork: expanding row details (RM-465) — scroll pass-through. The detail
+       band is a sibling of the grid's own scroll element, so wheel/touch
+       gestures over real detail content would never reach the scroller. Forward
+       them unless a nested scroll region inside the detail consumes the delta. */
+    React.useEffect(() => {
+        const band = detailBandRef.current;
+        if (band == null)
+            return undefined;
+        const nestedScroller = target => {
+            let node = target instanceof Element ? target : null;
+            while (node != null && node !== band) {
+                const style = window.getComputedStyle(node);
+                const yScroll = /(auto|scroll)/.test(style.overflowY) && node.scrollHeight > node.clientHeight + 1;
+                const xScroll = /(auto|scroll)/.test(style.overflowX) && node.scrollWidth > node.clientWidth + 1;
+                if (yScroll || xScroll)
+                    return { node, yScroll, xScroll };
+                node = node.parentElement;
+            }
+            return null;
+        };
+        const canNestedScroll = (info, dx, dy) => {
+            if (info == null)
+                return false;
+            const { node, yScroll, xScroll } = info;
+            if (dy !== 0 && yScroll) {
+                const atTop = node.scrollTop <= 0 && dy < 0;
+                const atBottom = node.scrollTop + node.clientHeight >= node.scrollHeight - 1 && dy > 0;
+                if (!atTop && !atBottom)
+                    return true;
+            }
+            if (dx !== 0 && xScroll) {
+                const atLeft = node.scrollLeft <= 0 && dx < 0;
+                const atRight = node.scrollLeft + node.clientWidth >= node.scrollWidth - 1 && dx > 0;
+                if (!atLeft && !atRight)
+                    return true;
+            }
+            return false;
+        };
+        const onWheel = e => {
+            if (e.ctrlKey)
+                return;
+            const scroller = scrollerRef.current;
+            if (scroller == null)
+                return;
+            const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? scroller.clientHeight : 1;
+            const dx = e.deltaX * unit;
+            const dy = e.deltaY * unit;
+            if (dx === 0 && dy === 0)
+                return;
+            if (canNestedScroll(nestedScroller(e.target), dx, dy))
+                return;
+            e.preventDefault();
+            scroller.scrollTop += dy;
+            scroller.scrollLeft += dx;
+        };
+        let touch = null;
+        const onTouchStart = e => {
+            if (e.touches.length !== 1) {
+                touch = null;
+                return;
+            }
+            const info = nestedScroller(e.target);
+            if (info != null && (info.yScroll || info.xScroll)) {
+                touch = { nested: info };
+                return;
+            }
+            const scroller = scrollerRef.current;
+            if (scroller == null)
+                return;
+            const t = e.touches[0];
+            touch = { nested: null, x: t.clientX, y: t.clientY, top: scroller.scrollTop, left: scroller.scrollLeft, active: false };
+        };
+        const onTouchMove = e => {
+            if (touch == null || touch.nested != null)
+                return;
+            if (e.touches.length !== 1)
+                return;
+            const t = e.touches[0];
+            const dy = touch.y - t.clientY;
+            const dx = touch.x - t.clientX;
+            if (!touch.active && Math.abs(dy) < 4 && Math.abs(dx) < 4)
+                return;
+            const scroller = scrollerRef.current;
+            if (scroller == null)
+                return;
+            touch.active = true;
+            e.preventDefault();
+            scroller.scrollTop = touch.top + dy;
+            scroller.scrollLeft = touch.left + dx;
+        };
+        const onTouchEnd = () => {
+            touch = null;
+        };
+        band.addEventListener("wheel", onWheel, { passive: false });
+        band.addEventListener("touchstart", onTouchStart, { passive: true });
+        band.addEventListener("touchmove", onTouchMove, { passive: false });
+        band.addEventListener("touchend", onTouchEnd);
+        band.addEventListener("touchcancel", onTouchEnd);
+        return () => {
+            band.removeEventListener("wheel", onWheel);
+            band.removeEventListener("touchstart", onTouchStart);
+            band.removeEventListener("touchmove", onTouchMove);
+            band.removeEventListener("touchend", onTouchEnd);
+            band.removeEventListener("touchcancel", onTouchEnd);
+        };
+    }, []);
+
     // Enter (or Space) on a selected cell activates its DOM content when the
     // cell holds exactly ONE control — the keyboard way to "press the button".
     const handleActivated = React.useCallback((cell, event) => {
@@ -625,7 +734,7 @@ export const DataEditorWithDomCells = React.forwardRef(function DataEditorWithDo
             detailBoxes.push(React.createElement(
                 "div",
                 {
-                    key: "d:" + box.row,
+                    key: "d:" + (getRowDetailKeyRef.current?.(box.row) ?? String(box.row)),
                     "data-glide-row-detail": String(box.row),
                     style: {
                         position: "absolute",
@@ -634,6 +743,7 @@ export const DataEditorWithDomCells = React.forwardRef(function DataEditorWithDo
                         width: "100%",
                         boxSizing: "border-box",
                         pointerEvents: "auto",
+                        touchAction: "none",
                     },
                 },
                 React.createElement(

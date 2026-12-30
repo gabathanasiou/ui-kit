@@ -406,12 +406,20 @@ Vendored edits are part of our code review. Do not add `.map` files.
    paint, `scrolling-data-grid.js` visible range + content height,
    `data-editor.js` totals + sticky band, `data-grid-dnd.js` forwarding)
    advances by body + detail while cell bodies, selection, hit tests and bounds
-   use the body height only; detail space hits nothing. `data-grid-render.blit.js`
-   compares the callback so settled heights repaint. `DataEditorWithDomCells`
-   (`dom-cells/index.js`) renders `renderRowDetail(row)` for visible rows +
-   overscan in a full-width React detail band below the body mover (vertical
-   scroll only, clipped below headers + pinned sticky band), measures content
-   with ResizeObserver in one batched callback, and preserves the top visible
-   row's content offset when heights change. Markers: `/* fork: expanding row
-   details (RM-465)`, `getRowDetailHeight`, `/* fork: expanding row details
-   end (RM-465) */`. Files and exact markers: `FORK-MANIFEST.json` patch 16.
+   use the body height only; detail space hits nothing. `scrolling-data-grid.js`
+   caches prefix row offsets per geometry so scroll events binary-search and
+   scan only the visible band. `data-grid-render.blit.js` compares the callback
+   so settled heights repaint. `DataEditorWithDomCells` (`dom-cells/index.js`)
+   renders `renderRowDetail(row)` for visible rows + overscan in a full-width
+   React detail band below the body mover (vertical scroll only, clipped below
+   headers + pinned sticky band), keyed by `getRowDetailKey(row)` when supplied
+   so focused detail nodes follow reorder; wheel/touch gestures over the band
+   forward to the scroller (nested scroll regions keep their own), measures
+   content with ResizeObserver in one batched callback, and preserves the top
+   visible row's content offset when heights change. `data-grid.js` keeps
+   debounced accessibility-cell refs and imperative `focus()` on the canvas
+   unless focus is already inside the accessibility subtree, so WebKit/iPad
+   keyboard activation never drops focus onto a fallback `<td>`. Markers: `/* fork:
+   expanding row details (RM-465)`, `getRowDetailHeight`, `getRowDetailKey`,
+   `scroll pass-through`, `/* fork: expanding row details end (RM-465) */`.
+   Files and exact markers: `FORK-MANIFEST.json` patch 16.

@@ -141,7 +141,8 @@ const SPEC_CAP = 23;
 // 214 = 213 + roadmap 328 Breakdown Scene colours toggle (row-theme paint,
 //       neutral row-marker gutter pixels, medium hover wash, light + dark).
 // 220 = 214 + six RM-465 detail-panel wiring cases (geometry, wrap, keyboard, anchor).
-const TEST_CAP = 220;
+// 222 = 220 + two RM-465 detail follow-ups (wheel pass-through, keyed focus on reorder).
+const TEST_CAP = 222;
 
 const specFiles = readdirSync(SPECS_DIR).filter(f => f.endsWith('.spec.ts')).sort();
 

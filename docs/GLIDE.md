@@ -292,25 +292,36 @@ const [open, setOpen] = useState<Set<string>>(new Set());
   band); body cells, hit-testing and bounds use the body height only, so
   detail space is never a cell and `getRowIndexForY` returns undefined there.
   `getRowDetailHeight` identity changes trigger a repaint when heights settle.
+  Row offsets are cached per geometry so scroll events binary-search the top
+  row and scan only the visible band (never every row per scroll event).
 - **DOM detail band**: `DataEditorWithDomCells` mounts `renderRowDetail(row)`
   for visible rows + the same small overscan as DOM cells, in a full-width band
   that scrolls vertically only (spans frozen panes and viewport width once) and
-  is clipped below the column headers and any pinned sticky band. Content is
-  measured with `ResizeObserver` (batched once per frame); the top visible
-  row's content offset is preserved when heights change. Pass a stable row key
-  map so cached heights survive reorder; `detailLayoutRevision` resets per-row
-  measurements when rows reorder.
+  is clipped below the column headers and any pinned sticky band. The detail
+  box is keyed by `getRowDetailKey(row)` (`GlideSheet` passes `getRowKey`), so
+  a focused detail node follows its row through sort/filter, and wheel/touch
+  gestures over the band forward to the scroller (nested scroll regions keep
+  their own). Content is measured with `ResizeObserver` (batched once per
+  frame); the top visible row's content offset is preserved when heights
+  change. Pass a stable row key map so cached heights survive reorder;
+  `detailLayoutRevision` resets per-row measurements when rows reorder.
 - **GlideSheet cache**: heights are cached by row key for the current grid
   width / `rowDetailRevision`; unmeasured rows use `rowDetailEstimate`.
-  Changing width or `rowDetailRevision` invalidates cached heights.
+  Changing width or `rowDetailRevision` invalidates cached heights. Details
+  are enabled only while `expandedRowKeys.size > 0`, so a collapsed sheet keeps
+  Glide's numeric fast paths.
 - **Accessibility + keyboard**: the disclosure must be a real button
   (`RowDisclosureButton`) with an accessible name, `aria-expanded` and
   `aria-controls` pointing at the controlled region (`role="region"` +
   `aria-labelledby`). Grid arrows skip detail space; Tab reaches the
   disclosure and the region's controls; Enter on a selected row activates its
-  single DOM disclosure (the canvas keeps focus). Escape/collapse focus
-  restoration is the host's job (focus the disclosure button when a detail
-  closes while focus was inside it). Use `smoothScroll` when anchoring matters.
+  single DOM disclosure (the canvas keeps focus). The debounced accessibility
+  table's focused-cell ref and imperative `focus()` never steal focus from the
+  canvas — they only follow the a11y cell when focus is already inside that
+  subtree, so iPad/WebKit keeps keyboard navigation on the canvas. Escape/
+  collapse focus restoration is the host's job (focus the disclosure button
+  when a detail closes while focus was inside it). Use `smoothScroll` when
+  anchoring matters.
 - `onColumnResize(colKey, width)` exposes Glide's native header-edge resize;
   `align: 'right'` now right-aligns the painted header title as well.
 
