@@ -211,7 +211,7 @@ test('formula input: suggestions insert at the caret, Escape reverts, error bloc
   await expect(roundOption).toBeVisible();
   await input.press('ArrowDown');
   await input.press('Enter');
-  await expect(page.getByTestId('formula-draft-value')).toHaveText('draft: SHOOT_DAYS * 2 + ROUND(');
+  await expect(page.getByTestId('formula-draft-value')).toHaveText('SHOOT_DAYS * 2 + ROUND(');
   await expect(input).toHaveValue('SHOOT_DAYS * 2 + ROUND(');
 
   // Escape while suggestions are open closes only the menu (draft stays);
@@ -223,7 +223,7 @@ test('formula input: suggestions insert at the caret, Escape reverts, error bloc
   await expect(page.getByTestId('formula-cancel-count')).toHaveText('0');
   await input.press('Escape');
   await expect(input).toHaveValue('SHOOT_DAYS * 2');
-  await expect(page.getByTestId('formula-commit-log')).toHaveText('no commits');
+  await expect(page.getByTestId('formula-commit-log')).toHaveText('No commits yet');
   await expect(page.getByTestId('formula-cancel-count')).toHaveText('1');
 
   // Invalid draft shows an accessible error, clears decorations and blocks Enter.
@@ -233,7 +233,7 @@ test('formula input: suggestions insert at the caret, Escape reverts, error bloc
   await expect(demo.locator('[data-formula-preview] [data-formula-result]')).toHaveText('#REF!');
   await expect(demo.getByRole('alert')).toContainText('Unknown symbol NOPE');
   await input.press('Enter');
-  await expect(page.getByTestId('formula-commit-log')).toHaveText('no commits');
+  await expect(page.getByTestId('formula-commit-log')).toHaveText('No commits yet');
   await expect(input).toHaveValue('NOPE + 1');
   // Escape reverts the invalid draft to the committed expression.
   await input.press('Escape');
@@ -245,16 +245,17 @@ test('formula input: suggestions insert at the caret, Escape reverts, error bloc
   await expect(demo.locator('[data-formula-preview] [data-formula-result]')).toHaveText('24');
   await expect(demo.locator('[data-formula-preview]')).toContainText('SHOOT_DAYS = 8');
   await input.press('Enter');
-  await expect(page.getByTestId('formula-committed-value')).toHaveText('committed: SHOOT_DAYS * 3');
-  await expect(page.getByTestId('formula-commit-log')).toHaveText('SHOOT_DAYS * 3|changed|stay');
+  await expect(page.getByTestId('formula-committed-value')).toHaveText('SHOOT_DAYS * 3');
+  await expect(page.getByTestId('formula-commit-log')).toHaveText('SHOOT_DAYS * 3 · changed · stay');
   await page.getByTestId('formula-input-card').locator('.pg-card-hint').click();
-  await expect(page.getByTestId('formula-commit-log')).toHaveText('SHOOT_DAYS * 3|changed|stay');
+  await expect(page.getByTestId('formula-commit-log')).toHaveText('SHOOT_DAYS * 3 · changed · stay');
+  await expect(page.getByTestId('formula-commit-count')).toHaveText('1');
 
   // Blur commits an ordinary edited draft once with changed=true.
   await input.fill('SHOOT_DAYS + 4');
   await expect(input).not.toHaveAttribute('aria-invalid', 'true');
   await page.getByTestId('formula-input-card').locator('.pg-card-hint').click();
-  await expect(page.getByTestId('formula-commit-log')).toContainText('SHOOT_DAYS + 4|changed|stay');
+  await expect(page.getByTestId('formula-commit-log')).toContainText('SHOOT_DAYS + 4 · changed · stay');
   await expect(demo.locator('[data-formula-reference]')).toHaveCount(0);
 
   // A leading `=` is consumed as the entry trigger and never stored.
@@ -295,14 +296,65 @@ test('formula input: preview popover shows result/detail/equation/error, describ
   await expect(errorText).toContainText('Unknown symbol NOPE');
   await expect(demo.locator('[data-formula-reference]')).toHaveCount(0);
   await input.press('Enter');
-  await expect(demo.getByTestId('formula-popover-commits')).toHaveText('commits: 0');
+  await expect(demo.getByTestId('formula-popover-commits')).toHaveText('0');
 
   await input.fill('SHOOT_DAYS * 3');
   await expect(popover.locator('[data-formula-preview] [data-formula-result]')).toHaveText('24');
   await input.press('Enter');
-  await expect(demo.getByTestId('formula-popover-commits')).toHaveText('commits: 1');
+  await expect(demo.getByTestId('formula-popover-commits')).toHaveText('1');
   await page.getByTestId('formula-popover-card').locator('.pg-card-hint').click();
   await expect(page.locator('[data-formula-popover]')).toHaveCount(0);
+
+  // Generic host proof (no Budget): the same kit field drives Math adjustment
+  // and Absolute replace through host preview/leading props and storage.
+  const math = page.getByTestId('formula-math-demo');
+  await math.scrollIntoViewIfNeeded();
+  const mathInput = math.getByTestId('formula-math-input').locator('[role="combobox"]');
+  const mathPopover = page.locator('[data-formula-popover]');
+  await expect(math.getByTestId('formula-math-stored')).toHaveText('10');
+  await expect(math.getByTestId('formula-math-leading')).toHaveText('10');
+  await mathInput.focus();
+  await mathInput.fill('*2');
+  await expect(mathPopover.locator('[data-formula-result]')).toHaveText('20');
+  await mathInput.press('Enter');
+  await expect(math.getByTestId('formula-math-stored')).toHaveText('20');
+  await expect(math.getByTestId('formula-math-commits')).toHaveText('1');
+  await expect(mathInput).toHaveValue('');
+  await math.getByTestId('formula-math-undo').click();
+  await expect(math.getByTestId('formula-math-stored')).toHaveText('10');
+
+  // Zero is a real result; division by zero blocks commit and Escape cancels.
+  await mathInput.focus();
+  await mathInput.fill('*0');
+  await expect(mathPopover.locator('[data-formula-result]')).toHaveText('0');
+  await mathInput.press('Enter');
+  await expect(math.getByTestId('formula-math-stored')).toHaveText('0');
+  await math.getByTestId('formula-math-undo').click();
+  await expect(math.getByTestId('formula-math-stored')).toHaveText('10');
+  await mathInput.focus();
+  await mathInput.fill('/0');
+  await expect(mathPopover).toContainText('Cannot divide by zero');
+  await mathInput.press('Enter');
+  await expect(math.getByTestId('formula-math-commits')).toHaveText('2');
+  await mathInput.press('Escape');
+  await expect(math.getByTestId('formula-math-cancels')).toHaveText('1');
+  await expect(math.getByTestId('formula-math-stored')).toHaveText('10');
+
+  await math.getByTestId('formula-math-mode-replace').click();
+  await expect(math.getByTestId('formula-math-leading')).toHaveText('10 →');
+  await mathInput.focus();
+  await mathInput.fill('CELL/2+5');
+  await expect(mathPopover.locator('[data-formula-result]')).toHaveText('Replace with 10');
+  await mathInput.fill('CELL+5');
+  await expect(mathPopover.locator('[data-formula-result]')).toHaveText('Replace with 15');
+  await mathInput.press('Enter');
+  await expect(math.getByTestId('formula-math-stored')).toHaveText('15');
+  await expect(math.getByTestId('formula-math-commits')).toHaveText('3');
+  await mathInput.focus();
+  await mathInput.fill('1/0');
+  await expect(mathPopover).toContainText('Cannot divide by zero');
+  await mathInput.press('Escape');
+  await expect(math.getByTestId('formula-math-stored')).toHaveText('15');
 });
 
 test('formula input: wrap mode swaps to an auto-growing textarea, caps height, preserves caret and commits on Enter', async ({ page }) => {
@@ -349,7 +401,7 @@ test('formula input: wrap mode swaps to an auto-growing textarea, caps height, p
   expect(await back.evaluate(el => el.selectionStart)).toBe('SHOOT_DAYS * 3'.length);
   await back.press('Shift+Enter');
   await expect(back).toHaveValue('SHOOT_DAYS * 3');
-  await expect(demo.getByTestId('formula-wrap-commits')).toHaveText('no commits');
+  await expect(demo.getByTestId('formula-wrap-commits')).toHaveText('No commits yet');
   await back.press('Enter');
   await expect(demo.getByTestId('formula-wrap-commits')).toHaveText('SHOOT_DAYS * 3');
   await page.getByTestId('formula-wrap-card').locator('.pg-card-hint').click();
@@ -378,7 +430,7 @@ test('formula input: grouped suggestions expose counts, detail rows, selectedId 
   await expect(rateRow.locator('[data-suggestion-checked]')).toHaveText('selected');
   await rateRow.click();
   await expect(input).toHaveValue('Rate');
-  await expect(demo.getByTestId('formula-suggestions-draft')).toHaveText('draft: Rate');
+  await expect(demo.getByTestId('formula-suggestions-draft')).toHaveText('Rate');
   await expect(demo.getByTestId('formula-suggestions-applied')).toHaveText('prop:Rate|payload');
 });
 
@@ -406,7 +458,7 @@ test('formula input: host keyboard hook edits atoms and selection changes are ob
   await expect(demo.getByTestId('formula-hook-selection')).toHaveText('2:2');
   await input.press('Backspace');
   await expect(input).toHaveValue(' + ');
-  await expect(demo.getByTestId('formula-hook-draft')).toHaveText('draft:  + ');
+  await expect(demo.getByTestId('formula-hook-draft')).toHaveText(' + ');
   await expect(demo.getByTestId('formula-hook-selection')).toHaveText('0:0');
 
   // Delete at an atom's start removes it via the host hook.
@@ -415,7 +467,7 @@ test('formula input: host keyboard hook edits atoms and selection changes are ob
   await expect(demo.getByTestId('formula-hook-selection')).toHaveText('5:5');
   await input.press('Delete');
   await expect(input).toHaveValue('@A + ');
-  await expect(demo.getByTestId('formula-hook-draft')).toHaveText('draft: @A + ');
+  await expect(demo.getByTestId('formula-hook-draft')).toHaveText('@A + ');
 });
 
 test('formula browser book variant: categories, details, insert/reference/copy actions and keyboard navigation', async ({ page }) => {

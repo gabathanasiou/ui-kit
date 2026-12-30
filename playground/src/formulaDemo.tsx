@@ -1,9 +1,10 @@
 import React, { useRef, useState } from 'react';
 import {
-  FormulaInput, FormulaBrowserDialog, createCatalogSuggestionProvider,
+  Button, FormulaInput, FormulaBrowserDialog, createCatalogSuggestionProvider,
   type FormulaCatalogEntry, type FormulaInputHandle, type FormulaPreview,
   type FormulaSuggestionContext, type FormulaSuggestionResult,
 } from '../../src/index';
+import { FormulaStat, FormulaStats } from './formulaStatus';
 
 // ---------------------------------------------------------------------------
 // FormulaInput + FormulaBrowser fixtures (RM-469 + generic parity additions)
@@ -23,7 +24,7 @@ const FORMULA_SUGGESTIONS = createCatalogSuggestionProvider(FORMULA_CATALOG, {
 
 const FORMULA_SYMBOLS: Record<string, number> = { SHOOT_DAYS: 8, PREP_WEEKS: 2 };
 
-function evaluateSimpleFormula(text: string): FormulaPreview {
+export function evaluateSimpleFormula(text: string): FormulaPreview {
   const expr = text.trim();
   if (!expr) return { result: '' };
   const tokens: Array<string | number> = [];
@@ -175,18 +176,24 @@ export function FormulaInputDemo() {
           browserOpen={browserOpen}
           onCommit={(expression, info) => {
             setCommitted(expression);
-            setCommits(previous => [...previous, `${expression}|${info.changed ? 'changed' : 'same'}|${info.movement}`]);
+            setCommits(previous => [
+              ...previous,
+              `${expression} · ${info.changed ? 'changed' : 'unchanged'} · ${info.movement}`,
+            ]);
           }}
           onCancel={() => setCancels(count => count + 1)}
         />
       </div>
-      <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-[color:var(--ui-text-muted)]">
-        <span data-testid="formula-committed-value">committed: {committed}</span>
-        <span data-testid="formula-draft-value">draft: {draft}</span>
-        <span data-testid="formula-commit-log">{commits.join(' / ') || 'no commits'}</span>
-        <span data-testid="formula-entry-triggers">{entryTriggers}</span>
-        <span data-testid="formula-cancel-count">{cancels}</span>
-      </div>
+      <FormulaStats>
+        <FormulaStat label="Committed" testId="formula-committed-value">{committed}</FormulaStat>
+        <FormulaStat label="Draft" testId="formula-draft-value">{draft || '—'}</FormulaStat>
+        <FormulaStat label="Last commit" testId="formula-commit-log">
+          {commits.length > 0 ? commits[commits.length - 1] : 'No commits yet'}
+        </FormulaStat>
+        <FormulaStat label="Commits" testId="formula-commit-count">{commits.length}</FormulaStat>
+        <FormulaStat label="Entry triggers" testId="formula-entry-triggers">{entryTriggers}</FormulaStat>
+        <FormulaStat label="Cancels" testId="formula-cancel-count">{cancels}</FormulaStat>
+      </FormulaStats>
       <FormulaBrowserDialog
         open={browserOpen}
         onClose={() => setBrowserOpen(false)}
@@ -221,9 +228,9 @@ export function FormulaPopoverDemo() {
           }}
         />
       </div>
-      <span className="text-[11px] text-[color:var(--ui-text-muted)]" data-testid="formula-popover-commits">
-        commits: {commits}
-      </span>
+      <FormulaStats>
+        <FormulaStat label="Commits" testId="formula-popover-commits">{commits}</FormulaStat>
+      </FormulaStats>
     </div>
   );
 }
@@ -251,10 +258,12 @@ export function FormulaWrapDemo() {
           }}
         />
       </div>
-      <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-[color:var(--ui-text-muted)]">
-        <span data-testid="formula-wrap-commits">{commits.join(' / ') || 'no commits'}</span>
-        <span data-testid="formula-wrap-selection">{selection}</span>
-      </div>
+      <FormulaStats>
+        <FormulaStat label="Commits" testId="formula-wrap-commits">
+          {commits.length > 0 ? commits.join(' / ') : 'No commits yet'}
+        </FormulaStat>
+        <FormulaStat label="Selection" testId="formula-wrap-selection">{selection}</FormulaStat>
+      </FormulaStats>
       <div className="flex items-center gap-2" data-testid="formula-bare-demo">
         <span className="text-[11px] text-[color:var(--ui-text-muted)]">Inline grid cell</span>
         <div className="w-44 rounded border border-[color:var(--ui-border)] bg-[var(--ui-card-bg)] px-2 py-1">
@@ -338,10 +347,12 @@ export function FormulaSuggestionsDemo() {
           )}
         />
       </div>
-      <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-[color:var(--ui-text-muted)]">
-        <span data-testid="formula-suggestions-draft">draft: {draft}</span>
-        <span data-testid="formula-suggestions-applied">{applied.join(' / ') || 'none'}</span>
-      </div>
+      <FormulaStats>
+        <FormulaStat label="Draft" testId="formula-suggestions-draft">{draft}</FormulaStat>
+        <FormulaStat label="Applied" testId="formula-suggestions-applied">
+          {applied.length > 0 ? applied.join(' / ') : 'No applications yet'}
+        </FormulaStat>
+      </FormulaStats>
     </div>
   );
 }
@@ -423,20 +434,22 @@ export function FormulaHookDemo() {
           return false;
         }}
       />
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-[color:var(--ui-text-muted)]">
-        <span data-testid="formula-hook-draft">draft: {draft}</span>
-        <span data-testid="formula-hook-selection">{selection}</span>
-        <span data-testid="formula-hook-picks">{picks}</span>
-        <span data-testid="formula-hook-committed">{committed}</span>
-        <button
-          type="button"
+      <FormulaStats>
+        <FormulaStat label="Draft" testId="formula-hook-draft">{draft}</FormulaStat>
+        <FormulaStat label="Selection" testId="formula-hook-selection">{selection}</FormulaStat>
+        <FormulaStat label="Picks" testId="formula-hook-picks">{picks}</FormulaStat>
+        <FormulaStat label="Committed" testId="formula-hook-committed">{committed}</FormulaStat>
+      </FormulaStats>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          variant="subtle"
+          size="minimal"
           data-testid="formula-hook-reset"
-          className="rounded border border-[color:var(--ui-border)] px-2 py-0.5"
           onMouseDown={event => event.preventDefault()}
           onClick={() => inputRef.current?.setDraft('@A + @B', { start: 5, end: 5 })}
         >
           Reset to @B
-        </button>
+        </Button>
       </div>
     </div>
   );
@@ -487,28 +500,32 @@ export function FormulaBookDemo() {
   return (
     <div className="flex flex-col gap-2" data-testid="formula-book-demo">
       <div className="flex flex-wrap gap-2">
-        <button
-          type="button"
+        <Button
+          variant="outline"
+          size="minimal"
           data-testid="formula-book-open-insert"
-          className="rounded-md border border-[color:var(--ui-border)] px-2.5 py-1 text-xs"
           onClick={() => { setMode('insert'); setOpen(true); }}
         >
           Open book (insert)
-        </button>
-        <button
-          type="button"
+        </Button>
+        <Button
+          variant="outline"
+          size="minimal"
           data-testid="formula-book-open-copy"
-          className="rounded-md border border-[color:var(--ui-border)] px-2.5 py-1 text-xs"
           onClick={() => { setMode('copy'); setOpen(true); }}
         >
           Open book (copy)
-        </button>
+        </Button>
       </div>
-      <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-[color:var(--ui-text-muted)]">
-        <span data-testid="formula-book-inserted">{inserted.join(' / ') || 'none'}</span>
-        <span data-testid="formula-book-copied">{copied.join(' / ') || 'none'}</span>
-        <span data-testid="formula-book-references">{references}</span>
-      </div>
+      <FormulaStats>
+        <FormulaStat label="Inserted" testId="formula-book-inserted">
+          {inserted.length > 0 ? inserted.join(' / ') : 'None yet'}
+        </FormulaStat>
+        <FormulaStat label="Copied" testId="formula-book-copied">
+          {copied.length > 0 ? copied.join(' / ') : 'None yet'}
+        </FormulaStat>
+        <FormulaStat label="References" testId="formula-book-references">{references}</FormulaStat>
+      </FormulaStats>
       <FormulaBrowserDialog
         open={open}
         onClose={() => setOpen(false)}

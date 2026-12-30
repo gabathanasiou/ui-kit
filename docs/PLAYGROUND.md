@@ -167,13 +167,18 @@ Consequences (learned the hard way):
     delete skipping without compacting writes.
   - `formula-input-card` → `formula-input-demo`: `formula-input` (combobox),
     `formula-committed-value`, `formula-draft-value`, `formula-commit-log`,
-    `formula-entry-triggers`, `formula-cancel-count`, `[data-formula-book]`,
+    `formula-commit-count`, `formula-entry-triggers`, `formula-cancel-count`, `[data-formula-book]`,
     `[data-formula-preview]` + `[data-formula-result]`, `[data-formula-reference]`
     decorations and role `alert` errors; the generic `FormulaBrowserDialog`
     opens from the book/F1 and inserts at the caret
     (`[data-formula-browser-search]`). Generic parity cards:
     `formula-popover-card` → `formula-popover-demo` (`formula-popover-input`,
     `formula-popover-commits`; portal `[data-formula-popover]`);
+    `formula-math-card` → `formula-math-demo` (`formula-math-input`,
+    `formula-math-mode-adjust`, `formula-math-mode-replace`,
+    `formula-math-leading`, `formula-math-stored`, `formula-math-draft`,
+    `formula-math-commits`, `formula-math-cancels`, `formula-math-log`,
+    `formula-math-undo`; host-only Math adjustment + Absolute replace proof);
     `formula-wrap-card` → `formula-wrap-demo` (`formula-wrap-input`,
     `formula-wrap-commits`, `formula-wrap-selection`, plus the bare inline-grid
     specimen `formula-bare-demo` / `formula-bare-input` / `formula-bare-prefix`);

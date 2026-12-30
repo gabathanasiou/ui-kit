@@ -15,7 +15,7 @@ Companion pages: behavior/grid plumbing in [`GLIDE.md`](GLIDE.md), field-level
 | --- | --- | --- |
 | 466 Edit transactions & validation lifecycle | `src/glide/editTransactions.ts` | pure (vitest) |
 | 468 Headless selection statistics + optional bar | `src/glide/selectionStats.ts`, `src/glide/SelectionStatsBar.tsx` | `selection-stats-demo` |
-| 469 Formula editing, references & browser | `src/formulaEditing.ts`, `src/FormulaInput.tsx`, `src/FormulaBrowser.tsx` | `formula-input-demo` |
+| 469 Formula editing, references & browser | `src/formulaEditing.ts`, `src/FormulaInput.tsx`, `src/FormulaBrowser.tsx` | `formula-input-demo`, `formula-math-demo` |
 | 471 Ghost values | `src/glide/ghostValues.ts`, `src/glide/GhostValueText.tsx` | `ghost-value-demo` |
 | 477 Dates, clocks & elapsed durations | `src/glide/dateTimeEntry.ts` | `datetime-entry-demo` |
 
@@ -168,9 +168,10 @@ Generic plain-text mechanics only — the host evaluator stays authoritative
     leading `=` consumed with `onEntryTrigger`, Enter/blur commit once
     (`changed:false` when unchanged; Enter followed by blur never
     double-commits), Escape cancels/reverts (or `containEscape` stops
-    parent-modal bubbling), F1/book button opens the host browser without
-    blurring; `browserOpen` suspends blur commit and restores focus/caret on
-    close.
+    parent-modal bubbling); pending delayed focus/caret restoration is skipped
+    if focus moved in between (e.g. Escape then immediate refocus on WebKit),
+    F1/book button opens the host browser without blurring; `browserOpen`
+    suspends blur commit and restores focus/caret on close.
   - popover preview (`previewPlacement="popover"`): the same preview content
     renders in a `useDropdownPosition` + `useOverlayMorph` portal popover
     anchored to the field (viewport-clamped, hidden until measured, hidden
@@ -196,6 +197,11 @@ Generic plain-text mechanics only — the host evaluator stays authoritative
     stays in the host); `onSelectionChange` observes caret/selection;
     `onEditingDraftChange` reports the live draft while editing (null on blur/
     readOnly/unmount).
+  - generic host math proof: the playground's `formula-math-card`
+    (`formula-math-demo`) exercises Math adjustment (`+ - × ÷`) and Absolute
+    replace (`CELL`/`ME`) through the same field with a host `leading` ghost,
+    `preview` popover, commit/Escape hooks and Undo — no Budget grammar or
+    evaluator in the kit.
 - `FormulaBrowserDialog({ open, onClose, entries, onInsert, closeOnInsert?,
   title?, icon?, searchPlaceholder?, emptyLabel?, categoryLabels?,
   categoryOrder?, width?, variant?: 'simple' | 'book', allCategoryLabel?,
