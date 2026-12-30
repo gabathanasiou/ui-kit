@@ -92,6 +92,11 @@
   --ui-danger-active-text: #fecaca;
   --ui-danger-solid: oklch(0.577 0.245 27.325);
   --ui-danger-solid-hover: oklch(0.637 0.237 25.331);
+  --ui-warning-text: #fcd34d;
+  --ui-warning-bg: rgba(245, 158, 11, 0.12);
+  --ui-warning-border: rgba(245, 158, 11, 0.38);
+  --ui-danger-bg: rgba(239, 68, 68, 0.12);
+  --ui-danger-border: rgba(239, 68, 68, 0.38);
 
   --ui-accent-soft-text: #93c5fd;
   --ui-accent-soft-bg: rgba(147, 197, 253, 0.12);
@@ -267,6 +272,11 @@
   --ui-danger-active-text: #b91c1c;
   --ui-danger-solid: oklch(0.577 0.245 27.325);
   --ui-danger-solid-hover: oklch(0.637 0.237 25.331);
+  --ui-warning-text: #92400e;
+  --ui-warning-bg: #fffbeb;
+  --ui-warning-border: #fde68a;
+  --ui-danger-bg: #fef2f2;
+  --ui-danger-border: #fecaca;
 
   --ui-accent-soft-text: #1d4ed8;
   --ui-accent-soft-bg: rgba(29, 78, 216, 0.08);

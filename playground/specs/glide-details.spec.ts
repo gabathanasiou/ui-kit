@@ -150,3 +150,175 @@ test.describe('Glide expandable row details (RM-465)', () => {
     await expect(scope.locator('[data-glide-detail-region="billy"]')).toHaveCount(0);
   });
 });
+
+/* RM-473 — cell peek, row focus mode and shared annotations. */
+const INTERACTIONS = '[data-testid="glide-interactions-light"]';
+const INTERACTIONS_SHEET = '[data-glide-interactions-light]';
+const INTERACTION_COLS = [32 + 100, 32 + 280 + 32, 32 + 280 + 64 + 42, 32 + 280 + 64 + 84 + 48];
+
+async function openInteractions(page: Page) {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/#glide');
+  await page.getByTestId('glide-interactions-demo').scrollIntoViewIfNeeded();
+  const scope = page.locator(INTERACTIONS);
+  const canvas = scope.locator(`${INTERACTIONS_SHEET} canvas`).first();
+  await expect(canvas).toBeVisible();
+  const box = (await canvas.boundingBox())!;
+  const point = (col: number, row: number) => ({
+    x: box.x + INTERACTION_COLS[col],
+    y: box.y + 30 + row * 30 + 15,
+  });
+  return { scope, canvas, box, point };
+}
+
+test.describe('Glide peek, focus mode and shared annotations (RM-473)', () => {
+  test('Space-hold opens a read-only peek; release, Escape and blur close it; editable cells keep typing', async ({ page }) => {
+    const { scope, canvas, point } = await openInteractions(page);
+    const nameBilly = point(0, 1);
+    await page.mouse.click(nameBilly.x, nameBilly.y);
+    await expect(scope.getByTestId('glide-interactions-selection')).toHaveText('R2 · name');
+    await expect(canvas).toBeFocused();
+
+    // Hold Space: read-only overlay with the shared annotation summary + host peek.
+    await page.keyboard.down('Space');
+    const peek = page.locator('[data-testid="glide-peek-overlay"]');
+    await expect(peek).toBeVisible();
+    await expect(peek).toContainText('4 of 6 scenes scheduled · 2 unscheduled');
+    await expect(peek.locator('[data-glide-annotation-summary]')).toContainText('Unscheduled scenes');
+    await expect(peek.locator('[data-annotation-count="2"]')).toHaveText('×2');
+    // The live region exposes the same summary for keyboard/screen-reader users.
+    await expect(scope.locator('[data-glide-annotation-live]')).toContainText('Unscheduled scenes');
+    await page.keyboard.up('Space');
+    await expect(peek).toHaveCount(0);
+    await expect(canvas).toBeFocused();
+
+    // Escape closes while held; releasing Space after Escape must not reopen.
+    await page.keyboard.down('Space');
+    await expect(peek).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(peek).toHaveCount(0);
+    await page.keyboard.up('Space');
+    await expect(peek).toHaveCount(0);
+
+    // Blur closes (focusing the toolbar button while Space is held).
+    await page.keyboard.down('Space');
+    await expect(peek).toBeVisible();
+    await scope.getByTestId('glide-interactions-focus').focus();
+    await expect(peek).toHaveCount(0);
+    await page.keyboard.up('Space');
+    await expect(scope.getByTestId('glide-interactions-commits')).toHaveText('0 edits');
+
+    // Editable cell: Enter opens the editor, typing works, Escape cancels, and
+    // Space on the selected editable cell does not open a peek.
+    const stageGeorge = point(3, 0);
+    await page.mouse.click(stageGeorge.x, stageGeorge.y);
+    await expect(scope.getByTestId('glide-interactions-selection')).toHaveText('R1 · stage');
+    await page.keyboard.press('Enter');
+    const editor = page.locator('[data-glide-overlay-layer] input, [data-glide-overlay-layer] textarea').first();
+    await expect(editor).toBeVisible();
+    await page.keyboard.type('X');
+    await page.keyboard.press('Escape');
+    await expect(editor).toHaveCount(0);
+    await page.keyboard.down('Space');
+    await expect(peek).toHaveCount(0);
+    await page.keyboard.up('Space');
+    await expect(scope.getByTestId('glide-interactions-commits')).toHaveText('0 edits');
+  });
+
+  test('explicit Preview (context menu, API, and touch trigger) opens a pinned peek; Escape/Close return focus', async ({ page }) => {
+    const { scope, canvas, point } = await openInteractions(page);
+    const george = point(0, 0);
+    await page.mouse.click(george.x, george.y, { button: 'right' });
+    const previewItem = page.getByRole('menuitem', { name: 'Preview' });
+    await expect(previewItem).toBeVisible();
+    await previewItem.click();
+    const peek = page.locator('[data-testid="glide-peek-overlay"]');
+    await expect(peek).toBeVisible();
+    await expect(peek).toContainText('All 4 scenes scheduled');
+    await expect(peek.getByRole('button', { name: 'Close preview' })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(peek).toHaveCount(0);
+    await expect(canvas).toBeFocused();
+
+    // Host API action.
+    await scope.getByTestId('glide-interactions-peek-api').click();
+    await expect(peek).toBeVisible();
+    await expect(peek).toContainText('4 of 6 scenes scheduled');
+    await peek.getByRole('button', { name: 'Close preview' }).click();
+    await expect(peek).toHaveCount(0);
+    await expect(canvas).toBeFocused();
+
+    // Touch-capable (iPad project): the explicit Preview trigger appears near
+    // the selected cell and opens the same read-only overlay.
+    const coarse = await page.evaluate(() => matchMedia('(pointer: coarse)').matches);
+    if (coarse) {
+      const billy = point(0, 1);
+      await page.mouse.click(billy.x, billy.y);
+      const trigger = page.locator('[data-glide-peek-trigger]');
+      await expect(trigger).toBeVisible();
+      await trigger.click();
+      await expect(peek).toBeVisible();
+      await peek.getByRole('button', { name: 'Close preview' }).click();
+      await expect(peek).toHaveCount(0);
+    }
+  });
+
+  test('annotation hover summarises repeated warnings with counts; focus mode toggles and Escape exits', async ({ page }) => {
+    const { scope, canvas, point } = await openInteractions(page);
+    const billy = point(0, 1);
+    await page.mouse.move(billy.x, billy.y);
+    const hover = page.locator('[data-glide-annotation-hover]');
+    await expect(hover).toBeVisible();
+    await expect(hover).toContainText('Unscheduled scenes');
+    await expect(hover).toContainText('×2');
+    await expect(hover.locator('[data-glide-annotation-summary]')).toHaveAttribute('aria-label', /2 warnings, 1 note/);
+    // Errors sort first in a multi-annotation cell.
+    const mary = point(0, 2);
+    await page.mouse.move(mary.x, mary.y);
+    await expect(hover).toContainText('Missing shoot day');
+    await expect(hover.locator('li').first()).toContainText('Missing shoot day');
+
+    // Focus mode requires a selection; selection changes keep it active.
+    const focusBtn = scope.getByTestId('glide-interactions-focus');
+    await expect(focusBtn).toBeDisabled();
+    await page.mouse.click(billy.x, billy.y);
+    await expect(focusBtn).toBeEnabled();
+    await expect(focusBtn).toHaveAttribute('aria-pressed', 'false');
+    await focusBtn.click();
+    await expect(focusBtn).toHaveAttribute('aria-pressed', 'true');
+    await expect(focusBtn).toHaveText('Exit focus');
+    await expect(scope).toHaveAttribute('data-focus-mode', 'true');
+    await expect(scope.getByTestId('glide-interactions-commits')).toHaveText('0 edits');
+    // Escape exits focus mode once no peek is open; focus returns to the grid.
+    await page.keyboard.press('Escape');
+    await expect(focusBtn).toHaveAttribute('aria-pressed', 'false');
+    await expect(focusBtn).toHaveText('Focus row');
+    await expect(scope).toHaveAttribute('data-focus-mode', 'false');
+  });
+});
+
+test.describe('Glide peek virtualization (RM-473)', () => {
+  test('an open Space-hold peek closes when its row scrolls out of the visible window', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto('/#glide');
+    await page.getByTestId('glide-interactions-demo').scrollIntoViewIfNeeded();
+    const virtual = page.getByTestId('glide-interactions-virtual');
+    const canvas = virtual.locator('[data-glide-interactions-virtual-sheet] canvas').first();
+    await expect(canvas).toBeVisible();
+    const box = (await canvas.boundingBox())!;
+    // Row 0 name cell (32px marker gutter + first column).
+    await page.mouse.click(box.x + 32 + 80, box.y + 30 + 15);
+    await expect(canvas).toBeFocused();
+    await page.keyboard.down('Space');
+    const peek = page.locator('[data-testid="glide-peek-overlay"]');
+    await expect(peek).toBeVisible();
+    await expect(peek).toContainText('Scene 1');
+    // Scroll far enough that row 0 leaves the visible window (~4 rows high).
+    const scroller = virtual.locator('.dvn-scroller');
+    await scroller.evaluate(el => { el.scrollTop = 480; });
+    await expect.poll(() => scroller.evaluate(el => el.scrollTop)).toBe(480);
+    await expect(peek).toHaveCount(0);
+    await page.keyboard.up('Space');
+    await expect(peek).toHaveCount(0);
+  });
+});

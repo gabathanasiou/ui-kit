@@ -139,7 +139,8 @@ const SPEC_CAP = 23;
 //       grouped suggestion options, host keyboard/selection hooks) + the
 //       FormulaBrowser book variant (categories/details/actions/keyboard).
 // 219 = 213 + six RM-465 detail-panel wiring cases (geometry, wrap, keyboard, anchor).
-const TEST_CAP = 219;
+// 223 = 219 + four RM-473 peek/focus/annotation/virtualization wiring cases.
+const TEST_CAP = 223;
 
 const specFiles = readdirSync(SPECS_DIR).filter(f => f.endsWith('.spec.ts')).sort();
 

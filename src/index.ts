@@ -202,6 +202,43 @@ export { GlideColumnManagerDialog } from './glide/ColumnManager';
 export type { GlideColumnManagerDialogProps } from './glide/ColumnManager';
 export { RowDisclosureButton } from './glide/RowDisclosure';
 export type { RowDisclosureButtonProps } from './glide/RowDisclosure';
+export {
+  GLIDE_ANNOTATION_KINDS,
+  GLIDE_ANNOTATION_SEVERITIES,
+  GLIDE_ANNOTATION_LANE,
+  GLIDE_ANNOTATION_FILL_GUARD,
+  glideAnnotationSeverity,
+  normalizeGlideAnnotationCount,
+  summarizeGlideAnnotations,
+  formatGlideAnnotationCount,
+  glideAnnotationColor,
+  glideAnnotationLaneGeometry,
+  drawGlideAnnotationLane,
+} from './glide/annotations';
+export type {
+  GlideAnnotationKind,
+  GlideAnnotationSeverity,
+  GlideCellAnnotation,
+  GlideAnnotationSummaryItem,
+  GlideAnnotationSummary,
+  GlideAnnotationLaneGeometry,
+} from './glide/annotations';
+export {
+  GLIDE_FOCUS_QUIET_FILL,
+  resolveGlideFocusRow,
+  isGlideFocusQuietRow,
+  glideFocusQuietFill,
+} from './glide/focus';
+export type { GlideFocusQuietArgs } from './glide/focus';
+export {
+  GlideAnnotationIcon,
+  GlideAnnotationSummaryView,
+  GlidePeekOverlay,
+} from './glide/GlideInteractions';
+export type {
+  GlideAnnotationSummaryProps,
+  GlidePeekOverlayProps,
+} from './glide/GlideInteractions';
 
 /* Glide's published entry is `@gabriel/ui-kit/glide-controls` (the painted
    control cells). `src/glide` itself is source-only — importing the root must
