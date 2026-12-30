@@ -102,6 +102,8 @@ export { GlideColumnManagerDialog } from './glide/ColumnManager';
 export type { GlideColumnManagerDialogProps } from './glide/ColumnManager';
 export { RowDisclosureButton } from './glide/RowDisclosure';
 export type { RowDisclosureButtonProps } from './glide/RowDisclosure';
+export { glideRowTheme } from './glide/rowTheme';
+export type { GlideRowTheme, GlideRowStyle } from './glide/rowTheme';
 export { editCellKey, normalizeEditOperation, planEditOperation, buildEditCommitBatch, commitEditOperation, createEditSession, } from './glide/editTransactions';
 export type { EditProvenance, EditOperationKind, EditPlanKind, EditCellRef, EditColumn, EditSnapshot, EditAccess, EditParseSuccess, EditParseFailure, EditParseResult, EditTargetContext, EditParsedTarget, EditValidationIssue, EditValidationResult, EditOperationContext, EditHost, EditOperation, EditProposal, EditTargetPlan, EditDiagnostic, EditPlan, EditCommitEntry, EditCommitBatch, EditCommitter, OrdinaryEditResult, EditSessionStatus, EditConflict, EditSessionState, EditConfirmFailureReason, EditConfirmResult, EditSessionOptions, EditSession, } from './glide/editTransactions';
 export { DEFAULT_STAT_EXCLUDED_ROLES, selectionStatsRanges, iterateSelectionCells, computeSelectionStats, countReducer, sumReducer, meanReducer, minReducer, maxReducer, rangeReducer, medianReducer, uniqueCountReducer, defaultSelectionStatReducers, computeSelectionStatsChunked, } from './glide/selectionStats';
