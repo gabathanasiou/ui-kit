@@ -160,6 +160,78 @@ describe('pending draft rows (RM-467) — palette, validation and summaries', ()
 });
 
 describe('pending draft rows (RM-467) — controller over edit sessions', () => {
+  it('allocates draft keys clear of live rows for default and custom generators without hanging', () => {
+    const h = setup({ allowMultiple: true });
+    h.setRows([...h.getRows(), { key: 'draft:row:1', name: 'Existing Draft Key', kind: 'Flat', rate: '1' }]);
+    const key = h.controller.createDraft()!;
+    expect(key).not.toBe('draft:row:1');
+    expect(h.getRows().map(row => row.key)).not.toContain(key);
+    const display = h.controller.getDisplayRows();
+    expect(new Set(display.rowKeys).size).toBe(display.rowKeys.length);
+    h.controller.dispose();
+
+    const constant = setup({ allowMultiple: true, createDraftKey: () => 'fixed-key' });
+    constant.setRows([
+      ...constant.getRows(),
+      { key: 'fixed-key', name: 'Live 1', kind: 'Flat', rate: '1' },
+      { key: 'fixed-key:2', name: 'Live 2', kind: 'Flat', rate: '2' },
+    ]);
+    const first = constant.controller.createDraft()!;
+    const second = constant.controller.createDraft()!;
+    expect(first).toBe('fixed-key:3');
+    expect(second).toBe('fixed-key:4');
+    expect(constant.getRows().map(row => row.key)).not.toContain(first);
+    expect(constant.getRows().map(row => row.key)).not.toContain(second);
+    constant.controller.dispose();
+
+    const customRows = setup({
+      allowMultiple: true,
+      getRowKey: row => row.id ?? row.key,
+      createDraftKey: () => 'draft:fixed',
+    });
+    customRows.setRows([{ key: 'ignored', id: 'draft:fixed', name: 'ID Key', kind: 'Flat', rate: '1' }]);
+    const keyed = customRows.controller.createDraft()!;
+    expect(keyed).not.toBe('draft:fixed');
+    customRows.controller.dispose();
+  });
+
+  it('blocks a late live row with the draft key from overwriting the draft or committing', () => {
+    const h = setup({ allowMultiple: true, createDraftKey: () => 'draft:fixed' });
+    const key = h.controller.createDraft()!;
+    expect(key).toBe('draft:fixed');
+    h.controller.stageEdit(key, 'name', 'Draft Row');
+    h.controller.stageEdit(key, 'kind', 'Flat');
+    h.controller.stageEdit(key, 'rate', '3');
+
+    const liveRow = { key, name: 'Live Collision', kind: 'Flat', rate: '9' };
+    h.setRows([...h.getRows(), liveRow]);
+
+    expect(h.controller.getDraft(key)).toMatchObject({
+      values: { name: 'Draft Row', kind: 'Flat', rate: '3' },
+      conflict: { kind: 'revision', message: expect.stringMatching(/live row/i) },
+    });
+    // Refresh keeps the collision visible and never commits a merge.
+    h.controller.refresh(key);
+    expect(h.controller.getDraft(key)!.conflict?.message).toMatch(/live row/i);
+    const result = h.controller.confirm(key);
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.reason).toBe('conflict');
+    expect(result.conflict?.message).toMatch(/live row/i);
+    expect(h.commits).toHaveLength(0);
+    expect(h.getRows().find(row => row.key === key)).toEqual(liveRow);
+    expect(h.controller.getDraft(key)!.values.name).toBe('Draft Row');
+
+    // Once the live collision goes away the draft is isolated again and can commit.
+    h.setRows(h.getRows().filter(row => row.key !== key));
+    h.controller.refresh(key);
+    expect(h.controller.getDraft(key)!.conflict).toBeNull();
+    expect(h.controller.confirm(key).ok).toBe(true);
+    expect(h.commits).toHaveLength(1);
+    expect(h.commits[0].values.name).toBe('Draft Row');
+    h.controller.dispose();
+  });
+
   it('stages locally, opens on the first editable field, and commits once with the returned real key', () => {
     const h = setup();
     const key = h.controller.createDraft()!;

@@ -418,7 +418,12 @@ created-key mapping.
 - Validation runs against baseline + staged valid targets before commit; a
   stale host row change conflicts (`revision`, keep draft), refresh
   re-baselines and re-validates (duplicate/domain errors), lock/permission
-  conflict keeps the draft; discard cancels the edit session only.
+  conflict keeps the draft; discard cancels the edit session only. Draft-key
+  allocation skips live `getRows()` keys (using `getRowKey` when supplied) plus
+  active/created keys, suffixing deterministically so constant custom
+  generators terminate; if a live row later arrives with an active draft key,
+  the draft surfaces a `revision` conflict and commit refuses rather than
+  overwriting or merging either row.
 - Presentation helpers: `pendingDraftRowPalette(mode)` /
   `pendingDraftRowTheme(mode)`; `pendingDraftTextCell` (placeholder keeps
   editable `data:''`, disabled shows inert `—`, error paints inline text,

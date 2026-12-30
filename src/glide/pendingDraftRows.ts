@@ -163,16 +163,22 @@ export function createPendingDraftRows<TValue = PendingDraftRowValues>(
     return typed || `Draft ${index + 1}`;
   };
 
-  const buildSnapshot = (record: DraftRecord<TValue>): EditSnapshot => {
-    const context = readContext();
+  const buildSnapshot = (record: DraftRecord<TValue>, context = readContext()): EditSnapshot => {
     const realRows = context.rows.map((row, index) => ({
       key: context.rowKeys[index],
       row,
     }));
     const valuesByKey = new Map<string, Record<string, string>>();
-    for (const entry of realRows) valuesByKey.set(entry.key, entry.row);
+    const rowKeys: string[] = [];
+    for (const entry of realRows) {
+      // A live row that arrives later with the draft's temporary key must not
+      // overwrite the draft in the snapshot or duplicate the snapshot row key.
+      if (entry.key === record.key) continue;
+      valuesByKey.set(entry.key, entry.row);
+      rowKeys.push(entry.key);
+    }
     valuesByKey.set(record.key, record.baselineValues);
-    const rowKeys = [...realRows.map(entry => entry.key), record.key];
+    rowKeys.push(record.key);
     const editColumns = columns.map(column => ({ key: column.key, editable: column.editable !== false }));
     const revision = options.getRevision?.(context, record.key, record.baselineValues) ?? (() => {
       const parts: string[] = [`locked:${context.locked ? '1' : '0'}`];
@@ -192,6 +198,17 @@ export function createPendingDraftRows<TValue = PendingDraftRowValues>(
       readValue(rowKey, colKey) {
         return valuesByKey.get(rowKey)?.[colKey];
       },
+    };
+  };
+
+  const keyCollisionFor = (record: DraftRecord<TValue>, context = readContext()): EditConflict | null => {
+    if (!context.rowKeys.includes(record.key)) return null;
+    const state = record.session.getState();
+    return {
+      kind: 'revision',
+      message: 'A live row now uses this draft key. Discard this draft and create a new one.',
+      targets: state.plan.targets.map(target => ({ rowKey: target.rowKey, colKey: target.colKey })),
+      expectedRevision: state.revision,
     };
   };
 
@@ -309,7 +326,7 @@ export function createPendingDraftRows<TValue = PendingDraftRowValues>(
       attempted: record.attempted,
       validation,
       visibleErrors,
-      conflict: sessionState.conflict,
+      conflict: keyCollisionFor(record, context) ?? sessionState.conflict,
       error: sessionState.error,
       status: sessionState.status,
       dirty,
@@ -329,9 +346,18 @@ export function createPendingDraftRows<TValue = PendingDraftRowValues>(
       if (!options.allowMultiple && drafts.size > 0) return drafts.keys().next().value ?? null;
       sequence += 1;
       const baseKey = options.createDraftKey?.(sequence) ?? `draft:row:${sequence}`;
+      const context = readContext();
+      const taken = new Set<string>([
+        ...context.rowKeys,
+        ...drafts.keys(),
+        ...createdKeys.keys(),
+      ]);
+      for (const createdKey of createdKeys.values()) if (createdKey) taken.add(createdKey);
       let key = baseKey;
       let n = 1;
-      while (drafts.has(key) || createdKeys.has(key)) {
+      // Suffix until free: always terminates because the taken key set is
+      // finite, even when a custom generator returns a constant key.
+      while (taken.has(key)) {
         n += 1;
         key = `${baseKey}:${n}`;
       }
@@ -403,7 +429,21 @@ export function createPendingDraftRows<TValue = PendingDraftRowValues>(
           plan: { kind: 'edit', revision: '', targets: [], validTargets: [], invalidTargets: [], protectedTargets: [], diagnostics: [], batchError: null, ok: false },
         };
       }
-      const result = record.session.confirm();
+      const context = readContext();
+      const collision = keyCollisionFor(record, context);
+      if (collision) {
+        record.attempted = true;
+        const state = record.session.getState();
+        emit();
+        return {
+          ok: false,
+          draftKey,
+          reason: 'conflict',
+          plan: state.plan,
+          conflict: collision,
+        };
+      }
+      const result = record.session.confirm(buildSnapshot(record, context));
       if (!result.ok) {
         record.attempted = true;
         emit();
