@@ -27,7 +27,7 @@ build). `npm run test:playground` runs the regression suite on `:5184`
 
 Adding a demo: put it in the matching section module, wrap it in `DemoCard`,
 keep the existing `data-testid`s (they are the spec hooks), and map the file
-in `scripts/smart-test.mjs` if you add a new one (playground sources are `ALL`).
+in `scripts/smartTestSelection.ts` if you add a new one (playground sources are `ALL`).
 
 ## The theme applies to the whole page
 
@@ -288,6 +288,6 @@ for a side-by-side canvas-vs-DOM comparison.
 
 `playground/specs/*.spec.ts` is the kit's browser regression net (typecheck +
 `scripts/check-test-hygiene.mjs` ratchets the count and `waitForTimeout` use;
-new specs must be mapped in `scripts/smart-test.mjs`). Motion-specs opt back
+new specs must be mapped in `scripts/smartTestSelection.ts`). Motion-specs opt back
 into real animation with `test.use({ contextOptions: { reducedMotion:
 'no-preference' } })`; the suite otherwise runs under reduced motion.

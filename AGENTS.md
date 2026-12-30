@@ -9,11 +9,11 @@ future apps). The kit ships a committed `dist/`; consumers pin a github tag.
   from the iPad at `http://<mac-ip>:5183`). `npm run playground` = localhost only.
 - `npm run test:unit` — Vitest pure-logic tests (`src/__tests__/`; ms-fast).
 - `npm run test:playground` — full Playwright suite (test-only port 5184; desktop
-  Chrome + WebKit-iPad projects; fully parallel, ~30s). One project:
+  Chrome + WebKit iPad/iPhone projects; fully parallel, ~4m at 5 workers). One project:
   `npx playwright test -c playground/playwright.config.ts --project=desktop`.
 - `npm run test:smart` — only the specs your diff can touch (+ canaries and last
-  failures); `--list` previews. `npm run test:baseline -- <spec>` answers "was it
-  me?" on a clean HEAD worktree.
+  failures; rules in `scripts/smartTestSelection.ts`); `--list` previews; `--full` runs
+  everything. `npm run test:baseline -- <spec>` answers "was it me?" on a clean HEAD worktree.
 - `npm run lint` — typecheck + hygiene ratchets (waits, orphans, caps, AGENTS.md).
 - `npm run build` — lib build (vite es/cjs + tsc types + css copy); before a bump.
 
@@ -119,7 +119,7 @@ it the kit's utilities are never generated) and raises `.ui-menu` to z-10001
 - **Web-first assertions only**; `waitForTimeout` is ratcheted (currently 9). Both
   projects run every spec — engine-incompatible cases skip on the iPad project with
   a reason (wheel, coarse geometry).
-- New spec or source file → add it to `scripts/smart-test.mjs` RULES; an orphan spec
+- New spec or source file → add it to `scripts/smartTestSelection.ts` RULES; an orphan spec
   fails `npm run lint`. The suite is capped (22 specs / 213 tests) — extend, push down,
   or consciously raise the cap in `scripts/check-test-hygiene.mjs`.
 - **Visual-only changes get NO test** — end with a numbered manual check for the user.
