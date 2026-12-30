@@ -13,6 +13,21 @@ const GridScroller = p => {
     };
     const rowBodyOf = (r) => typeof rowHeight === "number" ? rowHeight : rowHeight(r);
     const rowSpanOf = (r) => rowBodyOf(r) + rowDetailOf(r);
+    /* fork: expanding row details (RM-465) — prefix row offsets cached per
+       geometry. Scroll events binary-search the top row and scan only the
+       visible band instead of rescanning every row from the top. */
+    const rowMetricsRef = React.useRef({ rows: -1, rowHeight: null, detail: null, offsets: null });
+    const cached = rowMetricsRef.current;
+    let rowOffsets;
+    if (cached.rows === rows && cached.rowHeight === rowHeight && cached.detail === getRowDetailHeight && cached.offsets != null) {
+        rowOffsets = cached.offsets;
+    }
+    else {
+        rowOffsets = new Float64Array(rows + 1);
+        for (let r = 0; r < rows; r++)
+            rowOffsets[r + 1] = rowOffsets[r] + rowSpanOf(r);
+        rowMetricsRef.current = { rows, rowHeight, detail: getRowDetailHeight, offsets: rowOffsets };
+    }
     const { paddingRight, paddingBottom } = experimental ?? {};
     const [clientWidth, clientHeight] = clientSize;
     const last = React.useRef();
@@ -25,9 +40,7 @@ const GridScroller = p => {
         height += rows * rowHeight;
     }
     else {
-        for (let r = 0; r < rows; r++) {
-            height += rowSpanOf(r);
-        }
+        height += rowOffsets[rows];
     }
     if (overscrollY !== undefined) {
         height += overscrollY;
@@ -86,43 +99,49 @@ const GridScroller = p => {
             if (ty < 0)
                 cellBottom++;
         }
-        else {
-            /* fork: row-detail aware scan (RM-465). Detail rows scroll
-               continuously (never snapped past their detail region). */
-            let y = 0;
-            let startTop = args.y;
-            let found = false;
-            for (let row = 0; row < rows; row++) {
+        else if (rows > 0) {
+            /* fork: row-detail aware scan (RM-465) over cached row offsets.
+               Detail rows scroll continuously (never snapped past their detail
+               region); snap mode still rounds body-only rows past their half. */
+            let row = -1;
+            if (args.y < rowOffsets[rows]) {
+                let lo = 0;
+                let hi = rows - 1;
+                while (lo < hi) {
+                    const mid = (lo + hi + 1) >> 1;
+                    if (rowOffsets[mid] <= args.y)
+                        lo = mid;
+                    else
+                        hi = mid - 1;
+                }
+                row = lo;
+                const top = rowOffsets[row];
                 const body = rowBodyOf(row);
                 const detail = rowDetailOf(row);
-                const span = body + detail;
-                if (!found) {
-                    if (args.y >= y + span) {
-                        y += span;
-                        continue;
-                    }
-                    if (detail === 0 && !smoothScrollY && args.y > y + body / 2) {
-                        y += span;
-                        continue;
-                    }
-                    cellY = row;
-                    ty = smoothScrollY || detail > 0 ? y - args.y : 0;
-                    startTop = y - ty;
-                    found = true;
-                    cellBottom = row + 1;
-                    y += span;
-                    continue;
+                if (detail === 0 && !smoothScrollY && args.y > top + body / 2) {
+                    row++;
+                    if (row >= rows)
+                        row = -1;
                 }
-                if (y - startTop < args.height)
-                    cellBottom = row + 1;
-                else
-                    break;
-                y += span;
             }
-            if (!found) {
-                cellY = Math.max(0, rows - 1);
+            if (row < 0) {
+                cellY = rows - 1;
                 ty = 0;
                 cellBottom = rows;
+            }
+            else {
+                const top = rowOffsets[row];
+                const detail = rowDetailOf(row);
+                cellY = row;
+                ty = smoothScrollY || detail > 0 ? top - args.y : 0;
+                const startTop = top - ty;
+                cellBottom = row + 1;
+                for (let next = row + 1; next < rows; next++) {
+                    if (rowOffsets[next] - startTop < args.height)
+                        cellBottom = next + 1;
+                    else
+                        break;
+                }
             }
         }
         // Ensure cellY and cellBottom never exceed the actual row count
@@ -156,7 +175,7 @@ const GridScroller = p => {
             lastY.current = ty;
             lastSize.current = [args.width, args.height];
         }
-    }, [columns, rowHeight, getRowDetailHeight, rows, onVisibleRegionChanged, freezeColumns, smoothScrollX, smoothScrollY]);
+    }, [columns, rowHeight, getRowDetailHeight, rows, rowOffsets, onVisibleRegionChanged, freezeColumns, smoothScrollX, smoothScrollY]);
     const onScrollUpdate = React.useCallback((args) => {
         lastArgs.current = args;
         processArgs();

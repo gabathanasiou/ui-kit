@@ -66,7 +66,7 @@ per-column hint on the trailing add row.
 | `stickyRowPush(pinnedRow, topRow, totalRows)` | — | Sibling push-out lookup for sticky ancestors (RM-472): return the next sibling row index that pushes `pinnedRow` up as it reaches the band (clamped bottom, earlier pinned rows clip over it, visible-slice hit testing falls through to body rows); omit/null keeps it pinned. External bounds of a clipped pin use its visible slice, and a fully hidden pin falls back to its body row. |
 | `onColumnResize(colKey, width)` | — | Native header-edge resize hook (RM-465): receive the stable column key + new rendered width and persist it in the host's width map. |
 | `getRowKey(row)` | row index | Stable key per data row (RM-465); expansion + measured detail heights follow keys through sort/filter. |
-| `expandedRowKeys` | — | `ReadonlySet<string>` of open row keys (host-owned). Enables row-detail geometry when `renderRowDetail` is also set. |
+| `expandedRowKeys` | — | `ReadonlySet<string>` of open row keys (host-owned). Enables row-detail geometry when `renderRowDetail` is also set and at least one row is open (collapsed sheets keep numeric fast paths). |
 | `renderRowDetail(row, key)` | — | Returns the controlled detail node for an expanded row (`null` = none). Wrap it in the host's `role="region"` + id/`aria-labelledby` element. |
 | `rowDetailEstimate` | `56` | Detail height (px) used until ResizeObserver measures the content. |
 | `rowDetailRevision` | — | String/number revision: changing it invalidates the cached detail heights (content revision). Width changes invalidate automatically. |
@@ -89,8 +89,10 @@ detail height below a row body. Geometry walks by body + detail; body paint,
 selection, hit tests, `getBounds`/`getContentBounds`, overlays and fill/copy
 rectangles stay body-only. `DataEditorWithDomCells` adds
 `renderRowDetail(row)` (visible rows + overscan, full-width band, no horizontal
-scroll, clipped below headers/pinned band) and reports batched heights; the
-host supplies the same function as measured geometry. See `GLIDE.md`
+scroll, clipped below headers/pinned band, wheel/touch scroll forwarded to the
+scroller), `getRowDetailKey(row)` (stable React key for the detail node;
+`GlideSheet` passes `getRowKey`), and reports batched heights; the host
+supplies the same function as measured geometry. See `GLIDE.md`
 §Expandable row details.
 
 `GlideDomCellSpec` = `{ row, colKey, node, passthrough?, bleed? }`. `colKey`

@@ -138,8 +138,8 @@ const SPEC_CAP = 23;
 // 213 = 208 + FormulaInput generic parity (popover preview, wrap/auto-grow,
 //       grouped suggestion options, host keyboard/selection hooks) + the
 //       FormulaBrowser book variant (categories/details/actions/keyboard).
-// 219 = 213 + six RM-465 detail-panel wiring cases (geometry, wrap, keyboard, anchor).
-const TEST_CAP = 219;
+// 221 = 219 + two RM-465 detail follow-ups (wheel pass-through, keyed focus on reorder).
+const TEST_CAP = 221;
 
 const specFiles = readdirSync(SPECS_DIR).filter(f => f.endsWith('.spec.ts')).sort();
 

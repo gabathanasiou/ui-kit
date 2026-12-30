@@ -1227,27 +1227,46 @@ const DataGrid = (p, forwardedRef) => {
         // We don't want to steal the focus if we don't currently own the focus.
         if (ref.current === null || !ref.current.contains(document.activeElement))
             return;
+        /* fork: a11y cell refs must not steal focus from the canvas (RM-465).
+           The debounced accessibility table calls this ref after keyboard
+           selection changes; only follow the cell when focus is already in
+           the accessibility subtree (screen-reader/table focus), never when
+           the canvas itself is focused. */
+        const active = document.activeElement;
+        const subdomFocused = active !== null && active !== ref.current && ref.current.contains(active);
         if (el === null && selectionRef.current.current !== undefined) {
-            canvasRef?.current?.focus({
-                preventScroll: true,
-            });
+            if (!subdomFocused) {
+                // already on the canvas — nothing to restore
+            }
+            else {
+                canvasRef?.current?.focus({
+                    preventScroll: true,
+                });
+            }
         }
         else if (el !== null) {
-            el.focus({
-                preventScroll: true,
-            });
+            if (subdomFocused && active !== el) {
+                el.focus({
+                    preventScroll: true,
+                });
+            }
         }
         focusRef.current = el;
     }, [canvasRef]);
     React.useImperativeHandle(forwardedRef, () => ({
         focus: () => {
             const el = focusRef.current;
+            const canvas = canvasRef?.current;
+            /* fork: imperative grid focus stays on the canvas unless the user
+               is actually focused inside the accessibility subtree (RM-465). */
+            const active = document.activeElement;
+            const activeInSubdom = canvas != null && active !== null && active !== canvas && canvas.contains(active);
             // The element in the ref may have been removed however our callback method ref
             // won't see the removal so bad things happen. Checking to see if the element is
             // no longer attached is enough to resolve the problem. In the future this
             // should be replaced with something much more robust.
-            if (el === null || !document.contains(el)) {
-                canvasRef?.current?.focus({
+            if (!activeInSubdom || el === null || !document.contains(el)) {
+                canvas?.focus({
                     preventScroll: true,
                 });
             }

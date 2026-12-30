@@ -415,7 +415,7 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
      Host owns expanded keys + content; the fork owns geometry and DOM. Heights
      are cached by row KEY for the current width / content revision: an
      unmeasured detail uses the estimate until ResizeObserver reports. */
-  const detailsEnabled = expandedRowKeys != null && renderRowDetail != null;
+  const detailsEnabled = expandedRowKeys != null && renderRowDetail != null && expandedRowKeys.size > 0;
   const [detailCache, setDetailCache] = useState<{
     width: number;
     revision: string | number | undefined;
@@ -464,10 +464,12 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
   const detailLayoutRevision = detailsEnabled
     ? `${Math.round(gridWidth)}:${String(rowDetailRevision ?? '')}:${rowKeysOrder}`
     : undefined;
-  let detailsTotalHeight = 0;
-  if (detailsEnabled) {
-    for (let r = 0; r < rows.length; r++) detailsTotalHeight += getRowDetailHeight(r);
-  }
+  const detailsTotalHeight = useMemo(() => {
+    if (!detailsEnabled) return 0;
+    let total = 0;
+    for (let r = 0; r < rows.length; r++) total += getRowDetailHeight(r);
+    return total;
+  }, [detailsEnabled, rows, getRowDetailHeight]);
 
   // The trailing add-row is drawn by Glide OUTSIDE `rows` — it needs its own
   // row's height in the content measurement.
@@ -1150,6 +1152,7 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
             rowHeight={rowH}
             {...(detailsEnabled ? {
               getRowDetailHeight,
+              getRowDetailKey: rowKeyOf,
               renderRowDetail: renderRowDetailForRow,
               onRowDetailHeights: handleRowDetailHeights,
               detailLayoutRevision,

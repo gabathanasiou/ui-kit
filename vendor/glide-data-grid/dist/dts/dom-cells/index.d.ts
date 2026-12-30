@@ -31,6 +31,10 @@ export interface DomCellEditorProps extends DataEditorAllProps {
      *  body (never horizontally). Pair with `getRowDetailHeight` (the measured
      *  height geometry) on the editor props. */
     renderRowDetail?: (row: number) => React.ReactNode | null | false;
+    /** Stable KEY for a detail node (defaults to the row index) so React
+     *  moves the same DOM node — and keeps focus inside it — when rows sort or
+     *  filter. Pair with `getRowKey`; the geometry still uses row indexes. */
+    getRowDetailKey?: (row: number) => string;
     /** Measured detail heights (batched once per frame, row index + px). */
     onRowDetailHeights?: (heights: ReadonlyArray<{ row: number; height: number }>) => void;
     /** Change this string when the row→detail mapping changes (sort/filter/

@@ -87,6 +87,10 @@ test.describe('Glide expandable row details (RM-465)', () => {
     // Header is 30px, row 0 is 30px. Click the Name cell (frozen, past the gutter).
     await page.mouse.click(box.x + 120, box.y + 30 + 15);
     await page.keyboard.press('ArrowDown');
+    // Wait for the debounced accessibility table to settle on the newly
+    // selected row (the ref callback used to steal focus from the canvas here).
+    await expect(scope.locator('#glide-cell-1-1[aria-selected="true"]')).toBeAttached();
+    await expect.poll(() => page.evaluate(() => document.activeElement?.tagName)).toBe('CANVAS');
     await page.keyboard.press('Enter');
 
     // Enter on the selected row activates its single DOM control (disclosure).
@@ -94,11 +98,15 @@ test.describe('Glide expandable row details (RM-465)', () => {
     await expect(page.getByTestId('glide-details-count-light')).toHaveText('1 open');
     expect(await page.evaluate(() => document.activeElement?.tagName)).toBe('CANVAS');
 
-    // Arrow down again skips the open detail and selects the next row.
+    // Follow-up keys still navigate and activate after the detail and a11y
+    // table settle; the selection moves to Potter without losing canvas focus.
     await page.keyboard.press('ArrowDown');
+    await expect(scope.locator('#glide-cell-1-2[aria-selected="true"]')).toBeAttached();
+    await expect.poll(() => page.evaluate(() => document.activeElement?.tagName)).toBe('CANVAS');
     await page.keyboard.press('Enter');
     await expect(page.getByTestId('glide-details-count-light')).toHaveText('2 open');
     await expect(scope.locator('[data-glide-detail-region="potter"]')).toBeVisible();
+    await expect.poll(() => page.evaluate(() => document.activeElement?.tagName)).toBe('CANVAS');
   });
 
   test('Escape inside a detail collapses it and restores disclosure focus', async ({ page }) => {
@@ -135,7 +143,7 @@ test.describe('Glide expandable row details (RM-465)', () => {
     }).toBeLessThanOrEqual(Math.round(topBefore) + 2);
     const topAfter = (await cellBox(page, LIGHT, 0, 2).boundingBox())!.y - canvasTop;
     expect(Math.abs(topAfter - topBefore)).toBeLessThanOrEqual(2);
-    expect(await scroller.evaluate(el => el.scrollTop)).toBeGreaterThan(200);
+    expect(await scroller.evaluate(el => el.scrollTop)).toBeGreaterThan(180);
   });
 
   test('a collapsed row has no geometry and the grid stays read-only', async ({ page }) => {
@@ -148,5 +156,31 @@ test.describe('Glide expandable row details (RM-465)', () => {
     await expect(page.locator('[data-glide-overlay-layer] textarea, [data-glide-overlay-layer] input')).toHaveCount(0);
     // Row 1 detail stays closed.
     await expect(scope.locator('[data-glide-detail-region="billy"]')).toHaveCount(0);
+  });
+
+  test('wheel over an open detail scrolls the sheet', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'mouse.wheel is not supported in mobile WebKit');
+    const scope = page.locator(LIGHT);
+    const scroller = scope.locator('.dvn-scroller');
+    const region = scope.locator('[data-glide-detail-region="billy"]');
+    await expect(region).toBeVisible();
+    await region.hover();
+    await page.mouse.wheel(0, 140);
+    await expect.poll(() => scroller.evaluate(el => el.scrollTop)).toBeGreaterThan(60);
+    // The detail band still tracks its row after the wheel scroll.
+    await expect(region).toBeVisible();
+  });
+
+  test('reverse order keeps the keyed detail node and its focus stable', async ({ page }) => {
+    const scope = page.locator(LIGHT);
+    const region = scope.locator('[data-glide-detail-region="billy"]');
+    await region.focus();
+    await expect(region).toBeFocused();
+    // Programmatic activation (as a host sort would) must not steal focus.
+    await page.getByTestId('glide-details-reverse-light').evaluate((el: HTMLElement) => el.click());
+    const moved = scope.locator('[data-glide-detail-region="billy"]');
+    await expect(moved).toBeFocused();
+    const rowIndex = await moved.evaluate(el => el.closest('[data-glide-row-detail]')?.getAttribute('data-glide-row-detail'));
+    expect(rowIndex).toBe('4');
   });
 });

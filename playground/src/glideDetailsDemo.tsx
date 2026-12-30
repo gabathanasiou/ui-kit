@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ThemeScope } from '../../src/index';
+import { Button, ThemeScope } from '../../src/index';
+import { AlertTriangle } from 'lucide-react';
 import {
   GlideSheet,
   GridCellKind,
@@ -18,7 +19,7 @@ import {
  * with ResizeObserver, with stable rows while multiple details open.
  */
 
-interface DetailScene { number: string; day: string; pages: string; }
+interface DetailScene { number: string; day: string; pages: string; placed?: boolean; }
 
 interface RowFixture {
   key: string;
@@ -61,12 +62,12 @@ const ROWS: RowFixture[] = [
       { number: '19', day: 'Day 2 (Dec 15)', pages: '2/8' },
       { number: '33', day: 'Day 4 (Dec 17)', pages: '1 1/8' },
       { number: '47', day: 'Day 5 (Dec 18)', pages: '5/8' },
-      { number: '60', day: 'Unscheduled', pages: '1 1/8' },
+      { number: '60', day: 'Unscheduled', pages: '1 1/8', placed: false },
     ] },
   { key: 'clarence', name: '5. CLARENCE ODD BODY', scenes: 2, pages: '1 1/8 pgs', shootDays: '1', unscheduled: 1,
     summary: '1 of 2 scenes scheduled · 1 unscheduled', detailScenes: [
       { number: '39', day: 'Day 4 (Dec 17)', pages: '5/8' },
-      { number: '63', day: 'Unscheduled', pages: '4/8' },
+      { number: '63', day: 'Unscheduled', pages: '4/8', placed: false },
     ] },
   { key: 'violet', name: '6. VIOLET BICK (with a deliberately long element name to prove wrapping)', scenes: 0, pages: '0 pgs', shootDays: '0', unscheduled: 0,
     summary: 'No scenes — this element is in the catalogue but never appears on a scene sheet.', detailScenes: [] },
@@ -95,40 +96,62 @@ function DetailRegion({ row, onClose }: { row: RowFixture; onClose: () => void }
       aria-labelledby={toggleId(row.key)}
       data-glide-detail-region={row.key}
       tabIndex={-1}
+      onPointerDown={e => {
+        const target = e.target as HTMLElement | null;
+        if (!target?.closest('button, a, input, select, textarea, [role="button"]')) e.currentTarget.focus();
+      }}
       onKeyDown={e => {
         if (e.key === 'Escape') {
           e.stopPropagation();
           onClose();
         }
       }}
-      className="border-b border-[color:var(--ui-border)] bg-[var(--ui-panel-bg)] px-3 py-2.5 text-[color:var(--ui-text)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--ui-accent-solid)]"
+      className="border-b border-[color:var(--ui-border)] bg-[var(--ui-panel-bg)] px-3 py-2 text-[color:var(--ui-text)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--ui-accent-solid)]"
     >
-      <div className="flex flex-col gap-1.5">
-        <div className="text-[11px] font-medium text-[color:var(--ui-text-strong)]">{row.summary}</div>
-        {row.detailScenes.length > 0 ? (
-          <ul className="flex flex-wrap gap-1.5" aria-label={`Scenes for ${row.name}`}>
+      {row.detailScenes.length > 0 ? (
+        <div className="flex flex-col gap-1.5">
+          <div className="flex items-baseline gap-1.5 text-[11px]">
+            {row.detailScenes.some(sc => sc.placed === false) && (
+              <AlertTriangle className="h-3 w-3 shrink-0 self-center text-amber-500" aria-hidden="true" />
+            )}
+            <span className="font-medium text-[color:var(--ui-text-strong)]">{row.summary}</span>
+          </div>
+          <ul className="flex flex-wrap items-baseline gap-x-3 gap-y-1" aria-label={`Scenes for ${row.name}`}>
             {row.detailScenes.map(sc => (
               <li
                 key={sc.number}
-                className="rounded border border-[color:var(--ui-border)] bg-[var(--ui-card-bg)] px-1.5 py-0.5 text-[10px] whitespace-nowrap"
+                data-scene-placed={sc.placed === false ? 'false' : 'true'}
+                className={`inline-flex items-baseline gap-1 whitespace-nowrap text-[10px] tabular-nums ${
+                  sc.placed === false
+                    ? 'rounded-sm border border-amber-500/40 bg-amber-500/10 px-1 py-0.5 font-medium'
+                    : ''
+                }`}
               >
                 <span className="font-medium text-[color:var(--ui-text-strong)]">SC {sc.number}</span>
-                <span className="text-[color:var(--ui-text-muted)]"> · {sc.day}</span>
-                <span className="text-[color:var(--ui-text-muted)]"> · {sc.pages} pgs</span>
+                <span className={sc.placed === false ? undefined : 'text-[color:var(--ui-text-muted)]'}>
+                  {' · '}
+                  {sc.day}
+                </span>
+                <span className={sc.placed === false ? 'opacity-80' : 'text-[color:var(--ui-text-muted)]'}>
+                  {' · '}
+                  {sc.pages} pgs
+                </span>
               </li>
             ))}
           </ul>
-        ) : (
-          <p className="text-[11px] text-[color:var(--ui-text-muted)]">No scenes reference this element yet.</p>
-        )}
-        {row.note ? <p className="text-[11px] text-[color:var(--ui-text-muted)]">{row.note}</p> : null}
-      </div>
+        </div>
+      ) : (
+        <p className="text-[11px] text-[color:var(--ui-text-muted)]">No scenes reference this element yet.</p>
+      )}
+      {row.note ? <p className="mt-1 text-[11px] text-[color:var(--ui-text-muted)]">{row.note}</p> : null}
     </div>
   );
 }
 
 function DetailSheet({ mode, narrow }: { mode: 'light' | 'dark'; narrow?: boolean }) {
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set(['billy', 'mary', 'violet']));
+  const [reversed, setReversed] = useState(false);
+  const ordered = useMemo(() => (reversed ? [...ROWS].reverse() : ROWS), [reversed]);
   const expandedKeysRef = useRef(expanded);
   expandedKeysRef.current = expanded;
   const focusedDetailKeyRef = useRef<string | null>(null);
@@ -154,13 +177,13 @@ function DetailSheet({ mode, narrow }: { mode: 'light' | 'dark'; narrow?: boolea
     doc?.getElementById(toggleId(key))?.focus();
   }, [expanded]);
 
-  const rows = useMemo(() => ROWS.map(r => ({
+  const rows = useMemo(() => ordered.map(r => ({
     name: r.name,
     scenes: String(r.scenes),
     pages: r.pages,
     days: r.shootDays === '0' ? 'Not on the schedule' : r.shootDays,
     unscheduled: String(r.unscheduled),
-  })), []);
+  })), [ordered]);
 
   const getCellContent = useCallback((col: GlideSheetColumn, row: Record<string, string>, rowIndex: number): GridCell => {
     if (col.key === 'name') {
@@ -175,7 +198,7 @@ function DetailSheet({ mode, narrow }: { mode: 'light' | 'dark'; narrow?: boolea
     return staticCell(row[col.key] ?? '');
   }, []);
 
-  const domCells: GlideDomCellSpec[] = useMemo(() => ROWS.map((r, row) => ({
+  const domCells: GlideDomCellSpec[] = useMemo(() => ordered.map((r, row) => ({
     row,
     colKey: 'name',
     passthrough: true,
@@ -188,10 +211,10 @@ function DetailSheet({ mode, narrow }: { mode: 'light' | 'dark'; narrow?: boolea
         onToggle={() => toggle(r.key)}
       />
     ),
-  })), [expanded, toggle]);
+  })), [ordered, expanded, toggle]);
 
   const renderRowDetail = useCallback((row: number) => {
-    const fixture = ROWS[row];
+    const fixture = ordered[row];
     if (!fixture) return null;
     return (
       <div
@@ -201,9 +224,9 @@ function DetailSheet({ mode, narrow }: { mode: 'light' | 'dark'; narrow?: boolea
         <DetailRegion row={fixture} onClose={() => toggle(fixture.key)} />
       </div>
     );
-  }, [toggle]);
+  }, [ordered, toggle]);
 
-  const getRowKey = useCallback((row: number) => ROWS[row]?.key ?? '', []);
+  const getRowKey = useCallback((row: number) => ordered[row]?.key ?? '', [ordered]);
 
   return (
     <div className={narrow ? 'w-[330px] shrink-0' : 'min-w-[520px] flex-1'} data-testid={`glide-details-${mode}${narrow ? '-narrow' : ''}`}>
@@ -212,22 +235,35 @@ function DetailSheet({ mode, narrow }: { mode: 'light' | 'dark'; narrow?: boolea
           <span className="text-[11px] font-semibold uppercase tracking-wider text-[color:var(--ui-text-muted)]">
             {narrow ? 'Narrow' : mode === 'light' ? 'Light' : 'Dark'} · Cast
           </span>
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
+          <div className="flex flex-wrap items-center gap-1">
+            <Button
+              theme={mode}
+              variant="subtle"
+              size="minimal"
+              onClick={() => setReversed(v => !v)}
+              data-testid={`glide-details-reverse-${mode}`}
+            >
+              Reverse order
+            </Button>
+            <Button
+              theme={mode}
+              variant="subtle"
+              size="minimal"
               onClick={() => setExpanded(new Set(ALL_KEYS))}
-              className="rounded px-2 py-0.5 text-[11px] text-[color:var(--ui-text-muted)] hover:bg-[var(--ui-card-hover)] hover:text-[color:var(--ui-text-strong)]"
+              disabled={expanded.size === ALL_KEYS.length}
             >
               Expand all
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
+              theme={mode}
+              variant="subtle"
+              size="minimal"
               onClick={() => setExpanded(new Set())}
-              className="rounded px-2 py-0.5 text-[11px] text-[color:var(--ui-text-muted)] hover:bg-[var(--ui-card-hover)] hover:text-[color:var(--ui-text-strong)]"
+              disabled={expanded.size === 0}
             >
               Collapse all
-            </button>
-            <span className="px-1 text-[10px] tabular-nums text-[color:var(--ui-text-faint)]" data-testid={`glide-details-count-${mode}`}>
+            </Button>
+            <span className="px-1 text-[10px] tabular-nums text-[color:var(--ui-text-muted)]" data-testid={`glide-details-count-${mode}`}>
               {expanded.size} open
             </span>
           </div>
