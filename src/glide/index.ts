@@ -311,7 +311,15 @@ export {
   planDateTimePaste,
   planDateTimeMath,
   planDateTimeMathAcrossTargets,
+  planDateTimeFieldEntry,
+  dateTimeFieldPreview,
 } from './dateTimeEntry';
+export { DateTimeEntryField } from './DateTimeEntryField';
+export type {
+  DateTimeEntryMovement,
+  DateTimeEntryCommit,
+  DateTimeEntryFieldProps,
+} from './DateTimeEntryField';
 export type {
   DateTimeKind,
   DateTimeOperator,
@@ -341,6 +349,11 @@ export type {
   DateTimePastePlan,
   DateTimeMathTargetPlan,
   DateTimeMathPlan,
+  DateTimeFieldKind,
+  DateTimeFieldStatus,
+  DateTimeFieldPlanOptions,
+  DateTimeFieldPlan,
+  DateTimeFieldPreview,
 } from './dateTimeEntry';
 export {
   stripFormulaEntryPrefix,

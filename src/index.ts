@@ -258,8 +258,12 @@ export {
   parseTypedMathInput, formatDateTimeOperator, previewTypedMath,
   createDateAdapter, createClockAdapter, createDurationAdapter,
   planDateTimeEntry, planDateTimePaste, planDateTimeMath,
-  planDateTimeMathAcrossTargets,
+  planDateTimeMathAcrossTargets, planDateTimeFieldEntry, dateTimeFieldPreview,
 } from './glide/dateTimeEntry';
+export { DateTimeEntryField } from './glide/DateTimeEntryField';
+export type {
+  DateTimeEntryMovement, DateTimeEntryCommit, DateTimeEntryFieldProps,
+} from './glide/DateTimeEntryField';
 export type {
   DateTimeKind, DateTimeOperator, ClockDisplayStyle, DurationDisplayStyle,
   DateDisplayStyle, DateTimeErrorCode, DateTimeError, DateTimeParseOutcome,
@@ -269,6 +273,8 @@ export type {
   TypedMathPreview, DateAdapterOptions, ClockAdapterOptions,
   DurationAdapterOptions, DateTimeEntryPlan, DateTimePasteCellPlan,
   DateTimePastePlan, DateTimeMathTargetPlan, DateTimeMathPlan,
+  DateTimeFieldKind, DateTimeFieldStatus, DateTimeFieldPlanOptions,
+  DateTimeFieldPlan, DateTimeFieldPreview,
 } from './glide/dateTimeEntry';
 export {
   stripFormulaEntryPrefix, splitFormulaEntry, formulaFragmentAt,

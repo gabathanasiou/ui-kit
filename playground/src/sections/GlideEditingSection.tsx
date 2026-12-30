@@ -9,13 +9,13 @@ import {
 } from '../../../src/index';
 import {
   SelectionStatsBar, useGlideSelectionStats, defaultSelectionStatView,
-  sumReducer, countReducer, formatDurationValue, formatClockTime,
-  createClockAdapter, previewTypedMath, parseClockInput, formatDateTimeOperator,
+  sumReducer, countReducer, formatDurationValue,
   type SelectionStatsInput, type SelectionStatsSelectionInput,
   type SelectionStatResult, type SelectionStatView,
 } from '../../../src/index';
 import { InertNavigationDemo, StickyRowsDemo } from '../glideInertDemo';
 import { NumericEntryDemo, NumericGridDemo } from '../glideNumericDemo';
+import { DateTimeEntryDemo } from '../glideDateTimeDemo';
 
 // ---------------------------------------------------------------------------
 // GhostValueText fixture (RM-471)
@@ -172,71 +172,6 @@ function SelectionStatsDemo() {
   );
 }
 
-// ---------------------------------------------------------------------------
-// Date/time typed-math fixture (RM-477)
-// ---------------------------------------------------------------------------
-
-function DateTimeEntryDemo() {
-  const clock = useMemo(() => createClockAdapter({ style: '24h' }), []);
-  const [value, setValue] = useState('08:00');
-  const [text, setText] = useState('');
-  const [commits, setCommits] = useState(0);
-  const mathMode = text.startsWith('=');
-  const mathPreview = mathMode ? previewTypedMath(clock, value, text.slice(1)) : null;
-  const plainOutcome = !mathMode && text.trim() ? parseClockInput(text) : null;
-  let previewText = '';
-  if (mathMode && mathPreview) {
-    if (mathPreview.status === 'valid') previewText = mathPreview.display.text;
-    else if (mathPreview.status === 'incomplete') previewText = `${clock.format(value)} ${formatDateTimeOperator(mathPreview.operator)}…`;
-    else if (mathPreview.status === 'invalid') previewText = mathPreview.message;
-  } else if (plainOutcome) {
-    if (plainOutcome.status === 'valid') previewText = formatClockTime(plainOutcome.value, '24h');
-    else if (plainOutcome.status === 'invalid') previewText = plainOutcome.message;
-  }
-  const commit = () => {
-    if (mathMode && mathPreview?.status === 'valid') {
-      setValue(mathPreview.value);
-      setCommits(count => count + 1);
-      setText('');
-      return;
-    }
-    if (plainOutcome?.status === 'valid') {
-      setValue(plainOutcome.value);
-      setCommits(count => count + 1);
-      setText('');
-    }
-  };
-  return (
-    <div className="flex flex-col gap-2" data-testid="datetime-entry-demo">
-      <div className="flex flex-wrap items-center gap-3">
-        <span className="text-sm tabular-nums" data-testid="datetime-value">{value}</span>
-        <input
-          type="text"
-          data-testid="datetime-input"
-          aria-label="Time entry"
-          placeholder="=+2h 5m"
-          value={text}
-          onChange={event => setText(event.target.value)}
-          onKeyDown={event => {
-            if (event.key === 'Enter') {
-              event.preventDefault();
-              commit();
-            } else if (event.key === 'Escape') {
-              event.preventDefault();
-              setText('');
-            }
-          }}
-          className="w-40 rounded border border-[color:var(--ui-input-border)] bg-transparent px-2 py-1 text-xs tabular-nums"
-        />
-      </div>
-      <div className="flex flex-wrap gap-x-4 text-[11px] text-[color:var(--ui-text-muted)]">
-        <span data-testid="datetime-preview">{previewText || '—'}</span>
-        <span data-testid="datetime-commits">{commits}</span>
-      </div>
-    </div>
-  );
-}
-
 export const GlideEditingSection: React.FC = () => (
   <>
     <DemoCard
@@ -332,7 +267,7 @@ export const GlideEditingSection: React.FC = () => (
     <DemoCard
       wide
       label="Date/time typed math"
-      hint="RM-477: select the field and type = then + 2h 5m — the preview shows 08:00 + 2h 5m → 10:05; Enter applies once, Escape cancels. The kit adapters own calendar/clock/duration grammar; the host owns the input and commit."
+      hint="RM-477: typed date, clock and elapsed-duration fields with strict parsing and `=` Math preview/commit."
       testId="datetime-entry-card"
     >
       <DateTimeEntryDemo />

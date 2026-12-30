@@ -569,28 +569,147 @@ test('selection stats: money/minutes consumers, mixed units, zero vs empty, copy
 
 test('date/time typed math (RM-477) and inline numeric calculator/plain numeric grid (RM-476)', async ({ page }) => {
   await page.goto('/');
+  const card = page.getByTestId('datetime-entry-card');
+  await card.scrollIntoViewIfNeeded();
   const demo = page.getByTestId('datetime-entry-demo');
-  await demo.scrollIntoViewIfNeeded();
   const input = demo.getByTestId('datetime-input');
+  const preview = page.locator('[data-formula-popover]');
   await expect(demo.getByTestId('datetime-value')).toHaveText('08:00');
   await input.fill('=+2h 5m');
-  await expect(demo.getByTestId('datetime-preview')).toHaveText('08:00 + 2h 5m → 10:05');
+  await expect(preview).toContainText('08:00 + 2h 5m → 10:05');
   await input.press('Enter');
   await expect(demo.getByTestId('datetime-value')).toHaveText('10:05');
   await expect(demo.getByTestId('datetime-commits')).toHaveText('1');
-  await expect(input).toHaveValue('');
-  // A second Enter with no draft commits nothing more.
+  await expect(input).toHaveValue('10:05');
+  // A second Enter with no new draft commits nothing more.
   await input.press('Enter');
   await expect(demo.getByTestId('datetime-commits')).toHaveText('1');
 
   // Escape cancels the draft without touching the committed value.
   await input.fill('=+30m');
-  await expect(demo.getByTestId('datetime-preview')).toHaveText('10:05 + 30m → 10:35');
+  await expect(preview).toContainText('10:05 + 30m → 10:35');
   await input.press('Escape');
-  await expect(input).toHaveValue('');
+  await expect(input).toHaveValue('10:05');
   await expect(demo.getByTestId('datetime-value')).toHaveText('10:05');
   await expect(demo.getByTestId('datetime-commits')).toHaveText('1');
-  await expect(demo.getByTestId('datetime-preview')).toHaveText('—');
+  await expect(preview).toHaveCount(0);
+
+  // Plain clock entry normalizes (730 → 07:30) and previews the formatted value.
+  await input.fill('730');
+  await expect(input).toHaveAttribute('data-datetime-status', 'valid');
+  await expect(preview).toContainText('07:30');
+  await input.press('Enter');
+  await expect(demo.getByTestId('datetime-value')).toHaveText('07:30');
+  await expect(demo.getByTestId('datetime-commits')).toHaveText('2');
+
+  // Overnight carry reports the next day alongside the wrapped time.
+  await input.fill('23:45');
+  await input.press('Enter');
+  await input.fill('=+30m');
+  await expect(preview).toContainText('23:45 + 30m → 00:15');
+  await expect(preview).toContainText('+1 day');
+  await input.press('Enter');
+  await expect(demo.getByTestId('datetime-value')).toHaveText('00:15');
+  await expect(demo.getByTestId('datetime-commits')).toHaveText('4');
+
+  // Unsupported operators block Enter with an accessible error and no write.
+  await input.fill('=*2');
+  await expect(input).toHaveAttribute('data-datetime-status', 'invalid');
+  await expect(input).toHaveAttribute('aria-invalid', 'true');
+  await expect(preview.locator('[role="alert"]')).toContainText('Clocks cannot be multiplied or divided.');
+  await input.press('Enter');
+  await expect(demo.getByTestId('datetime-value')).toHaveText('00:15');
+  await expect(demo.getByTestId('datetime-commits')).toHaveText('4');
+  await input.press('Escape');
+
+  // Linked time: signed offsets without `=` stay live raw expressions; Math on
+  // the linked base creates a fixed override and explains that in the preview.
+  await demo.getByText(/Linked time \(signed offsets/).click();
+  await input.fill('+30m');
+  await expect(input).toHaveAttribute('data-datetime-mode', 'live');
+  await expect(preview).toContainText('→ 00:45');
+  await input.press('Enter');
+  await expect(demo.getByTestId('datetime-value')).toHaveText('+30m');
+  await expect(demo.getByTestId('datetime-formatted')).toContainText('00:45');
+  await expect(demo.getByTestId('datetime-commits')).toHaveText('5');
+  await input.fill('=+30m');
+  await expect(preview).toContainText('00:45 + 30m → 01:15');
+  await expect(preview).toContainText('Math on a linked time creates a fixed override.');
+  await input.press('Escape');
+  await expect(input).toHaveValue('+30m');
+  await demo.getByText(/Linked time \(signed offsets/).click();
+
+  // 12-hour display preference changes rendering only; storage stays 24h/live raw.
+  await input.fill('19:30');
+  await input.press('Enter');
+  await demo.getByRole('button', { name: '12-hour' }).click();
+  await expect(demo.getByTestId('datetime-value')).toHaveText('19:30');
+  await expect(demo.getByTestId('datetime-formatted')).toHaveText('· 7:30 PM');
+
+  // Date arithmetic: leap day, month-end clamp, locale display and elapsed rejection.
+  const dateInput = demo.getByTestId('datetime-date-input');
+  await dateInput.fill('=+1d');
+  await expect(preview).toContainText('28/02/2028 + 1d → 29/02/2028');
+  await dateInput.press('Enter');
+  await expect(demo.getByTestId('datetime-date-value')).toHaveText('2028-02-29');
+  await expect(demo.getByTestId('datetime-date-formatted')).toContainText('29/02/2028');
+  await expect(demo.getByTestId('datetime-date-commits')).toHaveText('1');
+  await dateInput.fill('2028-01-31');
+  await dateInput.press('Enter');
+  await dateInput.fill('=+1mo');
+  await expect(preview).toContainText('31/01/2028 + 1mo → 29/02/2028');
+  await dateInput.press('Enter');
+  await expect(demo.getByTestId('datetime-date-value')).toHaveText('2028-02-29');
+  await dateInput.fill('=+2h');
+  await expect(preview.locator('[role="alert"]')).toContainText('Dates accept calendar offsets');
+  await dateInput.press('Enter');
+  await expect(demo.getByTestId('datetime-date-value')).toHaveText('2028-02-29');
+  await expect(demo.getByTestId('datetime-date-commits')).toHaveText('3');
+  await dateInput.press('Escape');
+
+  // Duration maths: per-target snapshot, scaling, zero divisor, valid zero vs empty.
+  const durationInput = demo.getByTestId('datetime-duration-input');
+  const durationValue = demo.getByTestId('datetime-duration-value');
+  await expect(durationValue).toHaveText('90 min');
+  await expect(demo.getByTestId('datetime-duration-formatted')).toContainText('1h 30m');
+  await durationInput.fill('=+2h 5m');
+  await expect(preview).toContainText('1h 30m + 2h 5m → 3h 35m');
+  await durationInput.press('Enter');
+  await expect(durationValue).toHaveText('215 min');
+  await expect(demo.getByTestId('datetime-duration-formatted')).toContainText('3h 35m');
+  await expect(demo.getByTestId('datetime-duration-commits')).toHaveText('1');
+  await durationInput.fill('=÷0');
+  await expect(preview.locator('[role="alert"]')).toContainText('Cannot divide by zero.');
+  await durationInput.press('Enter');
+  await expect(durationValue).toHaveText('215 min');
+  await durationInput.fill('=×2');
+  await expect(preview).toContainText('3h 35m × 2 → 7h 10m');
+  await durationInput.press('Enter');
+  await expect(durationValue).toHaveText('430 min');
+  await durationInput.fill('0');
+  await durationInput.press('Enter');
+  await expect(durationValue).toHaveText('0 min');
+  await expect(demo.getByTestId('datetime-duration-formatted')).toHaveText('· 0m');
+  await durationInput.fill('');
+  await durationInput.press('Enter');
+  await expect(durationValue).toHaveText('0 min');
+  await expect(durationInput).toHaveValue('');
+  await durationInput.fill('1h junk');
+  await expect(preview.locator('[role="alert"]')).toContainText('Enter an elapsed duration');
+  await durationInput.press('Enter');
+  await expect(durationValue).toHaveText('0 min');
+  await durationInput.press('Escape');
+
+  // Focus, Tab commit, read-only / disabled / unknown states and a11y wiring.
+  await dateInput.fill('2028-03-01');
+  await dateInput.press('Tab');
+  await expect(demo.getByTestId('datetime-date-value')).toHaveText('2028-03-01');
+  await expect(demo.getByTestId('datetime-date-commits')).toHaveText('4');
+  await expect(demo.getByTestId('datetime-clock-disabled')).toBeDisabled();
+  await expect(demo.getByTestId('datetime-clock-unknown')).toHaveAttribute('placeholder', 'No time set');
+  await expect(demo.getByTestId('datetime-clock-unknown')).not.toHaveAttribute('readonly', 'false');
+  await expect(demo.getByTestId('datetime-duration-zero')).toHaveValue('0m');
+  await expect(demo.getByTestId('datetime-date-locked')).toHaveAttribute('readonly', '');
 
   // RM-476 inline numeric calculator + plain numeric grid (folded in to keep the spec cap).
   await runNumericDemos(page);

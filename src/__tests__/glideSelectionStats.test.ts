@@ -20,6 +20,7 @@ import {
   type SelectionStatsInput,
 } from '../glide/selectionStats';
 import { defaultSelectionStatView } from '../glide/SelectionStatsBar';
+import { formatDurationValue } from '../glide/dateTimeEntry';
 
 function gridBounds(rows: number, cols: string[], extra: Partial<SelectionStatsBounds> = {}): SelectionStatsBounds {
   return {
@@ -453,6 +454,39 @@ describe('chunked selection statistics (RM-468)', () => {
       schedule: run => run(),
     }).promise;
     expect(result).toMatchObject({ status: 'cancelled', cancelled: true, stats: [] });
+  });
+});
+
+describe('duration totals and date spans (RM-468/477)', () => {
+  it('sums elapsed minutes over 24 hours and never sums clock labels', () => {
+    const bounds = gridBounds(4, ['duration', 'clock']);
+    const cells: Record<string, SelectionStatsCell> = {
+      'r0:duration': { value: 90, kind: 'duration', unit: 'minutes' },
+      'r1:duration': { value: 45, kind: 'duration', unit: 'minutes' },
+      'r2:duration': { value: 0, kind: 'duration', unit: 'minutes' }, // valid zero contributes
+      'r3:duration': { value: 1500, kind: 'duration', unit: 'minutes' }, // 25h is real elapsed time
+      'r0:clock': { value: '08:00', kind: 'clock' },
+      'r1:clock': { value: '19:30', kind: 'clock' },
+    };
+    const result = gridStats(cells, bounds, { ranges: [{ x: 0, y: 0, width: 2, height: 4 }] }, [
+      sumReducer({ id: 'minutes', kind: 'duration', unit: 'minutes' }),
+      sumReducer({ id: 'clocks', kind: 'clock' }),
+    ]);
+    const minutes = result.stats.find(stat => stat.id === 'minutes');
+    expect(minutes).toMatchObject({ value: 1635, unit: 'minutes', contributing: 4, status: 'ok' });
+    expect(formatDurationValue(minutes!.value as number)).toBe('27h 15m');
+    // Clock values are strings — never added as elapsed minutes.
+    expect(result.stats.find(stat => stat.id === 'clocks')).toMatchObject({
+      value: null, contributing: 0, status: 'empty',
+    });
+    // A blank duration is unknown, distinct from the valid 0 above.
+    const blank = gridStats({
+      'r0:duration': { value: 90, kind: 'duration', unit: 'minutes' },
+      'r1:duration': { value: null, kind: 'duration', unit: 'minutes', blank: true },
+    }, gridBounds(2, ['duration']), { ranges: [{ x: 0, y: 0, width: 1, height: 2 }] }, [
+      sumReducer({ id: 'minutes', kind: 'duration', unit: 'minutes' }),
+    ]);
+    expect(blank.stats[0]).toMatchObject({ value: 90, contributing: 1, skipped: 1, status: 'ok' });
   });
 });
 
