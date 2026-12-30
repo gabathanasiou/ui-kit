@@ -123,6 +123,19 @@ await editor.press('Escape');
 await expect(cell('r1-b')).toHaveAttribute('data-value', '100');
 await expect(page.getByTestId('numeric-grid-status')).toHaveText('Edit cancelled');
 
+// A leading minus stays a literal negative in the generic kit grid (kit
+// keeps roadmap 476 literal semantics; Budget adds explicit Math intent).
+await cell('r2-b').click();
+await page.keyboard.press('-');
+const negativeEditor = page.getByTestId('numeric-grid-editor');
+await expect(negativeEditor).toBeFocused();
+await negativeEditor.pressSequentially('5');
+await expect(page.locator('[data-formula-popover]')).toHaveCount(0);
+await negativeEditor.press('Enter');
+await expect(cell('r2-b')).toHaveAttribute('data-value', '-5');
+await undo.click();
+await expect(cell('r2-b')).toHaveAttribute('data-value', '200');
+
   }
   {
 await page.goto('/');

@@ -139,6 +139,14 @@ describe('numericEntry classification (RM-476)', () => {
     expect(substituteNumericSnapshotTokens('CELL/2', undefined)).toMatchObject({
       ok: false, error: { code: 'missing-snapshot' },
     });
+    // Full precision is preserved for 7+ decimal snapshots (no 6-dp rounding)
+    // and exponent forms expand to plain decimals the host evaluator can read.
+    expect(substituteNumericSnapshotTokens('CELL*2', 1.23456789)).toEqual({
+      ok: true, expression: '(1.23456789)*2',
+    });
+    expect(substituteNumericSnapshotTokens('ME', 0.0000001)).toEqual({
+      ok: true, expression: '(0.0000001)',
+    });
   });
 });
 
@@ -172,6 +180,9 @@ describe('numericEntry proposals (RM-476)', () => {
     expect(planNumericEntry(adapter, '/2', target(10)).updates).toEqual({ cell: 5 });
     expect(planNumericEntry(adapter, '+10', target(10)).updates).toEqual({ cell: 20 });
     expect(planNumericEntry(adapter, '-5', target(10), { explicit: 'adjustment' }).updates).toEqual({ cell: 5 });
+    expect(planNumericEntry(adapter, 'CELL*2', [{ key: 'x', snapshot: 1.23456789 }]).updates).toEqual({
+      x: 2.46913578,
+    });
     // Direct `-5` is a literal, never an adjustment.
     const negative = planNumericEntry(adapter, '-5', target(10));
     expect(negative.kind).toBe('literal');

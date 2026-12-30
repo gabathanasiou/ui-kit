@@ -167,6 +167,7 @@ export function NumericGridDemo() {
   const activeCell = selection?.focus ?? null;
 
   const focusGrid = useCallback(() => {
+    gridRef.current?.focus();
     requestAnimationFrame(() => gridRef.current?.focus());
   }, []);
 
