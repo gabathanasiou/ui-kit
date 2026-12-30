@@ -200,6 +200,10 @@ export { GlideViewMenu } from './glide/ViewMenu';
 export type { GlideViewMenuProps } from './glide/ViewMenu';
 export { GlideColumnManagerDialog } from './glide/ColumnManager';
 export type { GlideColumnManagerDialogProps } from './glide/ColumnManager';
+/* Pure scene-colour row-theme mapper: no Glide runtime import — safe for
+   hosts (and Lemon's Breakdown) to consume from the package root. */
+export { glideRowTheme } from './glide/rowTheme';
+export type { GlideRowTheme, GlideRowStyle } from './glide/rowTheme';
 
 /* Glide's published entry is `@gabriel/ui-kit/glide-controls` (the painted
    control cells). `src/glide` itself is source-only — importing the root must
