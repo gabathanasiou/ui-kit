@@ -171,6 +171,7 @@ export function createGlideOverlayBridge(
   let baseline: {
     local: LocalRect;
     scroll: number;
+    rootScroll: number;
     container: HTMLElement | null;
     layoutHeight: number;
   } | null = null;
@@ -291,9 +292,11 @@ export function createGlideOverlayBridge(
       if (!inset && !pendingReveal) {
         const host = hostRef?.current ?? null;
         const container = host ? findPageScrollContainer(host) : null;
+        const rootScroller = (doc.scrollingElement ?? doc.documentElement ?? doc.body) as HTMLElement | null;
         baseline = {
           local: clientRectToLocal(client, space.origin, space.scale),
           scroll: container && Number.isFinite(container.scrollTop) ? container.scrollTop : 0,
+          rootScroll: rootScroller && Number.isFinite(rootScroller.scrollTop) ? rootScroller.scrollTop : 0,
           container,
           layoutHeight: win.innerHeight,
         };
@@ -309,7 +312,26 @@ export function createGlideOverlayBridge(
           const baseScroll = baseline && baseline.container === container
             ? baseline.scroll
             : container && Number.isFinite(container.scrollTop) ? container.scrollTop : 0;
+          const rootScroller = (doc.scrollingElement ?? doc.documentElement ?? doc.body) as HTMLElement | null;
+          let remeasure = false;
           if (container) {
+            /* When the real keyboard viewport page owns the scroll range, iOS
+               WKWebView may already have auto-scrolled the root by the keyboard
+               inset. Take ownership once: put the root back at its pre-keyboard
+               position so only the page scrollport moves the content. */
+            const pageOwnsScroll = container !== rootScroller
+              && typeof container.matches === 'function'
+              && container.matches(KEYBOARD_VIEWPORT_PAGE_SELECTOR);
+            if (pageOwnsScroll && rootScroller) {
+              const rootTarget = baseline?.rootScroll ?? 0;
+              if (Math.abs((Number.isFinite(rootScroller.scrollTop) ? rootScroller.scrollTop : 0) - rootTarget) >= 0.5) {
+                rootScroller.scrollTop = rootTarget;
+                if (typeof win.scrollTo === 'function' && Math.abs(win.scrollY - rootTarget) >= 0.5) {
+                  win.scrollTo(0, rootTarget);
+                }
+                remeasure = true;
+              }
+            }
             /* Allowed minimal layout scroll from the PRE-KEYBOARD anchor and
                final visible height; this corrects any UA keyboard auto-scroll
                (including reverse displacement) to one target, ignores the
@@ -324,6 +346,9 @@ export function createGlideOverlayBridge(
             const current = Number.isFinite(container.scrollTop) ? container.scrollTop : 0;
             if (Math.abs(target - current) >= 0.5) {
               container.scrollTop = target;
+              remeasure = true;
+            }
+            if (remeasure) {
               /* Remeasure the live cell synchronously BEFORE the residual clamp
                  in the same update (page scroll moved the grid/origin). */
               client = finiteRect(readTarget()) ?? client;
@@ -338,6 +363,7 @@ export function createGlideOverlayBridge(
           baseline = {
             local: postLocal,
             scroll: container && Number.isFinite(container.scrollTop) ? container.scrollTop : 0,
+            rootScroll: rootScroller && Number.isFinite(rootScroller.scrollTop) ? rootScroller.scrollTop : 0,
             container,
             layoutHeight: baseline?.layoutHeight ?? initialLayoutHeight,
           };

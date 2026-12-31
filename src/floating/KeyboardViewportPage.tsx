@@ -64,17 +64,36 @@ export function KeyboardViewportPage({
   ...rest
 }: KeyboardViewportPageProps) {
   const rootRef = useRef<HTMLDivElement>(null);
+  const baselineLayoutHeightRef = useRef(0);
   const currentDocument = useCurrentDocument();
   const [doc, setDoc] = useState<Document | null>(null);
   useEffect(() => {
-    setDoc(rootRef.current?.ownerDocument ?? currentDocument ?? null);
+    const nextDoc = rootRef.current?.ownerDocument ?? currentDocument ?? null;
+    setDoc(nextDoc);
+    const nextWin = nextDoc?.defaultView ?? null;
+    if (baselineLayoutHeightRef.current <= 0 && nextWin && Number.isFinite(nextWin.innerHeight) && nextWin.innerHeight > 0) {
+      baselineLayoutHeightRef.current = nextWin.innerHeight;
+    }
   }, [currentDocument]);
 
   const { viewport, editableActive } = useKeyboardViewport({ doc });
   const win = doc?.defaultView ?? null;
   const root = rootRef.current;
   const zoom = win?.visualViewport?.scale ?? 1;
-  const layoutHeight = win?.innerHeight ?? 0;
+  const liveLayoutHeight = win?.innerHeight ?? 0;
+  const liveLayoutWidth = win?.innerWidth ?? 0;
+  /* WKWebView can shrink innerHeight along with visualViewport when the
+   * keyboard opens on a full-screen fixed page (1194 -> 854). Keep the
+   * measured pre-keyboard layout height as the page's natural height and the
+   * occlusion base; refresh it at rest / after rotation / on resize. */
+  useEffect(() => {
+    if (!win || editableActive) return;
+    if (Number.isFinite(liveLayoutHeight) && liveLayoutHeight > 0) {
+      baselineLayoutHeightRef.current = liveLayoutHeight;
+    }
+  }, [win, liveLayoutHeight, liveLayoutWidth, editableActive]);
+
+  const layoutHeight = baselineLayoutHeightRef.current > 0 ? baselineLayoutHeightRef.current : liveLayoutHeight;
   const occlusion = doc && win && editableActive && viewport.height > 0
     ? keyboardOcclusion(layoutHeight, viewport.height, zoom)
     : 0;
