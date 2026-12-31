@@ -5,8 +5,34 @@ import { makeCSSStyle, ThemeContext } from "../../common/styles.js";
 import { isEditableGridCell, isInnerOnlyCell, isObjectEditorCallbackResult, } from "../data-grid/data-grid-types.js";
 import { DataGridOverlayEditorStyle } from "./data-grid-overlay-editor-style.js";
 import { useStayOnScreen } from "./use-stay-on-screen.js";
+import { localOverlayPosition, portalOverlayOrigin } from "./overlay-position.js";
 const DataGridOverlayEditor = p => {
     const { target, content, onFinishEditing: onFinishEditingIn, forceEditMode, initialValue, imageEditorOverride, markdownDivCreateNode, highlight, className, theme, id, cell, bloom, portalElementRef, validateCell, getCellRenderer, provideEditor, isOutsideClick, customEventTarget, activation, } = p;
+    const portalElement = portalElementRef?.current ?? (typeof document === "undefined" ? null : document.getElementById("portal"));
+    /* fork: portal-local overlay geometry — the editor is absolute inside the
+       portal layer, so translate the viewport-relative cell target into the
+       portal's padding-box coordinates and follow containing-block shifts. */
+    const [portalOrigin, setPortalOrigin] = React.useState(() => portalOverlayOrigin(portalElement));
+    React.useLayoutEffect(() => {
+        const update = () => {
+            const next = portalOverlayOrigin(portalElement);
+            setPortalOrigin(prev => prev?.x === next?.x && prev?.y === next?.y ? prev : next);
+        };
+        update();
+        const win = portalElement?.ownerDocument?.defaultView ?? null;
+        if (win === null)
+            return undefined;
+        const vv = win.visualViewport;
+        win.addEventListener("resize", update);
+        vv?.addEventListener("scroll", update);
+        vv?.addEventListener("resize", update);
+        return () => {
+            win.removeEventListener("resize", update);
+            vv?.removeEventListener("scroll", update);
+            vv?.removeEventListener("resize", update);
+        };
+    }, [portalElement]);
+    const localTarget = localOverlayPosition(target, portalOrigin ?? { x: 0, y: 0 });
     const [tempValue, setTempValueRaw] = React.useState(forceEditMode ? content : undefined);
     const lastValueRef = React.useRef(tempValue ?? content);
     lastValueRef.current = tempValue ?? content;
@@ -110,7 +136,6 @@ const DataGridOverlayEditor = p => {
         styleOverride = { ...styleOverride, "--fork-editor-top": `${_padTop}px`, height: `${target.height}px` };
     }
     // Consider imperatively creating and adding the element to the dom?
-    const portalElement = portalElementRef?.current ?? document.getElementById("portal");
     if (portalElement === null) {
         // eslint-disable-next-line no-console
         console.error('Cannot open Data Grid overlay editor, because portal not found. Please, either provide a portalElementRef or add `<div id="portal" />` as the last child of your `<body>`.');
@@ -127,7 +152,7 @@ const DataGridOverlayEditor = p => {
     const bloomY = bloom?.[1] ?? 1;
     return createPortal(React.createElement(ThemeContext.Provider, { value: theme },
         React.createElement(ClickOutsideContainer, { style: makeCSSStyle(theme), className: className, onClickOutside: onClickOutside, isOutsideClick: isOutsideClick, customEventTarget: customEventTarget },
-            React.createElement(DataGridOverlayEditorStyle, { ref: ref, id: id, className: classWrap, style: styleOverride, as: useLabel === true ? "label" : undefined, /* fork: exactly the cell rect — no bloom offset */ targetX: target.x, targetY: target.y, targetWidth: target.width, targetHeight: target.height },
+            React.createElement(DataGridOverlayEditorStyle, { ref: ref, id: id, className: classWrap, style: styleOverride, as: useLabel === true ? "label" : undefined, /* fork: exactly the cell rect — no bloom offset; localTarget is relative to the portal containing block */ targetX: localTarget.x, targetY: localTarget.y, targetWidth: target.width, targetHeight: target.height },
                 React.createElement("div", { className: "gdg-clip-region", onKeyDown: onKeyDown }, editor)))), portalElement);
 };
 export default DataGridOverlayEditor;
