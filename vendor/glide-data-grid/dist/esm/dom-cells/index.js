@@ -155,7 +155,19 @@ export const DataEditorWithDomCells = React.forwardRef(function DataEditorWithDo
             }
         }
         const wrapRect = wrap.getBoundingClientRect();
-        const canvasRect = canvas != null ? canvas.getBoundingClientRect() : wrapRect;
+        const rawCanvasRect = canvas != null ? canvas.getBoundingClientRect() : wrapRect;
+        /* fork: framed surface canvas carries an outline bleed; DOM cells pin
+           to the grid area (inset by the outline margin). */
+        const outlineMargin = canvas != null ? Number(canvas.getAttribute("data-glide-outline-margin") || 0) || 0 : 0;
+        const canvasScale = canvas != null && canvas.offsetWidth > 0 ? rawCanvasRect.width / canvas.offsetWidth : 1;
+        const canvasRect = {
+            left: rawCanvasRect.left + outlineMargin * canvasScale,
+            top: rawCanvasRect.top + outlineMargin * canvasScale,
+            width: rawCanvasRect.width - outlineMargin * 2 * canvasScale,
+            height: rawCanvasRect.height - outlineMargin * 2 * canvasScale,
+            right: rawCanvasRect.right - outlineMargin * canvasScale,
+            bottom: rawCanvasRect.bottom - outlineMargin * canvasScale,
+        };
         const canvasLeft = canvasRect.left - wrapRect.left;
         const canvasTop = canvasRect.top - wrapRect.top;
         const cols = columnCountRef.current;

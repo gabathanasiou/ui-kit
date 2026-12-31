@@ -4,8 +4,9 @@ import { deepEqual } from "../../../common/support.js";
 import {} from "../data-grid-types.js";
 import { getStickyWidth, getFreezeTrailingHeight } from "./data-grid-lib.js";
 import { walkColumns } from "./data-grid-render.walk.js";
-export function blitLastFrame(ctx, blitSource, blitSourceScroll, targetScroll, last, cellXOffset, cellYOffset, translateX, translateY, freezeTrailingRows, width, height, rows, totalHeaderHeight, dpr, mappedColumns, effectiveCols, getRowHeight, doubleBuffer) {
+export function blitLastFrame(ctx, blitSource, blitSourceScroll, targetScroll, last, cellXOffset, cellYOffset, translateX, translateY, freezeTrailingRows, width, height, rows, totalHeaderHeight, dpr, mappedColumns, effectiveCols, getRowHeight, doubleBuffer, outlineMargin = 0) {
     const drawRegions = [];
+    const marginPx = outlineMargin * dpr;
     ctx.imageSmoothingEnabled = false;
     const minY = Math.min(last.cellYOffset, cellYOffset);
     const maxY = Math.max(last.cellYOffset, cellYOffset);
@@ -107,6 +108,10 @@ export function blitLastFrame(ctx, blitSource, blitSourceScroll, targetScroll, l
             });
         }
         ctx.setTransform(1, 0, 0, 1, 0, 0);
+        args.sx += marginPx;
+        args.sy += marginPx;
+        args.dx += marginPx;
+        args.dy += marginPx;
         if (doubleBuffer) {
             if (stickyWidth > 0 &&
                 deltaX !== 0 &&
@@ -116,20 +121,19 @@ export function blitLastFrame(ctx, blitSource, blitSourceScroll, targetScroll, l
                 // buffers. We don't want to redraw them so we need to make sure to copy them between the buffers.
                 const w = stickyWidth * dpr;
                 const h = height * dpr;
-                ctx.drawImage(blitSource, 0, 0, w, h, 0, 0, w, h);
+                ctx.drawImage(blitSource, marginPx, marginPx, w, h, marginPx, marginPx, w, h);
             }
             if (freezeTrailingRowsHeight > 0 &&
                 deltaX === 0 &&
                 deltaY !== 0 &&
                 (targetScroll === undefined || blitSourceScroll?.[0] !== false)) {
-                const y = (height - freezeTrailingRowsHeight) * dpr;
+                const y = marginPx + (height - freezeTrailingRowsHeight) * dpr;
                 const w = width * dpr;
                 const h = freezeTrailingRowsHeight * dpr;
-                ctx.drawImage(blitSource, 0, y, w, h, 0, y, w, h);
+                ctx.drawImage(blitSource, marginPx, y, w, h, marginPx, y, w, h);
             }
         }
         ctx.drawImage(blitSource, args.sx, args.sy, args.sw, args.sh, args.dx, args.dy, args.dw, args.dh);
-        ctx.scale(dpr, dpr);
     }
     ctx.imageSmoothingEnabled = true;
     return {
@@ -179,7 +183,8 @@ export function computeCanBlit(current, last) {
         current.dragAndDropState !== last.dragAndDropState ||
         current.prelightCells !== last.prelightCells ||
         current.touchMode !== last.touchMode ||
-        current.maxScaleFactor !== last.maxScaleFactor) {
+        current.maxScaleFactor !== last.maxScaleFactor ||
+        current.devicePixelRatio !== last.devicePixelRatio) {
         return false;
     }
     if (current.mappedColumns !== last.mappedColumns) {

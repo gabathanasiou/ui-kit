@@ -8,6 +8,7 @@ import range from "lodash/range.js";
 import debounce from "lodash/debounce.js";
 import { GridCellKind, isEditableGridCell, isReadWriteCell, InnerGridCellKind, CompactSelection, isInnerOnlyCell, isObjectEditorCallbackResult, BooleanEmpty, BooleanIndeterminate, } from "../internal/data-grid/data-grid-types.js";
 import DataGridSearch, {} from "../internal/data-grid-search/data-grid-search.js";
+import { canvasSurfaceMetrics } from "../internal/data-grid/render/data-grid-table-outline.js";
 import { browserIsOSX } from "../common/browser-detect.js";
 import { getDataEditorTheme, makeCSSStyle, ThemeContext, mergeAndRealizeTheme, } from "../common/styles.js";
 import { getScrollBarWidth, useEventListener, whenDefined } from "../common/utils.js";
@@ -75,7 +76,7 @@ const DataEditorImpl = (p, forwardedRef) => {
     const [mouseState, setMouseState] = React.useState();
     const lastSent = React.useRef();
     const safeWindow = typeof window === "undefined" ? null : window;
-    const { imageEditorOverride, getRowThemeOverride: getRowThemeOverrideIn, markdownDivCreateNode, width, height, columns: columnsIn, rows: rowsIn, getCellContent, onCellClicked, onCellActivated, onFillPattern, onFinishedEditing, coercePasteValue, drawHeader: drawHeaderIn, drawCell: drawCellIn, editorBloom, onHeaderClicked, onColumnProposeMove, rangeSelectionColumnSpanning = true, spanRangeBehavior = "default", onGroupHeaderClicked, onCellContextMenu, className, onHeaderContextMenu, getCellsForSelection: getCellsForSelectionIn, getStickyRowAncestors, getStickyRowPush, onGroupHeaderContextMenu, onGroupHeaderRenamed, onCellEdited, onCellsEdited, onSearchResultsChanged: onSearchResultsChangedIn, searchResults, onSearchValueChange, searchValue, onKeyDown: onKeyDownIn, onKeyUp: onKeyUpIn, keybindings: keybindingsIn, editOnType = true, onRowAppended, onColumnAppended, onColumnMoved, validateCell: validateCellIn, highlightRegions: highlightRegionsIn, rangeSelect = "rect", columnSelect = "multi", rowSelect = "multi", rangeSelectionBlending = "exclusive", columnSelectionBlending = "exclusive", rowSelectionBlending = "exclusive", onDelete: onDeleteIn, onDragStart, onMouseMove, onPaste, copyHeaders = false, freezeColumns = 0, cellActivationBehavior = "second-click", rowSelectionMode = "auto", columnSelectionMode = "auto", onHeaderMenuClick, onHeaderIndicatorClick, getGroupDetails, rowGrouping, onSearchClose: onSearchCloseIn, onItemHovered, onSelectionCleared, showSearch: showSearchIn, onVisibleRegionChanged, gridSelection: gridSelectionOuter, onGridSelectionChange, minColumnWidth: minColumnWidthIn = 50, maxColumnWidth: maxColumnWidthIn = 500, maxColumnAutoWidth: maxColumnAutoWidthIn, provideEditor, trailingRowOptions, freezeTrailingRows = 0, allowedFillDirections = "orthogonal", scrollOffsetX, scrollOffsetY, verticalBorder, onDragOverCell, onDrop, onColumnResize: onColumnResizeIn, onColumnResizeEnd: onColumnResizeEndIn, onColumnResizeStart: onColumnResizeStartIn, customRenderers: additionalRenderers, fillHandle, experimental, fixedShadowX, fixedShadowY, headerIcons, imageWindowLoader, initialSize, isDraggable, onDragLeave, onRowMoved, overscrollX: overscrollXIn, overscrollY: overscrollYIn, preventDiagonalScrolling, rightElement, rightElementProps, trapFocus = false, smoothScrollX, smoothScrollY, scaleToRem = false, rowHeight: rowHeightIn = 34, headerHeight: headerHeightIn = 36, groupHeaderHeight: groupHeaderHeightIn = headerHeightIn, theme: themeIn, isOutsideClick, renderers, resizeIndicator, scrollToActiveCell = true, drawFocusRing: drawFocusRingIn = true, portalElementRef, } = p;
+    const { imageEditorOverride, getRowThemeOverride: getRowThemeOverrideIn, markdownDivCreateNode, width, height, columns: columnsIn, rows: rowsIn, getCellContent, onCellClicked, onCellActivated, onFillPattern, onFinishedEditing, coercePasteValue, drawHeader: drawHeaderIn, drawCell: drawCellIn, editorBloom, onHeaderClicked, onColumnProposeMove, rangeSelectionColumnSpanning = true, spanRangeBehavior = "default", onGroupHeaderClicked, onCellContextMenu, className, onHeaderContextMenu, getCellsForSelection: getCellsForSelectionIn, getStickyRowAncestors, getStickyRowPush, onGroupHeaderContextMenu, onGroupHeaderRenamed, onCellEdited, onCellsEdited, onSearchResultsChanged: onSearchResultsChangedIn, searchResults, onSearchValueChange, searchValue, onKeyDown: onKeyDownIn, onKeyUp: onKeyUpIn, keybindings: keybindingsIn, editOnType = true, onRowAppended, onColumnAppended, onColumnMoved, validateCell: validateCellIn, highlightRegions: highlightRegionsIn, rangeSelect = "rect", columnSelect = "multi", rowSelect = "multi", rangeSelectionBlending = "exclusive", columnSelectionBlending = "exclusive", rowSelectionBlending = "exclusive", onDelete: onDeleteIn, onDragStart, onMouseMove, onPaste, copyHeaders = false, freezeColumns = 0, cellActivationBehavior = "second-click", rowSelectionMode = "auto", columnSelectionMode = "auto", onHeaderMenuClick, onHeaderIndicatorClick, getGroupDetails, rowGrouping, onSearchClose: onSearchCloseIn, onItemHovered, onSelectionCleared, showSearch: showSearchIn, onVisibleRegionChanged, gridSelection: gridSelectionOuter, onGridSelectionChange, minColumnWidth: minColumnWidthIn = 50, maxColumnWidth: maxColumnWidthIn = 500, maxColumnAutoWidth: maxColumnAutoWidthIn, provideEditor, trailingRowOptions, freezeTrailingRows = 0, allowedFillDirections = "orthogonal", scrollOffsetX, scrollOffsetY, verticalBorder, onDragOverCell, onDrop, onColumnResize: onColumnResizeIn, onColumnResizeEnd: onColumnResizeEndIn, onColumnResizeStart: onColumnResizeStartIn, customRenderers: additionalRenderers, fillHandle, experimental, fixedShadowX, fixedShadowY, headerIcons, imageWindowLoader, initialSize, isDraggable, onDragLeave, onRowMoved, overscrollX: overscrollXIn, overscrollY: overscrollYIn, preventDiagonalScrolling, rightElement, rightElementProps, trapFocus = false, smoothScrollX, smoothScrollY, scaleToRem = false, rowHeight: rowHeightIn = 34, headerHeight: headerHeightIn = 36, groupHeaderHeight: groupHeaderHeightIn = headerHeightIn, theme: themeIn, isOutsideClick, renderers, resizeIndicator, scrollToActiveCell = true, drawFocusRing: drawFocusRingIn = true, portalElementRef, tableOutline, } = p;
     const drawFocusRing = drawFocusRingIn === "no-editor" ? overlay === undefined : drawFocusRingIn;
     const rowMarkersObj = typeof p.rowMarkers === "string" ? undefined : p.rowMarkers;
     const rowMarkers = rowMarkersObj?.kind ?? p.rowMarkers ?? "none";
@@ -177,8 +178,9 @@ const DataEditorImpl = (p, forwardedRef) => {
     }, [onDeleteIn, rowMarkerOffset]);
     const [setCurrent, setSelectedRows, setSelectedColumns] = useSelectionBehavior(gridSelection, setGridSelection, rangeSelectionBlending, columnSelectionBlending, rowSelectionBlending, rangeSelect, rangeSelectionColumnSpanning);
     const mergedTheme = React.useMemo(() => {
-        return mergeAndRealizeTheme(getDataEditorTheme(), theme);
-    }, [theme]);
+        const base = mergeAndRealizeTheme(getDataEditorTheme(), theme);
+        return tableOutline === undefined ? base : { ...base, glideTableOutline: tableOutline };
+    }, [theme, tableOutline]);
     const [clientSize, setClientSize] = React.useState([0, 0, 0]);
     const rendererMap = React.useMemo(() => {
         if (renderers === undefined)
@@ -366,8 +368,11 @@ const DataEditorImpl = (p, forwardedRef) => {
             cancelAnimationFrame(focusBumpFrameRef.current);
         const dir = dx > 0 ? "right" : dx < 0 ? "left" : dy > 0 ? "down" : "up";
         const start = performance.now();
-        const duration = 300;
-        const amp = 5;
+        /* two subtle decaying oscillations, ease-out to rest (420ms). The ring
+           geometry reflects/clamps edge-touching sides inward, so every frame
+           stays fully visible inside the grid/surface. */
+        const duration = 420;
+        const amp = 3.2;
         const step = (now) => {
             const t = Math.min(1, (now - start) / duration);
             if (t >= 1) {
@@ -375,10 +380,9 @@ const DataEditorImpl = (p, forwardedRef) => {
                 setFocusBump(null);
                 return;
             }
-            /* three quick decaying bumps toward the attempted direction
-               (a stuttered “tried to move” shake rather than one smooth nudge) */
-            const pulse = Math.pow(Math.abs(Math.sin(Math.PI * 3 * t)), 0.7);
-            const dist = pulse * amp * (1 - 0.35 * t);
+            const pulse = Math.abs(Math.sin(Math.PI * 2 * t));
+            const envelope = (1 - t) * (1 - 0.25 * t);
+            const dist = pulse * envelope * amp;
             setFocusBump({ dx: dx * dist, dy: dy * dist, dir });
             focusBumpFrameRef.current = requestAnimationFrame(step);
         };
@@ -845,19 +849,19 @@ const DataEditorImpl = (p, forwardedRef) => {
                     if (targetRect.width === 0 || targetRect.height === 0)
                         return;
                 }
-                const scrollBounds = canvas.getBoundingClientRect();
-                const scale = scrollBounds.width / canvas.offsetWidth;
+                const surfaceMetrics = canvasSurfaceMetrics(canvas);
+                const scale = surfaceMetrics.scale;
                 if (desiredX !== undefined) {
                     targetRect = {
                         ...targetRect,
-                        x: desiredX - scrollBounds.left - scrollRef.current.scrollLeft,
+                        x: desiredX - surfaceMetrics.left - scrollRef.current.scrollLeft,
                         width: 1,
                     };
                 }
                 if (desiredY !== undefined) {
                     targetRect = {
                         ...targetRect,
-                        y: desiredY + scrollBounds.top - scrollRef.current.scrollTop,
+                        y: desiredY + surfaceMetrics.top - scrollRef.current.scrollTop,
                         height: 1,
                     };
                 }
@@ -881,11 +885,11 @@ const DataEditorImpl = (p, forwardedRef) => {
                     if (freezeTrailingRowsEffective > 0) {
                         trailingRowHeight = getFreezeTrailingHeight(mangledRows, freezeTrailingRowsEffective, rowHeight);
                     }
-                    // scrollBounds is already scaled
-                    let sLeft = frozenWidth * scale + scrollBounds.left + rowMarkerOffset * rowMarkerWidth * scale;
-                    let sRight = scrollBounds.right;
-                    let sTop = scrollBounds.top + (totalHeaderHeight + (stickyBand?.height ?? 0)) * scale;
-                    let sBottom = scrollBounds.bottom - trailingRowHeight * scale;
+                    // surface metrics are already scaled; use the grid bounds
+                    let sLeft = frozenWidth * scale + surfaceMetrics.left + rowMarkerOffset * rowMarkerWidth * scale;
+                    let sRight = surfaceMetrics.left + surfaceMetrics.width;
+                    let sTop = surfaceMetrics.top + (totalHeaderHeight + (stickyBand?.height ?? 0)) * scale;
+                    let sBottom = surfaceMetrics.top + surfaceMetrics.height - trailingRowHeight * scale;
                     const minx = targetRect.width + paddingX * 2;
                     switch (options?.hAlign) {
                         case "start":
@@ -3121,7 +3125,8 @@ const DataEditorImpl = (p, forwardedRef) => {
         if (renameGroup === undefined || canvasRef.current === null)
             return null;
         const { bounds, group } = renameGroup;
-        const canvasBounds = canvasRef.current.getBoundingClientRect();
+        const surfaceMetrics = canvasSurfaceMetrics(canvasRef.current);
+        const canvasBounds = { x: surfaceMetrics.left, y: surfaceMetrics.top, width: surfaceMetrics.width, height: surfaceMetrics.height };
         return (React.createElement(GroupRename, { bounds: bounds, group: group, canvasBounds: canvasBounds, onClose: () => setRenameGroup(undefined), onFinish: newVal => {
                 setRenameGroup(undefined);
                 onGroupHeaderRenamed?.(group, newVal);
@@ -3142,12 +3147,12 @@ const DataEditorImpl = (p, forwardedRef) => {
                 return undefined;
             }
             if (col === undefined && row === undefined) {
-                // Return the bounds of the entire scroll area:
-                const rect = canvasRef.current.getBoundingClientRect();
-                const scale = rect.width / scrollRef.current.clientWidth;
+                // Return the bounds of the entire scroll area (grid origin, excluding outline bleed):
+                const surfaceMetrics = canvasSurfaceMetrics(canvasRef.current);
+                const scale = surfaceMetrics.scale;
                 return {
-                    x: rect.x - scrollRef.current.scrollLeft * scale,
-                    y: rect.y - scrollRef.current.scrollTop * scale,
+                    x: surfaceMetrics.left - scrollRef.current.scrollLeft * scale,
+                    y: surfaceMetrics.top - scrollRef.current.scrollTop * scale,
                     width: scrollRef.current.scrollWidth * scale,
                     height: scrollRef.current.scrollHeight * scale,
                 };
@@ -3343,7 +3348,7 @@ const DataEditorImpl = (p, forwardedRef) => {
         return makeCSSStyle(mergedTheme);
     }, [mergedTheme]);
     return (React.createElement(ThemeContext.Provider, { value: mergedTheme },
-        React.createElement(DataEditorContainer, { style: cssStyle, className: className, inWidth: width ?? idealWidth, inHeight: height ?? idealHeight, "data-glide-focus-bump": focusBump?.dir, "data-glide-sticky-rows": stickyBand?.rows.map(p => p.row).join(",") },
+        React.createElement(DataEditorContainer, { style: cssStyle, className: className, inWidth: width ?? idealWidth, inHeight: height ?? idealHeight, "data-glide-focus-bump": focusBump?.dir, "data-glide-sticky-rows": stickyBand?.rows.map(p => p.row).join(","), "data-glide-outline": tableOutline !== undefined ? "" : undefined },
             React.createElement(DataGridSearch, { fillHandle: fillHandle, drawFocusRing: drawFocusRing, experimental: experimental, fixedShadowX: fixedShadowX, fixedShadowY: fixedShadowY, getRowThemeOverride: getRowThemeOverride, headerIcons: headerIcons, imageWindowLoader: imageWindowLoader, initialSize: initialSize, isDraggable: isDraggable, onDragLeave: onDragLeave, onRowMoved: onRowMoved, overscrollX: overscrollX, overscrollY: overscrollY, preventDiagonalScrolling: preventDiagonalScrolling, rightElement: rightElement, rightElementProps: rightElementProps, smoothScrollX: smoothScrollX, smoothScrollY: smoothScrollY, className: className, enableGroups: enableGroups, onCanvasFocused: onCanvasFocused, onCanvasBlur: onFocusOut, canvasRef: canvasRef, onContextMenu: onContextMenu, theme: paintedTheme, cellXOffset: cellXOffset, cellYOffset: cellYOffset, accessibilityHeight: visibleRegion.height, onDragEnd: onDragEnd, columns: mangledCols, nonGrowWidth: nonGrowWidth, drawHeader: drawHeader, onColumnProposeMove: onColumnProposeMoveImpl, drawCell: drawCell, disabledRows: disabledRows, freezeColumns: mangledFreezeColumns, lockColumns: rowMarkerOffset, firstColAccessible: rowMarkerOffset === 0, getCellContent: getMangledCellContent, minColumnWidth: minColumnWidth, maxColumnWidth: maxColumnWidth, searchInputRef: searchInputRef, showSearch: showSearch, onSearchClose: onSearchClose, highlightRegions: highlightRegions, getCellsForSelection: getCellsForSelection, getGroupDetails: mangledGetGroupDetails, headerHeight: headerHeight, isFocused: isFocused, groupHeaderHeight: enableGroups ? groupHeaderHeight : 0, freezeTrailingRows: freezeTrailingRows + (showTrailingBlankRow && trailingRowOptions?.sticky === true ? 1 : 0), hasAppendRow: showTrailingBlankRow, onColumnResize: onColumnResize, onColumnResizeEnd: onColumnResizeEnd, onColumnResizeStart: onColumnResizeStart, onCellFocused: onCellFocused, onColumnMoved: onColumnMovedImpl, onDragStart: onDragStartImpl, onHeaderMenuClick: onHeaderMenuClickInner, onHeaderIndicatorClick: onHeaderIndicatorClickInner, onItemHovered: onItemHoveredImpl, isFilling: mouseState?.fillHandle === true, onMouseMove: onMouseMoveImpl, onKeyDown: onKeyDown, onKeyUp: onKeyUpIn, onMouseDown: onMouseDown, onMouseUp: onMouseUp, onDragOverCell: onDragOverCell, onDrop: onDrop, onSearchResultsChanged: onSearchResultsChanged, onVisibleRegionChanged: onVisibleRegionChangedImpl, clientSize: clientSize, rowHeight: rowHeight, searchResults: searchResults, searchValue: searchValue, onSearchValueChange: onSearchValueChange, rows: mangledRows, scrollRef: scrollRef, selection: gridSelection, translateX: visibleRegion.tx, translateY: visibleRegion.ty, verticalBorder: mangledVerticalBorder, gridRef: gridRef, getCellRenderer: getCellRenderer, resizeIndicator: resizeIndicator }),
             renameGroupNode,
             overlay !== undefined && (React.createElement(React.Suspense, { fallback: null },

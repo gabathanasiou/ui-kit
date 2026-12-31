@@ -100,3 +100,10 @@
 [data-glide-no-header] .dvn-underlay > canvas:nth-child(2) {
     display: none;
 }
+
+/* fork: native table outline — the bordered grid canvas carries a real
+   outline bleed outside the unchanged grid hit area; let the container show
+   that outer band (no clipping, no pseudo border). */
+.gdg-wmyidgi[data-glide-outline] {
+    overflow: visible;
+}

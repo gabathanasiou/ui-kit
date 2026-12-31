@@ -216,8 +216,11 @@ export interface DropdownMenuProps {
      *  hero commits the draft. Closing any other way — Escape, click-away, a
      *  trigger click — cancels. Rows opt in with `DropdownItem itemId`. */
     multiple?: MultipleSelectionProps;
+    /** Called before Radix dismisses on Escape; preventDefault keeps the menu
+     *  open (e.g. an inline edit input consumes Escape to cancel itself). */
+    onEscapeKeyDown?: (event: KeyboardEvent) => void;
 }
-export default function DropdownMenu({ open, onClose, onOpenChange, trigger, align, width, theme: themeProp, children, morph, contentClassName, maxMenuHeight, initialHighlightIndex, searchable, searchPlaceholder, searchIcon, searchFilter, searchValue, onSearchValueChange, multiple, }: DropdownMenuProps): React.JSX.Element;
+export default function DropdownMenu({ open, onClose, onOpenChange, trigger, align, width, theme: themeProp, children, morph, contentClassName, maxMenuHeight, initialHighlightIndex, searchable, searchPlaceholder, searchIcon, searchFilter, searchValue, onSearchValueChange, multiple, onEscapeKeyDown, }: DropdownMenuProps): React.JSX.Element;
 export interface ItemManagerItem {
     id: string;
     name: string;
@@ -225,6 +228,37 @@ export interface ItemManagerItem {
      *  duplicate / delete actions are rendered. */
     builtin?: boolean;
 }
+/** Extra per-row icon action rendered BEFORE the native rename / duplicate /
+ *  delete buttons. Generic: consumers supply the icon and handler. */
+export interface ItemManagerItemAction {
+    id: string;
+    /** Accessible name (icon-only action). */
+    label: string;
+    /** Tooltip text; defaults to `label`. */
+    tooltip?: string;
+    icon: React.ReactNode;
+    onSelect: (item: ItemManagerItem) => void;
+    disabled?: boolean;
+    /** Close the menu after firing (default true). */
+    closeOnSelect?: boolean;
+}
+/** Extra footer menu row appended to the manager's own actions. */
+export interface ItemManagerFooterAction {
+    id: string;
+    label: React.ReactNode;
+    icon?: React.ReactNode;
+    onSelect: () => void;
+    disabled?: boolean;
+    danger?: boolean;
+    /** Close the menu after firing (default true). */
+    closeOnSelect?: boolean;
+}
+/** Result of `onCreate`: a string id (existing behavior), or `{ id, name }`
+ *  to start an in-place draft with an initial name (e.g. a default "v02"). */
+export type ItemManagerCreateResult = string | {
+    id: string;
+    name?: string;
+} | void;
 export interface ItemManagerDropdownProps {
     open: boolean;
     onClose: (open: boolean) => void;
@@ -235,7 +269,7 @@ export interface ItemManagerDropdownProps {
     onRename: (id: string, name: string) => string | void;
     onDuplicate?: (id: string) => string | void;
     onDelete: (id: string) => void;
-    onCreate?: () => string | void;
+    onCreate?: () => ItemManagerCreateResult;
     onImport?: () => void;
     onExport?: () => void;
     onReset?: () => void;
@@ -256,5 +290,9 @@ export interface ItemManagerDropdownProps {
     morph?: boolean;
     /** Passed through to DropdownMenu (popup content classes, e.g. z-index). */
     contentClassName?: string;
+    /** Additional per-row icon actions, rendered before the native row actions. */
+    itemActions?: (item: ItemManagerItem) => readonly ItemManagerItemAction[];
+    /** Additional footer menu rows, rendered after the manager's own actions. */
+    footerActions?: readonly ItemManagerFooterAction[];
 }
-export declare function ItemManagerDropdown({ open, onClose, items, activeId, onSelect, onRename, onDuplicate, onDelete, onCreate, onImport, onExport, onReset, onTrash, closeOnSelect, readOnly, theme, align, label, header, itemLabel, trigger, minItems, itemRender, morph, contentClassName, }: ItemManagerDropdownProps): React.JSX.Element;
+export declare function ItemManagerDropdown({ open, onClose, items, activeId, onSelect, onRename, onDuplicate, onDelete, onCreate, onImport, onExport, onReset, onTrash, closeOnSelect, readOnly, theme, align, label, header, itemLabel, trigger, minItems, itemRender, morph, contentClassName, itemActions, footerActions, }: ItemManagerDropdownProps): React.JSX.Element;

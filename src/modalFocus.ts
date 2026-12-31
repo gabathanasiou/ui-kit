@@ -318,17 +318,29 @@ export function restoreModalFocus(
   if (isHtmlElementNode(main) && isUsableFocusTarget(main)) {
     if (tryFocus(main, doc)) return succeed(main);
     const hadTabindex = main.hasAttribute('tabindex');
-    if (!hadTabindex) main.setAttribute('tabindex', '-1');
+    const markedFallback = !hadTabindex;
+    if (markedFallback) {
+      main.setAttribute('tabindex', '-1');
+      main.setAttribute('data-focus-fallback', '');
+    }
     let focused = false;
     try {
       main.focus();
       focused = doc.activeElement === main;
     } catch { focused = false; }
     if (focused) {
-      if (!hadTabindex) main.addEventListener('blur', () => main.removeAttribute('tabindex'), { once: true });
+      if (markedFallback) {
+        main.addEventListener('blur', () => {
+          main.removeAttribute('tabindex');
+          main.removeAttribute('data-focus-fallback');
+        }, { once: true });
+      }
       return succeed(main);
     }
-    if (!hadTabindex) main.removeAttribute('tabindex');
+    if (markedFallback) {
+      main.removeAttribute('tabindex');
+      main.removeAttribute('data-focus-fallback');
+    }
   }
 
   const firstControl = Array.from(doc.querySelectorAll(FOCUSABLE_SELECTOR)).find(isUsableFocusTarget) ?? null;

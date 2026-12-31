@@ -9,6 +9,17 @@ only `glide-controls` ships a runtime entry (the `dist/glide/*.d.ts` files are
 types-only). Promoting `GlideSheet` to a consumer API needs a new package entry
 first.
 
+## Table outline and embedded layout
+
+Design contract for the [outline playground](http://localhost:5183/#table-outline):
+
+- A standalone inline grid opts into `tableOutline`. Use the theme border, 1 CSS px solid stroke and 8px corner radius as the starting point. Changing the stroke must leave grid geometry and hit targets unchanged.
+- A compact editor can enclose a title, optional trailing controls, grid and Add footer in one frame. The section owns the edge; omit the grid outline inside it. Keep the title and footer outside the scrolling rows. Omit unused bands.
+- Full-workspace grids retain their existing edges. Never impose an outline globally or stack a second border on a framed surface.
+- Derive compact height from the column header, complete data rows and any scrollbar gutter. For a five-row cap, three rows occupy three slots; six rows show five and scroll to the sixth. Keep real rows selectable and avoid a clipped or decorative preview row.
+
+Verify at fractional browser zoom and 1×/2×: select opposite corners, scroll to the final row, resize, and hover a trash icon while scrolling. Check for stale paint, clipped selection handles and doubled borders.
+
 Read this before touching `GlideSheet`, the cell factories, or the playground
 "Data grid" section. Glide paints on a **canvas**: there is no DOM per cell,
 cells never repaint themselves, and coordinates are the surface everything

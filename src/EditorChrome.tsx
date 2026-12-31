@@ -187,7 +187,7 @@ export const Seg: React.FC<{
               aria-pressed={tablist ? undefined : on}
               aria-label={o.ariaLabel ?? (o.l ? undefined : o.title)}
               style={trackSegStyle}
-              className={`relative z-10 inline-flex cursor-pointer select-none items-center justify-center whitespace-nowrap rounded-[var(--ui-radius-inset)] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-30 ${collapsible ? 'group gap-0' : 'gap-1.5'} ${stretch ? 'flex-1' : ''} ${on ? TRACK.active : TRACK.idle}`}
+              className={`ui-focus-fill relative z-10 inline-flex cursor-pointer select-none items-center justify-center whitespace-nowrap rounded-[var(--ui-radius-inset)] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-30 ${collapsible ? 'group gap-0' : 'gap-1.5'} ${stretch ? 'flex-1' : ''} ${on ? TRACK.active : `${TRACK.idle} focus-visible:bg-[var(--ui-accent-hover-bg)]`}`}
             >
               <TabFace
                 icon={o.icon}
@@ -229,7 +229,7 @@ export const Seg: React.FC<{
             onClick={() => onChange(o.v)}
             title={o.title}
             style={{ ...chrome.control, height }}
-            className={`relative z-10 font-medium transition-colors disabled:opacity-30 ${stretch ? 'flex-1' : ''} ${on ? 'text-[color:var(--ui-accent-pill-text)]' : 'text-[color:var(--ui-text-muted)] hover:bg-[var(--ui-accent-hover-bg)]'} ${o.v !== options[options.length - 1].v ? 'border-r border-[var(--ui-border)]' : ''}`}
+            className={`ui-focus-fill relative z-10 font-medium transition-colors disabled:opacity-30 ${stretch ? 'flex-1' : ''} ${on ? 'text-[color:var(--ui-accent-pill-text)]' : 'text-[color:var(--ui-text-muted)] hover:bg-[var(--ui-accent-hover-bg)] focus-visible:bg-[var(--ui-accent-hover-bg)]'} ${o.v !== options[options.length - 1].v ? 'border-r border-[var(--ui-border)]' : ''}`}
           >
             {o.icon}
             {o.l}

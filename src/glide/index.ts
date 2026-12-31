@@ -1,4 +1,5 @@
 export { GlideSheet } from './GlideSheet';
+export { GlideTableSection } from './GlideTableSection';
 /* Re-exported so hosts never import the grid library directly for the common
    bits (cell kinds, types). */
 export { GridCellKind } from '@glideapps/glide-data-grid';
@@ -8,10 +9,12 @@ export type {
   EditableGridCell,
   Item,
   Theme,
+  TableOutline,
   CustomCell,
   CustomRenderer,
 } from '@glideapps/glide-data-grid';
 export type { GlideSheetProps, GlideDomCellSpec, GlideSheetApi } from './GlideSheet';
+export type { GlideTableSectionProps, GlideTableSectionBand } from './GlideTableSection';
 export type {
   GlideSheetColumn,
   GlideSheetEdit,

@@ -8,6 +8,7 @@ import {
 } from '../../src/index';
 import {
   GlideSheet,
+  GlideTableSection,
   CONTROL_LANE,
   GLYPH_LANE,
   glideCellColors,
@@ -525,13 +526,32 @@ const NativeCrewCard: React.FC<ZoneProps & {
   }, [gridRows]);
 
   return (
-    <div className="overflow-hidden rounded-lg border border-[color:var(--ui-border)] bg-[var(--ui-panel-bg)]" data-testid="glide-native-crew-card">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-[color:var(--ui-border)] bg-[var(--ui-card-bg)] px-2.5 py-1.5">
-        <span className="text-[11px] font-semibold text-[color:var(--ui-text)]">Production</span>
-        <span className="text-[10px] uppercase tracking-wider text-[color:var(--ui-text-faint)]">Canvas crew</span>
-        <span className="ml-auto text-[10px] text-[color:var(--ui-text-faint)]">no DOM cells</span>
-      </div>
-
+    <GlideTableSection
+      testId="glide-native-crew-card"
+      header={{
+        start: (
+          <>
+            <span className="text-[11px] font-semibold text-[color:var(--ui-text)]">Production</span>
+            <span className="text-[10px] uppercase tracking-wider text-[color:var(--ui-text-faint)]">Canvas crew</span>
+          </>
+        ),
+        end: (
+          <span className="text-[10px] text-[color:var(--ui-text-faint)]">no DOM cells</span>
+        ),
+      }}
+      footer={{
+        start: (
+          <Button variant="subtle" onClick={addRole} data-testid="glide-native-cells-add">
+            <Plus className="w-3 h-3" /> Add role
+          </Button>
+        ),
+        end: (
+          <span className="text-[11px] text-[color:var(--ui-text-faint)]">
+            Pickers and trash are painted on the canvas
+          </span>
+        ),
+      }}
+    >
       <GlideSheet
         dataAttr="data-glide-native-crew"
         columns={CREW_COLUMNS}
@@ -547,16 +567,7 @@ const NativeCrewCard: React.FC<ZoneProps & {
         fontSize={12.5}
         emptyLabel="No crew yet — add a role."
       />
-
-      <div className="flex items-center gap-2 border-t border-[color:var(--ui-border)] px-2 py-1.5">
-        <Button variant="subtle" onClick={addRole} data-testid="glide-native-cells-add">
-          <Plus className="w-3 h-3" /> Add role
-        </Button>
-        <span className="ml-auto text-[11px] text-[color:var(--ui-text-faint)]">
-          Pickers and trash are painted on the canvas
-        </span>
-      </div>
-    </div>
+    </GlideTableSection>
   );
 };
 

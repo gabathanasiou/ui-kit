@@ -11,6 +11,7 @@ import DataEditor, {
   type GridColumn,
   type GridSelection,
   type Item,
+  type TableOutline,
   type Theme,
 } from '@glideapps/glide-data-grid';
 import { DataEditorWithDomCells } from '@glideapps/glide-data-grid';
@@ -159,6 +160,10 @@ export interface GlideSheetProps {
   selectionKey?: string;
   /** Merged over the kit theme (a host's one-off palette tweak). */
   themeOverrides?: Partial<Theme>;
+  /** Opt-in native outer table outline drawn by the Glide canvas: one crisp
+   *  edge (radius/width independent, CSS `var(--…)` colours resolved live).
+   *  Omitted = the existing unframed sheet; the host needs no wrapper border. */
+  tableOutline?: TableOutline;
   /** Drag-fill handle (default true). */
   fillHandle?: boolean;
   /** Disable the host's clipboard shortcuts/paste interception (a grid inside
@@ -193,6 +198,13 @@ export interface GlideSheetProps {
   /** Fixed grid height in px — defaults to the content height. A smaller value
    *  makes the grid scroll vertically (the header stays pinned). */
   height?: number;
+  /** Opt-in whole-row sizing for fixed-height embedded grids: the sheet is
+   *  exactly header + min(actual rows, visibleRows) full rows tall (trailing
+   *  add-row included when present) and scrolls to the remaining rows. No
+   *  dummy trailing rows; every real row is fully reachable by scroll and
+   *  keyboard. Explicit `height` wins; omit for the existing content-height
+   *  (or full workspace) behavior. */
+  visibleRows?: number;
   /** Keep the declared column widths and scroll horizontally instead of fitting
    *  every column to the card. Pair with `freezeColumns`. */
   scrollable?: boolean;
@@ -326,6 +338,7 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
   onCellActivated,
   selectionKey,
   themeOverrides,
+  tableOutline,
   fillHandle = true,
   disableClipboard,
   domCells,
@@ -337,6 +350,7 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
   overscrollY,
   apiRef,
   height,
+  visibleRows,
   scrollable,
   freezeColumns = 0,
   rowMarkers,
@@ -391,8 +405,17 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
 
   // The trailing add-row is drawn by Glide OUTSIDE `rows` — it needs its own
   // row's height in the content measurement.
-  const contentHeight = headerH + Math.max(rows.length + (onAddRow ? 1 : 0), 1) * rowH;
-  const gridHeight = height ?? contentHeight;
+  const dataRowCount = rows.length + (onAddRow ? 1 : 0);
+  const contentHeight = headerH + Math.max(dataRowCount, 1) * rowH;
+  // visibleRows caps the sheet at whole rows and lets Glide scroll the rest;
+  // an explicit height keeps its existing contract.
+  const rowCap = visibleRows !== undefined && Number.isFinite(visibleRows) && visibleRows > 0
+    ? Math.max(1, Math.floor(visibleRows))
+    : null;
+  const visibleRowCount = rowCap !== null ? Math.min(Math.max(dataRowCount, 1), rowCap) : null;
+  const cappedHeight = visibleRowCount !== null ? headerH + visibleRowCount * rowH : null;
+  const gridHeight = height ?? cappedHeight ?? contentHeight;
+  const scrollsByRows = height == null && rowCap !== null && dataRowCount > rowCap;
 
   /* Glide caches painted cells: a data/column change only repaints after an
      explicit damage pass, or the grid looks stale until the next interaction. */
@@ -989,7 +1012,7 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
          Safari (always-visible scrollbars) otherwise latches BOTH scrollbars on
          after a row is added: the vertical bar steals width, the horizontal bar
          steals height, and neither clears. */
-      {...(height == null ? { 'data-glide-fit': '' } : {})}
+      {...(height == null && !scrollsByRows ? { 'data-glide-fit': '' } : {})}
       style={{
         '--glide-dom-hover-bg': cellColors.readonlyHoverBg,
         '--glide-dom-accent': theme.accentColor,
@@ -1059,6 +1082,7 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
             gridSelection={gridSelection}
             onGridSelectionChange={onGridSelectionChange}
             theme={gridTheme}
+            tableOutline={tableOutline}
             rowHeight={rowH}
             headerHeight={headerH}
             drawHeader={drawHeader}

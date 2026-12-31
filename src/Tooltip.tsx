@@ -1,9 +1,9 @@
 "use client";
 import React, { useState, useRef, useEffect, useId } from 'react';
 import { createPortal } from 'react-dom';
-import { usePortalTarget, useCurrentWindow } from './popout';
+import { arrow, autoUpdate, computePosition, flip, offset, shift } from '@floating-ui/react-dom';
+import { usePortalTarget } from './popout';
 import { useCoarseScale, coarsePx } from './device';
-import { useKitTheme } from './ThemeScope';
 
 /** Grace before hiding: short enough that the bubble clears as soon as the
  *  pointer leaves, long enough that crossing an adjacent control does not
@@ -48,33 +48,34 @@ export function tooltipAriaLabel(children: React.ReactNode, content: string): Re
   return first ? { 'aria-label': first } : {};
 }
 
-export const Tooltip: React.FC<{ content: string; children: React.ReactNode }> = ({ content, children }) => {
-  const kit = useKitTheme();
+export type TooltipPlacement = 'top' | 'right' | 'bottom' | 'left';
+
+const OPPOSITE: Record<TooltipPlacement, TooltipPlacement> = {
+  top: 'bottom', bottom: 'top', left: 'right', right: 'left',
+};
+
+export const Tooltip: React.FC<{ content: string; children: React.ReactNode; placement?: TooltipPlacement }> = ({
+  content, children, placement = 'top',
+}) => {
   const scale = useCoarseScale();
   const padX = coarsePx(10, 12, scale), padY = coarsePx(6, 6, scale), fs = coarsePx(10, 12, scale);
   const tipStyle = { padding: `${padY}px ${padX}px`, fontSize: fs };
   const portalTarget = usePortalTarget();
-  const currentWindow = useCurrentWindow();
   const tipId = useId();
   const [show, setShow] = useState(false);
-  const [pos, setPos] = useState({ x: 0, y: 0 });
+  const [pos, setPos] = useState<{ x: number; y: number; arrowX?: number; arrowY?: number; side: TooltipPlacement } | null>(null);
   /* Render the bubble only after hydration: it stays MOUNTED (hidden) so the
    * trigger's aria-describedby always resolves, but a portal cannot render
    * during SSR. */
   const [mounted, setMounted] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const bubbleRef = useRef<HTMLDivElement>(null);
+  const arrowRef = useRef<HTMLDivElement>(null);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hoveringRef = useRef(false);
   const focusedRef = useRef(false);
 
   useEffect(() => { setMounted(true); }, []);
-
-  const updatePos = () => {
-    if (!ref.current) return;
-    const r = ref.current.getBoundingClientRect();
-    setPos({ x: r.left + r.width / 2, y: r.top });
-  };
 
   const clearCloseTimer = () => {
     if (closeTimer.current) { clearTimeout(closeTimer.current); closeTimer.current = null; }
@@ -90,6 +91,7 @@ export const Tooltip: React.FC<{ content: string; children: React.ReactNode }> =
       hoveringRef.current = false;
       focusedRef.current = false;
       setShow(false);
+      setPos(null);
       releaseTip(hideNowRef.current!);
     };
   }
@@ -97,7 +99,6 @@ export const Tooltip: React.FC<{ content: string; children: React.ReactNode }> =
 
   const showTip = () => {
     clearCloseTimer();
-    updatePos();
     setShow(true);
     claimTip(hideNow);
   };
@@ -118,9 +119,35 @@ export const Tooltip: React.FC<{ content: string; children: React.ReactNode }> =
   }, [hideNow]);
 
   useEffect(() => {
-    if (show && currentWindow) { updatePos(); currentWindow.addEventListener('scroll', updatePos, true); }
-    return () => currentWindow?.removeEventListener('scroll', updatePos, true);
-  }, [show]);
+    const anchor = ref.current, bubble = bubbleRef.current, pointer = arrowRef.current;
+    if (!show || !anchor || !bubble || !pointer) return;
+    let revision = 0;
+    const stop = autoUpdate(anchor, bubble, () => {
+      const request = ++revision;
+      void computePosition(anchor, bubble, {
+        strategy: 'fixed', placement,
+        middleware: [
+          offset(8),
+          flip({ padding: 8, fallbackPlacements: [OPPOSITE[placement]] }),
+          shift({ padding: 8 }),
+          arrow({ element: pointer, padding: 4 }),
+        ],
+      }).then(({ x, y, placement: resolved, middlewareData }) => {
+        if (request !== revision) return;
+        const side = resolved.split('-')[0] as TooltipPlacement;
+        setPos({ x, y, side, arrowX: middlewareData.arrow?.x, arrowY: middlewareData.arrow?.y });
+      });
+    });
+    return () => { revision++; stop(); };
+  }, [show, mounted, portalTarget, placement]);
+
+  const arrowStyle: React.CSSProperties = !pos ? {} : pos.side === 'top'
+    ? { top: '100%', left: pos.arrowX, borderTopColor: 'var(--ui-tooltip-bg)' }
+    : pos.side === 'bottom'
+      ? { bottom: '100%', left: pos.arrowX, borderBottomColor: 'var(--ui-tooltip-bg)' }
+      : pos.side === 'left'
+        ? { left: '100%', top: pos.arrowY, borderLeftColor: 'var(--ui-tooltip-bg)' }
+        : { right: '100%', top: pos.arrowY, borderRightColor: 'var(--ui-tooltip-bg)' };
 
   /* Touch dismissal: iOS keeps the tap's :hover sticky, so without this the
      bubble can outlive the tap that revealed it. Any tap OUTSIDE the trigger
@@ -185,15 +212,15 @@ export const Tooltip: React.FC<{ content: string; children: React.ReactNode }> =
           id={tipId}
           role="tooltip"
           hidden={!show}
-          data-mode={kit?.mode}
-          data-accent={kit?.accent}
-          className="ui-tooltip fixed rounded shadow-xl whitespace-nowrap leading-relaxed max-w-xs border border-[color:var(--ui-tooltip-border)] bg-[var(--ui-tooltip-bg)] text-[color:var(--ui-tooltip-text)] pointer-events-none"
-          style={{ ...tipStyle, left: pos.x, top: pos.y - 4, transform: 'translate(-50%, -100%)', zIndex: 99999 }}
+          data-mode="dark"
+          className="ui-tooltip fixed rounded shadow-xl leading-relaxed border border-[color:var(--ui-tooltip-border)] bg-[var(--ui-tooltip-bg)] text-[color:var(--ui-tooltip-text)] pointer-events-none"
+          style={{ ...tipStyle, left: pos?.x ?? 0, top: pos?.y ?? 0, visibility: pos ? 'visible' : 'hidden',
+            width: 'max-content', maxWidth: 'min(20rem, 100vw - 16px)', whiteSpace: 'normal', overflowWrap: 'anywhere', zIndex: 99999 }}
         >
           {content.split('\n• ').map((line, i) => (
             <div key={i} className={i > 0 ? 'mt-0.5 pt-0.5 border-t border-[color:var(--ui-tooltip-sep)]' : ''}>{line}</div>
           ))}
-          <div className="absolute top-full left-1/2 -translate-x-1/2 -mt-px border-4 border-transparent border-t-[color:var(--ui-tooltip-bg)]" />
+          <div ref={arrowRef} className="absolute border-4 border-transparent" style={arrowStyle} />
         </div>,
         portalTarget ?? document.body
       )}

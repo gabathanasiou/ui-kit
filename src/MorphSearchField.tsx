@@ -299,7 +299,7 @@ export function MorphSearchField({
                   if (!action.keepOpen) collapse(true);
                 }}
                 style={{ width: iconBtn.box, height: iconBtn.box }}
-                className="flex items-center justify-center rounded text-zinc-400 hover:text-zinc-700"
+                className="ui-focus-fill flex items-center justify-center rounded text-zinc-400 hover:text-zinc-700 focus-visible:text-zinc-700"
                 data-morph-search-action={action.key}
               >
                 {iconWrap(action.icon)}
@@ -316,7 +316,7 @@ export function MorphSearchField({
                   inputRef.current?.focus({ preventScroll: true });
                 }}
                 style={{ width: iconBtn.box, height: iconBtn.box }}
-                className="flex items-center justify-center rounded text-zinc-400 hover:text-zinc-700"
+                className="ui-focus-fill flex items-center justify-center rounded text-zinc-400 hover:text-zinc-700 focus-visible:text-zinc-700"
                 data-morph-search-clear
               >
                 <X size={iconBtn.icon} />

@@ -50,7 +50,7 @@ function ModalCloseButton({
       aria-label="Close"
       title="Close"
       style={{ width: boxSize, height: boxSize, marginTop: marginY, marginBottom: marginY, marginRight }}
-      className="cursor-pointer inline-flex items-center justify-center shrink-0 rounded-md text-[color:var(--ui-modal-muted)] hover:text-[color:var(--ui-modal-title)] transition-colors"
+      className="ui-focus-fill cursor-pointer inline-flex items-center justify-center shrink-0 rounded-md text-[color:var(--ui-modal-muted)] hover:text-[color:var(--ui-modal-title)] focus-visible:text-[color:var(--ui-modal-title)] transition-colors"
     >
       <X aria-hidden="true" style={{ width: iconSize, height: iconSize }} />
     </RadixDialog.Close>
@@ -938,7 +938,7 @@ export default function Modal({
             </div>
             <div className="flex items-center gap-2">
               {onReset && (
-                <button onClick={onReset} style={RESET_STYLE} className="cursor-pointer flex items-center gap-1 text-[color:var(--ui-modal-muted)] hover:text-[color:var(--ui-modal-muted-hover)] transition-colors bg-[var(--ui-modal-control-bg)] hover:bg-[var(--ui-modal-control-hover-bg)] rounded shrink-0">
+                <button onClick={onReset} style={RESET_STYLE} className="ui-focus-fill cursor-pointer flex items-center gap-1 text-[color:var(--ui-modal-muted)] hover:text-[color:var(--ui-modal-muted-hover)] focus-visible:text-[color:var(--ui-modal-muted-hover)] transition-colors bg-[var(--ui-modal-control-bg)] hover:bg-[var(--ui-modal-control-hover-bg)] focus-visible:bg-[var(--ui-modal-control-hover-bg)] rounded shrink-0">
                   <RotateCcw style={{ width: resetDim, height: resetDim }} />
                   Reset
                 </button>

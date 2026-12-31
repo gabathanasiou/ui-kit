@@ -4,6 +4,7 @@ import { CompactSelection, GridColumnIcon, GridCellKind, isInnerOnlyCell, } from
 import { CellSet } from "../cell-set.js";
 import { cellIsSelected, cellIsInRange, getFreezeTrailingHeight, drawLastUpdateUnderlay, } from "./data-grid-lib.js";
 import { mergeAndRealizeTheme } from "../../../common/styles.js";
+import { damageCellFillRect } from "./data-grid-table-outline.js";
 import { blend, parseToRgba, withAlpha } from "../color-parser.js";
 import { intersectRect } from "../../../common/math.js";
 import { getSkipPoint, getSpanBounds, walkColumns, walkRowsInCol } from "./data-grid-render.walk.js";
@@ -39,6 +40,9 @@ export function drawCells(ctx, effectiveColumns, allColumns, height, totalHeader
     const deprepArg = { ctx };
     const cellIndex = [0, 0];
     const freezeTrailingRowsHeight = freezeTrailingRows > 0 ? getFreezeTrailingHeight(rows, freezeTrailingRows, getRowHeight) : 0;
+    /* fork: native framed surface — damage repaints must fill to the silhouette
+       on outer edges instead of leaving the stock 1px stale strip. */
+    const glideSurface = outerTheme?.glideTableOutline !== undefined;
     let result;
     let handledSpans = undefined;
     const skipPoint = getSkipPoint(drawRegions);
@@ -257,40 +261,49 @@ export function drawCells(ctx, effectiveColumns, allColumns, height, totalHeader
                     }
                 }
             }
+            const isLastColumn = c.sourceIndex === allColumns.length - 1;
+            const isLastRow = row === rows - 1;
+            /* fork: damage repaint fills the WHOLE cell to the grid's outer edges
+               on the first/last row and column — no stock 1px stale strip between
+               hover/focus fill and the border (applies framed and unframed alike).
+               Interior cells keep the 1px top/left gridline inset. */
+            const damageFill = damageCellFillRect(cellX, drawY, cellWidth, rh, row);
+            const fillLeft = damageFill.left;
+            const fillTop = damageFill.top;
+            const fillRight = damageFill.right;
+            const fillBottom = damageFill.bottom;
+            const fillW = damageFill.width;
+            const fillH = damageFill.height;
             let didDamageClip = false;
             if (damage !== undefined) {
                 // we want to clip each cell individually rather than form a super clip region. The reason for
                 // this is passing too many clip regions to the GPU at once can cause a performance hit. This
                 // allows us to damage a large number of cells at once without issue.
-                const top = drawY + 1;
+                const top = fillTop;
                 const bottom = isSticky
-                    ? top + rh - 1
-                    : Math.min(top + rh - 1, height - freezeTrailingRowsHeight);
+                    ? fillTop + fillH
+                    : Math.min(fillTop + fillH, height - freezeTrailingRowsHeight);
                 const h = bottom - top;
                 // however, not clipping at all is even better. We want to clip if we are the left most col
                 // or overlapping the bottom clip area.
-                if (h !== rh - 1 || cellX + 1 <= clipX) {
+                if (h !== fillH || fillLeft <= clipX) {
                     didDamageClip = true;
                     ctx.save();
                     ctx.beginPath();
-                    ctx.rect(cellX + 1, top, cellWidth - 1, h);
+                    ctx.rect(fillLeft, top, fillW, Math.max(0, h));
                     ctx.clip();
                 }
                 // we also need to make sure to wipe the contents. Since the fill can do that lets repurpose
                 // that call to avoid an extra draw call.
                 fill = fill === undefined ? theme.bgCell : blend(fill, theme.bgCell);
             }
-            const isLastColumn = c.sourceIndex === allColumns.length - 1;
-            const isLastRow = row === rows - 1;
             if (fill !== undefined) {
                 ctx.fillStyle = fill;
                 if (prepResult !== undefined) {
                     prepResult.fillStyle = fill;
                 }
                 if (damage !== undefined) {
-                    // this accounts for the fill handle outline being drawn inset on these cells. We do this
-                    // because technically the bottom right corner of the outline are on other cells.
-                    ctx.fillRect(cellX + 1, drawY + 1, cellWidth - (isLastColumn ? 2 : 1), rh - (isLastRow ? 2 : 1));
+                    ctx.fillRect(fillLeft, fillTop, fillW, fillH);
                 }
                 else {
                     ctx.fillRect(cellX, drawY, cellWidth, rh);

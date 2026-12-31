@@ -11,6 +11,7 @@ import { drawGridHeaders } from "./data-grid-render.header.js";
 import { drawGridLines, overdrawStickyBoundaries, drawBlanks, drawExtraRowThemes } from "./data-grid-render.lines.js";
 import { blitLastFrame, blitResizedCol, computeCanBlit } from "./data-grid-render.blit.js";
 import { drawHighlightRings, drawFillHandle, drawColumnResizeOutline } from "./data-grid.render.rings.js";
+import { clipSurfaceContent, endSurfaceContentClip, getTableSurfaceGeometry, paintSurfaceBackdrop, paintSurfaceRing } from "./data-grid-table-outline.js";
 // Future optimization opportunities
 // - Create a cache of a buffer used to render the full view of a partially displayed column so that when
 //   scrolling horizontally you can simply blit the pre-drawn column instead of continually paying the draw
@@ -59,44 +60,80 @@ function getLastRow(effectiveColumns, height, totalHeaderHeight, translateX, tra
     return result;
 }
 export function drawGrid(arg, lastArg) {
-    const { canvasCtx, headerCanvasCtx, width, height, cellXOffset, cellYOffset, translateX, translateY, mappedColumns, enableGroups, freezeColumns, dragAndDropState, theme, drawFocus, headerHeight, groupHeaderHeight, disabledRows, rowHeight, verticalBorder, overrideCursor, isResizing, selection, fillHandle, freezeTrailingRows, rows, getCellContent, getGroupDetails, getRowThemeOverride, isFocused, drawHeaderCallback, prelightCells, drawCellCallback, highlightRegions, resizeCol, imageLoader, lastBlitData, hoverValues, hyperWrapping, hoverInfo, spriteManager, maxScaleFactor, hasAppendRow, touchMode, enqueue, renderStateProvider, getCellRenderer, renderStrategy, bufferACtx, bufferBCtx, damage, minimumCellWidth, resizeIndicator, } = arg;
+    const { canvasCtx, headerCanvasCtx, width, height, cellXOffset, cellYOffset, translateX, translateY, mappedColumns, enableGroups, freezeColumns, dragAndDropState, theme, drawFocus, headerHeight, groupHeaderHeight, disabledRows, rowHeight, verticalBorder, overrideCursor, isResizing, selection, fillHandle, freezeTrailingRows, rows, getCellContent, getGroupDetails, getRowThemeOverride, isFocused, drawHeaderCallback, prelightCells, drawCellCallback, highlightRegions, resizeCol, imageLoader, lastBlitData, hoverValues, hyperWrapping, hoverInfo, spriteManager, maxScaleFactor, hasAppendRow, touchMode, enqueue, renderStateProvider, getCellRenderer, renderStrategy, bufferACtx, bufferBCtx, damage, minimumCellWidth, resizeIndicator, devicePixelRatio: argDevicePixelRatio, } = arg;
     if (width === 0 || height === 0)
         return;
     const doubleBuffer = renderStrategy === "double-buffer";
-    const dpr = Math.min(maxScaleFactor, Math.ceil(window.devicePixelRatio ?? 1));
+    const dpr = argDevicePixelRatio ?? Math.min(maxScaleFactor, Math.ceil(window.devicePixelRatio ?? 1));
     // if we are double buffering we need to make sure we can blit. If we can't we need to redraw the whole thing
     const canBlit = renderStrategy !== "direct" && computeCanBlit(arg, lastArg);
-    const canvas = canvasCtx.canvas;
-    if (canvas.width !== width * dpr || canvas.height !== height * dpr) {
-        canvas.width = width * dpr;
-        canvas.height = height * dpr;
-        canvas.style.width = width + "px";
-        canvas.style.height = height + "px";
-    }
-    const overlayCanvas = headerCanvasCtx.canvas;
+    /* fork: ONE canonical rounded-surface geometry (see data-grid-table-outline).
+       The native canvases get a real bleed of `stroke` CSS px on every side,
+       positioned at (-stroke, -stroke) over the unchanged grid hit area. */
+    const surface = getTableSurfaceGeometry(width, height, theme);
+    const outlineMargin = surface !== undefined ? surface.stroke : 0;
+    const cssW = width + outlineMargin * 2;
+    const cssH = height + outlineMargin * 2;
     const totalHeaderHeight = enableGroups ? groupHeaderHeight + headerHeight : headerHeight;
     const overlayHeight = totalHeaderHeight + 1; // border
-    if (overlayCanvas.width !== width * dpr || overlayCanvas.height !== overlayHeight * dpr) {
-        overlayCanvas.width = width * dpr;
-        overlayCanvas.height = overlayHeight * dpr;
-        overlayCanvas.style.width = width + "px";
-        overlayCanvas.style.height = overlayHeight + "px";
+    const overlayCssW = cssW;
+    const overlayCssH = overlayHeight + outlineMargin;
+    const pixelW = cssW * dpr;
+    const pixelH = cssH * dpr;
+    const overlayPixelW = overlayCssW * dpr;
+    const overlayPixelH = overlayCssH * dpr;
+    const setGridTransform = (ctx) => ctx.setTransform(dpr, 0, 0, dpr, outlineMargin * dpr, outlineMargin * dpr);
+    /* fork: a backing-store resize (browser zoom / DPR change / canvas or
+       buffer reallocation) clears the pixels, so any pending damage update
+       must become a full redraw instead of painting only the damaged cells. */
+    let backingStoreInvalid = false;
+    const canvas = canvasCtx.canvas;
+    if (canvas.width !== pixelW || canvas.height !== pixelH) {
+        canvas.width = pixelW;
+        canvas.height = pixelH;
+        backingStoreInvalid = true;
     }
+    canvas.style.width = cssW + "px";
+    canvas.style.height = cssH + "px";
+    canvas.style.left = -outlineMargin + "px";
+    canvas.style.top = -outlineMargin + "px";
+    const overlayCanvas = headerCanvasCtx.canvas;
+    if (overlayCanvas.width !== overlayPixelW || overlayCanvas.height !== overlayPixelH) {
+        overlayCanvas.width = overlayPixelW;
+        overlayCanvas.height = overlayPixelH;
+        backingStoreInvalid = true;
+    }
+    overlayCanvas.style.width = overlayCssW + "px";
+    overlayCanvas.style.height = overlayCssH + "px";
+    overlayCanvas.style.left = -outlineMargin + "px";
+    overlayCanvas.style.top = -outlineMargin + "px";
     const bufferA = bufferACtx.canvas;
     const bufferB = bufferBCtx.canvas;
-    if (doubleBuffer && (bufferA.width !== width * dpr || bufferA.height !== height * dpr)) {
-        bufferA.width = width * dpr;
-        bufferA.height = height * dpr;
+    if (doubleBuffer && (bufferA.width !== pixelW || bufferA.height !== pixelH)) {
+        bufferA.width = pixelW;
+        bufferA.height = pixelH;
         if (lastBlitData.current !== undefined)
             lastBlitData.current.aBufferScroll = undefined;
+        backingStoreInvalid = true;
     }
-    if (doubleBuffer && (bufferB.width !== width * dpr || bufferB.height !== height * dpr)) {
-        bufferB.width = width * dpr;
-        bufferB.height = height * dpr;
+    if (doubleBuffer && (bufferB.width !== pixelW || bufferB.height !== pixelH)) {
+        bufferB.width = pixelW;
+        bufferB.height = pixelH;
         if (lastBlitData.current !== undefined)
             lastBlitData.current.bBufferScroll = undefined;
+        backingStoreInvalid = true;
     }
     const last = lastBlitData.current;
+    /* fork: also force a full redraw when the painted geometry/DPR differs
+       from the last completed frame (e.g. a damage update right after zoom). */
+    if (last === undefined ||
+        last.width !== width ||
+        last.height !== height ||
+        last.dpr !== dpr ||
+        last.outlineMargin !== outlineMargin) {
+        backingStoreInvalid = true;
+    }
+    const activeDamage = backingStoreInvalid ? undefined : damage;
     if (canBlit === true &&
         cellXOffset === last?.cellXOffset &&
         cellYOffset === last?.cellYOffset &&
@@ -112,7 +149,7 @@ export function drawGrid(arg, lastArg) {
     if (!doubleBuffer) {
         targetCtx = canvasCtx;
     }
-    else if (damage !== undefined) {
+    else if (activeDamage !== undefined) {
         targetCtx = last?.lastBuffer === "b" ? bufferBCtx : bufferACtx;
     }
     else {
@@ -127,9 +164,20 @@ export function drawGrid(arg, lastArg) {
     targetCtx.beginPath();
     overlayCtx.textBaseline = "middle";
     targetCtx.textBaseline = "middle";
-    if (dpr !== 1) {
-        overlayCtx.scale(dpr, dpr);
-        targetCtx.scale(dpr, dpr);
+    setGridTransform(overlayCtx);
+    setGridTransform(targetCtx);
+    /* fork: full redraws clear the expanded surface, paint the opaque rounded
+       backdrop across the outer silhouette (body bg + header bg) and clip the
+       actual content to the inner silhouette. Damage draws only refresh the
+       clipped content; backdrop and ring stay untouched. */
+    const hasSurface = surface !== undefined;
+    if (hasSurface && activeDamage === undefined) {
+        targetCtx.save();
+        targetCtx.setTransform(1, 0, 0, 1, 0, 0);
+        targetCtx.clearRect(0, 0, targetBuffer.width, targetBuffer.height);
+        targetCtx.restore();
+        paintSurfaceBackdrop(targetCtx, surface, theme, totalHeaderHeight);
+        clipSurfaceContent(targetCtx, surface);
     }
     const effectiveCols = getEffectiveColumns(mappedColumns, cellXOffset, width, dragAndDropState, translateX);
     let drawRegions = [];
@@ -226,7 +274,17 @@ export function drawGrid(arg, lastArg) {
         }
     }
     const drawHeaderTexture = () => {
-        drawGridHeaders(overlayCtx, effectiveCols, enableGroups, hoverInfo, width, translateX, headerHeight, groupHeaderHeight, dragAndDropState, isResizing, selection, theme, spriteManager, hoverValues, verticalBorder, getGroupDetails, damage, drawHeaderCallback, touchMode);
+        /* fork: framed surface — clear the expanded header canvas on full redraws
+           and clip header content to the inner silhouette; the ring lives on the
+           main surface below. */
+        if (hasSurface && activeDamage === undefined) {
+            overlayCtx.save();
+            overlayCtx.setTransform(1, 0, 0, 1, 0, 0);
+            overlayCtx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+            overlayCtx.restore();
+        }
+        const clipped = hasSurface ? clipSurfaceContent(overlayCtx, surface) : false;
+        drawGridHeaders(overlayCtx, effectiveCols, enableGroups, hoverInfo, width, translateX, headerHeight, groupHeaderHeight, dragAndDropState, isResizing, selection, theme, spriteManager, hoverValues, verticalBorder, getGroupDetails, activeDamage, drawHeaderCallback, touchMode);
         drawGridLines(overlayCtx, effectiveCols, cellYOffset, translateX, translateY, width, height, undefined, undefined, groupHeaderHeight, totalHeaderHeight, getRowHeight, getRowThemeOverride, verticalBorder, freezeTrailingRows, rows, theme, true);
         overlayCtx.beginPath();
         overlayCtx.moveTo(0, overlayHeight - 0.5);
@@ -239,19 +297,22 @@ export function drawGrid(arg, lastArg) {
         if (mustDrawFocusOnHeader) {
             drawFillHandle(overlayCtx, width, height, cellYOffset, translateX, translateY, effectiveCols, mappedColumns, theme, totalHeaderHeight, selection, getRowHeight, getCellContent, freezeTrailingRows, hasAppendRow, fillHandle, rows);
         }
+        if (clipped) {
+            endSurfaceContentClip(overlayCtx, surface);
+        }
     };
     // handle damage updates by directly drawing to the target to avoid large blits
-    if (damage !== undefined) {
+    if (activeDamage !== undefined) {
         const viewRegionWidth = effectiveCols[effectiveCols.length - 1].sourceIndex + 1;
         /* fork: damage on a pinned sticky row must repaint its band even when
            that row index is above cellYOffset (RM-472). */
-        const stickyDamage = theme.glideStickyRows?.rows?.some(pinned => damage.hasItemInRectangle({
+        const stickyDamage = theme.glideStickyRows?.rows?.some(pinned => activeDamage.hasItemInRectangle({
             x: 0,
             y: pinned.row,
             width: mappedColumns.length,
             height: 1,
         })) === true;
-        const damageInView = stickyDamage || damage.hasItemInRegion([
+        const damageInView = stickyDamage || activeDamage.hasItemInRegion([
             {
                 x: cellXOffset,
                 y: -2,
@@ -285,28 +346,37 @@ export function drawGrid(arg, lastArg) {
             },
         ]);
         const doDamage = (ctx) => {
-            drawCells(ctx, effectiveCols, mappedColumns, height, totalHeaderHeight, translateX, translateY, cellYOffset, rows, getRowHeight, getCellContent, getGroupDetails, getRowThemeOverride, disabledRows, isFocused, drawFocus, freezeTrailingRows, hasAppendRow, drawRegions, damage, selection, prelightCells, highlightRegions, imageLoader, spriteManager, hoverValues, hoverInfo, drawCellCallback, hyperWrapping, theme, enqueue, renderStateProvider, getCellRenderer, overrideCursor, minimumCellWidth);
+            const clipped = hasSurface ? clipSurfaceContent(ctx, surface) : false;
+            drawCells(ctx, effectiveCols, mappedColumns, height, totalHeaderHeight, translateX, translateY, cellYOffset, rows, getRowHeight, getCellContent, getGroupDetails, getRowThemeOverride, disabledRows, isFocused, drawFocus, freezeTrailingRows, hasAppendRow, drawRegions, activeDamage, selection, prelightCells, highlightRegions, imageLoader, spriteManager, hoverValues, hoverInfo, drawCellCallback, hyperWrapping, theme, enqueue, renderStateProvider, getCellRenderer, overrideCursor, minimumCellWidth);
+            /* fork: damaged cell fills now reach outer cell edges, so always
+               repaint the selection/focus rings inside the clipped content. */
+            if (highlightRegions?.length) {
+                drawHighlightRings(ctx, width, height, cellXOffset, cellYOffset, translateX, translateY, mappedColumns, freezeColumns, headerHeight, groupHeaderHeight, rowHeight, freezeTrailingRows, rows, highlightRegions, theme);
+            }
+            paintStickyBand(ctx);
             const selectionCurrent = selection.current;
             if ((fillHandle !== false && fillHandle !== undefined) &&
                 drawFocus &&
                 selectionCurrent !== undefined &&
-                damage.has(rectBottomRight(selectionCurrent.range))) {
+                activeDamage.has(rectBottomRight(selectionCurrent.range))) {
                 drawFillHandle(ctx, width, height, cellYOffset, translateX, translateY, effectiveCols, mappedColumns, theme, totalHeaderHeight, selection, getRowHeight, getCellContent, freezeTrailingRows, hasAppendRow, fillHandle, rows);
             }
-            paintStickyBand(ctx);
+            if (clipped) {
+                endSurfaceContentClip(ctx, surface);
+            }
         };
         if (damageInView) {
             doDamage(targetCtx);
             if (mainCtx !== null) {
                 mainCtx.save();
-                mainCtx.scale(dpr, dpr);
+                setGridTransform(mainCtx);
                 mainCtx.textBaseline = "middle";
                 doDamage(mainCtx);
                 mainCtx.restore();
             }
-            const doHeaders = damage.hasHeader();
+            const doHeaders = activeDamage.hasHeader();
             if (doHeaders) {
-                clipHeaderDamage(overlayCtx, effectiveCols, width, groupHeaderHeight, totalHeaderHeight, translateX, translateY, cellYOffset, damage);
+                clipHeaderDamage(overlayCtx, effectiveCols, width, groupHeaderHeight, totalHeaderHeight, translateX, translateY, cellYOffset, activeDamage);
                 drawHeaderTexture();
             }
         }
@@ -323,7 +393,8 @@ export function drawGrid(arg, lastArg) {
     }
     if (canBlit === true) {
         assert(blitSource !== undefined && last !== undefined);
-        const { regions } = blitLastFrame(targetCtx, blitSource, blitSource === bufferA ? last.aBufferScroll : last.bBufferScroll, blitSource === bufferA ? last.bBufferScroll : last.aBufferScroll, last, cellXOffset, cellYOffset, translateX, translateY, freezeTrailingRows, width, height, rows, totalHeaderHeight, dpr, mappedColumns, effectiveCols, rowHeight, doubleBuffer);
+        const { regions } = blitLastFrame(targetCtx, blitSource, blitSource === bufferA ? last.aBufferScroll : last.bBufferScroll, blitSource === bufferA ? last.bBufferScroll : last.aBufferScroll, last, cellXOffset, cellYOffset, translateX, translateY, freezeTrailingRows, width, height, rows, totalHeaderHeight, dpr, mappedColumns, effectiveCols, rowHeight, doubleBuffer, outlineMargin);
+        setGridTransform(targetCtx);
         drawRegions = regions;
     }
     else if (canBlit !== false) {
@@ -350,8 +421,8 @@ export function drawGrid(arg, lastArg) {
     else {
         targetCtx.fillRect(0, 0, width, height);
     }
-    const spans = drawCells(targetCtx, effectiveCols, mappedColumns, height, totalHeaderHeight, translateX, translateY, cellYOffset, rows, getRowHeight, getCellContent, getGroupDetails, getRowThemeOverride, disabledRows, isFocused, drawFocus, freezeTrailingRows, hasAppendRow, drawRegions, damage, selection, prelightCells, highlightRegions, imageLoader, spriteManager, hoverValues, hoverInfo, drawCellCallback, hyperWrapping, theme, enqueue, renderStateProvider, getCellRenderer, overrideCursor, minimumCellWidth);
-    drawBlanks(targetCtx, effectiveCols, mappedColumns, width, height, totalHeaderHeight, translateX, translateY, cellYOffset, rows, getRowHeight, getRowThemeOverride, selection.rows, disabledRows, freezeTrailingRows, hasAppendRow, drawRegions, damage, theme);
+    const spans = drawCells(targetCtx, effectiveCols, mappedColumns, height, totalHeaderHeight, translateX, translateY, cellYOffset, rows, getRowHeight, getCellContent, getGroupDetails, getRowThemeOverride, disabledRows, isFocused, drawFocus, freezeTrailingRows, hasAppendRow, drawRegions, activeDamage, selection, prelightCells, highlightRegions, imageLoader, spriteManager, hoverValues, hoverInfo, drawCellCallback, hyperWrapping, theme, enqueue, renderStateProvider, getCellRenderer, overrideCursor, minimumCellWidth);
+    drawBlanks(targetCtx, effectiveCols, mappedColumns, width, height, totalHeaderHeight, translateX, translateY, cellYOffset, rows, getRowHeight, getRowThemeOverride, selection.rows, disabledRows, freezeTrailingRows, hasAppendRow, drawRegions, activeDamage, theme);
     drawExtraRowThemes(targetCtx, effectiveCols, cellYOffset, translateX, translateY, width, height, drawRegions, totalHeaderHeight, getRowHeight, getRowThemeOverride, verticalBorder, freezeTrailingRows, rows, theme);
     drawGridLines(targetCtx, effectiveCols, cellYOffset, translateX, translateY, width, height, drawRegions, spans, groupHeaderHeight, totalHeaderHeight, getRowHeight, getRowThemeOverride, verticalBorder, freezeTrailingRows, rows, theme);
     /* fork: OVERSCROLL BAND — the space past the last row (Glide's
@@ -375,8 +446,8 @@ export function drawGrid(arg, lastArg) {
         }
     }
     highlightRedraw?.();
-    focusRedraw?.();
     paintStickyBand(targetCtx);
+    focusRedraw?.();
     if (isResizing && resizeIndicator !== "none") {
         walkColumns(effectiveCols, 0, translateX, 0, totalHeaderHeight, (c, x) => {
             if (c.sourceIndex === resizeCol) {
@@ -389,10 +460,20 @@ export function drawGrid(arg, lastArg) {
             return false;
         });
     }
+    /* fork: framed surface — release the content clip and paint the crisp ring
+       border LAST over the opaque rounded backdrop from the same geometry. */
+    if (hasSurface) {
+        endSurfaceContentClip(targetCtx, surface);
+        paintSurfaceRing(targetCtx, surface, theme, canvas);
+    }
     if (mainCtx !== null) {
-        mainCtx.fillStyle = theme.bgCell;
-        mainCtx.fillRect(0, 0, width, height);
+        /* fork: transparent corners need a full clear before copying the buffer
+           (the old opaque bgCell fillRect also covered only CSS px at DPR>1). */
+        mainCtx.save();
+        mainCtx.setTransform(1, 0, 0, 1, 0, 0);
+        mainCtx.clearRect(0, 0, mainCtx.canvas.width, mainCtx.canvas.height);
         mainCtx.drawImage(targetCtx.canvas, 0, 0);
+        mainCtx.restore();
     }
     const lastRowDrawn = getLastRow(effectiveCols, height, totalHeaderHeight, translateX, translateY, cellYOffset, rows, getRowHeight, freezeTrailingRows, hasAppendRow);
     imageLoader?.setWindow({
@@ -408,6 +489,10 @@ export function drawGrid(arg, lastArg) {
         cellYOffset,
         translateX,
         translateY,
+        width,
+        height,
+        dpr,
+        outlineMargin,
         mustDrawFocusOnHeader,
         mustDrawHighlightRingsOnHeader,
         lastBuffer: doubleBuffer ? (targetBuffer === bufferA ? "a" : "b") : undefined,

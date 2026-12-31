@@ -1319,7 +1319,7 @@ export function SearchMenu({
             if (!action.keepOpen) close();
           }}
           style={{ width: iconBtn.box, height: iconBtn.box }}
-          className="flex items-center justify-center rounded text-zinc-400 hover:text-zinc-700"
+          className="ui-focus-fill flex items-center justify-center rounded text-zinc-400 hover:text-zinc-700 focus-visible:text-zinc-700"
           data-search-field-action={action.key}
         >
           <span
@@ -1866,14 +1866,6 @@ export function SearchMenu({
           />
         )}
       </div>
-      {editLanesReady && (
-        <div
-          data-search-edit-hint
-          className="shrink-0 border-t border-[color:var(--ui-border)] px-2 pt-1 pb-0.5 text-[10px] text-[color:var(--ui-text-muted)]"
-        >
-          Alt+Enter edit · F2 actions
-        </div>
-      )}
       {editLanesReady && (
         <div
           ref={editLayerRef}

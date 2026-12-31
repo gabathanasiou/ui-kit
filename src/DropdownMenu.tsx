@@ -16,6 +16,7 @@ import type { MultipleSelectionProps } from './selection';
 import { SelectionFooter } from './SelectionControls';
 import { isImeConfirm } from './ime';
 import { isGenuineMenuPointerMove, guardRadixClippedHoverFocus, seedMenuPointer, useMenuPointerGuard } from './menuInputGuard';
+import Tooltip from './Tooltip';
 
 export type DropdownTheme = 'light' | 'dark' | 'blue' | 'emerald';
 
@@ -570,6 +571,9 @@ export interface DropdownMenuProps {
    *  hero commits the draft. Closing any other way — Escape, click-away, a
    *  trigger click — cancels. Rows opt in with `DropdownItem itemId`. */
   multiple?: MultipleSelectionProps;
+  /** Called before Radix dismisses on Escape; preventDefault keeps the menu
+   *  open (e.g. an inline edit input consumes Escape to cancel itself). */
+  onEscapeKeyDown?: (event: KeyboardEvent) => void;
 }
 
 export default function DropdownMenu({
@@ -592,6 +596,7 @@ export default function DropdownMenu({
   searchValue,
   onSearchValueChange,
   multiple,
+  onEscapeKeyDown,
 }: DropdownMenuProps) {
   const kit = useKitTheme();
   const menu = menuAttributesOf(themeProp, kit);
@@ -1148,6 +1153,7 @@ export default function DropdownMenu({
                 <RadixDropdownMenu.Content
                   id={`${menuId}-content`}
                   ref={setComposedRef}
+                  onEscapeKeyDown={onEscapeKeyDown}
                   onPointerMoveCapture={guardRadixClippedHoverFocus}
                   /* Trigger-as-search: the FIELD keeps the keyboard (the ARIA
                      combobox model) — a focusable panel lets Radix's open
@@ -1313,6 +1319,37 @@ export interface ItemManagerItem {
   builtin?: boolean;
 }
 
+/** Extra per-row icon action rendered BEFORE the native rename / duplicate /
+ *  delete buttons. Generic: consumers supply the icon and handler. */
+export interface ItemManagerItemAction {
+  id: string;
+  /** Accessible name (icon-only action). */
+  label: string;
+  /** Tooltip text; defaults to `label`. */
+  tooltip?: string;
+  icon: React.ReactNode;
+  onSelect: (item: ItemManagerItem) => void;
+  disabled?: boolean;
+  /** Close the menu after firing (default true). */
+  closeOnSelect?: boolean;
+}
+
+/** Extra footer menu row appended to the manager's own actions. */
+export interface ItemManagerFooterAction {
+  id: string;
+  label: React.ReactNode;
+  icon?: React.ReactNode;
+  onSelect: () => void;
+  disabled?: boolean;
+  danger?: boolean;
+  /** Close the menu after firing (default true). */
+  closeOnSelect?: boolean;
+}
+
+/** Result of `onCreate`: a string id (existing behavior), or `{ id, name }`
+ *  to start an in-place draft with an initial name (e.g. a default "v02"). */
+export type ItemManagerCreateResult = string | { id: string; name?: string } | void;
+
 export interface ItemManagerDropdownProps {
   open: boolean;
   onClose: (open: boolean) => void;
@@ -1323,7 +1360,7 @@ export interface ItemManagerDropdownProps {
   onRename: (id: string, name: string) => string | void;
   onDuplicate?: (id: string) => string | void;
   onDelete: (id: string) => void;
-  onCreate?: () => string | void;
+  onCreate?: () => ItemManagerCreateResult;
   onImport?: () => void;
   onExport?: () => void;
   onReset?: () => void;
@@ -1344,6 +1381,10 @@ export interface ItemManagerDropdownProps {
   morph?: boolean;
   /** Passed through to DropdownMenu (popup content classes, e.g. z-index). */
   contentClassName?: string;
+  /** Additional per-row icon actions, rendered before the native row actions. */
+  itemActions?: (item: ItemManagerItem) => readonly ItemManagerItemAction[];
+  /** Additional footer menu rows, rendered after the manager's own actions. */
+  footerActions?: readonly ItemManagerFooterAction[];
 }
 
 /** One manager row's name cell — coarse taps act on pointerup (roadmap 337),
@@ -1417,6 +1458,8 @@ export function ItemManagerDropdown({
   itemRender,
   morph = true,
   contentClassName,
+  itemActions,
+  footerActions,
 }: ItemManagerDropdownProps) {
   const d = getDropdownClasses(theme);
   const itemSize = useItemSize();
@@ -1605,10 +1648,73 @@ export function ItemManagerDropdown({
   };
 
   const createLabel = itemLabel || header.replace(/S$/, '').replace(/s$/, '');
+  const closeForAction = () => {
+    setEditingId(null);
+    setEditValue('');
+    setRenameError(null);
+    onClose(false);
+  };
+  const beginCreate = () => {
+    if (!onCreate) return;
+    const created = onCreate();
+    if (!created) return;
+    const id = typeof created === 'string' ? created : created.id;
+    const initialName = typeof created === 'string' ? '' : (created.name ?? '');
+    if (id) startRename(id, initialName);
+  };
   const draftEditing = !!editingId && !items.some(item => item.id === editingId);
-  const renderedItems: ItemManagerItem[] = draftEditing && editingId
-    ? [...items, { id: editingId, name: '' }]
-    : items;
+  const draftItemName = `new ${createLabel}`;
+  /* ONE editor JSX for both renaming a real row and naming an in-place
+   * create draft (the footer's "New …" action slot). */
+  const renderEditFields = (isDraft: boolean, itemName: string) => (
+    <>
+      <div className="flex-1 min-w-0 flex items-center">
+        <input
+          ref={inputRef}
+          autoFocus
+          value={editValue}
+          aria-label={isDraft ? `Name new ${createLabel}` : `Rename ${itemName}`}
+          onChange={e => { setEditValue(e.target.value); if (renameError) setRenameError(null); }}
+          onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); if (isImeConfirm(e)) return; commitRename(); } if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancelRename(); } }}
+          className="w-full outline-none bg-transparent placeholder:text-current placeholder:opacity-50 ui-touch-editable"
+          style={isDraft
+            ? {
+                ...itemSize,
+                lineHeight: IS_COARSE && getCoarseScale() > 0 ? '20px' : '16px',
+                ...(IS_COARSE ? { fontSize: 'max(16px, 1rem)' } : {}),
+              }
+            : IS_COARSE ? { ...itemSize, fontSize: 'max(16px, 1rem)' } : itemSize}
+        />
+      </div>
+      <RadixDropdownMenu.Item
+        aria-label={isDraft ? `Create ${createLabel}` : `Confirm rename ${itemName}`}
+        title={isDraft ? `Create ${createLabel}` : `Confirm rename ${itemName}`}
+        className={`shrink-0 ${d.btnSize} rounded flex items-center justify-center outline-none cursor-pointer ${d.editConfirm}`}
+        onSelect={e => { e.preventDefault(); commitRename(); }}
+        onTouchStart={() => {}}
+      >
+        <Check className={d.btnIcon} aria-hidden />
+      </RadixDropdownMenu.Item>
+      <RadixDropdownMenu.Item
+        aria-label={isDraft ? `Cancel new ${createLabel}` : `Cancel rename ${itemName}`}
+        title={isDraft ? `Cancel new ${createLabel}` : `Cancel rename ${itemName}`}
+        className={`shrink-0 ${d.btnSize} rounded flex items-center justify-center outline-none cursor-pointer mr-1 ${d.editCancel}`}
+        onSelect={e => { e.preventDefault(); cancelRename(); }}
+        onTouchStart={() => {}}
+      >
+        <X className={d.btnIcon} aria-hidden />
+      </RadixDropdownMenu.Item>
+    </>
+  );
+  const editErrorBlock = renameError ? (
+    <p
+      role="alert"
+      data-im-error
+      className="px-3 pb-1 text-[10px] leading-tight text-[color:var(--ui-danger-text)]"
+    >
+      {renameError}
+    </p>
+  ) : null;
 
   return (
     <DropdownMenu open={open} onOpenChange={(o) => {
@@ -1622,53 +1728,26 @@ export function ItemManagerDropdown({
         setEditingId(null); setEditValue(''); setRenameError(null);
       }
       if (!o || !readOnly) onClose(o);
-    }} width="w-80" theme={theme} align={align} trigger={trigger} morph={morph} contentClassName={contentClassName}>
+    }} width="w-80" theme={theme} align={align} trigger={trigger} morph={morph} contentClassName={contentClassName}
+      onEscapeKeyDown={(e) => {
+        const target = e.target as HTMLElement | null;
+        if (editingId && target && target.closest('input, textarea, [contenteditable]')) e.preventDefault();
+      }}>
       <div className={`shrink-0 ${d.headerText}`}>
         {header}
       </div>
       <div ref={setListNode} data-im-list onPointerEnter={reveal.engage} onPointerDown={reveal.engage} className="flex-1 min-h-0 overflow-y-auto scrollbar-custom flex flex-col">
-      {renderedItems.map(item => {
+      {items.map(item => {
         const isActive = item.id === activeId;
         const isEditing = editingId === item.id;
-        const isDraft = isEditing && !items.some(i => i.id === item.id);
-        const itemName = item.name.trim() || (isDraft ? `new ${createLabel}` : 'item');
+        const itemName = item.name.trim() || 'item';
         const builtin = !!item.builtin;
+        const actions = itemActions?.(item) ?? [];
         return (
           <React.Fragment key={item.id}>
             <div data-im-row={item.id} data-active={isActive ? '1' : undefined} className={`scroll-my-4 flex items-center gap-1 rounded ${isActive || isEditing ? d.rowActiveBg : d.rowHoverBg} ${editingId && !isEditing ? 'opacity-40 pointer-events-none' : ''}`}>
               {isEditing ? (
-                <>
-                  <div className="flex-1 min-w-0 flex items-center">
-                    <input
-                      ref={inputRef}
-                      autoFocus
-                      value={editValue}
-                      aria-label={isDraft ? `Name new ${createLabel}` : `Rename ${itemName}`}
-                      onChange={e => { setEditValue(e.target.value); if (renameError) setRenameError(null); }}
-                      onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); if (isImeConfirm(e)) return; commitRename(); } if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancelRename(); } }}
-                      className="w-full outline-none bg-transparent placeholder:text-current placeholder:opacity-50 ui-touch-editable"
-                      style={IS_COARSE ? { ...itemSize, fontSize: 'max(16px, 1rem)' } : itemSize}
-                    />
-                  </div>
-                  <RadixDropdownMenu.Item
-                    aria-label={isDraft ? `Create ${createLabel}` : `Confirm rename ${itemName}`}
-                    title={isDraft ? `Create ${createLabel}` : `Confirm rename ${itemName}`}
-                    className={`shrink-0 ${d.btnSize} rounded flex items-center justify-center outline-none cursor-pointer ${d.editConfirm}`}
-                    onSelect={e => { e.preventDefault(); commitRename(); }}
-                    onTouchStart={() => {}}
-                  >
-                    <Check className={d.btnIcon} aria-hidden />
-                  </RadixDropdownMenu.Item>
-                  <RadixDropdownMenu.Item
-                    aria-label={isDraft ? `Cancel new ${createLabel}` : `Cancel rename ${itemName}`}
-                    title={isDraft ? `Cancel new ${createLabel}` : `Cancel rename ${itemName}`}
-                    className={`shrink-0 ${d.btnSize} rounded flex items-center justify-center outline-none cursor-pointer mr-1 ${d.editCancel}`}
-                    onSelect={e => { e.preventDefault(); cancelRename(); }}
-                    onTouchStart={() => {}}
-                  >
-                    <X className={d.btnIcon} aria-hidden />
-                  </RadixDropdownMenu.Item>
-                </>
+                renderEditFields(false, itemName)
               ) : (
                 <>
                   <ManagerNameItem
@@ -1680,6 +1759,31 @@ export function ItemManagerDropdown({
                     onSelect={onSelect}
                     d={d}
                   />
+                  {actions.map((action, index) => {
+                    const disabled = readOnly || !!action.disabled;
+                    const lastOnBuiltin = builtin && index === actions.length - 1;
+                    return (
+                      <span key={action.id} className="shrink-0 inline-flex">
+                        <Tooltip content={action.tooltip ?? action.label}>
+                          <RadixDropdownMenu.Item
+                            aria-label={action.label}
+                            data-im-action={action.id}
+                            className={`shrink-0 ${d.btnSize} rounded flex items-center justify-center outline-none cursor-pointer ${isActive ? d.btnActive : d.btnBase}${lastOnBuiltin ? ' mr-1' : ''}${disabled ? ` ${d.btnDisabled}` : ''}`}
+                            onSelect={e => {
+                              e.preventDefault();
+                              if (disabled) return;
+                              action.onSelect(item);
+                              if (action.closeOnSelect !== false) closeForAction();
+                            }}
+                            onTouchStart={() => {}}
+                            disabled={disabled}
+                          >
+                            {action.icon}
+                          </RadixDropdownMenu.Item>
+                        </Tooltip>
+                      </span>
+                    );
+                  })}
                   {!builtin && (
                     <>
                       <RadixDropdownMenu.Item
@@ -1719,20 +1823,12 @@ export function ItemManagerDropdown({
                 </>
               )}
             </div>
-            {isEditing && renameError && (
-              <p
-                role="alert"
-                data-im-error
-                className="px-3 pb-1 text-[10px] leading-tight text-[color:var(--ui-danger-text)]"
-              >
-                {renameError}
-              </p>
-            )}
+            {isEditing && editErrorBlock}
           </React.Fragment>
         );
       })}
       </div>
-      <div className={`shrink-0 ${editingId ? 'opacity-40 pointer-events-none' : ''}`}>
+      <div className="shrink-0">
         {onReset && (
           <>
             <RadixDropdownMenu.Separator className={d.separator} />
@@ -1747,19 +1843,36 @@ export function ItemManagerDropdown({
             </RadixDropdownMenu.Item>
           </>
         )}
-        {(onCreate || onImport || onExport || onTrash) && (
+        {(onCreate || onImport || onExport || onTrash || (draftEditing && !onCreate)) && (
           <RadixDropdownMenu.Separator className={d.separator} />
         )}
+        {draftEditing && !onCreate && (
+          <>
+            <div data-im-draft-row className="scroll-my-4 flex items-center gap-1 rounded">
+              {renderEditFields(true, draftItemName)}
+            </div>
+            {editErrorBlock}
+          </>
+        )}
         {onCreate && (
-          <RadixDropdownMenu.Item
-            className={`w-full text-left ${d.itemPad} rounded flex items-center gap-2 transition-colors outline-none cursor-pointer select-none ${d.itemDefault} ui-row`}
-            onSelect={e => { e.preventDefault(); const newId = onCreate(); if (newId) startRename(newId, ''); }}
-            onTouchStart={() => {}}
-            disabled={readOnly}
-          >
-            <Plus className={`${d.btnIcon} ${d.icon}`} />
-            New {createLabel}
-          </RadixDropdownMenu.Item>
+          draftEditing ? (
+            <>
+              <div data-im-draft-row className="scroll-my-4 flex items-center gap-1 rounded">
+                {renderEditFields(true, draftItemName)}
+              </div>
+              {editErrorBlock}
+            </>
+          ) : (
+            <RadixDropdownMenu.Item
+              className={`w-full text-left ${d.itemPad} rounded flex items-center gap-2 transition-colors outline-none cursor-pointer select-none ${d.itemDefault} ui-row`}
+              onSelect={e => { e.preventDefault(); beginCreate(); }}
+              onTouchStart={() => {}}
+              disabled={readOnly}
+            >
+              <Plus className={`${d.btnIcon} ${d.icon}`} />
+              New {createLabel}
+            </RadixDropdownMenu.Item>
+          )
         )}
         {onImport && (
           <RadixDropdownMenu.Item
@@ -1793,6 +1906,32 @@ export function ItemManagerDropdown({
             <Trash2 className={`${d.btnIcon} ${d.icon}`} />
             Trash
           </RadixDropdownMenu.Item>
+        )}
+        {footerActions && footerActions.length > 0 && (
+          <>
+            <RadixDropdownMenu.Separator className={d.separator} />
+            {footerActions.map(action => {
+              const disabled = readOnly || !!action.disabled;
+              return (
+                <RadixDropdownMenu.Item
+                  key={action.id}
+                  data-im-footer-action={action.id}
+                  className={`w-full text-left ${d.itemPad} rounded flex items-center gap-2 transition-colors outline-none cursor-pointer select-none ${action.danger ? d.itemDanger : d.itemDefault} ui-row`}
+                  onSelect={e => {
+                    e.preventDefault();
+                    if (disabled) return;
+                    action.onSelect();
+                    if (action.closeOnSelect !== false) closeForAction();
+                  }}
+                  onTouchStart={() => {}}
+                  disabled={disabled}
+                >
+                  {action.icon}
+                  {action.label}
+                </RadixDropdownMenu.Item>
+              );
+            })}
+          </>
         )}
       </div>
     </DropdownMenu>

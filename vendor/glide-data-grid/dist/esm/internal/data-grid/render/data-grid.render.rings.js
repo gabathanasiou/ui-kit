@@ -7,10 +7,14 @@ import { blend, withAlpha } from "../color-parser.js";
 import { hugRectToTarget, intersectRect, rectContains, splitRectIntoRegions } from "../../../common/math.js";
 import { getSpanBounds, walkColumns, walkRowsInCol } from "./data-grid-render.walk.js";
 import {} from "./data-grid-render.cells.js";
+import { clampFillHandleToSurface, clampHighlightToOutline, clampSurfaceOffset, getTableSurfaceGeometry, normalizeTableOutline } from "./data-grid-table-outline.js";
 export function drawHighlightRings(ctx, width, height, cellXOffset, cellYOffset, translateX, translateY, mappedColumns, freezeColumns, headerHeight, groupHeaderHeight, rowHeight, freezeTrailingRows, rows, allHighlightRegions, theme) {
     const highlightRegions = allHighlightRegions?.filter(x => x.style !== "no-outline");
     if (highlightRegions === undefined || highlightRegions.length === 0)
         return undefined;
+    /* fork: the native table outline clamps corner-cell rings inside the frame
+       and rounds their outer corner to the frame's inner curvature. */
+    const outline = normalizeTableOutline(theme);
     const freezeLeft = getStickyWidth(mappedColumns);
     const freezeBottom = getFreezeTrailingHeight(rows, freezeTrailingRows, rowHeight);
     const splitIndicies = [freezeColumns, 0, mappedColumns.length, rows - freezeTrailingRows];
@@ -24,28 +28,52 @@ export function drawHighlightRings(ctx, width, height, cellXOffset, cellYOffset,
             const bottomRightBounds = rect.width === 1 && rect.height === 1
                 ? topLeftBounds
                 : computeBounds(rect.x + rect.width - 1, rect.y + rect.height - 1, width, height, groupHeaderHeight, headerHeight + groupHeaderHeight, cellXOffset, cellYOffset, translateX, translateY, rows, freezeColumns, freezeTrailingRows, mappedColumns, rowHeight);
-            if (rect.x + rect.width >= mappedColumns.length) {
-                bottomRightBounds.width -= 1;
-            }
-            if (rect.y + rect.height >= rows) {
-                bottomRightBounds.height -= 1;
-            }
+            /* fork: computeBounds pads cells by +1px (shared gridline); remove
+               that padding from the union so a highlight ring is inset 0.5px
+               symmetrically on ALL four sides — including the last visible row
+               and final row/column — and never exceeds the grid height. */
+            const exactWidth = bottomRightBounds.x + bottomRightBounds.width - topLeftBounds.x
+                - (mappedColumns.length >= 0 ? 1 : 0);
+            const bottomRowForRing = rect.y + rect.height - 1;
+            const exactHeight = bottomRightBounds.y + bottomRightBounds.height - topLeftBounds.y
+                - (bottomRowForRing >= 0 ? 1 : 0);
             const hugged = hugRectToTarget({
                 x: topLeftBounds.x,
                 y: topLeftBounds.y,
-                width: bottomRightBounds.x + bottomRightBounds.width - topLeftBounds.x,
-                height: bottomRightBounds.y + bottomRightBounds.height - topLeftBounds.y,
+                width: exactWidth,
+                height: exactHeight,
             }, width, height, 8);
-            /* fork: transient focus-bump offset after hugging (RM-463 follow-up). */
-            const offsetX = h.offsetX ?? 0;
-            const offsetY = h.offsetY ?? 0;
+            /* fork: native table outline — clamp the ring inside the frame and
+               derive corner radii concentric with its inner curve. Unframed
+               grids keep zero radii. */
+            const clamped = hugged === undefined
+                ? undefined
+                : outline === undefined
+                    ? { rect: hugged, radii: [0, 0, 0, 0] }
+                    : clampHighlightToOutline(hugged, width, height, outline);
+            const surfaceGeom = getTableSurfaceGeometry(width, height, theme);
+            const bounds = surfaceGeom !== undefined
+                ? surfaceGeom.inner
+                : { x: 0, y: 0, width, height };
+            /* fork: dead-end bounce — keep the complete ring inside the visible
+               surface at every frame; an edge-touching ring reflects/clamps its
+               displacement inward instead of being clipped. Interior cells keep
+               the original displacement. */
+            let offsetX = h.offsetX ?? 0;
+            let offsetY = h.offsetY ?? 0;
+            if (clamped !== undefined && (offsetX !== 0 || offsetY !== 0)) {
+                const secured = clampSurfaceOffset(clamped.rect, bounds, offsetX, offsetY);
+                offsetX = secured.dx;
+                offsetY = secured.dy;
+            }
             return {
                 color: h.color,
                 style,
+                radii: clamped?.radii ?? [0, 0, 0, 0],
                 clip: arg.clip,
-                rect: hugged === undefined || (offsetX === 0 && offsetY === 0)
-                    ? hugged
-                    : { ...hugged, x: hugged.x + offsetX, y: hugged.y + offsetY },
+                rect: clamped === undefined || (offsetX === 0 && offsetY === 0)
+                    ? clamped?.rect
+                    : { ...clamped.rect, x: clamped.rect.x + offsetX, y: clamped.rect.y + offsetY },
             };
         });
     });
@@ -77,7 +105,15 @@ export function drawHighlightRings(ctx, width, height, cellXOffset, cellYOffset,
                             ? blend(blend(s.color, theme.borderColor), theme.bgCell)
                             : withAlpha(s.color, 1);
                     ctx.closePath();
-                    ctx.strokeRect(s.rect.x + 0.5, s.rect.y + 0.5, s.rect.width - 1, s.rect.height - 1);
+                    const [tl, tr, br, bl] = s.radii;
+                    if ((tl || tr || br || bl) && ctx.roundRect) {
+                        ctx.beginPath();
+                        ctx.roundRect(s.rect.x + 0.5, s.rect.y + 0.5, s.rect.width - 1, s.rect.height - 1, [tl, tr, br, bl]);
+                        ctx.stroke();
+                    }
+                    else {
+                        ctx.strokeRect(s.rect.x + 0.5, s.rect.y + 0.5, s.rect.width - 1, s.rect.height - 1);
+                    }
                     if (needsClip) {
                         ctx.restore();
                         dashed = wasDashed;
@@ -183,8 +219,13 @@ export function drawFillHandle(ctx, width, height, cellYOffset, translateX, tran
                     // Place the handle so its center sits on the bottom-right corner of the cell,
                     // plus any configured offsets (fill.offsetX, fill.offsetY).
                     // Offset by half pixel to align with grid lines.
-                    const hx = cellX + cellWidth + fill.offsetX - half + 0.5;
-                    const hy = drawY + rh + fill.offsetY - half + 0.5;
+                    /* fork: keep the complete fill handle inside the visible content
+                       silhouette (viewport edge and rounded corner aware). */
+                    const rawHandleX = cellX + cellWidth + fill.offsetX - half + 0.5;
+                    const rawHandleY = drawY + rh + fill.offsetY - half + 0.5;
+                    const handle = clampFillHandleToSurface(rawHandleX, rawHandleY, size, width, height, totalHeaderHeight, stickRowHeight, theme);
+                    const hx = handle.x;
+                    const hy = handle.y;
                     ctx.beginPath();
                     if (fill.shape === "circle") {
                         ctx.arc(hx + half, hy + half, half, 0, Math.PI * 2);

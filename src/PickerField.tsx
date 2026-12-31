@@ -1231,10 +1231,10 @@ export function PickerField({
       data-picker-field
       className={`relative ${chip
         ? 'ui-press flex w-full items-center gap-1.5 rounded-[var(--ui-radius-btn)] border border-[color:var(--ui-border-strong)] bg-[var(--ui-panel-bg)] text-left outline-none focus-within:border-[color:var(--ui-input-focus-border)]'
-        : (wrap ? 'flex min-h-[1lh] w-full' : (inlineAutoGrow ? 'w-max max-w-[400px] min-w-[72px]' : 'h-[1lh] w-full'))} ${className}`}
+        : (wrap ? 'flex min-h-[1lh] w-full' : (inlineAutoGrow ? 'w-max max-w-[400px]' : 'h-[1lh] w-full'))} ${className}`}
       style={chip
         ? { padding: `${padY}px ${padX}px`, fontSize: chipFont, ...style }
-        : style}
+        : (inlineAutoGrow ? { minWidth: '100%', ...style } : style)}
       onMouseDown={e => e.stopPropagation()}
       onContextMenu={e => { e.preventDefault(); e.stopPropagation(); }}
       onAuxClick={openPicker}
@@ -1275,8 +1275,8 @@ export function PickerField({
         <input
           {...inputProps}
           placeholder={placeholder}
-          className="block min-w-[72px] max-w-[400px] bg-transparent outline-none ui-touch-editable"
-          style={{ fieldSizing: 'content', width: 'auto', caretColor: '#2563eb' }}
+          className="block max-w-[400px] bg-transparent outline-none ui-touch-editable"
+          style={{ fieldSizing: 'content', width: 'auto', minWidth: '100%', caretColor: '#2563eb' }}
         />
       ) : (
         <>

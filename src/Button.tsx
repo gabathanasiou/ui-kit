@@ -159,7 +159,7 @@ export default function Button({
   const tabSize = useCoarseSize({ px: 12, py: 6, fs: 12 }, { px: 16, py: 10, fs: 14 });
   const PAD = '';
   const PAD_PRIMARY = '';
-  const BASE = `${revealOnHover ? 'ui-reveal ' : ''}ui-press inline-flex items-center font-semibold transition-colors cursor-pointer select-none whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed`;
+  const BASE = `${revealOnHover ? 'ui-reveal ' : ''}ui-press ui-focus-fill inline-flex items-center font-semibold transition-colors cursor-pointer select-none whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed`;
   /* Header/mini tabs keep the 4px tab recipe: their SELECTED pill is drawn by
      the row (TAB_PILL) with `rounded`, so the button must match it. Control
      variants take the shared 6px control radius. */
@@ -173,11 +173,11 @@ export default function Button({
   const TAB: Record<'light' | 'dark', { active: string; inactive: string }> = {
     light: {
       active: 'text-white',
-      inactive: 'text-zinc-500 hover:text-zinc-900',
+      inactive: 'text-zinc-500 hover:text-zinc-900 focus-visible:text-zinc-900',
     },
     dark: {
       active: 'text-zinc-900',
-      inactive: 'text-zinc-400 hover:text-zinc-200',
+      inactive: 'text-zinc-400 hover:text-zinc-200 focus-visible:text-zinc-200',
     },
   };
 
@@ -186,13 +186,13 @@ export default function Button({
   const CLOUD_TAB: Record<CloudTone, { active: string; inactiveLight: string; inactiveDark: string }> = {
     blue: {
       active: 'text-[color:var(--ui-tab-pill-accent-text)]',
-      inactiveLight: 'text-[color:var(--ui-tab-inactive-light)] hover:bg-[var(--ui-tab-hover-light)] hover:text-[color:var(--ui-tab-inactive-light)]',
-      inactiveDark: 'text-[color:var(--ui-tab-inactive-dark)] hover:text-white hover:bg-[var(--ui-tab-hover-dark)]',
+      inactiveLight: 'text-[color:var(--ui-tab-inactive-light)] hover:bg-[var(--ui-tab-hover-light)] hover:text-[color:var(--ui-tab-inactive-light)] focus-visible:bg-[var(--ui-tab-hover-light)] focus-visible:text-[color:var(--ui-tab-inactive-light)]',
+      inactiveDark: 'text-[color:var(--ui-tab-inactive-dark)] hover:text-white hover:bg-[var(--ui-tab-hover-dark)] focus-visible:text-white focus-visible:bg-[var(--ui-tab-hover-dark)]',
     },
     emerald: {
       active: 'text-[color:var(--ui-tab-pill-accent-text)]',
-      inactiveLight: 'text-[color:var(--ui-tab-inactive-light)] hover:bg-[var(--ui-tab-hover-light)] hover:text-[color:var(--ui-tab-inactive-light)]',
-      inactiveDark: 'text-[color:var(--ui-tab-inactive-dark)] hover:text-white hover:bg-[var(--ui-tab-hover-dark)]',
+      inactiveLight: 'text-[color:var(--ui-tab-inactive-light)] hover:bg-[var(--ui-tab-hover-light)] hover:text-[color:var(--ui-tab-inactive-light)] focus-visible:bg-[var(--ui-tab-hover-light)] focus-visible:text-[color:var(--ui-tab-inactive-light)]',
+      inactiveDark: 'text-[color:var(--ui-tab-inactive-dark)] hover:text-white hover:bg-[var(--ui-tab-hover-dark)] focus-visible:text-white focus-visible:bg-[var(--ui-tab-hover-dark)]',
     },
   };
 
@@ -202,52 +202,52 @@ export default function Button({
      text, so the pill can glide between tabs. Pair `tab-header` with a pill. */
   const TAB_HEADER = {
     active: 'text-zinc-900',
-    inactive: 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800',
+    inactive: 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800 focus-visible:text-zinc-200 focus-visible:bg-zinc-800',
     open: 'bg-zinc-800! text-white',
   } as const;
 
   const CLOUD_HEADER: Record<CloudTone, { active: string; inactive: string; open: string }> = {
     blue: {
       active: 'text-[color:var(--ui-tab-pill-accent-text)]',
-      inactive: 'text-[color:var(--ui-tab-inactive-dark)] hover:text-white hover:bg-[var(--ui-tab-hover-dark)]',
+      inactive: 'text-[color:var(--ui-tab-inactive-dark)] hover:text-white hover:bg-[var(--ui-tab-hover-dark)] focus-visible:text-white focus-visible:bg-[var(--ui-tab-hover-dark)]',
       open: 'bg-[var(--ui-tab-open-bg)]! text-white',
     },
     emerald: {
       active: 'text-[color:var(--ui-tab-pill-accent-text)]',
-      inactive: 'text-[color:var(--ui-tab-inactive-dark)] hover:text-white hover:bg-[var(--ui-tab-hover-dark)]',
+      inactive: 'text-[color:var(--ui-tab-inactive-dark)] hover:text-white hover:bg-[var(--ui-tab-hover-dark)] focus-visible:text-white focus-visible:bg-[var(--ui-tab-hover-dark)]',
       open: 'bg-[var(--ui-tab-open-bg)]! text-white',
     },
   };
 
   type BaseVariant = 'subtle' | 'primary' | 'solid' | 'outline' | 'danger-ghost';
   /* The registered raised primary — shared with ModalFooterButton's hero. */
-  const SOLID = { base: `${PAD_PRIMARY} bg-[var(--ui-btn-solid-bg)] hover:bg-[var(--ui-btn-solid-hover-bg)] border border-[color:var(--ui-btn-solid-border)] hover:border-[color:var(--ui-btn-solid-hover-border)] text-[color:var(--ui-btn-solid-text)]`, open: 'bg-[var(--ui-btn-solid-hover-bg)]!' };
+  const SOLID = { base: `${PAD_PRIMARY} bg-[var(--ui-btn-solid-bg)] hover:bg-[var(--ui-btn-solid-hover-bg)] focus-visible:bg-[var(--ui-btn-solid-hover-bg)] border border-[color:var(--ui-btn-solid-border)] hover:border-[color:var(--ui-btn-solid-hover-border)] focus-visible:border-[color:var(--ui-btn-solid-hover-border)] text-[color:var(--ui-btn-solid-text)]`, open: 'bg-[var(--ui-btn-solid-hover-bg)]!' };
   const VARIANTS: Record<'light' | 'dark', Record<BaseVariant, { base: string; open: string }>> = {
     light: {
-      subtle: { base: `${PAD} text-zinc-600 hover:bg-[var(--ui-btn-hover-bg)]`, open: 'bg-[var(--ui-btn-hover-bg)]! text-zinc-900' },
+      subtle: { base: `${PAD} text-zinc-600 hover:bg-[var(--ui-btn-hover-bg)] focus-visible:bg-[var(--ui-btn-hover-bg)]`, open: 'bg-[var(--ui-btn-hover-bg)]! text-zinc-900' },
       /* The primary fill is the identity header step, mode-independent (the
          app header is always dark chrome). Read from the `data-identity-accent`
          block the button carries, so a neutral modal keeps its project CTA. */
-      primary: { base: `${PAD_PRIMARY} bg-[var(--ui-btn-primary-bg)] hover:bg-[var(--ui-btn-primary-hover-bg)] text-white`, open: 'bg-[var(--ui-btn-primary-hover-bg)]!' },
+      primary: { base: `${PAD_PRIMARY} bg-[var(--ui-btn-primary-bg)] hover:bg-[var(--ui-btn-primary-hover-bg)] focus-visible:bg-[var(--ui-btn-primary-hover-bg)] text-white`, open: 'bg-[var(--ui-btn-primary-hover-bg)]!' },
       solid: SOLID,
       /* The outline is painted as an INSET SHADOW, not a border: the button
          keeps `subtle`'s exact box (same padding + height), so the two can sit
          side by side in a toolbar without a 2px step. */
       outline: {
-        base: `${PAD} text-zinc-700 shadow-[inset_0_0_0_1px_var(--ui-border-strong)] hover:bg-[var(--ui-btn-hover-bg)] hover:text-zinc-900`,
+        base: `${PAD} text-zinc-700 shadow-[inset_0_0_0_1px_var(--ui-border-strong)] hover:bg-[var(--ui-btn-hover-bg)] hover:text-zinc-900 focus-visible:bg-[var(--ui-btn-hover-bg)] focus-visible:text-zinc-900`,
         open: 'bg-[var(--ui-btn-hover-bg)]! text-zinc-900',
       },
-      'danger-ghost': { base: `${PAD} text-rose-600 hover:bg-rose-50`, open: 'bg-rose-50!' },
+      'danger-ghost': { base: `${PAD} text-rose-600 hover:bg-rose-50 focus-visible:bg-rose-50`, open: 'bg-rose-50!' },
     },
     dark: {
-      subtle: { base: `${PAD} text-zinc-400 hover:text-zinc-200 hover:bg-[var(--ui-btn-hover-bg)]`, open: 'bg-[var(--ui-btn-hover-bg)]! text-zinc-200' },
-      primary: { base: `${PAD_PRIMARY} bg-[var(--ui-btn-primary-bg)] hover:bg-[var(--ui-btn-primary-hover-bg)] text-white`, open: 'bg-[var(--ui-btn-primary-hover-bg)]!' },
+      subtle: { base: `${PAD} text-zinc-400 hover:text-zinc-200 hover:bg-[var(--ui-btn-hover-bg)] focus-visible:text-zinc-200 focus-visible:bg-[var(--ui-btn-hover-bg)]`, open: 'bg-[var(--ui-btn-hover-bg)]! text-zinc-200' },
+      primary: { base: `${PAD_PRIMARY} bg-[var(--ui-btn-primary-bg)] hover:bg-[var(--ui-btn-primary-hover-bg)] focus-visible:bg-[var(--ui-btn-primary-hover-bg)] text-white`, open: 'bg-[var(--ui-btn-primary-hover-bg)]!' },
       solid: SOLID,
       outline: {
-        base: `${PAD} text-zinc-300 shadow-[inset_0_0_0_1px_var(--ui-border-strong)] hover:bg-[var(--ui-btn-hover-bg)] hover:text-zinc-100`,
+        base: `${PAD} text-zinc-300 shadow-[inset_0_0_0_1px_var(--ui-border-strong)] hover:bg-[var(--ui-btn-hover-bg)] hover:text-zinc-100 focus-visible:bg-[var(--ui-btn-hover-bg)] focus-visible:text-zinc-100`,
         open: 'bg-[var(--ui-btn-hover-bg)]! text-zinc-100',
       },
-      'danger-ghost': { base: `${PAD} text-red-400 hover:bg-rose-950/40`, open: 'bg-rose-950/40!' },
+      'danger-ghost': { base: `${PAD} text-red-400 hover:bg-rose-950/40 focus-visible:bg-rose-950/40`, open: 'bg-rose-950/40!' },
     },
   };
 

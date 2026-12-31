@@ -233,6 +233,7 @@ export function SectionNav({ sections, pages, activeId }: { sections: NavSection
 /* ── Cards ────────────────────────────────────────────────────────────────── */
 
 export function DemoCard({
+  id,
   label,
   hint,
   wide,
@@ -240,6 +241,7 @@ export function DemoCard({
   children,
   className = '',
 }: {
+  id?: string;
   label?: React.ReactNode;
   hint?: React.ReactNode;
   wide?: boolean;
@@ -248,7 +250,12 @@ export function DemoCard({
   className?: string;
 }) {
   return (
-    <div className={`pg-card${wide ? ' pg-card--wide' : ''}${className ? ` ${className}` : ''}`} data-testid={testId}>
+    <div
+      id={id}
+      style={id ? { scrollMarginTop: 68 } : undefined}
+      className={`pg-card${wide ? ' pg-card--wide' : ''}${className ? ` ${className}` : ''}`}
+      data-testid={testId}
+    >
       {(label || hint) && (
         <div className="pg-card-head">
           {label && <div className="pg-card-label">{label}</div>}

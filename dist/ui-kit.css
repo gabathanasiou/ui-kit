@@ -850,6 +850,32 @@ select,
   outline-offset: 1px;
 }
 
+/* Controls whose hover paints the interaction state mirror that fill as their
+   keyboard focus indicator instead of showing the browser's default outline.
+   High contrast keeps an explicit system outline. */
+@media (forced-colors: none) {
+  .ui-focus-fill:focus-visible,
+  .ui-item:focus-visible,
+  .ui-item-danger:focus-visible,
+  .ui-icon-btn:focus-visible {
+    outline: none;
+  }
+  /* Programmatic modal-focus fallback on the page landmark is not an
+     interactive target — no ring around the whole content area. */
+  [data-focus-fallback]:focus {
+    outline: none;
+  }
+}
+@media (forced-colors: active) {
+  .ui-focus-fill:focus-visible,
+  .ui-item:focus-visible,
+  .ui-item-danger:focus-visible,
+  .ui-icon-btn:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
 /* Safe-area rails as readable pixels (the shared menu sizing reads these;
    iOS reports real insets with viewport-fit=cover, everything else is 0). */
 :root {

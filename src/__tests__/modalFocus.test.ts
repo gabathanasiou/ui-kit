@@ -219,18 +219,20 @@ describe('restore fallback order and cleanup', () => {
     expect(document.activeElement).toBe(focusable);
   });
 
-  it('temporarily makes main focusable and removes tabindex on blur', () => {
+  it('temporarily makes main focusable and removes tabindex and fallback marker on blur', () => {
     const main = document.createElement('main');
     visible(main);
     document.body.appendChild(main);
     expect(restoreModalFocus(emptySession(document))).toBe('restored');
     expect(document.activeElement).toBe(main);
     expect(main.getAttribute('tabindex')).toBe('-1');
+    expect(main.hasAttribute('data-focus-fallback')).toBe(true);
     main.blur();
     expect(main.hasAttribute('tabindex')).toBe(false);
+    expect(main.hasAttribute('data-focus-fallback')).toBe(false);
   });
 
-  it('does not leak tabindex when main focus fails or main is unusable', () => {
+  it('does not leak tabindex or fallback marker when main focus fails or main is unusable', () => {
     const main = document.createElement('main');
     visible(main);
     document.body.appendChild(main);
@@ -238,6 +240,7 @@ describe('restore fallback order and cleanup', () => {
     restoreModalFocus(emptySession(document));
     expect(document.activeElement).not.toBe(main);
     expect(main.hasAttribute('tabindex')).toBe(false);
+    expect(main.hasAttribute('data-focus-fallback')).toBe(false);
 
     // Unusable (hidden) main is skipped entirely.
     const hiddenMain = document.createElement('main');
@@ -246,6 +249,7 @@ describe('restore fallback order and cleanup', () => {
     document.body.appendChild(hiddenMain);
     restoreModalFocus(emptySession(document, 2));
     expect(hiddenMain.hasAttribute('tabindex')).toBe(false);
+    expect(hiddenMain.hasAttribute('data-focus-fallback')).toBe(false);
   });
 
   it('installs tracking for a popout document when its Provider mounts, and cleans on unload', () => {

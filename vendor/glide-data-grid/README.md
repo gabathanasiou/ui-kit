@@ -16,7 +16,7 @@ release. MIT licensed; copyright typeguard, Inc. (see `LICENSE`).
 - **What is here:** the published build — `dist/esm` (readable ESM; TypeScript
   output, unminified), `dist/dts` (types) and `dist/index.css`, plus our local
   patches. Upstream sources are **not** copied here; they live in the fork above.
-- **Manifest:** `FORK-MANIFEST.json` — exact file hashes (194 files), pinned
+- **Manifest:** `FORK-MANIFEST.json` — exact file hashes (196 files), pinned
   version/integrity and the machine-checked patch list (markers + files).
 
 ## How it is wired
@@ -400,3 +400,27 @@ Vendored edits are part of our code review. Do not add `.map` files.
    for observability/tests. Markers: `/* fork: sticky ancestor rows (RM-472)`,
    `fork: sticky band hit testing maps to the pinned ancestor row (RM-472).`,
    `/* fork: a pinned sticky row is already visible; body rows`.
+
+19. **Opt-in native table outline + redraw safety (RM-534–539)** —
+    `common/styles.d.ts` exports `TableOutline`; `DataEditorProps.tableOutline`
+    (`{ color?, width?, radius?, style? }` in CSS px; omitted = unframed;
+    `var(--token)` colours resolve live against the visible canvas) is merged
+    into the internal theme channel `glideTableOutline`. The new
+    `internal/data-grid/render/data-grid-table-outline.js` paints ONE crisp
+    stroke on an overlay canvas positioned at `(-width, -width)` around the
+    grid — the stroke extends OUTSIDE the cell bounds (no cell, selection ring
+    or fill handle is cropped; layout and hit targets unchanged). Cell content
+    clips to `max(0, radius − width)`; corner selection rings follow that inner
+    curvature; fill handles clamp inside the visible viewport so last/first
+    row/column carets stay complete. The overlay canvas lives in
+    `data-grid.js`, `data-glide-outline` lets the container show the outer
+    band, and `data-grid.render.rings.js` clamps/rounds corner rings and fill
+    handles. `data-grid-render.js` forces a full redraw whenever a canvas/
+    buffer/DPR backing store is reallocated (`devicePixelRatio` in
+    `computeCanBlit`), and `data-grid.js` tracks browser-zoom DPR changes
+    (resize + `matchMedia(resolution)`) and clears hover (with the row-action
+    paint) when scrolling moves content under a stationary pointer. Markers:
+    `/* fork: native opt-in table outline`, `/* fork: track the effective
+    backing-store scale`, `/* fork: scrolling moves a different cell under a
+    stationary pointer`, `/* fork: a backing-store resize`, `/* fork: keep the
+    complete fill handle inside the visible grid`, `data-glide-outline`.

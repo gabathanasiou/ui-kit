@@ -1,5 +1,5 @@
 export { default as DropdownMenu, ItemManagerDropdown, DropdownThemeContext, useDropdownTheme, getDropdownClasses, SubmenuContext, MenuHighlightContext, useMenuHighlight, MenuSearchContext, useMenuSearch, useItemSize } from './DropdownMenu';
-export type { DropdownTheme, DropdownMenuProps, ItemManagerDropdownProps, MenuHighlightApi, MenuHighlightItem } from './DropdownMenu';
+export type { DropdownTheme, DropdownMenuProps, ItemManagerDropdownProps, ItemManagerItem, ItemManagerItemAction, ItemManagerFooterAction, ItemManagerCreateResult, MenuHighlightApi, MenuHighlightItem } from './DropdownMenu';
 export { default as DropdownItem } from './DropdownItem';
 export { default as DropdownSubmenu } from './DropdownSubmenu';
 export { isPhoneViewport } from './device';
@@ -44,6 +44,7 @@ export { PopoutWindowContext, usePopoutWindow, usePortalTarget, useCurrentDocume
 export { default as FloatingChrome } from './FloatingChrome';
 export type { FloatingChromeProps, AnchorMode } from './FloatingChrome';
 export { default as Tooltip } from './Tooltip';
+export type { TooltipPlacement } from './Tooltip';
 export { ToolButton, Seg, SectionHeader, ContentRow, ChromeHeader, StructureControls, TB_ROW_LABEL, TB_BTN, TB_BTN_ICON, TB_DANGER, TB_TOGGLE, TB_TOGGLE_ON, TB_TOGGLE_OFF, TB_INPUT, TB_NUM, TB_DIVIDER, TB_SEG, TB_PICKER, } from './EditorChrome';
 export type { StructureControlsProps, SegOption, SegTheme } from './EditorChrome';
 export { useSlidingPill } from './slidingPill';

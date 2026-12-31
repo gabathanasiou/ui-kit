@@ -4,6 +4,7 @@ import { ButtonTypesDemo, CapabilityNotes, CellLayoutsDemo, CellGalleryDemo, Cre
 import { RolesDemo } from '../glideRolesDemo';
 import { ColumnViewDemo } from '../glideColumnManagerDemo';
 import { ColoredCellsDemo } from '../glideColoredCellsDemo';
+import { TableOutlineDemo } from '../glideTableOutlineDemo';
 
 /* Glide data grid: the canvas spreadsheet primitives. The crew card is the
    Day Manager's real card rebuilt on the kit's GlideSheet; the gallery is the
@@ -11,6 +12,15 @@ import { ColoredCellsDemo } from '../glideColoredCellsDemo';
    badge / kit picker). */
 export const GlideSection: React.FC = () => (
   <>
+    <DemoCard
+      id="table-outline"
+      wide
+      label="Table outline"
+      testId="glide-table-outline-card"
+    >
+      <TableOutlineDemo />
+    </DemoCard>
+
     <DemoCard
       wide
       label="Column manager, View menu & personal presets"

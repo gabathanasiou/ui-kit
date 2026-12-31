@@ -1,7 +1,7 @@
 import * as React from "react";
 import { type EditableGridCell, type GridCell, type GridSelection, type Rectangle, type InnerGridCell, CompactSelection, type ProvideEditorCallback, type GridColumn, type Item, type ValidatedGridCell, type ImageEditorType, type FillHandleDirection, type EditListItem, type CellActivationBehavior } from "../internal/data-grid/data-grid-types.js";
 import { type DataGridSearchProps } from "../internal/data-grid-search/data-grid-search.js";
-import { type Theme } from "../common/styles.js";
+import { type Theme, type TableOutline } from "../common/styles.js";
 import type { DataGridRef } from "../internal/data-grid/data-grid.js";
 import { type SelectionBlending } from "../internal/data-grid/use-selection-behavior.js";
 import type { CustomRenderer, InternalCellRenderer } from "../cells/cell-types.js";
@@ -432,6 +432,10 @@ export interface DataEditorProps extends Props, Pick<DataGridSearchProps, "image
      * @group Style
      */
     readonly theme?: Partial<Theme>;
+    /** fork: opt-in native outer table outline drawn by the grid canvas
+     *  (one crisp edge; radius/width independent; CSS variables allowed).
+     *  Omitted = existing unframed grid. */
+    readonly tableOutline?: TableOutline;
     readonly renderers?: readonly InternalCellRenderer<InnerGridCell>[];
     /**
      * An array of custom renderers which can be used to extend the data grid.

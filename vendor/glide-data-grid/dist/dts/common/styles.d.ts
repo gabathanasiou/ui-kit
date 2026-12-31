@@ -2,6 +2,15 @@ import React from "react";
 /** @category Theme */
 export declare function makeCSSStyle(theme: Theme): Record<string, string>;
 /** @category Theme */
+/* fork: opt-in native table outline (`tableOutline` on DataEditor). Omitted =
+   stock unframed grid. Width/radius in CSS px; colour accepts CSS `var(--…)`
+   resolved live at paint time; radius is independent of width. */
+export interface TableOutline {
+    color?: string;
+    width?: number;
+    radius?: number;
+    style?: "solid" | "dashed" | "dotted";
+}
 export interface Theme {
     accentColor: string;
     accentFg: string;
@@ -48,6 +57,8 @@ export interface Theme {
     /* fork: optional grid hover policy + muted focus colour (role-aware selection). */
     glideHoverMode?: "none" | "cell" | "row";
     glideMutedFocusColor?: string;
+    /* fork: internal channel for the DataEditor `tableOutline` prop. */
+    glideTableOutline?: TableOutline;
 }
 export interface FullTheme extends Theme {
     headerFontFull: string;

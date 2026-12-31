@@ -1,0 +1,150 @@
+import React, { useLayoutEffect, useRef } from 'react';
+import type { TableOutline } from '@glideapps/glide-data-grid';
+
+/**
+ * GlideTableSection — the embedded card around a Glide sheet: an optional
+ * compact header (`header.start` / `header.end`) and optional footer
+ * (`footer.start` / `footer.end`) holding arbitrary ReactNode controls, with
+ * the editable Glide sheet as children under ONE continuous rounded outline.
+ *
+ * The frame is a real DOM border on the section box (`box-sizing: border-box`,
+ * radius = the outline's outer radius, matching Glide's native `tableOutline`
+ * silhouette). The section clips its own rounded silhouette; the inner sheet
+ * stays bare — pass the outline style here, not `tableOutline` on the
+ * GlideSheet, to avoid a second stroke.
+ *
+ * `tableOutline`:
+ *  - omitted → default 1px theme edge, radius 8
+ *  - `null`  → no outline (bare/unframed section)
+ *  - object  → `{ color?, width?, radius?, style? }` for the continuous edge
+ *
+ * Header controls keep their native kit radii. Only the corner-most actionable
+ * control in each footer slot adapts its outer bottom corner to the frame
+ * curvature: footer.start's first action gets bottom-left, footer.end's last
+ * action gets bottom-right, using `max(0px, outerRadius - inset)` where inset
+ * is the stroke + band padding. That radius is exposed as the inherited
+ * `--glide-table-control-radius` custom property (alongside
+ * `--glide-table-radius`, `--glide-table-stroke`, `--glide-table-outer-radius`
+ * and `--glide-table-slot-inset`) for custom slotted controls if needed.
+ */
+export interface GlideTableSectionBand {
+  start?: React.ReactNode;
+  end?: React.ReactNode;
+}
+
+export interface GlideTableSectionProps {
+  /** Omit to render no header band (and no extra padding). */
+  header?: GlideTableSectionBand;
+  /** Omit to render no footer band. */
+  footer?: GlideTableSectionBand;
+  tableOutline?: TableOutline | null;
+  className?: string;
+  testId?: string;
+  children: React.ReactNode;
+}
+
+const DEFAULT_RADIUS = 8;
+/** Horizontal padding inside header/footer bands (px-1.5 = 6px). */
+const SLOT_PAD_X = 6;
+const BAND_CLASS = 'flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5';
+const ACTIONABLE = 'button, a[href], input:not([type="hidden"]), select, textarea, [role="button"], [data-picker-field]';
+
+/** Top-level actionable controls in a slot (inner inputs of a picker excluded). */
+function actionableControls(root: HTMLElement | null): HTMLElement[] {
+  if (!root) return [];
+  return Array.from(root.querySelectorAll<HTMLElement>(ACTIONABLE)).filter(el => {
+    const outer = el.parentElement?.closest(ACTIONABLE);
+    return !outer || !root.contains(outer);
+  });
+}
+
+type SectionVars = React.CSSProperties & Record<`--glide-table-${string}`, string>;
+
+export const GlideTableSection: React.FC<GlideTableSectionProps> = ({
+  header,
+  footer,
+  tableOutline,
+  className = '',
+  testId,
+  children,
+}) => {
+  const hasHeader = header?.start != null || header?.end != null;
+  const hasFooter = footer?.start != null || footer?.end != null;
+
+  const frame = tableOutline === null
+    ? null
+    : {
+      color: tableOutline?.color ?? 'var(--ui-border)',
+      width: tableOutline?.width ?? 1,
+      radius: tableOutline?.radius ?? DEFAULT_RADIUS,
+      style: tableOutline?.style ?? 'solid' as const,
+    };
+  const radius = frame?.radius ?? 0;
+  const stroke = frame?.width ?? 0;
+  const outerRadius = radius;
+  const slotInset = frame ? stroke + SLOT_PAD_X : 0;
+  const controlRadius = Math.max(0, outerRadius - slotInset);
+
+  const vars: SectionVars = {
+    '--glide-table-radius': `${radius}px`,
+    '--glide-table-stroke': `${stroke}px`,
+    '--glide-table-outer-radius': `${outerRadius}px`,
+    '--glide-table-slot-inset': `${slotInset}px`,
+    '--glide-table-control-radius': `${controlRadius}px`,
+    boxSizing: 'border-box',
+    borderStyle: frame?.style ?? 'solid',
+    borderWidth: frame ? stroke : 0,
+    borderColor: frame?.color ?? 'transparent',
+    borderRadius: radius,
+    /* Solid frames back the border-box (including rounded AA corners) with
+       the stroke tone, so no page/panel seam appears between border + child. */
+    backgroundColor: frame && frame.style === 'solid' ? frame.color : 'var(--ui-panel-bg)',
+  };
+
+  const footerStartRef = useRef<HTMLDivElement>(null);
+  const footerEndRef = useRef<HTMLDivElement>(null);
+
+  /* Only the corner-most footer actions adopt their adjacent frame corner;
+     every other corner keeps the control's native kit radius. */
+  useLayoutEffect(() => {
+    const startEl = actionableControls(footerStartRef.current)[0] ?? null;
+    const endControls = actionableControls(footerEndRef.current);
+    const endEl = endControls[endControls.length - 1] ?? null;
+    if (startEl) startEl.style.borderBottomLeftRadius = 'var(--glide-table-control-radius)';
+    if (endEl) endEl.style.borderBottomRightRadius = 'var(--glide-table-control-radius)';
+    return () => {
+      if (startEl) startEl.style.borderBottomLeftRadius = '';
+      if (endEl) endEl.style.borderBottomRightRadius = '';
+    };
+  }, [footer]);
+
+  return (
+    <div
+      className={`relative overflow-hidden bg-[var(--ui-panel-bg)] ${className}`}
+      style={vars}
+      {...(testId ? { 'data-testid': testId } : {})}
+    >
+      {hasHeader && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-[color:var(--ui-border)] bg-[var(--ui-card-bg)] px-1.5 py-1.5">
+          {header?.start != null && <div className={BAND_CLASS}>{header.start}</div>}
+          {header?.end != null && (
+            <div className={`ml-auto justify-end ${BAND_CLASS}`}>{header.end}</div>
+          )}
+        </div>
+      )}
+
+      {children}
+
+      {hasFooter && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-[color:var(--ui-border)] bg-[var(--ui-panel-bg)] px-1.5 py-1.5">
+          {footer?.start != null && (
+            <div ref={footerStartRef} className={BAND_CLASS}>{footer.start}</div>
+          )}
+          {footer?.end != null && (
+            <div ref={footerEndRef} className={`ml-auto justify-end ${BAND_CLASS}`}>{footer.end}</div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};

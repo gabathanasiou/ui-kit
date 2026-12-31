@@ -7,6 +7,7 @@ import { direction, getScrollBarWidth, useDebouncedMemo, useEventListener } from
 import clamp from "lodash/clamp.js";
 import makeRange from "lodash/range.js";
 import { drawGrid } from "./render/data-grid-render.js";
+import { canvasSurfaceMetrics, outlineMarginOf } from "./render/data-grid-table-outline.js";
 import {} from "./render/data-grid-render.blit.js";
 import { AnimationManager } from "./animation-manager.js";
 import { RenderStateProvider, packColRowToNumber } from "../../common/render-state-provider.js";
@@ -80,6 +81,42 @@ const DataGrid = (p, forwardedRef) => {
     const overlayRef = React.useRef(null);
     const [drawCursorOverride, setDrawCursorOverride] = React.useState();
     const [lastWasTouch, setLastWasTouch] = React.useState(false);
+    /* fork: track the effective backing-store scale. Browser page zoom changes
+       devicePixelRatio without necessarily changing the measured CSS size, so
+       without this the canvas would keep its old backing store (or resize it
+       inside a draw without repainting every pixel). */
+    const [scaleFactor, setScaleFactor] = React.useState(() => typeof window === "undefined" ? 1 : Math.ceil(window.devicePixelRatio ?? 1));
+    React.useEffect(() => {
+        if (typeof window === "undefined")
+            return undefined;
+        let mql = null;
+        let cancelled = false;
+        const onChange = () => syncScale();
+        const syncScale = () => {
+            if (cancelled)
+                return;
+            const dpr = window.devicePixelRatio ?? 1;
+            setScaleFactor(prev => {
+                const next = Math.ceil(dpr);
+                return next === prev ? prev : next;
+            });
+            if (mql !== null && mql.removeEventListener !== undefined)
+                mql.removeEventListener("change", onChange);
+            if (typeof window.matchMedia === "function") {
+                mql = window.matchMedia(`(resolution: ${dpr}dppx)`);
+                if (mql.addEventListener !== undefined)
+                    mql.addEventListener("change", onChange);
+            }
+        };
+        window.addEventListener("resize", syncScale);
+        syncScale();
+        return () => {
+            cancelled = true;
+            window.removeEventListener("resize", syncScale);
+            if (mql !== null && mql.removeEventListener !== undefined)
+                mql.removeEventListener("change", onChange);
+        };
+    }, []);
     const lastWasTouchRef = React.useRef(lastWasTouch);
     lastWasTouchRef.current = lastWasTouch;
     const spriteManager = React.useMemo(() => new SpriteManager(headerIcons, () => {
@@ -107,11 +144,12 @@ const DataGrid = (p, forwardedRef) => {
     const stickyX = React.useMemo(() => (fixedShadowX ? getStickyWidth(mappedColumns, dragAndDropState) : 0), [mappedColumns, dragAndDropState, fixedShadowX]);
     // row: -1 === columnHeader, -2 === groupHeader
     const getBoundsForItem = React.useCallback((canvas, col, row) => {
-        const rect = canvas.getBoundingClientRect();
         if (col >= mappedColumns.length || row >= rows) {
             return undefined;
         }
-        const scale = rect.width / width;
+        /* fork: grid-space metrics of the outline-bleed surface canvas. */
+        const metrics = canvasSurfaceMetrics(canvas, width);
+        const scale = metrics.scale;
         const result = computeBounds(col, row, width, height, groupHeaderHeight, totalHeaderHeight, cellXOffset, cellYOffset, translateX, translateY, rows, freezeColumns, freezeTrailingRows, mappedColumns, rowHeight);
         if (scale !== 1) {
             result.x *= scale;
@@ -119,8 +157,8 @@ const DataGrid = (p, forwardedRef) => {
             result.width *= scale;
             result.height *= scale;
         }
-        result.x += rect.x;
-        result.y += rect.y;
+        result.x += metrics.left;
+        result.y += metrics.top;
         return result;
     }, [
         width,
@@ -142,8 +180,7 @@ const DataGrid = (p, forwardedRef) => {
        boxes from. `getBounds` answers with the last PAINTED offsets, so it is
        stale for a frame during a fast scroll; this never is. */
     const getContentBoundsForItem = React.useCallback((canvas, col, row) => {
-        const rect = canvas.getBoundingClientRect();
-        const scale = rect.width / width;
+        const scale = canvasSurfaceMetrics(canvas, width).scale;
         const result = computeBounds(col, row, width, height, groupHeaderHeight, totalHeaderHeight, freezeColumns, 0, 0, 0, rows, freezeColumns, freezeTrailingRows, mappedColumns, rowHeight);
         if (scale !== 1) {
             result.x *= scale;
@@ -164,10 +201,10 @@ const DataGrid = (p, forwardedRef) => {
         rowHeight,
     ]);
     const getBoundsForPinnedItem = React.useCallback((canvas, col, hit, slice) => {
-        const rect = canvas.getBoundingClientRect();
         if (col >= mappedColumns.length)
             return undefined;
-        const scale = rect.width / width;
+        const metrics = canvasSurfaceMetrics(canvas, width);
+        const scale = metrics.scale;
         const result = computeBounds(col, hit.row, width, height, groupHeaderHeight, totalHeaderHeight, cellXOffset, cellYOffset, translateX, translateY, rows, freezeColumns, freezeTrailingRows, mappedColumns, rowHeight);
         result.x *= scale;
         result.width *= scale;
@@ -179,8 +216,8 @@ const DataGrid = (p, forwardedRef) => {
             result.y = slice.top * scale;
             result.height = (slice.bottom - slice.top) * scale;
         }
-        result.x += rect.x;
-        result.y += rect.y;
+        result.x += metrics.left;
+        result.y += metrics.top;
         return result;
     }, [
         width,
@@ -198,10 +235,10 @@ const DataGrid = (p, forwardedRef) => {
         rowHeight,
     ]);
     const getMouseArgsForPosition = React.useCallback((canvas, posX, posY, ev) => {
-        const rect = canvas.getBoundingClientRect();
-        const scale = rect.width / width;
-        const x = (posX - rect.left) / scale;
-        const y = (posY - rect.top) / scale;
+        const metrics = canvasSurfaceMetrics(canvas, width);
+        const scale = metrics.scale;
+        const x = (posX - metrics.left) / scale;
+        const y = (posY - metrics.top) / scale;
         const edgeDetectionBuffer = 5;
         const effectiveCols = getEffectiveColumns(mappedColumns, cellXOffset, width, undefined, translateX);
         let button = 0;
@@ -403,7 +440,8 @@ const DataGrid = (p, forwardedRef) => {
         b.style["display"] = "none";
         b.style["opacity"] = "0";
         b.style["position"] = "fixed";
-        return [a.getContext("2d", { alpha: false }), b.getContext("2d", { alpha: false })];
+        /* fork: transparent canvas for opt-in rounded tableOutline shapes. */
+        return [a.getContext("2d", { alpha: true }), b.getContext("2d", { alpha: true })];
     }, []);
     React.useLayoutEffect(() => {
         if (bufferACtx === null || bufferBCtx === null)
@@ -427,12 +465,14 @@ const DataGrid = (p, forwardedRef) => {
         if (canvas === null || overlay === null)
             return;
         if (canvasCtx.current === null) {
-            canvasCtx.current = canvas.getContext("2d", { alpha: false });
+            /* fork: alpha canvas so an opt-in rounded tableOutline leaves truly
+               transparent corners (unframed grids still paint every pixel). */
+            canvasCtx.current = canvas.getContext("2d", { alpha: true });
             canvas.width = 0;
             canvas.height = 0;
         }
         if (overlayCtx.current === null) {
-            overlayCtx.current = overlay.getContext("2d", { alpha: false });
+            overlayCtx.current = overlay.getContext("2d", { alpha: true });
             overlay.width = 0;
             overlay.height = 0;
         }
@@ -475,6 +515,7 @@ const DataGrid = (p, forwardedRef) => {
             hasAppendRow,
             overrideCursor,
             maxScaleFactor: maxDPR,
+            devicePixelRatio: Math.min(maxDPR, Math.ceil((typeof window === "undefined" ? 1 : window.devicePixelRatio) ?? 1)),
             freezeTrailingRows,
             rows,
             drawFocus: drawFocusRing,
@@ -564,6 +605,7 @@ const DataGrid = (p, forwardedRef) => {
         getCellRenderer,
         minimumCellWidth,
         resizeIndicator,
+        scaleFactor,
     ]);
     const lastDrawRef = React.useRef(draw);
     React.useLayoutEffect(() => {
@@ -910,6 +952,17 @@ const DataGrid = (p, forwardedRef) => {
             damageInternal(new CellSet([prevHover.location]));
         onItemHovered?.({ ...prevHover, kind: outOfBoundsKind });
     }, [damageInternal, onItemHovered]);
+    /* fork: scrolling moves a different cell under a stationary pointer, so
+       the hovered cell/row-action paint must be cleared instead of sticking to
+       the scrolled-away cell (the next pointermove re-acquires hover). */
+    const scrollViewKey = `${cellXOffset}:${cellYOffset}:${translateX}:${translateY}`;
+    const lastScrollViewKeyRef = React.useRef(scrollViewKey);
+    React.useEffect(() => {
+        if (lastScrollViewKeyRef.current === scrollViewKey)
+            return;
+        lastScrollViewKeyRef.current = scrollViewKey;
+        clearHover();
+    }, [scrollViewKey, clearHover]);
     const onPointerMove = React.useCallback((ev) => {
         const canvas = ref.current;
         if (canvas === null)
@@ -1406,8 +1459,9 @@ const DataGrid = (p, forwardedRef) => {
         top: 0,
         left: 0,
     }), []);
+    const outlineMargin = outlineMarginOf(theme);
     return (React.createElement(React.Fragment, null,
-        React.createElement("canvas", { "data-testid": "data-grid-canvas", tabIndex: 0, onKeyDown: onKeyDownImpl, onKeyUp: onKeyUpImpl, onFocus: onCanvasFocused, onBlur: onCanvasBlur, ref: refImpl, style: style }, accessibilityTree),
+        React.createElement("canvas", { "data-testid": "data-grid-canvas", "data-glide-outline-margin": outlineMargin || undefined, tabIndex: 0, onKeyDown: onKeyDownImpl, onKeyUp: onKeyUpImpl, onFocus: onCanvasFocused, onBlur: onCanvasBlur, ref: refImpl, style: style }, accessibilityTree),
         React.createElement("canvas", { ref: overlayRef, style: overlayStyle }),
         stickyShadow));
 };
