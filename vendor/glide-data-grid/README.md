@@ -434,9 +434,12 @@ Vendored edits are part of our code review. Do not add `.map` files.
    selection rings clipped to the inner silhouette, a crisp filled ring drawn
    last, complete fill-handle clamping and edge-safe two-cycle bounce
    reflection. `data-grid-render.js` clips/repaints the framed surface in a
-   single pass, `computeCanBlit` invalidates on DPR/backing-store changes, and
-   `data-grid.js` tracks browser zoom and clears stale hover paint on scroll.
-   Markers: `/* fork: framed surface`, `/* fork: native opt-in table outline`,
+   single pass (header damage repaints the full column cell, so the leading
+   header edge never keeps a stale 1px gutter), `computeCanBlit` invalidates on
+   DPR/backing-store changes, and `data-grid.js` tracks browser zoom and clears
+   stale hover paint on scroll.
+   Markers: `/* fork: framed surface`, `/* fork: framed surface / full-bleed header fills`,
+   `/* fork: native opt-in table outline`,
    `/* fork: keep the complete fill handle inside the visible content`,
    `/* fork: scrolling moves a different cell under a stationary pointer`,
    `data-glide-outline`. Files and exact markers: `FORK-MANIFEST.json` patch 17.

@@ -46,8 +46,12 @@ function clipHeaderDamage(ctx, effectiveColumns, width, groupHeaderHeight, total
     });
     walkColumns(effectiveColumns, cellYOffset, translateX, translateY, totalHeaderHeight, (c, drawX, _colDrawY, clipX) => {
         const diff = Math.max(0, clipX - drawX);
-        const finalX = drawX + diff + 1;
-        const finalWidth = c.width - diff - 1;
+        /* fork: framed surface / full-bleed header fills — header damage covers
+           the whole column cell, matching drawGridHeaders' own column clip.
+           Stock inset the left edge by 1px, so a hover/selection repaint left
+           the leading column's first pixel stale (the 1px header hover gutter). */
+        const finalX = drawX + diff;
+        const finalWidth = c.width - diff;
         if (damage.has([c.sourceIndex, -1])) {
             ctx.rect(finalX, groupHeaderHeight, finalWidth, totalHeaderHeight - groupHeaderHeight);
         }

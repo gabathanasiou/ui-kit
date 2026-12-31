@@ -646,7 +646,8 @@
             "/* fork: a backing-store resize",
             "/* fork: ONE canonical rounded-surface geometry",
             "/* fork: full redraws clear the expanded surface",
-            "/* fork: framed surface — release the content clip"
+            "/* fork: framed surface — release the content clip",
+            "/* fork: framed surface / full-bleed header fills"
           ]
         },
         {
@@ -684,7 +685,7 @@
   "fileCount": 196,
   "files": {
     "LICENSE": "2b170413ac49c921a3aa773706367d11d149ddd6b9d536ce460f2860da0d7636",
-    "README.md": "6cf057cf6662a6d5a2dc21661ecc8ee1aef98c286f9576e4a774c61a1b1afbff",
+    "README.md": "d329686c4101b07aab855a2b22485109276e02b2df6792b56bdd7bdb37be87ae",
     "UPSTREAM-README.md": "9c63cf5ae2242ddb8c3e91d982db0335dcbe46a3f827a08cfe8702273f65befb",
     "dist/dts/cells/boolean-cell.d.ts": "458fa164dfbe0df4709718e10d784e1a6a9f7472a64902f8c92ea34aba46738e",
     "dist/dts/cells/bubble-cell.d.ts": "e49b8fe26eb88fb5973f886ca78733aabae6571e4561e790d38f716db907751b",
@@ -856,7 +857,7 @@
     "dist/esm/internal/data-grid/render/data-grid-render.blit.js": "0f6fcea40ece333a85ee9532d67b54d9e72a499284b99cc7cc89c80e956be210",
     "dist/esm/internal/data-grid/render/data-grid-render.cells.js": "19b519037d79290a21f5a2b50b5b5807dd1608ebd693876f6324d17064390837",
     "dist/esm/internal/data-grid/render/data-grid-render.header.js": "b6185897494b0e0c27242b09b60dea22841fd6dbe8f680e5a6ba2d56118b0980",
-    "dist/esm/internal/data-grid/render/data-grid-render.js": "09dcefa4d923fa289cecefda0b4d6de698eeb4fc7cf90a22fae5821590f69abd",
+    "dist/esm/internal/data-grid/render/data-grid-render.js": "a93780c93daacffcc92ee482927f894f9896116393bb41c194efc4fab34d8b43",
     "dist/esm/internal/data-grid/render/data-grid-render.lines.js": "2721dc5c4194345361d5b714bd9d0251b9d1f542ef2e9135ff38c19e10e1af1f",
     "dist/esm/internal/data-grid/render/data-grid-render.walk.js": "0c916184d6a4feff1e70283eb324d28e5670b20a7879ce3eda63cf0ee9fb24b7",
     "dist/esm/internal/data-grid/render/data-grid-table-outline.js": "99c172f1d0e0f69d91ef6d89f82da9b0bafad14b0041ad04387f06a0b209f00f",
