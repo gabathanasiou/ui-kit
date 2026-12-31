@@ -144,7 +144,8 @@ const SPEC_CAP = 24;
 //       interrupted opening, live-close teardown, point anchor).
 // 229 = 226 + three RM-467 pending draft row wiring cases (draft workflow, multi/insert,
 //       conflict/lock over the kit edit sessions).
-const TEST_CAP = 233;
+// 234: one multi-sheet paste isolation case (silent cross-table writes).
+const TEST_CAP = 234;
 
 const specFiles = readdirSync(SPECS_DIR).filter(f => f.endsWith('.spec.ts')).sort();
 

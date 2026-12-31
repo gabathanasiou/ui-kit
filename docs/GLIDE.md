@@ -18,6 +18,8 @@ the root entry still never pulls the grid runtime.
 
 Design contract for the [outline playground](http://localhost:5183/#table-outline):
 
+`GlideTableSection` accepts optional `header` and `footer` bands with `start` and `end` slots. `GlideSheet` uses `heightMode="content"` by default. Use `heightMode="fill"` in a measured workspace, or `visibleRows={5}` for a compact editor. An explicit pixel height takes precedence. Other fork hosts can share `glideRowCap()` and `glideVerticalMetrics()` from the kit root.
+
 - A standalone inline grid opts into `tableOutline`. Use the theme border, 1 CSS px solid stroke and 8px corner radius as the starting point. Changing the stroke must leave grid geometry and hit targets unchanged.
 - A compact editor can enclose a title, optional trailing controls, grid and Add footer in one frame. The section owns the edge; omit the grid outline inside it. Keep the title and footer outside the scrolling rows. Omit unused bands.
 - Full-workspace grids retain their existing edges. Never impose an outline globally or stack a second border on a framed surface.
@@ -524,9 +526,10 @@ fixture palette mirroring the app fallbacks (light + dark).
 - **Range fill**: one edit while a multi-cell range is selected writes the value
   across the selection (the host may restrict to one column when column kinds
   differ).
-- **Paste interception**: Glide binds its own async paste handler at mount; the
-  module's capture listener takes the event first and calls `onPaste`, so a
-  paste never applies twice. `onPaste` returns `false` to stop Glide's own path.
+- **Clipboard ownership**: the target sheet handles keyboard shortcuts and
+  native paste in capture. Glide's window paste binding is disabled. Other
+  sheets may retain selections; never broadcast a paste to them. Editors
+  and `[data-paste-owner]` surfaces keep their own clipboard behavior.
 - **Row actions have NO built-in column.** `GlideSheet` draws only the columns
   you pass it. A row-action column is the host's: add an `actions` column,
   return `kitGlyphCell` / `kitGlyphGroupCell` from `getCellContent` (or mount a

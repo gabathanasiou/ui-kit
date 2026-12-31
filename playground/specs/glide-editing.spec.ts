@@ -5,6 +5,25 @@ import { test, expect, type Page } from '@playwright/test';
    headless hook, and the date/time typed-math adapter interaction. Pure logic
    is covered by vitest; these prove the browser wiring only. */
 
+test('paste edits only the focused sheet when another sheet retains a selection', async ({ page }) => {
+  await page.goto('/#table-outline');
+  const fringes = page.locator('[data-glide-outline-fringes]');
+  const accounts = page.locator('[data-glide-outline-accounts]');
+  const first = '#glide-cell-0-0';
+  for (const sheet of [fringes, accounts]) {
+    await sheet.click({ position: { x: 55, y: 45 } });
+    await expect(sheet.locator('canvas:focus')).toHaveCount(1);
+  }
+  const original = await fringes.locator(first).innerText();
+  await accounts.locator('canvas:focus').evaluate(canvas => {
+    const data = new DataTransfer();
+    data.setData('text/plain', '1234');
+    canvas.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+  });
+  await expect(accounts.locator(first)).toHaveText('1234');
+  await expect(fringes.locator(first)).toHaveText(original);
+});
+
 async function runNumericDemos(page: Page) {
   {
 const card = page.getByTestId('numeric-entry-card');

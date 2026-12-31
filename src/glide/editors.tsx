@@ -289,19 +289,16 @@ export function useGlideEscapeCancel(): {
   onFinishedEditing: () => void;
 } {
   const currentDocument = useCurrentDocument();
-  const openRef = useRef(false);
-  useEffect(() => {
-    const doc = currentDocument ?? (typeof document !== 'undefined' ? document : null);
-    const win = doc?.defaultView;
-    if (!win) return;
+  const guard = React.useMemo(() => {
+    const win = (currentDocument ?? (typeof document !== 'undefined' ? document : null))?.defaultView;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && openRef.current) e.preventDefault();
+      if (e.key === 'Escape') e.preventDefault();
     };
-    win.addEventListener('keydown', onKey, { capture: true });
-    return () => win.removeEventListener('keydown', onKey, { capture: true });
+    return {
+      onCellActivated: () => win?.addEventListener('keydown', onKey, true),
+      onFinishedEditing: () => win?.removeEventListener('keydown', onKey, true),
+    };
   }, [currentDocument]);
-  return {
-    onCellActivated: () => { openRef.current = true; },
-    onFinishedEditing: () => { openRef.current = false; },
-  };
+  useEffect(() => guard.onFinishedEditing, [guard]);
+  return guard;
 }

@@ -60,6 +60,7 @@ import {
   GLIDE_DEFAULT_FONT_SIZE,
   GLIDE_DEFAULT_HEADER_HEIGHT,
   GLIDE_DEFAULT_ROW_HEIGHT,
+  glideRowCap,
   glideVerticalMetrics,
   type GlideHeightMode,
 } from './verticalMetrics';
@@ -383,31 +384,13 @@ async function clipboardRead(): Promise<string> {
   return internalClipboard;
 }
 
-/* Native paste interception: Glide binds its own window paste handler when the
-   editor mounts and pastes from an async clipboard read, so a paste we also
-   handle would apply twice. Registering this before any DataEditor exists
-   guarantees our capture listener runs first and stops Glide seeing it. */
-const pasteHandlers = new Set<(text: string) => void>();
-if (typeof window !== 'undefined') {
-  window.addEventListener('paste', (e: ClipboardEvent) => {
-    if (pasteHandlers.size === 0) return;
-    const target = e.target as HTMLElement | null;
-    if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
-    // Hosts may own paste for a custom surface (e.g. the plain numeric grid demo).
-    if (target && target.closest?.('[data-paste-owner]')) return;
-    const text = e.clipboardData?.getData('text/plain');
-    if (!text) return;
-    e.preventDefault();
-    e.stopImmediatePropagation();
-    for (const handler of pasteHandlers) handler(text);
-  }, true);
-}
-
-function useGlidePasteInterception(handler: (text: string) => void): void {
-  useEffect(() => {
-    pasteHandlers.add(handler);
-    return () => { pasteHandlers.delete(handler); };
-  }, [handler]);
+// The sheet owns paste. Disable Glide's window-level async read so a native
+// paste reaches only the target sheet, exactly once.
+const sheetKeybindings = { paste: false };
+function ownsClipboard(e: React.SyntheticEvent<HTMLDivElement>) {
+  const target = e.target as HTMLElement;
+  return target.closest('[data-glide-sheet]') === e.currentTarget &&
+    !target.closest('input, textarea, select, [data-paste-owner]') && !target.isContentEditable;
 }
 
 /** Measures a wrapper so the DataEditor can be given explicit px dimensions
@@ -616,10 +599,8 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
   const contentHeight = headerH + Math.max(dataRowCount, 1) * rowH + detailsTotalHeight;
   // visibleRows caps the sheet at whole rows and lets Glide scroll the rest;
   // an explicit height keeps its existing contract.
-  const rowCap = visibleRows !== undefined && Number.isFinite(visibleRows) && visibleRows > 0
-    ? Math.max(1, Math.floor(visibleRows))
-    : null;
-  const visibleRowCount = rowCap !== null ? Math.min(Math.max(dataRowCount, 1), rowCap) : null;
+  const rowCap = glideRowCap(visibleRows);
+  const visibleRowCount = rowCap !== undefined ? Math.min(Math.max(dataRowCount, 1), rowCap) : null;
   const cappedHeight = visibleRowCount !== null
     ? headerH + visibleRowCount * rowH + (visibleRowCount === Math.max(dataRowCount, 1) ? detailsTotalHeight : 0)
     : null;
@@ -1517,37 +1498,6 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
     setContextMenu(null);
   }, [pasteTextAtSelection]);
 
-  useGlidePasteInterception(useCallback((text: string) => {
-    if (!disableClipboard) pasteTextAtSelection(text);
-  }, [disableClipboard, pasteTextAtSelection]));
-
-  const clipboardShortcutsRef = useRef({ copy: () => {}, cut: () => {}, paste: () => {} });
-  clipboardShortcutsRef.current = { copy: handleCopy, cut: handleCut, paste: handlePasteFromMenu };
-
-  useEffect(() => {
-    if (disableClipboard) return;
-    const doc = currentDocument ?? (typeof document !== 'undefined' ? document : null);
-    if (!doc) return;
-    const isEditableTarget = (target: EventTarget | null) => {
-      if (!(target instanceof HTMLElement)) return false;
-      return target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable;
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey) return;
-      const key = e.key.toLowerCase();
-      if (key !== 'c' && key !== 'x' && key !== 'v') return;
-      if (isEditableTarget(e.target)) return;
-      e.preventDefault();
-      e.stopPropagation();
-      const handlers = clipboardShortcutsRef.current;
-      if (key === 'c') void handlers.copy();
-      else if (key === 'x') void handlers.cut();
-      else void handlers.paste();
-    };
-    doc.addEventListener('keydown', onKeyDown, true);
-    return () => doc.removeEventListener('keydown', onKeyDown, true);
-  }, [currentDocument, disableClipboard]);
-
   const onCellContextMenu = useCallback((cell: Item, e: CellClickedEventArgs) => {
     e.preventDefault();
     const [col, row] = cell;
@@ -1660,7 +1610,26 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
         if (inside) return;
         clearSelection();
       }}
+      onPasteCapture={e => {
+        if (disableClipboard || !ownsClipboard(e)) return;
+        const text = e.clipboardData.getData('text/plain');
+        if (!text) return;
+        e.preventDefault();
+        e.stopPropagation();
+        pasteTextAtSelection(text);
+      }}
       onKeyDownCapture={e => {
+        if (!disableClipboard && (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey) {
+          const key = e.key.toLowerCase();
+          if ((key === 'c' || key === 'x' || key === 'v') && ownsClipboard(e)) {
+            e.preventDefault();
+            e.stopPropagation();
+            if (key === 'c') void handleCopy();
+            else if (key === 'x') void handleCut();
+            else void handlePasteFromMenu();
+            return;
+          }
+        }
         if (onCellKeyDown) {
           const target = e.target as Element | null;
           const inField = target?.closest?.('input, textarea, select, [contenteditable="true"], [contenteditable=""], [role="menu"], [role="listbox"]');
@@ -1745,7 +1714,7 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
             rows={rows.length}
             getCellContent={getCell}
             onCellsEdited={onCellsEdited}
-            onPaste={handlePaste}
+            keybindings={sheetKeybindings}
             provideEditor={provideEditor}
             {...escapeCancel}
             onCellActivated={handleCellActivated}
@@ -1814,7 +1783,7 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
             } : {})}
           />
         ) : (
-          <div style={{ height: contentHeight }} />
+          <div style={{ height: gridHeight }} />
         )}
       </div>
 

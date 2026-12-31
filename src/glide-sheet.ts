@@ -10,6 +10,7 @@ export {
   GLIDE_DEFAULT_ROW_HEIGHT,
   GLIDE_DEFAULT_HEADER_HEIGHT,
   GLIDE_DEFAULT_FONT_SIZE,
+  glideRowCap,
   glideVerticalMetrics,
 } from './glide/verticalMetrics';
 export { GlideTableSection } from './glide/GlideTableSection';
