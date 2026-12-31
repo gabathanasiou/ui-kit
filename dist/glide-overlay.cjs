@@ -1,0 +1,1 @@
+"use client";"use strict";Object.defineProperty(exports,Symbol.toStringTag,{value:"Module"});const e=require("./chunks/glide-overlay-BnTqrhvm.cjs");exports.createGlideOverlayBridge=e.createGlideOverlayBridge;

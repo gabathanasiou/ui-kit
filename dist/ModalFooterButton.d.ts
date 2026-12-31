@@ -22,4 +22,4 @@ export interface ModalFooterButtonProps extends React.ButtonHTMLAttributes<HTMLB
      *  Color the Save/OK/Add button per context (e.g. `tone="accent"` blue). */
     tone?: 'zinc' | 'accent' | 'danger';
 }
-export default function ModalFooterButton({ variant, tone, className, type, ...rest }: ModalFooterButtonProps): React.JSX.Element;
+export default function ModalFooterButton({ variant, tone, className, type, disabled, onClick, onPointerDown, onPointerUp, onPointerCancel, ...rest }: ModalFooterButtonProps): React.JSX.Element;

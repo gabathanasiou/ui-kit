@@ -8,6 +8,10 @@ export declare function canRestoreCollapsedTriggerFocus(root: HTMLElement | null
  *  usable focusable descendant (skipping SVG href nodes, hidden/inert/disabled
  *  candidates). The shell's first child is the trigger layer. */
 export declare function focusCollapsedTrigger(root: HTMLElement | null, trigger?: HTMLButtonElement | null): void;
+/** Coarse-scaled design widths for morph fields. The fixed px design values
+ *  grow with the trigger's typography on coarse pointers (desktop stays exact;
+ *  scale 0 is desktop) so a coarse trigger label does not clip. */
+export declare function useMorphWidth(width: number): number;
 export interface MorphFieldShellProps extends Omit<React.HTMLAttributes<HTMLDivElement>, 'children'> {
     expanded: boolean;
     /** Collapsed width in px, or `'auto'` — the root hugs the trigger, so an

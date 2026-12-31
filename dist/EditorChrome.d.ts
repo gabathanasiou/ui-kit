@@ -1,9 +1,14 @@
 import React from 'react';
-/** Proportional coarse sizes for the editor-chrome toolbar (TB_* constants
- *  are load-time; this returns INLINE sizes interpolated by the global
- *  coarseScale — Tailwind can't JIT runtime classes). ALWAYS returns the
- *  sizes (fine devices get the desktop values) so consumers spread them on
- *  their toggle/btn/input elements. */
+/** Proportional coarse sizes for the editor-chrome toolbar — derived from the
+ *  canonical coarse tokens (inline sizes; Tailwind can't JIT runtime classes).
+ *  Always returns the sizes (fine devices get the desktop values) so consumers
+ *  spread them on their toggle/btn/input elements.
+ *
+ *  The exported `TB_*` class constants carry structure/colour + the shared
+ *  `.ui-tb-*` semantic sizing classes (tokens.css, coarse-friendly media
+ *  query) so external callers get the original sizing unchanged. Consumers
+ *  that also spread these inline styles get live `coarseScale` reactivity —
+ *  inline geometry wins over the class defaults. */
 export declare function useToolbarChrome(): {
     toggle: {
         width: number;
@@ -13,27 +18,29 @@ export declare function useToolbarChrome(): {
         height: number;
         padding: string;
         fontSize: number;
+        gap: number;
     };
     input: {
         height: number;
         padding: string;
-        fontSize: string | number;
+        fontSize: string;
+        gap: number;
     };
 };
-export declare const TB_ROW_LABEL: string;
-export declare const TB_BTN: string;
-export declare const TB_BTN_ICON: string;
+export declare const TB_ROW_LABEL = "ui-tb-row-label font-semibold text-[color:var(--ui-label)] uppercase tracking-wider shrink-0";
+export declare const TB_BTN = "ui-tb-btn font-medium rounded bg-[var(--ui-btn-bg)] border border-[color:var(--ui-input-border)] text-[color:var(--ui-text)] hover:bg-[var(--ui-item-hover-bg)] disabled:opacity-30 flex items-center transition-colors";
+export declare const TB_BTN_ICON = "ui-tb-btn-icon font-medium rounded bg-[var(--ui-btn-bg)] border border-[color:var(--ui-input-border)] text-[color:var(--ui-text-muted)] hover:bg-[var(--ui-item-hover-bg)] disabled:opacity-25 flex items-center transition-colors";
 export declare const TB_DANGER = "hover:bg-[var(--ui-danger-hover-bg)] hover:text-[color:var(--ui-danger-hover-text)]";
-export declare const TB_TOGGLE: string;
+export declare const TB_TOGGLE = "ui-tb-toggle rounded border flex items-center justify-center disabled:opacity-25 transition-colors";
 export declare const TB_TOGGLE_ON = "bg-[var(--ui-accent-selected-bg)] border-[var(--ui-border-strong)] text-[color:var(--ui-accent-selected-text)]";
 export declare const TB_TOGGLE_OFF = "bg-[var(--ui-btn-bg)] border-[color:var(--ui-input-border)] text-[color:var(--ui-text-faint)] hover:bg-[var(--ui-item-hover-bg)]";
-export declare const TB_INPUT: string;
-export declare const TB_NUM: string;
-export declare const TB_DIVIDER: string;
+export declare const TB_INPUT = "ui-tb-input h-7 bg-[var(--ui-input-bg)] border border-[color:var(--ui-input-border)] rounded text-[color:var(--ui-input-text)] placeholder:text-[color:var(--ui-text-disabled)] outline-none focus:border-[var(--ui-input-focus-border)] disabled:opacity-30";
+export declare const TB_NUM = "ui-tb-num bg-[var(--ui-input-bg)] border border-[color:var(--ui-input-border)] rounded text-center text-[color:var(--ui-input-text)] outline-none focus:border-[var(--ui-input-focus-border)] shrink-0 read-only:opacity-50";
+export declare const TB_DIVIDER = "ui-tb-divider w-px bg-[var(--ui-sep)]";
 export declare const TB_SEG = "inline-flex rounded-[var(--ui-radius-btn)] overflow-hidden border border-[var(--ui-border-strong)]";
-/** Dropdown trigger look shared by every picker — matches the ribbon designer's
- *  dropdown buttons (h-7, coarse h-10) instead of the old thin strip. */
-export declare const TB_PICKER: string;
+/** Dropdown trigger look shared by every picker — structure/colour + shared
+ *  `.ui-tb-picker` sizing; `useToolbarChrome` supplies live geometry inline. */
+export declare const TB_PICKER = "ui-tb-picker rounded bg-[var(--ui-input-bg)] border border-[color:var(--ui-input-border)] text-[color:var(--ui-input-text)] hover:border-[var(--ui-input-focus-border)] disabled:opacity-30 disabled:pointer-events-none flex items-center justify-between gap-1";
 export declare const ToolButton: React.FC<{
     onClick: () => void;
     disabled?: boolean;
@@ -78,8 +85,8 @@ export declare const Seg: React.FC<{
      *  docked inspector column wants the control to span the full row. */
     stretch?: boolean;
     /** Ride a plain toolbar row (24px on fine pointers) instead of the editor
-     *  chrome's 28px control height. Ignored on coarse pointers. Applies to
-     *  `track` too (26px on fine pointers). */
+     *  chrome's 28px control height. Scales with the canonical coarse tokens
+     *  (both variants taper into the coarse track size at full scale). */
     dense?: boolean;
     variant?: 'chrome' | 'track';
     /** Track palette. Ignored by `chrome`: `blue`/`emerald` are the colored

@@ -587,6 +587,11 @@
   --ui-accent-check-mark: #ffffff;
   --ui-accent-header-bg: var(--ui-accent-900);
   --ui-accent-header-hover: var(--ui-accent-800);
+  /* THE app header colour (app chrome + the accent-surface modal header):
+     accent-950 in BOTH modes. `--ui-accent-header-bg` is the lighter
+     card/calendar header band in light mode. */
+  --ui-app-header-bg: var(--ui-accent-950);
+  --ui-app-header-hover: var(--ui-accent-900);
   --ui-accent-focus: var(--ui-text-muted);
 
   /* Component aliases — one role per concern */
@@ -710,8 +715,8 @@
    chrome. Hairlines stay neutral. Local/zinc keeps the neutral light/dark
    modal. */
 [data-surface="accent"][data-mode="light"] {
-  --ui-modal-header-base: var(--ui-accent-950);
-  --ui-modal-header-bg: var(--ui-accent-950);
+  --ui-modal-header-base: var(--ui-app-header-bg);
+  --ui-modal-header-bg: var(--ui-app-header-bg);
   --ui-modal-header-border: var(--ui-border);
   --ui-modal-title: #ffffff;
   --ui-modal-icon: color-mix(in srgb, #ffffff 72%, transparent);
@@ -765,8 +770,8 @@
 }
 
 [data-surface="accent"][data-mode="dark"] {
-  --ui-modal-header-base: var(--ui-accent-950);
-  --ui-modal-header-bg: var(--ui-accent-950);
+  --ui-modal-header-base: var(--ui-app-header-bg);
+  --ui-modal-header-bg: var(--ui-app-header-bg);
   --ui-modal-header-border: var(--ui-border);
   --ui-modal-title: #ffffff;
   --ui-modal-icon: color-mix(in srgb, #ffffff 72%, transparent);
@@ -898,6 +903,10 @@ select,
 /* ── Menu (dropdown, context menu, submenu content) ───────────────────── */
 
 .ui-menu {
+  /* Portaled menus sit above the modal overlay/content layers (z 9999/10000)
+     in both the legacy body portal and the Next floating layer — the kit owns
+     this tier so hosts do not need a `.ui-menu` z-index override. */
+  z-index: 10001;
   touch-action: manipulation;
   background: var(--ui-menu-bg);
   backdrop-filter: blur(var(--ui-blur));
@@ -909,6 +918,20 @@ select,
   font-family: Helvetica Neue, Helvetica, system-ui, sans-serif;
   user-select: none;
   -webkit-user-select: none;
+}
+
+/* Menus own their scroll: once a wheel/touch gesture reaches the first or
+   last row of a list it stays inside the menu instead of chaining into the
+   page or the modal behind it. The panel itself is included so wheel targets
+   on pinned headers/footers (which are not inside the list scroller) are
+   contained too, and every inner menu scroller repeats it. `touch-action:
+   manipulation` above still allows vertical panning inside the list. */
+.ui-menu,
+[data-menu-items],
+[data-im-list],
+[data-search-scroller],
+[data-formula-popover] {
+  overscroll-behavior: contain;
 }
 
 /* ── Sticky category / group headers ────────────────────────────────────
@@ -1372,6 +1395,54 @@ select,
   .ui-input-ghost:focus {
     border-color: var(--ui-input-focus-border);
   }
+}
+
+/* ── Legacy sizing class contracts (backwards compatibility) ────────────
+   `getDropdownClasses()` and the `TB_*` exports used to bake Tailwind size
+   utilities at load time. They now return these ONE semantic classes instead
+   (values mirror the canonical coarseTokens.ts endpoints). Layered so a
+   consumer utility on fine pointers still wins (e.g. compactOf(TB_INPUT)
+   h-7 → h-6); the coarse media block below is unlayered so coarse keeps the
+   canonical touch sizing. Inline `useToolbarChrome`/`useItemSize` styles are
+   reactive and always win. */
+@layer components {
+  /* Dropdown/menu legacy keys — canonical menu tokens. */
+  .ui-dd-header-pad { padding: 8px 12px 4px; }
+  .ui-dd-header-text { padding: 8px 12px 4px; font-size: 10px; line-height: 14px; }
+  .ui-dd-item-pad { padding: 8px 12px; font-size: 12px; line-height: 18px; }
+  .ui-dd-input { padding: 2px 6px; font-size: 12px; line-height: 16px; }
+  .ui-dd-btn { width: 24px; height: 24px; }
+  .ui-dd-btn-icon { width: 14px; height: 14px; }
+
+  /* Toolbar legacy keys — canonical toolbar tokens. */
+  .ui-tb-row-label { font-size: 9px; width: 64px; }
+  .ui-tb-btn { height: 28px; padding: 0 10px; font-size: 10px; gap: 6px; }
+  .ui-tb-btn-icon { height: 28px; padding: 0 8px; font-size: 10px; gap: 2px; }
+  .ui-tb-toggle { width: 28px; height: 28px; }
+  .ui-tb-input { height: 28px; padding: 0 8px; font-size: 10px; }
+  .ui-tb-num { width: 40px; height: 24px; font-size: 11px; }
+  .ui-tb-divider { height: 20px; margin-left: 2px; margin-right: 2px; }
+  .ui-tb-picker { height: 28px; padding: 0 10px; font-size: 10px; gap: 4px; }
+}
+
+@media (pointer: coarse) {
+  /* Dropdown/menu legacy keys — full coarse endpoints. */
+  .ui-dd-header-pad { padding: 12px 12px 8px; }
+  .ui-dd-header-text { padding: 12px 12px 8px; font-size: 12px; line-height: 16px; }
+  .ui-dd-item-pad { padding: 12px 16px; font-size: 14px; line-height: 22px; }
+  .ui-dd-input { padding: 8px 12px; font-size: 14px; line-height: 20px; }
+  .ui-dd-btn { width: 32px; height: 32px; }
+  .ui-dd-btn-icon { width: 14px; height: 14px; }
+
+  /* Toolbar legacy keys — full coarse endpoints. */
+  .ui-tb-row-label { font-size: 12px; width: 96px; line-height: 16px; }
+  .ui-tb-btn { height: 40px; padding: 0 14px; font-size: 14px; gap: 8px; line-height: 20px; }
+  .ui-tb-btn-icon { height: 40px; padding: 0 12px; font-size: 14px; gap: 4px; line-height: 20px; }
+  .ui-tb-toggle { width: 40px; height: 40px; }
+  .ui-tb-input { height: 40px; padding: 0 10px; font-size: 14px; line-height: 20px; }
+  .ui-tb-num { width: 56px; height: 36px; font-size: 14px; line-height: 20px; }
+  .ui-tb-divider { height: 28px; margin-left: 4px; margin-right: 4px; }
+  .ui-tb-picker { height: 40px; padding: 0 12px; font-size: 14px; gap: 4px; line-height: 20px; }
 }
 
 /* Touch-capable editing floor (RM-452): focusing editable text smaller than
@@ -2230,6 +2301,18 @@ select,
   will-change: auto;
 }
 
+/* Next floating engine only: the menu cards portal into the zero-size
+   data-floating-layer and position themselves absolute in its local space.
+   Neutralize Radix's popper box/transform/position for every wrapper inside
+   that layer so the Content's own left/top are layer-local. Legacy portals
+   live outside the layer and keep their wrapper untouched. */
+[data-floating-layer] [data-radix-popper-content-wrapper] {
+  display: contents !important;
+  position: static !important;
+  transform: none !important;
+  will-change: auto !important;
+}
+
 .ui-menu {
   pointer-events: auto;
 }
@@ -2288,4 +2371,28 @@ select,
   .ui-radio-dot {
     animation: none;
   }
+}
+
+/* ── Keyboard viewport page ────────────────────────────────────────────────
+   Full-screen page shell. At rest it is the page's ordinary fixed viewport
+   box (no sizing change). While the on-screen keyboard occludes an active
+   editor, the outer box becomes a real scrollport sized to the measured
+   keyboard-visible viewport; the inner content box keeps the full natural
+   layout height so the whole page scrolls as one (toolbar + grid + cell). */
+.ui-keyboard-viewport-page {
+  position: fixed;
+  inset: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.ui-keyboard-viewport-page::-webkit-scrollbar {
+  display: none;
+}
+.ui-keyboard-viewport-page-content {
+  position: relative;
+  height: 100%;
+  min-height: 100%;
+  overflow: hidden;
 }

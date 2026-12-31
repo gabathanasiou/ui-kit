@@ -63,8 +63,8 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
      *  control size, contents centered. Pair with `aria-label`/`title`. */
     iconOnly?: boolean;
     /** `minimal` = the STANDARD 30px control box (radius 6, compact padding) —
-     *  for search triggers and controls sitting beside a field. Form inputs
-     *  (`inputCls('md')`) are the taller 34px box. */
+     *  for search triggers and controls sitting beside a field. Both sizes use
+     *  the canonical coarse tokens, so `minimal` interpolates with the slider. */
     size?: 'default' | 'minimal';
     /** Bare icon at rest: the variant's box (fill / border / outline) is hidden
      *  until hover, keyboard focus or open. Pair with `collapse` for the full

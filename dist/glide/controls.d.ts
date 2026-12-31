@@ -6,8 +6,14 @@
  * kit chrome: `@glideapps/glide-data-grid` stays EXTERNAL, so the host's
  * (single) grid runtime is the one the renderers paint into.
  */
-export { kitPickerCell, kitGlyphCell, kitGlyphGroupCell, kitActionFieldCell, controlCellRenderers, isControlCell, isKitGlyphCell, isKitGlyphGroupCell, isKitPickerCell, isKitActionFieldCell, wrapActionFieldActivation, actionFieldCellText, clearActionFieldCell, pressControlCell, } from './controlCells';
+export { kitPickerCell, kitGlyphCell, kitGlyphGroupCell, kitActionFieldCell, controlCellRenderers, isControlCell, isKitGlyphCell, isKitGlyphGroupCell, isKitPickerCell, isKitActionFieldCell, wrapActionFieldActivation, wrapGlyphGroupActivation, actionFieldCellText, clearActionFieldCell, pressControlCell, } from './controlCells';
+export { glideCellActionLabels, resolveGlideActionKey, withGlideActionFocus, } from './actionFocus';
+export type { GlideCellActionFocus, GlideActionKeyInput, GlideActionKeyEffect } from './actionFocus';
+export { useGlideCellActionFocus } from './useGlideCellActionFocus';
+export type { GlideCellLocation, GlideActionKeyEvent, UseGlideCellActionFocusOptions, GlideCellActionFocusController, } from './useGlideCellActionFocus';
 export { KIT_GLYPH_ICONS } from './controlCells';
+export { glideHeaderChrome } from './chrome';
+export type { GlideHeaderChrome, GlideMode } from './chrome';
 export type { KitGlyphButton, KitGlyphCell, KitGlyphCellData, KitGlyphGroupCell, KitGlyphGroupCellData, KitGlyphIcon, KitGlyphTone, KitPickerCell, KitPickerCellData, KitActionFieldCell, KitActionFieldCellData, KitActionFieldCellOptions, } from './controlCells';
 export { ACTION_LANE, ACTION_LANE_GAP, CONTROL_LANE, GLYPH_LANE, PRESS_MS, actionFieldLaneGeometry, isActionFieldLaneHit, isControlHit, } from './controlGeometry';
 export type { ActionFieldLaneGeometry, ActionFieldPlacement, ControlLane } from './controlGeometry';

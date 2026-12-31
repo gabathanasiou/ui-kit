@@ -1,27 +1,30 @@
+import { TOUCH_EDITABLE_FONT } from './coarseTokens';
+export { TOUCH_EDITABLE_FONT };
 /** The kit's text-input recipe — `.ui-input` token (bg/border/color/radius
- *  come from tokens.css per theme) + the modal/dialog sizing bump (touch
- *  devices get the coarse tap target, gated by the global coarseScale knob —
- *  setCoarseScale(0) renders desktop-sized fields everywhere). Consumers use
- *  this for any free-text field inside a Modal/Dialog/panel instead of
- *  hand-composing padding:
+ *  come from tokens.css per theme) + the canonical desktop control classes.
  *
- *    <input className={`w-full ${inputCls()}`} … />
+ *  `inputCls` is the STATIC class-string helper (safe to call outside React /
+ *  in plain class names). It carries the desktop geometry from the canonical
+ *  coarse tokens (`coarseTokens.ts` → input.md/sm) plus the coarse touch
+ *  editing floor via `.ui-touch-editable`; on a coarse pointer its leading is
+ *  raised to 20px so the 16px floor never clips. For the proportional coarse
+ *  scale, pair it with `useInputSize(size)` spread on the element's style —
+ *  the two share the same canonical tokens (and the surrounding menu density),
+ *  so desktop renders identically:
  *
- * `size` picks the vertical rhythm: `'md'` (default, modal/dialog bodies) or
+ *    <input className={`w-full ${inputCls('md')}`} style={useInputSize('md')} … />
+ *
+ *  `size` picks the vertical rhythm: `'md'` (default, modal/dialog bodies) or
  *  `'sm'` (compact chrome fields). */
 export declare function inputCls(size?: 'md' | 'sm'): string;
-/** PROPORTIONAL input sizing (spread as an inline style next to `ui-input`):
- *  interpolates by the global coarseScale so fields scale with the slider. The
- *  `md` size is vertically MATCHED to the kit Button (same padding + font), so
- *  a textbox sits level with an adjacent button. Tailwind can't JIT runtime
- *  classes, hence inline styles. */
-/** Touch-capable contexts must focus editable text at >= 16 CSS px or iOS
- *  Safari may zoom the page (and raising only a label breaks caret alignment).
- *  `max(16px, 1rem)` respects a larger author root size. Gate on the primary
- *  coarse pointer (`IS_COARSE`), never on mere touch hardware: a touch-capable
- *  laptop driven by mouse/trackpad keeps its compact control alignment. */
-export declare const TOUCH_EDITABLE_FONT = "max(16px, 1rem)";
+/** Reactive proportional input sizing (spread as an inline style next to
+ *  `ui-input`): interpolates the canonical input tokens by the global
+ *  `coarseScale`, so fields scale with the slider and stay vertically matched
+ *  to the kit's buttons. Editable text on a coarse primary pointer keeps the
+ *  16px iOS focus-zoom floor (`TOUCH_EDITABLE_FONT`) at every knob position;
+ *  its line-height never drops below 20px so the floor never clips. */
 export declare function useInputSize(size?: 'md' | 'sm'): {
     padding: string;
     fontSize: string;
+    lineHeight: string;
 };

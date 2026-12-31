@@ -1,4 +1,5 @@
 import React from 'react';
+import { type LocalRect } from './floating';
 import type { MultipleSelectionProps } from './selection';
 export type DropdownTheme = 'light' | 'dark' | 'blue' | 'emerald';
 export declare const DropdownThemeContext: React.Context<DropdownTheme>;
@@ -11,28 +12,35 @@ export declare const useDropdownTheme: () => DropdownTheme;
 export declare const DropdownThemeAttrsContext: React.Context<Record<string, string>>;
 export declare const useDropdownThemeAttrs: () => Record<string, string>;
 /** Shared row sizing for menu items AND item-manager rows (padding + font +
- *  line-height, coarse-scaled) — ONE knob to resize every dropdown row
- *  globally. Consumers spread it as an inline style. */
+ *  line-height) from the canonical menu tokens — ONE source for every dropdown
+ *  row; MenuDensityProvider compact shrinks it on fine pointers. Consumers
+ *  spread it as an inline style. */
 export declare function useItemSize(): {
     padding: string;
     fontSize: string;
     lineHeight: string;
 };
 /** Accordion category items sit one small step right of their category
- *  opener — absolute left padding (row padding + the indent step), coarse-
- *  scaled. Spread after `useItemSize()` so the hover highlight stays full
- *  width and only the row content moves. */
+ *  opener — absolute left padding (row padding + the indent step), from the
+ *  canonical tokens. Spread after `useItemSize()` so the hover highlight stays
+ *  full width and only the row content moves. */
 export declare function useAccordionItemIndent(): {
     paddingLeft: string;
 };
-/** Group-header sizing for grouped menus — same coarse knob as the rows, one
- *  step smaller and tighter so the category reads as a label, not a row. */
+/** Group-header sizing for grouped menus — canonical token family, one step
+ *  smaller and tighter than a row so the category reads as a label. */
 export declare function useMenuGroupSize(): {
     padding: string;
     fontSize: string;
     lineHeight: string;
 };
-export declare function getDropdownClasses(theme?: DropdownTheme): {
+/** Item-manager / menu section header sizing (its own canonical token recipe). */
+export declare function useMenuHeaderSize(): {
+    padding: string;
+    fontSize: string;
+    lineHeight: string;
+};
+export declare function getDropdownClasses(_theme?: DropdownTheme): {
     itemDefault: string;
     itemDanger: string;
     icon: string;
@@ -166,6 +174,14 @@ export declare function useMenuKeyLock(active: boolean, api: MenuHighlightApi, k
  *  content's composed ref (same later-commit reason as useMenuKeys); the
  *  handler is created ONCE so re-attaches during ref churn stay deduped. */
 export declare function useMenuWheel(active: boolean, handlerRef: React.MutableRefObject<(e: WheelEvent) => void>): void;
+/**
+ * Bring a keyboard-highlighted row into view inside its own menu scroller,
+ * clipped by the measured visible (keyboard-aware) viewport. The shared
+ * scroller reveal owns sticky-header occlusion + scroll margins; the
+ * clipped-band pass keeps the row above an on-screen keyboard and works at
+ * pinch zoom (where the scroller helper pauses automatic reveals).
+ */
+export declare function revealMenuRowInViewport(row: HTMLElement | null | undefined, scroller: HTMLElement | null | undefined, viewport: LocalRect): void;
 export interface DropdownMenuProps {
     open: boolean;
     onClose?: () => void;

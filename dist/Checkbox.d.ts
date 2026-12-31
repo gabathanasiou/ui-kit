@@ -11,8 +11,8 @@ import React from 'react';
  *    existing card rows).
  *
  * Tones (checked indicator color): `accent` (blue, default) | `danger` (red).
- * Sizes adapt for touch (IS_COARSE); hover styles live behind the any-hover
- * gate in tokens.css.
+ * Sizes adapt through the canonical coarse tokens (`useCoarseTokens`); hover
+ * styles live behind the any-hover gate in tokens.css.
  */
 /** The shared checkbox indicator — the danger-confirm pill style: a rounded
  *  square that fills with the tone color + white check when checked (outline

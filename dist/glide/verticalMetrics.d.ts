@@ -7,6 +7,8 @@ export declare const GLIDE_DEFAULT_ROW_HEIGHT = 28;
 export declare const GLIDE_DEFAULT_HEADER_HEIGHT = 30;
 export declare const GLIDE_DEFAULT_FONT_SIZE = 12;
 export type GlideHeightMode = 'content' | 'fill';
+/** Undefined leaves height to the host's content or fill policy. */
+export declare function glideRowCap(visibleRows?: number): number | undefined;
 export interface GlideVerticalMetricsInput {
     baseRowHeight?: number;
     baseHeaderHeight?: number;

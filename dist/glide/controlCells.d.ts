@@ -1,6 +1,7 @@
 import React from 'react';
 import { type CustomCell, type CustomRenderer, type Item } from '@glideapps/glide-data-grid';
 import type { GlideCellRole } from './roles';
+import type { GlideCellActionFocus } from './actionFocus';
 import { type ActionFieldPlacement, type ControlLane } from './controlGeometry';
 /**
  * Canvas-native CONTROL cells — affordances painted, hit-tested and focused
@@ -69,16 +70,23 @@ export interface KitGlyphCellData extends KitGlyphButton {
     lane?: ControlLane;
     /** Roadmap 463: opt-in inert cell (disables the painted control). */
     selectable?: boolean;
+    /** Host-stamped keyboard focus state (transient render data; see
+     *  `withGlideActionFocus`). */
+    actionFocus?: GlideCellActionFocus;
 }
 export type KitGlyphCell = CustomCell<KitGlyphCellData>;
 export declare function kitGlyphCell(data: Omit<KitGlyphCellData, 'kind'>): KitGlyphCell;
 export interface KitGlyphGroupCellData {
     kind: 'kit-glyph-group';
-    /** Left-to-right buttons; the FIRST is the primary (Enter/Space fires it). */
+    /** Left-to-right buttons; the FIRST is the primary (Enter/Space fires the
+     *  active one — primary until Left/Right moves focus inside the cell). */
     buttons: KitGlyphButton[];
     lane?: ControlLane;
     /** Roadmap 463: opt-in inert cell (disables every painted button). */
     selectable?: boolean;
+    /** Host-stamped keyboard focus state (transient render data; see
+     *  `withGlideActionFocus`). */
+    actionFocus?: GlideCellActionFocus;
 }
 export type KitGlyphGroupCell = CustomCell<KitGlyphGroupCellData>;
 /** 2+ glyph buttons in one cell, split into equal lanes — one row-action
@@ -145,6 +153,10 @@ export declare function isKitActionFieldCell(cell: unknown): cell is KitActionFi
 /** Wrap an action-field cell's action so the host can select its cell before
  *  opening the details modal (the shared "select then act" contract). */
 export declare function wrapActionFieldActivation<T extends KitActionFieldCell>(cell: T, beforeActivate: () => void): T;
+/** Wrap every glyph-group button so the host can sync its active action (and
+ *  select its cell) BEFORE the segment's own `onActivate` runs. The pointer
+ *  click still activates exactly once; hover never calls it. */
+export declare function wrapGlyphGroupActivation<T extends KitGlyphGroupCell>(cell: T, beforeActivate: (index: number, button: KitGlyphButton) => void): T;
 /** The edited text of an action-field cell (for grid-host commit extraction). */
 export declare function actionFieldCellText(cell: unknown): string | undefined;
 /** A cleared action-field cell (Delete/Backspace): empty value/display/copy,

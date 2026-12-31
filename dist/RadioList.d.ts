@@ -30,7 +30,8 @@ export interface RadioListProps {
     emptyHint?: string;
     /** Container height cap (px) — scrolls past it. */
     maxHeight?: number;
-    /** Tighter rows (px-2.5 py-1.5) for dense surfaces like the reports chrome. */
+    /** Tighter rows (px-2.5 py-1.5) for dense surfaces like the reports chrome.
+     *  Fine pointers only — coarse pointers keep the canonical coarse tokens. */
     compact?: boolean;
     disabled?: boolean;
     theme?: 'dark' | 'light' | 'blue';

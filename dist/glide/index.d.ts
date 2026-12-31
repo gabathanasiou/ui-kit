@@ -1,5 +1,5 @@
 export { GlideSheet } from './GlideSheet';
-export { GLIDE_DEFAULT_ROW_HEIGHT, GLIDE_DEFAULT_HEADER_HEIGHT, GLIDE_DEFAULT_FONT_SIZE, glideVerticalMetrics, } from './verticalMetrics';
+export { GLIDE_DEFAULT_ROW_HEIGHT, GLIDE_DEFAULT_HEADER_HEIGHT, GLIDE_DEFAULT_FONT_SIZE, glideRowCap, glideVerticalMetrics, } from './verticalMetrics';
 export type { GlideHeightMode, GlideVerticalMetrics, GlideVerticalMetricsInput } from './verticalMetrics';
 export { GlideTableSection } from './GlideTableSection';
 export { GridCellKind } from '@glideapps/glide-data-grid';
@@ -15,7 +15,11 @@ export { effectiveGridRange, expandRangeFill, planGridPaste, planGridClear, pars
 export type { PlannedEdit } from './gridModel';
 export { kitBadgeCell, kitFieldCell, kitCellRenderers, KIT_GLIDE_RENDERERS, } from './customCells';
 export type { KitButtonIcon, KitButtonVariant, KitBadgeCell, KitBadgeCellData, KitFieldCell, KitFieldCellData, } from './customCells';
-export { KIT_GLYPH_ICONS, kitPickerCell, kitGlyphCell, kitGlyphGroupCell, kitActionFieldCell, controlCellRenderers, isControlCell, isKitGlyphCell, isKitGlyphGroupCell, isKitPickerCell, isKitActionFieldCell, wrapActionFieldActivation, actionFieldCellText, clearActionFieldCell, pressControlCell, } from './controlCells';
+export { KIT_GLYPH_ICONS, kitPickerCell, kitGlyphCell, kitGlyphGroupCell, kitActionFieldCell, controlCellRenderers, isControlCell, isKitGlyphCell, isKitGlyphGroupCell, isKitPickerCell, isKitActionFieldCell, wrapActionFieldActivation, wrapGlyphGroupActivation, actionFieldCellText, clearActionFieldCell, pressControlCell, } from './controlCells';
+export { glideCellActionLabels, resolveGlideActionKey, withGlideActionFocus, } from './actionFocus';
+export type { GlideCellActionFocus, GlideActionKeyInput, GlideActionKeyEffect } from './actionFocus';
+export { useGlideCellActionFocus } from './useGlideCellActionFocus';
+export type { GlideCellLocation, GlideActionKeyEvent, UseGlideCellActionFocusOptions, GlideCellActionFocusController, } from './useGlideCellActionFocus';
 export type { KitGlyphButton, KitGlyphCell, KitGlyphCellData, KitGlyphGroupCell, KitGlyphGroupCellData, KitGlyphIcon, KitGlyphTone, KitPickerCell, KitPickerCellData, KitActionFieldCell, KitActionFieldCellData, KitActionFieldCellOptions, } from './controlCells';
 export { ACTION_LANE, ACTION_LANE_GAP, CONTROL_LANE, GLYPH_LANE, PRESS_MS, actionFieldLaneGeometry, isActionFieldLaneHit, isControlHit, } from './controlGeometry';
 export type { ActionFieldLaneGeometry, ActionFieldPlacement, ControlLane } from './controlGeometry';
@@ -31,8 +35,10 @@ export { GlideAnnotationIcon, GlideAnnotationSummaryView, GlidePeekOverlay, } fr
 export type { GlideAnnotationSummaryProps, GlidePeekOverlayProps, } from './GlideInteractions';
 export type { PickerDomCellOptions } from './pickerCell';
 export type { GlideColumnEditor, GlideEditorOptions, GlideTextEditor, GlideSelectEditor, } from './editors';
-export { createGlideTheme, glideCellColors, readGlideAccent, useGlideTheme, } from './theme';
+export { createGlideTheme, glideCellColors, useGlideTheme, } from './theme';
 export type { GlideMode, GlideCellColors, GlideThemeOptions } from './theme';
+export { GLIDE_HEADER_CHROME_KEYS, glideHeaderChrome, glideChromeCssVars, glideHexIsDark, readGlideAccent, resolveGlideChrome, } from './chrome';
+export type { GlideAccent, GlideChrome, GlideChromeCssVars, GlideHeaderChrome, GlideHeaderOverrides, ResolveGlideChromeOptions, } from './chrome';
 export { GLIDE_ROW_WASH_WEIGHT, glideRowTheme, mixGlideHexColors, } from './rowTheme';
 export type { GlideRowTheme, GlideRowStyle } from './rowTheme';
 export { GLIDE_CELL_ROLES, GLIDE_HOVER_MODES, DEFAULT_GLIDE_HOVER_MODE, normalizeGlideHoverMode, glideHoverIsActive, isGlideCellHovered, resolveGlideCellRole, isGlideCellEditable, isGlideCellSelectable, withGlideCellSelectable, glideRoleAcceptsWrites, glideRoleShowsDataFocus, glideRoleAllowsFill, glideRoleDescription, withGlideCellRole, glideCellRoleOf, withGlideHoverMode, } from './roles';
@@ -65,3 +71,9 @@ export { PENDING_DRAFT_ROW_FLAG, PENDING_DRAFT_ROW_KEY, pendingDraftRowPalette, 
 export type { PendingDraftRowValues, PendingDraftMode, PendingDraftRowColumn, PendingDraftRowPalette, PendingDraftRowContext, PendingDraftRowValidationOk, PendingDraftRowValidationError, PendingDraftRowValidation, PendingDraftRowValidationResult, PendingDraftRowCommit, PendingDraftRowsOptions, PendingDraftRowState, PendingDraftConfirmed, PendingDraftFailed, PendingDraftConfirmResult, PendingDraftDisplayRows, PendingDraftIssueSummary, PendingDraftRowsController, } from './pendingDraftRows';
 export { pendingDraftTextCell, pendingDraftActionCell, pendingDraftRowTheme, } from './pendingDraftCells';
 export type { PendingDraftTextCellOptions, PendingDraftActionCellOptions, } from './pendingDraftCells';
+export { createGlideOverlayBridge, scrollPageToReveal } from './overlayBridge';
+export { mountGlideEditorLayer } from './editorLayer';
+export type { GlideEditorLayerMount, MountGlideEditorLayerOptions } from './editorLayer';
+export type { GlideOverlayBridge, GlideOverlayPlacement, GlideClientRect } from './overlayBridge';
+export { glideKeyboardBand, glideKeyboardRevealDelta, GLIDE_KEYBOARD_MARGIN_PX } from './keyboardReveal';
+export type { GlideKeyboardBand } from './keyboardReveal';
