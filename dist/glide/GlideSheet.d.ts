@@ -3,6 +3,7 @@ import { type CellActivatedEventArgs, type CellClickedEventArgs, type CustomRend
 import { type GlideCellAnnotation } from './annotations';
 import { type GlideColumnEditor } from './editors';
 import type { GlideSheetColumn, GlideSheetEdit } from './types';
+import { type GlideHeightMode } from './verticalMetrics';
 import { type GlideHoverMode } from './roles';
 /**
  * GlideSheet — a compact, self-sizing spreadsheet grid for a page card.
@@ -86,10 +87,18 @@ export interface GlideSheetProps {
     editableKeys: ReadonlySet<string>;
     readOnly?: boolean;
     emptyLabel?: string;
-    /** Base row/header heights at the default font size (scaled with `fontSize`). */
+    /** Base row/header heights before vertical spacing (see `heightScale` /
+     *  `baseFontSize`). */
     baseRowHeight?: number;
     baseHeaderHeight?: number;
     fontSize?: number;
+    /** Opt-in font-tracked vertical spacing: row/header heights scale by
+     *  `fontSize / baseFontSize` (rounded to px). Omit to keep base heights. */
+    baseFontSize?: number;
+    /** Explicit vertical density multiplier for `baseRowHeight` /
+     *  `baseHeaderHeight` (e.g. 0.9 tighter, 1.15 roomier). Wins over
+     *  `baseFontSize`. */
+    heightScale?: number;
     /** Wrap header titles into their column instead of Glide's single line. */
     wrapHeaders?: boolean;
     /** DOM data attribute for tests/scoping. */
@@ -170,6 +179,10 @@ export interface GlideSheetProps {
     /** Fixed grid height in px — defaults to the content height. A smaller value
      *  makes the grid scroll vertically (the header stays pinned). */
     height?: number;
+    /** Native vertical height mode: `content` sizes exactly to all rows;
+     *  `fill` measures its flex parent and scrolls rows inside Glide with the
+     *  header pinned. Explicit `height` and `visibleRows` take precedence. */
+    heightMode?: GlideHeightMode;
     /** Opt-in whole-row sizing for fixed-height embedded grids: the sheet is
      *  exactly header + min(actual rows, visibleRows) full rows tall (trailing
      *  add-row included when present) and scrolls to the remaining rows. No

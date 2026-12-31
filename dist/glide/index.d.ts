@@ -1,4 +1,6 @@
 export { GlideSheet } from './GlideSheet';
+export { GLIDE_DEFAULT_ROW_HEIGHT, GLIDE_DEFAULT_HEADER_HEIGHT, GLIDE_DEFAULT_FONT_SIZE, glideVerticalMetrics, } from './verticalMetrics';
+export type { GlideHeightMode, GlideVerticalMetrics, GlideVerticalMetricsInput } from './verticalMetrics';
 export { GlideTableSection } from './GlideTableSection';
 export { GridCellKind } from '@glideapps/glide-data-grid';
 export type { GridCell, GridSelection, EditableGridCell, Item, Theme, TableOutline, CustomCell, CustomRenderer, } from '@glideapps/glide-data-grid';

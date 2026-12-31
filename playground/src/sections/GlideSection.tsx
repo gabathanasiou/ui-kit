@@ -5,6 +5,7 @@ import { RolesDemo } from '../glideRolesDemo';
 import { ColumnViewDemo } from '../glideColumnManagerDemo';
 import { ColoredCellsDemo } from '../glideColoredCellsDemo';
 import { TableOutlineDemo } from '../glideTableOutlineDemo';
+import { GlideHeightModesDemo } from '../glideHeightModesDemo';
 import { RowDetailsDemo } from '../glideDetailsDemo';
 import { PeekFocusAnnotationsDemo } from '../glideInteractionsDemo';
 
@@ -21,6 +22,15 @@ export const GlideSection: React.FC = () => (
       testId="glide-table-outline-card"
     >
       <TableOutlineDemo />
+    </DemoCard>
+
+    <DemoCard
+      id="glide-height-modes"
+      wide
+      label="Height modes & vertical spacing"
+      testId="glide-height-modes-card"
+    >
+      <GlideHeightModesDemo />
     </DemoCard>
 
     <DemoCard

@@ -6,7 +6,17 @@
  * stays EXTERNAL and resolves to the host's vendored fork.
  */
 export { GlideSheet } from './glide/GlideSheet';
+export {
+  GLIDE_DEFAULT_ROW_HEIGHT,
+  GLIDE_DEFAULT_HEADER_HEIGHT,
+  GLIDE_DEFAULT_FONT_SIZE,
+  glideVerticalMetrics,
+} from './glide/verticalMetrics';
+export { GlideTableSection } from './glide/GlideTableSection';
 export type { GlideSheetProps, GlideDomCellSpec, GlideSheetApi } from './glide/GlideSheet';
+export type { GlideHeightMode } from './glide/verticalMetrics';
+export type { GlideVerticalMetrics, GlideVerticalMetricsInput } from './glide/verticalMetrics';
+export type { GlideTableSectionProps, GlideTableSectionBand } from './glide/GlideTableSection';
 export type { GlideSheetColumn, GlideSheetEdit, GlideRange } from './glide/types';
 export { RowDisclosureButton } from './glide/RowDisclosure';
 export type { RowDisclosureButtonProps } from './glide/RowDisclosure';

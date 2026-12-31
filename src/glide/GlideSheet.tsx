@@ -56,6 +56,13 @@ import {
   wrapActionFieldActivation,
 } from './controlCells';
 import type { GlideRange, GlideSheetColumn, GlideSheetEdit } from './types';
+import {
+  GLIDE_DEFAULT_FONT_SIZE,
+  GLIDE_DEFAULT_HEADER_HEIGHT,
+  GLIDE_DEFAULT_ROW_HEIGHT,
+  glideVerticalMetrics,
+  type GlideHeightMode,
+} from './verticalMetrics';
 import { pendingDraftRowPalette } from './pendingDraftRows';
 import {
   DEFAULT_GLIDE_HOVER_MODE,
@@ -151,10 +158,18 @@ export interface GlideSheetProps {
   editableKeys: ReadonlySet<string>;
   readOnly?: boolean;
   emptyLabel?: string;
-  /** Base row/header heights at the default font size (scaled with `fontSize`). */
+  /** Base row/header heights before vertical spacing (see `heightScale` /
+   *  `baseFontSize`). */
   baseRowHeight?: number;
   baseHeaderHeight?: number;
   fontSize?: number;
+  /** Opt-in font-tracked vertical spacing: row/header heights scale by
+   *  `fontSize / baseFontSize` (rounded to px). Omit to keep base heights. */
+  baseFontSize?: number;
+  /** Explicit vertical density multiplier for `baseRowHeight` /
+   *  `baseHeaderHeight` (e.g. 0.9 tighter, 1.15 roomier). Wins over
+   *  `baseFontSize`. */
+  heightScale?: number;
   /** Wrap header titles into their column instead of Glide's single line. */
   wrapHeaders?: boolean;
   /** DOM data attribute for tests/scoping. */
@@ -235,6 +250,10 @@ export interface GlideSheetProps {
   /** Fixed grid height in px — defaults to the content height. A smaller value
    *  makes the grid scroll vertically (the header stays pinned). */
   height?: number;
+  /** Native vertical height mode: `content` sizes exactly to all rows;
+   *  `fill` measures its flex parent and scrolls rows inside Glide with the
+   *  header pinned. Explicit `height` and `visibleRows` take precedence. */
+  heightMode?: GlideHeightMode;
   /** Opt-in whole-row sizing for fixed-height embedded grids: the sheet is
    *  exactly header + min(actual rows, visibleRows) full rows tall (trailing
    *  add-row included when present) and scrolls to the remaining rows. No
@@ -299,8 +318,8 @@ export interface GlideSheetProps {
   onCurrentCellChange?: (cell: { row: number; colKey: string } | null) => void;
 }
 
-const DEFAULT_ROW_HEIGHT = 28;
-const DEFAULT_HEADER_HEIGHT = 30;
+const DEFAULT_ROW_HEIGHT = GLIDE_DEFAULT_ROW_HEIGHT;
+const DEFAULT_HEADER_HEIGHT = GLIDE_DEFAULT_HEADER_HEIGHT;
 const EMPTY_DETAIL_HEIGHTS: ReadonlyMap<string, number> = new Map();
 const VISUALLY_HIDDEN: React.CSSProperties = {
   position: 'absolute',
@@ -393,9 +412,13 @@ function useGlidePasteInterception(handler: (text: string) => void): void {
 
 /** Measures a wrapper so the DataEditor can be given explicit px dimensions
  *  (Glide sizes itself to its columns when width is omitted). */
-function useMeasuredWidth(): { ref: React.RefObject<HTMLDivElement | null>; width: number } {
+function useMeasuredWidth(measureHeight = false): {
+  ref: React.RefObject<HTMLDivElement | null>;
+  width: number;
+  height: number;
+} {
   const ref = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(0);
+  const [size, setSize] = useState({ width: 0, height: 0 });
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -403,13 +426,17 @@ function useMeasuredWidth(): { ref: React.RefObject<HTMLDivElement | null>; widt
     // scale morph (0.94 → 1), and `getBoundingClientRect()` measured mid-morph
     // locks the grid to ~94% of its card (the transform never fires a resize,
     // so it never corrects).
-    const update = () => setWidth(prev => (prev === el.offsetWidth ? prev : el.offsetWidth));
+    const update = () => {
+      const width = el.offsetWidth;
+      const height = measureHeight ? el.clientHeight : 0;
+      setSize(prev => (prev.width === width && prev.height === height ? prev : { width, height }));
+    };
     update();
     const ro = new ResizeObserver(update);
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
-  return { ref, width };
+  }, [measureHeight]);
+  return { ref, width: size.width, height: size.height };
 }
 
 
@@ -423,7 +450,10 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
   emptyLabel,
   baseRowHeight = DEFAULT_ROW_HEIGHT,
   baseHeaderHeight = DEFAULT_HEADER_HEIGHT,
-  fontSize = 12,
+  fontSize = GLIDE_DEFAULT_FONT_SIZE,
+  baseFontSize,
+  heightScale,
+  heightMode = 'content',
   wrapHeaders,
   dataAttr,
   className = '',
@@ -486,12 +516,14 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
   const effectiveHoverMode = normalizeGlideHoverMode(hoverMode);
   const gridTheme = useMemo(() => withGlideHoverMode(theme, effectiveHoverMode), [theme, effectiveHoverMode]);
 
-  const rowH = baseRowHeight;
-  const headerH = baseHeaderHeight;
+  const { rowHeight: rowH, headerHeight: headerH } = useMemo(
+    () => glideVerticalMetrics({ baseRowHeight, baseHeaderHeight, fontSize, baseFontSize, heightScale }),
+    [baseRowHeight, baseHeaderHeight, fontSize, baseFontSize, heightScale],
+  );
   // A zero header height is the "single cell" shape: Glide still creates a
   // 1px header canvas over the first row, hidden by the fork CSS rule.
   const headerless = headerH <= 0;
-  const { ref: sizeRef, width: gridWidth } = useMeasuredWidth();
+  const { ref: sizeRef, width: gridWidth, height: fillHeight } = useMeasuredWidth(heightMode === 'fill');
 
   const COLUMNS = useMemo(() => {
     // Scrollable grids keep their declared widths; the rest auto-fit the card.
@@ -591,8 +623,10 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
   const cappedHeight = visibleRowCount !== null
     ? headerH + visibleRowCount * rowH + (visibleRowCount === Math.max(dataRowCount, 1) ? detailsTotalHeight : 0)
     : null;
-  const gridHeight = height ?? cappedHeight ?? contentHeight;
-  const scrollsByRows = height == null && rowCap !== null && dataRowCount > rowCap;
+  /* Explicit pixel height > visibleRows cap > fill-parent mode > content. */
+  const fills = height == null && cappedHeight == null && heightMode === 'fill';
+  const gridHeight = height ?? cappedHeight ?? (fills ? Math.max(headerH + rowH, fillHeight) : contentHeight);
+  const scrollableY = height != null || cappedHeight != null || fills;
 
   /* Glide caches painted cells: a data/column change only repaints after an
      explicit damage pass, or the grid looks stale until the next interaction. */
@@ -1231,34 +1265,31 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
   /** Glide draws header text left-aligned only; repaint centered/wrapped titles
    *  so they line up with their cells. */
   const drawHeader = useCallback((args: any, drawContent: () => void) => {
-    drawContent();
     const { ctx, rect, column, columnIndex, theme: headerTheme } = args;
     const colDef = COLUMNS[columnIndex];
-    if (!colDef) return;
+    if (!colDef) return drawContent();
     const align = colDef.align ?? 'left';
     const centered = align === 'center';
     const right = align === 'right';
     // A column with a real header control keeps its title on the canvas but
     // reserves the control's lane on the right (never an overlap).
     const hasControl = headerCellMap.has(columnIndex);
-    if (!centered && !right && !wrapHeaders && !hasControl) return;
-    const reserve = hasControl ? 18 : 0;
-    ctx.save();
-    /* Repaint the header's own background BEFORE the centred/wrapped title.
-       This mirrors Glide's selection tint — quiet range tint + readable text;
-       the selected column keeps its accent fill + accentFg title. */
-    ctx.fillStyle = headerTheme.bgHeader;
-    ctx.fillRect(rect.x + 1, rect.y, rect.width - 2, rect.height);
-    if (args.isSelected || args.hasSelectedCell) {
-      ctx.fillStyle = headerTheme.bgHeaderHasFocus;
-      ctx.fillRect(rect.x + 1, rect.y, rect.width - 2, rect.height);
-    }
+    const custom = centered || right || wrapHeaders || hasControl;
+    // The fork paints the full header surface + hover background (including
+    // the leading column edge) before this callback; plain left headers only
+    // need the default painted title.
+    if (!custom) return drawContent();
+    const prevAlpha = ctx.globalAlpha;
+    ctx.fillStyle = args.isSelected || args.hasSelectedCell ? headerTheme.bgHeaderHasFocus : headerTheme.bgHeader;
+    ctx.fillRect(rect.x, rect.y, rect.width, rect.height);
     if (args.hoverAmount > 0) {
       ctx.globalAlpha = args.hoverAmount;
       ctx.fillStyle = headerTheme.bgHeaderHovered;
-      ctx.fillRect(rect.x + 1, rect.y, rect.width - 2, rect.height);
-      ctx.globalAlpha = 1;
+      ctx.fillRect(rect.x, rect.y, rect.width, rect.height);
     }
+    ctx.globalAlpha = prevAlpha;
+    const reserve = hasControl ? 18 : 0;
+    ctx.save();
     ctx.fillStyle = args.isSelected || args.hasSelectedCell
       ? headerTheme.textDark
       : headerTheme.textHeader;
@@ -1597,12 +1628,14 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
       {...(dataAttr ? { [dataAttr]: '' } : {})}
       {...(headerless ? { 'data-glide-no-header': '' } : {})}
       data-glide-sheet={mode}
+      data-glide-height-mode={heightMode}
       /* A content-height sheet fits its rows exactly; it must never scroll.
          Safari (always-visible scrollbars) otherwise latches BOTH scrollbars on
          after a row is added: the vertical bar steals width, the horizontal bar
          steals height, and neither clears. */
-      {...(height == null && !scrollsByRows ? { 'data-glide-fit': '' } : {})}
+      {...(heightMode !== 'fill' && !scrollableY ? { 'data-glide-fit': '' } : {})}
       style={{
+        ...(fills ? { display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 } : null),
         '--glide-dom-hover-bg': cellColors.readonlyHoverBg,
         '--glide-dom-accent': theme.accentColor,
         // The header face, for real DOM header controls (they cover the canvas).
@@ -1689,7 +1722,13 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
         gridRef.current?.updateCells(damage);
       }}
     >
-      <div ref={sizeRef} style={{ touchAction: 'none' }}>
+      <div
+        ref={sizeRef}
+        style={{
+          touchAction: 'none',
+          ...(fills ? { flex: '1 1 0%', minHeight: 0 } : null),
+        }}
+      >
         {rows.length === 0 && emptyLabel && !onAddRow ? (
           <div className="px-2.5 py-6 text-center text-xs text-[color:var(--ui-text-faint)]">{emptyLabel}</div>
         ) : gridWidth > 0 ? (

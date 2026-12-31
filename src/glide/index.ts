@@ -1,4 +1,11 @@
 export { GlideSheet } from './GlideSheet';
+export {
+  GLIDE_DEFAULT_ROW_HEIGHT,
+  GLIDE_DEFAULT_HEADER_HEIGHT,
+  GLIDE_DEFAULT_FONT_SIZE,
+  glideVerticalMetrics,
+} from './verticalMetrics';
+export type { GlideHeightMode, GlideVerticalMetrics, GlideVerticalMetricsInput } from './verticalMetrics';
 export { GlideTableSection } from './GlideTableSection';
 /* Re-exported so hosts never import the grid library directly for the common
    bits (cell kinds, types). */

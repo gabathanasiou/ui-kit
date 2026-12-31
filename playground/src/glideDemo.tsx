@@ -464,7 +464,6 @@ export const CellGalleryDemo: React.FC = () => {
         editableKeys={GALLERY_EDITABLE}
         domCells={buttonCells}
         apiRef={sheetApi}
-        apiRef={sheetApi}
         selectionKey="pg:glide:gallery"
         baseRowHeight={34}
         baseHeaderHeight={32}

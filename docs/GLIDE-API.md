@@ -32,8 +32,12 @@ per-column hint on the trailing add row.
 | `editableKeys` | required | `ReadonlySet<string>` of column keys that accept writes; paste/fill/clear skip the rest. |
 | `readOnly` | `false` | Forces every cell `readonly` + no overlay (Glide has no grid-level flag). |
 | `emptyLabel` | — | Empty-state message; only when `rows.length === 0` and `onAddRow` is unset. |
-| `baseRowHeight` / `baseHeaderHeight` | `28` / `30` | Raw px. `baseHeaderHeight={0}` is the single-cell shape (see below). |
-| `fontSize` | `12` | Canvas font size only — row/header heights are the base px, not derived. |
+| `baseRowHeight` / `baseHeaderHeight` | `28` / `30` | Base px before vertical spacing. `baseHeaderHeight={0}` is the single-cell shape (see below). |
+| `fontSize` | `12` | Canvas font size. |
+| `baseFontSize` | — | Opt-in font-tracked vertical spacing: rows/headers scale by `fontSize / baseFontSize` (rounded px). Omit to keep base heights unchanged. |
+| `heightScale` | — | Explicit vertical density multiplier for `baseRowHeight` / `baseHeaderHeight` (e.g. `0.9` tighter, `1.15` roomier); wins over `baseFontSize`. Use `glideVerticalMetrics()` for host-side layout maths. |
+| `heightMode` | `'content'` | `content` fits all rows. `fill` measures its flex/definite-height parent and scrolls rows inside Glide with the header pinned (set a height on the parent; explicit `height` / `visibleRows` win). |
+| `visibleRows` | — | Row cap: exactly header + N complete rows (scaled by vertical metrics), remaining rows scroll inside Glide; exposes full rows only. |
 | `wrapHeaders` | `false` | Wraps header titles inside their column. |
 | `dataAttr` | — | Sets an empty DOM attribute on the wrapper (specs/scoping), e.g. `data-glide-single-text`. |
 | `className` | `''` | Extra wrapper classes. |
@@ -53,7 +57,8 @@ per-column hint on the trailing add row.
 | `onColumnMoved(fromKey, toKey)` | — | Optional header-drag commit; setting it enables dragging column headers. Called ONCE on drop with the source/target `GlideSheetColumn.key` (row-marker gutter excluded) — wire to `reorderColumn(fromKey, toKey)`. The grid repaints when the host returns reordered `columns`. |
 | `overscrollY` | — | Extra scrollable space past the last row (see Bottom space). |
 | `apiRef` | — | Receives the `GlideSheetApi`. |
-| `height` | content height | Fixed px viewport → vertical scroll; omit for a content-height sheet (`data-glide-fit`). |
+| `height` | content height | Fixed px viewport → vertical scroll; omit for a content-height sheet (`data-glide-fit`) or `heightMode="fill"`. |
+| `heightMode` | `'content'` | Native vertical sizing: `content` or `fill` (see vertical spacing rows above); exposes `data-glide-height-mode`. |
 | `scrollable` | `false` | Keep declared widths + scroll horizontally. |
 | `freezeColumns` | `0` | Leading DATA columns to pin (the row-marker gutter counts separately). |
 | `rowMarkers` | — | `{ kind: 'number' \| 'clickable-number' \| 'both', width?, startIndex? }`. |
@@ -83,7 +88,7 @@ path), `getCellBounds(row, colKey)` (viewport rect for lane clicks/anchors),
 
 ### Published `@gabriel/ui-kit/glide-sheet` entry (RM-465)
 
-Exports `GlideSheet`, `RowDisclosureButton` (`{ expanded, controlsId, label, onToggle, id?, testId?, buttonRef?, className? }` — `aria-label="Expand|Collapse <label>"`, `aria-expanded`, `aria-controls`), `textCell`/`staticCell`/`seededTextCell`/`withGlideCellTint`/`withGlideCellSelectable`, `GridCellKind`, the Glide cell/grid types and `GlideSheetColumn`/`GlideSheetEdit`/`GlideRange`/`GlideSheetProps`/`GlideDomCellSpec`/`GlideSheetApi`. RM-467 adds the pure `createPendingDraftRows` controller + `composePendingDraftRows`/`summarizePendingDraftIssues`/`pendingDraftRowPalette` and the `pendingDraftTextCell`/`pendingDraftActionCell`/`pendingDraftRowTheme` helpers (also on `glide-controls` where applicable). `@glideapps/glide-data-grid` stays external — the host's fork is the one runtime.
+Exports `GlideSheet`, `GlideTableSection` (optional header/footer embedded card with one native frame), `glideVerticalMetrics` + `GLIDE_DEFAULT_ROW_HEIGHT`/`GLIDE_DEFAULT_HEADER_HEIGHT`/`GLIDE_DEFAULT_FONT_SIZE`, `RowDisclosureButton` (`{ expanded, controlsId, label, onToggle, id?, testId?, buttonRef?, className? }` — `aria-label="Expand|Collapse <label>"`, `aria-expanded`, `aria-controls`), `textCell`/`staticCell`/`seededTextCell`/`withGlideCellTint`/`withGlideCellSelectable`, `GridCellKind`, the Glide cell/grid types and `GlideSheetColumn`/`GlideSheetEdit`/`GlideRange`/`GlideSheetProps`/`GlideDomCellSpec`/`GlideSheetApi`. RM-467 adds the pure `createPendingDraftRows` controller + `composePendingDraftRows`/`summarizePendingDraftIssues`/`pendingDraftRowPalette` and the `pendingDraftTextCell`/`pendingDraftActionCell`/`pendingDraftRowTheme` helpers (also on `glide-controls` where applicable). `@glideapps/glide-data-grid` stays external — the host's fork is the one runtime.
 
 ### Fork prop: `getRowDetailHeight(row)` (patch 16)
 
