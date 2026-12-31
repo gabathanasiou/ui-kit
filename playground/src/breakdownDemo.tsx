@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, ArrowUpDown, Plus, Trash2, Undo2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpDown, Palette, Plus, Trash2, Undo2 } from 'lucide-react';
 import {
   Button,
   Seg,
@@ -8,6 +8,7 @@ import {
 import {
   GlideSheet,
   glideCellColors,
+  glideRowTheme,
   seededTextCell,
   staticCell,
   type GlideColumnEditor,
@@ -15,6 +16,7 @@ import {
   type GlideSheetColumn,
   type GlideSheetEdit,
 } from '../../src/glide';
+import { breakdownSceneStyle } from './breakdownSceneColors';
 
 /**
  * Breakdown — the main app's Glide Breakdown tab rebuilt at page scale.
@@ -46,7 +48,7 @@ interface SceneRow {
   vehicles: string;
 }
 
-const INT_EXT = ['INT', 'EXT'];
+const INT_EXT = ['INT', 'EXT', 'INT/EXT'];
 const DAY_NIGHT = ['DAY', 'NIGHT', 'MORNING', 'EVENING'];
 
 const SETS = [
@@ -182,7 +184,7 @@ const INITIAL_SCENES: SceneRow[] = [
     cast: '1. GEORGE, 6. CLARENCE, 10. NICK', notes: '', props: 'Bottles, piano', wardrobe: 'Bar aprons', vehicles: '—',
   },
   {
-    id: 'sc-18', sceneNumber: '18', pages: '2 1/8', scriptDay: '9', intExt: 'EXT',
+    id: 'sc-18', sceneNumber: '18', pages: '2 1/8', scriptDay: '9', intExt: 'INT/EXT',
     set: 'GRANVILLE HOUSE — PARLOUR', dayNight: 'DAY',
     description: 'The wedding reception spills into the garden.',
     cast: '2. MARY, 7. MA BAILEY, 5. TOWNSPERSON', notes: 'Garden party.', props: 'Cake, gramophone', wardrobe: 'Wedding guest suits', vehicles: 'Taxi cab',
@@ -330,6 +332,7 @@ export const BreakdownPage: React.FC<{ onExit: () => void }> = ({ onExit }) => {
   const [commits, setCommits] = useState(0);
   const [status, setStatus] = useState('no edits yet');
   const [sort, setSort] = useState<{ key: string; dir: 'asc' | 'desc' } | null>(null);
+  const [sceneColours, setSceneColours] = useState(true);
 
   /* Sorting is a VIEW: the display order changes, the row identity (id) does
      not, so edits still commit to the scene the user sees. */
@@ -344,6 +347,22 @@ export const BreakdownPage: React.FC<{ onExit: () => void }> = ({ onExit }) => {
   }, [scenes, sort]);
 
   const gridRows = useMemo(() => toGridRows(sortedScenes), [sortedScenes]);
+
+  /** Scene colours (roadmap 328): fixture palette → Glide row theme, memoised
+   *  by scene id. The toggle only changes view paint — never scene data. */
+  const sceneThemeById = useMemo(() => {
+    if (!sceneColours) return null;
+    const map = new Map<string, ReturnType<typeof glideRowTheme>>();
+    for (const scene of sortedScenes) {
+      map.set(scene.id, glideRowTheme(breakdownSceneStyle(scene.intExt, scene.dayNight)));
+    }
+    return map;
+  }, [sceneColours, sortedScenes]);
+  const getRowThemeOverride = useCallback((row: number) => {
+    if (!sceneThemeById) return undefined;
+    const scene = sortedScenes[row];
+    return scene ? sceneThemeById.get(scene.id) : undefined;
+  }, [sceneThemeById, sortedScenes]);
 
   const commit = useCallback((next: SceneRow[], note: string) => {
     setHistory(h => [...h.slice(-19), scenes]);
@@ -405,9 +424,9 @@ export const BreakdownPage: React.FC<{ onExit: () => void }> = ({ onExit }) => {
     return seededTextCell(value, {
       displayData: value || '—',
       align: col.align,
-      themeOverride: col.key === 'sceneNumber' ? { textDark: colors.muted } : undefined,
+      themeOverride: col.key === 'sceneNumber' && !sceneColours ? { textDark: colors.muted } : undefined,
     });
-  }, [colors.muted]);
+  }, [colors.muted, sceneColours]);
 
   const domCells = useMemo<GlideDomCellSpec[]>(() => sortedScenes.map((scene, index) => ({
     row: index,
@@ -455,7 +474,7 @@ export const BreakdownPage: React.FC<{ onExit: () => void }> = ({ onExit }) => {
   }, [sort, toggleSort]);
 
   return (
-    <div className="pg-page" data-testid="glide-breakdown-demo">
+    <div className="pg-page" data-testid="glide-breakdown-demo" data-scene-colours={sceneColours ? 'true' : 'false'}>
       <header className="pg-page-head">
         <button type="button" className="pg-page-back" onClick={onExit} data-testid="breakdown-back">
           ← Playground
@@ -466,6 +485,17 @@ export const BreakdownPage: React.FC<{ onExit: () => void }> = ({ onExit }) => {
           {scenes.length} scenes
         </span>
         <div className="pg-page-tools">
+          <Button
+            variant="outline"
+            active={sceneColours}
+            aria-pressed={sceneColours}
+            title={sceneColours ? 'Turn scene colours off' : 'Turn scene colours on'}
+            onClick={() => setSceneColours(v => !v)}
+            data-testid="breakdown-scene-colours"
+          >
+            <Palette className="w-3 h-3" aria-hidden="true" />
+            Scene colours: {sceneColours ? 'on' : 'off'}
+          </Button>
           <span className="pg-page-tool-label">Frozen leading columns</span>
           <span data-testid="breakdown-freeze">
             <Seg
@@ -497,6 +527,7 @@ export const BreakdownPage: React.FC<{ onExit: () => void }> = ({ onExit }) => {
         editors={EDITORS}
         onCommit={onCommit}
         editableKeys={EDITABLE}
+        getRowThemeOverride={getRowThemeOverride}
         domCells={domCells}
         headerCells={headerCells}
         selectionKey="pg:breakdown"

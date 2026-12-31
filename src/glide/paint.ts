@@ -8,7 +8,7 @@ import type { Theme } from '@glideapps/glide-data-grid';
  * search menu just to draw a glyph.
  */
 
-export type PaintIcon = 'plus' | 'trash' | 'chevron' | 'check' | 'search' | 'info' | 'lock' | 'unlock';
+export type PaintIcon = 'plus' | 'trash' | 'chevron' | 'check' | 'x' | 'search' | 'info' | 'lock' | 'unlock';
 
 /** Canvas theme dark/light discriminator (shared by every painted cell kind). */
 export function isDark(theme: Theme): boolean {
@@ -68,6 +68,11 @@ export function drawIcon(
     ctx.lineTo(x + size * 0.32, y + size * 0.86);
     ctx.lineTo(x + size * 0.68, y + size * 0.86);
     ctx.lineTo(x + size * 0.74, top);
+  } else if (icon === 'x') {
+    ctx.moveTo(x + size * 0.24, y + size * 0.24);
+    ctx.lineTo(x + size * 0.76, y + size * 0.76);
+    ctx.moveTo(x + size * 0.76, y + size * 0.24);
+    ctx.lineTo(x + size * 0.24, y + size * 0.76);
   } else if (icon === 'chevron') {
     ctx.moveTo(x + size * 0.35, y + size * 0.24);
     ctx.lineTo(x + size * 0.62, cy);

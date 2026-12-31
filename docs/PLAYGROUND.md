@@ -27,7 +27,7 @@ build). `npm run test:playground` runs the regression suite on `:5184`
 
 Adding a demo: put it in the matching section module, wrap it in `DemoCard`,
 keep the existing `data-testid`s (they are the spec hooks), and map the file
-in `scripts/smart-test.mjs` if you add a new one (playground sources are `ALL`).
+in `scripts/smartTestSelection.ts` if you add a new one (playground sources are `ALL`).
 
 ## The theme applies to the whole page
 
@@ -116,6 +116,7 @@ Consequences (learned the hard way):
   `morph-search-icon` / `morph-search-swap` / `morph-search-reveal`
   (+ `morph-search-icon-status`).
 - Glide data grid (`#glide`, experimental): `glide-column-view-demo`
+- Row details (RM-465): `glide-details-demo` (card) with `glide-details-light`, `glide-details-dark-narrow`, `glide-details-count-light`; `[data-glide-detail-region]` regions, `[data-row-disclosure]` buttons (ary `aria-label` Expand/Collapse <name>), `glide-details-sheet-light` / `-narrow` sheet attrs. Spec `glide-details.spec.ts`.
   (`glide-column-view-status`, `glide-column-view-trigger`) is the roadmap
   402 / 433 View menu / **Manage columns…** / preset demo with a live DOM table
   preview (including a locked `ID` column). Presets sit in the `Column views`
@@ -157,7 +158,8 @@ Consequences (learned the hard way):
   (`glide-buttons-status`; the Search and Add columns are in-cell morph
   fields), `glide-notes`. The canvas is not queryable — specs drive the DOM
   cells only; painting is a manual check.
-- Glide editing & data APIs (`#glide-editing`, roadmap 463/466/468/469/471/477):
+- Glide editing & data APIs (`#glide-editing`, roadmap 463/466/467/468/469/471/477):
+  - `pending-drafts-card` → `pending-drafts-demo`: `pending-drafts-grid` / `[data-pending-drafts-sheet]` plain rate-table `GlideSheet` (`window.__glidePendingDraftsDemo` exposes `cellBounds`/`openEditor`), `pending-drafts-add`, `pending-drafts-insert-after`, `pending-drafts-discard-all`, `pending-drafts-undo`, `pending-drafts-peer`, `pending-drafts-lock`, feedback `pending-drafts-feedback` (`pending-drafts-guidance` / `-error` / `-conflict` / `-locked` / `-details` / `-refresh`), status `pending-drafts-count` / `-open` / `-history` / `-commits` / `-rows`. Spec `glide-editing.spec.ts` (draft workflow, multi/insert, conflict/lock).
   - `glide-inert-card` → `inert-demo-inner`: `inert-grid` (merged Producers /
     Below span headings, entirely inert row, inert cell D, disabled inert
     action, GEORGE/Qty cells), `inert-commits`, `inert-action-clicks`,
@@ -166,13 +168,18 @@ Consequences (learned the hard way):
     delete skipping without compacting writes.
   - `formula-input-card` → `formula-input-demo`: `formula-input` (combobox),
     `formula-committed-value`, `formula-draft-value`, `formula-commit-log`,
-    `formula-entry-triggers`, `formula-cancel-count`, `[data-formula-book]`,
+    `formula-commit-count`, `formula-entry-triggers`, `formula-cancel-count`, `[data-formula-book]`,
     `[data-formula-preview]` + `[data-formula-result]`, `[data-formula-reference]`
     decorations and role `alert` errors; the generic `FormulaBrowserDialog`
     opens from the book/F1 and inserts at the caret
     (`[data-formula-browser-search]`). Generic parity cards:
     `formula-popover-card` → `formula-popover-demo` (`formula-popover-input`,
     `formula-popover-commits`; portal `[data-formula-popover]`);
+    `formula-math-card` → `formula-math-demo` (`formula-math-input`,
+    `formula-math-mode-adjust`, `formula-math-mode-replace`,
+    `formula-math-leading`, `formula-math-stored`, `formula-math-draft`,
+    `formula-math-commits`, `formula-math-cancels`, `formula-math-log`,
+    `formula-math-undo`; host-only Math adjustment + Absolute replace proof);
     `formula-wrap-card` → `formula-wrap-demo` (`formula-wrap-input`,
     `formula-wrap-commits`, `formula-wrap-selection`, plus the bare inline-grid
     specimen `formula-bare-demo` / `formula-bare-input` / `formula-bare-prefix`);
@@ -243,7 +250,10 @@ Consequences (learned the hard way):
 `#breakdown` (experimental) LEAVES the showroom: the app tab fills the window
 (no rail/top bar), and `breakdown-back` returns to `#glide`. Testids:
 `glide-breakdown-demo` (the page surface), `breakdown-freeze` (frozen-column
-Seg: Off / Scene # / + Pages / + Script / + I/E / + Set), `breakdown-scene-count`,
+Seg: Off / Scene # / + Pages / + Script / + I/E / + Set), `breakdown-scene-colours`
+(the Scene colours on/off toggle, `aria-pressed`; paints rows from the fixture
+palette mirroring the app fallbacks while keeping the row-marker gutter
+neutral), `breakdown-scene-count`,
 `breakdown-add-scene`, `breakdown-undo`, `breakdown-status`, `breakdown-commits`.
 Row-marker gutter, up to six frozen leading columns, smooth scrolling, a
 sticky header, kit editors in the cells, a trash DOM cell per row, and real DOM
@@ -288,6 +298,6 @@ for a side-by-side canvas-vs-DOM comparison.
 
 `playground/specs/*.spec.ts` is the kit's browser regression net (typecheck +
 `scripts/check-test-hygiene.mjs` ratchets the count and `waitForTimeout` use;
-new specs must be mapped in `scripts/smart-test.mjs`). Motion-specs opt back
+new specs must be mapped in `scripts/smartTestSelection.ts`). Motion-specs opt back
 into real animation with `test.use({ contextOptions: { reducedMotion:
 'no-preference' } })`; the suite otherwise runs under reduced motion.

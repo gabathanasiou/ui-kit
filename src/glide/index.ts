@@ -105,6 +105,45 @@ export {
 export type { ActionFieldLaneGeometry, ActionFieldPlacement, ControlLane } from './controlGeometry';
 export { createGlideCellEditor, useGlideEscapeCancel } from './editors';
 export { PickerChevron, pickerDomCell } from './pickerCell';
+export { RowDisclosureButton } from './RowDisclosure';
+export type { RowDisclosureButtonProps } from './RowDisclosure';
+export {
+  GLIDE_ANNOTATION_KINDS,
+  GLIDE_ANNOTATION_SEVERITIES,
+  GLIDE_ANNOTATION_LANE,
+  GLIDE_ANNOTATION_FILL_GUARD,
+  glideAnnotationSeverity,
+  normalizeGlideAnnotationCount,
+  summarizeGlideAnnotations,
+  formatGlideAnnotationCount,
+  glideAnnotationColor,
+  glideAnnotationLaneGeometry,
+  drawGlideAnnotationLane,
+} from './annotations';
+export type {
+  GlideAnnotationKind,
+  GlideAnnotationSeverity,
+  GlideCellAnnotation,
+  GlideAnnotationSummaryItem,
+  GlideAnnotationSummary,
+  GlideAnnotationLaneGeometry,
+} from './annotations';
+export {
+  GLIDE_FOCUS_QUIET_FILL,
+  resolveGlideFocusRow,
+  isGlideFocusQuietRow,
+  glideFocusQuietFill,
+} from './focus';
+export type { GlideFocusQuietArgs } from './focus';
+export {
+  GlideAnnotationIcon,
+  GlideAnnotationSummaryView,
+  GlidePeekOverlay,
+} from './GlideInteractions';
+export type {
+  GlideAnnotationSummaryProps,
+  GlidePeekOverlayProps,
+} from './GlideInteractions';
 export type { PickerDomCellOptions } from './pickerCell';
 export type {
   GlideColumnEditor,
@@ -119,6 +158,12 @@ export {
   useGlideTheme,
 } from './theme';
 export type { GlideMode, GlideCellColors, GlideThemeOptions } from './theme';
+export {
+  GLIDE_ROW_WASH_WEIGHT,
+  glideRowTheme,
+  mixGlideHexColors,
+} from './rowTheme';
+export type { GlideRowTheme, GlideRowStyle } from './rowTheme';
 export {
   GLIDE_CELL_ROLES,
   GLIDE_HOVER_MODES,
@@ -144,6 +189,45 @@ export type {
   GlideRoleCarrier,
   GlideCellRoleContext,
 } from './roles';
+export {
+  normalizeNumericExpression,
+  formatNumericOperator,
+  hasNumericSnapshotToken,
+  substituteNumericSnapshotTokens,
+  classifyNumericDraft,
+  planNumericEntry,
+  planNumericPaste,
+  createNumericAdapter,
+} from './numericEntry';
+export type {
+  NumericDraftKind,
+  NumericOperator,
+  NumericErrorCode,
+  NumericError,
+  NumericClassifyOptions,
+  NumericDraft,
+  NumericEvaluationOk,
+  NumericEvaluationFailure,
+  NumericEvaluation,
+  NumericConstrainContext,
+  NumericAdapter,
+  NumericAdapterOptions,
+  NumericEquation,
+  NumericTarget,
+  NumericTargetStatus,
+  NumericTargetPlan,
+  NumericPlan,
+  NumericPasteCell,
+  NumericPasteCellPlan,
+  NumericPastePlan,
+  NumericPasteOptions,
+} from './numericEntry';
+export { NumericEntryField } from './NumericEntryField';
+export type {
+  NumericEntryMovement,
+  NumericEntryCommit,
+  NumericEntryFieldProps,
+} from './NumericEntryField';
 export {
   editCellKey,
   normalizeEditOperation,
@@ -275,7 +359,15 @@ export {
   planDateTimePaste,
   planDateTimeMath,
   planDateTimeMathAcrossTargets,
+  planDateTimeFieldEntry,
+  dateTimeFieldPreview,
 } from './dateTimeEntry';
+export { DateTimeEntryField } from './DateTimeEntryField';
+export type {
+  DateTimeEntryMovement,
+  DateTimeEntryCommit,
+  DateTimeEntryFieldProps,
+} from './DateTimeEntryField';
 export type {
   DateTimeKind,
   DateTimeOperator,
@@ -305,6 +397,11 @@ export type {
   DateTimePastePlan,
   DateTimeMathTargetPlan,
   DateTimeMathPlan,
+  DateTimeFieldKind,
+  DateTimeFieldStatus,
+  DateTimeFieldPlanOptions,
+  DateTimeFieldPlan,
+  DateTimeFieldPreview,
 } from './dateTimeEntry';
 export {
   stripFormulaEntryPrefix,
@@ -350,3 +447,46 @@ export type {
 } from '../FormulaInput';
 export { FormulaBrowserDialog } from '../FormulaBrowser';
 export type { FormulaBrowserDialogProps } from '../FormulaBrowser';
+
+
+/* Pending draft rows (roadmap 467): opt-in headless controller + cell helpers. */
+export {
+  PENDING_DRAFT_ROW_FLAG,
+  PENDING_DRAFT_ROW_KEY,
+  pendingDraftRowPalette,
+  normalizePendingDraftValidation,
+  summarizePendingDraftIssues,
+  composePendingDraftRows,
+  isPendingDraftRow,
+  pendingDraftKeyOf,
+  createPendingDraftRows,
+} from './pendingDraftRows';
+export type {
+  PendingDraftRowValues,
+  PendingDraftMode,
+  PendingDraftRowColumn,
+  PendingDraftRowPalette,
+  PendingDraftRowContext,
+  PendingDraftRowValidationOk,
+  PendingDraftRowValidationError,
+  PendingDraftRowValidation,
+  PendingDraftRowValidationResult,
+  PendingDraftRowCommit,
+  PendingDraftRowsOptions,
+  PendingDraftRowState,
+  PendingDraftConfirmed,
+  PendingDraftFailed,
+  PendingDraftConfirmResult,
+  PendingDraftDisplayRows,
+  PendingDraftIssueSummary,
+  PendingDraftRowsController,
+} from './pendingDraftRows';
+export {
+  pendingDraftTextCell,
+  pendingDraftActionCell,
+  pendingDraftRowTheme,
+} from './pendingDraftCells';
+export type {
+  PendingDraftTextCellOptions,
+  PendingDraftActionCellOptions,
+} from './pendingDraftCells';

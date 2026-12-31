@@ -64,9 +64,10 @@ const WAIT_BASELINE = 9;
 //      matrix — every primitive, plus the coarse submenu replace-in-place).
 // 22 = 21 + glide-editing.spec.ts (RM-469/471/468/477 browser wiring for
 //      FormulaInput/Browser, GhostValueText, SelectionStatsBar and date/time math).
-// 23 = 22 + picker-close-snapshot.spec.ts (RM-534: unmount/live-close clone
+// 24 = 23 + picker-close-snapshot.spec.ts (RM-534: unmount/live-close clone
 //      snapshot — dimensions, ancestor row metrics, scroll, anchor, interrupted open).
-const SPEC_CAP = 23;
+// 23 = 22 + glide-details.spec.ts (RM-465 measured row details / DOM detail band).
+const SPEC_CAP = 24;
 // 116 = 111 + the five glide grid cases (incl. Enter → button).
 // 120 = 116 + the breakdown page (the frozen Scene # edit after a sideways
 //       scroll, the add-row/undo one-commit contract, the full-page route, and
@@ -139,9 +140,11 @@ const SPEC_CAP = 23;
 // 213 = 208 + FormulaInput generic parity (popover preview, wrap/auto-grow,
 //       grouped suggestion options, host keyboard/selection hooks) + the
 //       FormulaBrowser book variant (categories/details/actions/keyboard).
-// 217 = 213 + RM-534 picker-close snapshot (unmount metrics/scroll/anchor,
+// 233 = 229 + RM-534 picker-close snapshot (unmount metrics/scroll/anchor,
 //       interrupted opening, live-close teardown, point anchor).
-const TEST_CAP = 217;
+// 229 = 226 + three RM-467 pending draft row wiring cases (draft workflow, multi/insert,
+//       conflict/lock over the kit edit sessions).
+const TEST_CAP = 233;
 
 const specFiles = readdirSync(SPECS_DIR).filter(f => f.endsWith('.spec.ts')).sort();
 
@@ -185,7 +188,10 @@ if (specFiles.length > SPEC_CAP || testCount > TEST_CAP) {
 // --- Orphan specs -------------------------------------------------------------
 // Every spec must be reachable from the smart-test RULES map; otherwise
 // `npm run test:smart` never selects it — the feature silently loses coverage.
-const smartSrc = readFileSync(join(ROOT, 'scripts/smart-test.mjs'), 'utf8');
+// RULES moved to the typed selection module (roadmap 447); scan both the CLI
+// entry and the module so the orphan-spec guard still sees every base.
+const smartSrc = readFileSync(join(ROOT, 'scripts/smart-test.mjs'), 'utf8') + '\n' +
+  readFileSync(join(ROOT, 'scripts/smartTestSelection.ts'), 'utf8');
 const orphanSpecs = [];
 for (const f of specFiles) {
   const base = f.replace(/\.spec\.ts$/, '');

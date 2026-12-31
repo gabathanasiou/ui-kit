@@ -9,7 +9,15 @@ export function getSkipPoint(drawRegions) {
     }
     return drawRegionsLowestY;
 }
-export function walkRowsInCol(startRow, drawY, height, rows, getRowHeight, freezeTrailingRows, hasAppendRow, skipToY, cb) {
+/* fork: expanding row details (RM-465) — walk advances by body+detail but
+   hands the callback the body height so cells never paint in detail space. */
+function rowDetailOf(getRowDetailHeight, row) {
+    if (getRowDetailHeight === undefined)
+        return 0;
+    const h = getRowDetailHeight(row);
+    return typeof h === "number" && Number.isFinite(h) && h > 0 ? h : 0;
+}
+export function walkRowsInCol(startRow, drawY, height, rows, getRowHeight, freezeTrailingRows, hasAppendRow, skipToY, cb, getRowDetailHeight) {
     skipToY = skipToY ?? drawY;
     let y = drawY;
     let row = startRow;
@@ -17,11 +25,12 @@ export function walkRowsInCol(startRow, drawY, height, rows, getRowHeight, freez
     let didBreak = false;
     while (y < height && row < rowEnd) {
         const rh = getRowHeight(row);
-        if (y + rh > skipToY && cb(y, row, rh, false, hasAppendRow && row === rows - 1) === true) {
+        const dh = rowDetailOf(getRowDetailHeight, row);
+        if (y + rh + dh > skipToY && cb(y, row, rh, false, hasAppendRow && row === rows - 1) === true) {
             didBreak = true;
             break;
         }
-        y += rh;
+        y += rh + dh;
         row++;
     }
     if (didBreak)
@@ -30,7 +39,8 @@ export function walkRowsInCol(startRow, drawY, height, rows, getRowHeight, freez
     for (let fr = 0; fr < freezeTrailingRows; fr++) {
         row = rows - 1 - fr;
         const rh = getRowHeight(row);
-        y -= rh;
+        const dh = rowDetailOf(getRowDetailHeight, row);
+        y -= rh + dh;
         cb(y, row, rh, true, hasAppendRow && row === rows - 1);
     }
 }

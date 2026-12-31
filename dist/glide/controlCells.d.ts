@@ -49,7 +49,7 @@ export type KitPickerCell = CustomCell<KitPickerCellData>;
 export declare function kitPickerCell(data: Omit<KitPickerCellData, 'kind'> & {
     align?: 'left' | 'center' | 'right';
 }): KitPickerCell;
-export declare const KIT_GLYPH_ICONS: readonly ["trash", "plus", "chevron", "check", "info", "lock", "unlock"];
+export declare const KIT_GLYPH_ICONS: readonly ["trash", "plus", "chevron", "check", "x", "info", "lock", "unlock"];
 export type KitGlyphIcon = (typeof KIT_GLYPH_ICONS)[number];
 export type KitGlyphTone = 'neutral' | 'danger' | 'accent';
 export interface KitGlyphButton {

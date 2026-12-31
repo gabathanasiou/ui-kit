@@ -1,4 +1,5 @@
 import { test, expect, Page } from '@playwright/test';
+import { clickToVisibleMs } from './helpers';
 
 /* SearchMenu morph anchor (kit playground, roadmap 318).
    The panel must open at its FINAL position — the trigger's button→field
@@ -11,10 +12,7 @@ async function measure(page: Page, rowTestId: string, expandedWidth: number) {
   const row = page.getByTestId(rowTestId);
   const trigger = row.locator('[data-search-trigger]').first();
   const root = row.locator('[data-search-menu]').first();
-  const t0 = Date.now();
-  await trigger.click();
-  await panel(page).waitFor({ state: 'visible', timeout: 3000 });
-  const openMs = Date.now() - t0;
+  const openMs = await clickToVisibleMs(page, trigger, '[data-search-panel]');
   const initial = await panel(page).evaluate(el => el.style.left);
   const transition = await root.evaluate(el => {
     const cs = getComputedStyle(el);

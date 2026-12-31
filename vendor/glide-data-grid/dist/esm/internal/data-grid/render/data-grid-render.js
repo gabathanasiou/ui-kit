@@ -3,6 +3,13 @@
 import {} from "../data-grid-types.js";
 import { CellSet } from "../cell-set.js";
 import { computeBounds, getEffectiveColumns, rectBottomRight } from "./data-grid-lib.js";
+/* fork: expanding row details (RM-465) */
+function rowDetailOf(getRowDetailHeight, row) {
+    if (getRowDetailHeight === undefined)
+        return 0;
+    const h = getRowDetailHeight(row);
+    return typeof h === "number" && Number.isFinite(h) && h > 0 ? h : 0;
+}
 import { blend, withAlpha } from "../color-parser.js";
 import { assert } from "../../../common/support.js";
 import { walkColumns, walkGroups, walkRowsInCol } from "./data-grid-render.walk.js";
@@ -47,20 +54,20 @@ function clipHeaderDamage(ctx, effectiveColumns, width, groupHeaderHeight, total
     });
     ctx.clip();
 }
-function getLastRow(effectiveColumns, height, totalHeaderHeight, translateX, translateY, cellYOffset, rows, getRowHeight, freezeTrailingRows, hasAppendRow) {
+function getLastRow(effectiveColumns, height, totalHeaderHeight, translateX, translateY, cellYOffset, rows, getRowHeight, freezeTrailingRows, hasAppendRow, getRowDetailHeight) {
     let result = 0;
     walkColumns(effectiveColumns, cellYOffset, translateX, translateY, totalHeaderHeight, (_c, __drawX, colDrawY, _clipX, startRow) => {
         walkRowsInCol(startRow, colDrawY, height, rows, getRowHeight, freezeTrailingRows, hasAppendRow, undefined, (_drawY, row, _rh, isSticky) => {
             if (!isSticky) {
                 result = Math.max(row, result);
             }
-        });
+        }, getRowDetailHeight);
         return true;
     });
     return result;
 }
 export function drawGrid(arg, lastArg) {
-    const { canvasCtx, headerCanvasCtx, width, height, cellXOffset, cellYOffset, translateX, translateY, mappedColumns, enableGroups, freezeColumns, dragAndDropState, theme, drawFocus, headerHeight, groupHeaderHeight, disabledRows, rowHeight, verticalBorder, overrideCursor, isResizing, selection, fillHandle, freezeTrailingRows, rows, getCellContent, getGroupDetails, getRowThemeOverride, isFocused, drawHeaderCallback, prelightCells, drawCellCallback, highlightRegions, resizeCol, imageLoader, lastBlitData, hoverValues, hyperWrapping, hoverInfo, spriteManager, maxScaleFactor, hasAppendRow, touchMode, enqueue, renderStateProvider, getCellRenderer, renderStrategy, bufferACtx, bufferBCtx, damage, minimumCellWidth, resizeIndicator, devicePixelRatio: argDevicePixelRatio, } = arg;
+    const { canvasCtx, headerCanvasCtx, width, height, cellXOffset, cellYOffset, translateX, translateY, mappedColumns, enableGroups, freezeColumns, dragAndDropState, theme, drawFocus, headerHeight, groupHeaderHeight, disabledRows, rowHeight, verticalBorder, overrideCursor, isResizing, selection, fillHandle, freezeTrailingRows, rows, getCellContent, getGroupDetails, getRowThemeOverride, isFocused, drawHeaderCallback, prelightCells, drawCellCallback, highlightRegions, resizeCol, imageLoader, lastBlitData, hoverValues, hyperWrapping, hoverInfo, spriteManager, maxScaleFactor, hasAppendRow, touchMode, enqueue, renderStateProvider, getCellRenderer, renderStrategy, bufferACtx, bufferBCtx, damage, minimumCellWidth, resizeIndicator, getRowDetailHeight, devicePixelRatio: argDevicePixelRatio, } = arg;
     if (width === 0 || height === 0)
         return;
     const doubleBuffer = renderStrategy === "double-buffer";
@@ -205,7 +212,7 @@ export function drawGrid(arg, lastArg) {
             ctx.clip();
             ctx.fillStyle = theme.bgCell;
             ctx.fillRect(0, clipTop, width, clipBottom - clipTop);
-            drawCells(ctx, effectiveCols, mappedColumns, height, totalHeaderHeight, translateX, pinned.y - totalHeaderHeight, pinned.row, pinned.row + 1, getRowHeight, getCellContent, getGroupDetails, getRowThemeOverride, disabledRows, isFocused, drawFocus, 0, false, [], undefined, selection, prelightCells, undefined, imageLoader, spriteManager, hoverValues, hoverInfo, drawCellCallback, hyperWrapping, theme, enqueue, renderStateProvider, getCellRenderer, overrideCursor, minimumCellWidth);
+            drawCells(ctx, effectiveCols, mappedColumns, height, totalHeaderHeight, translateX, pinned.y - totalHeaderHeight, pinned.row, pinned.row + 1, getRowHeight, getCellContent, getGroupDetails, getRowThemeOverride, disabledRows, isFocused, drawFocus, 0, false, [], undefined, selection, prelightCells, undefined, imageLoader, spriteManager, hoverValues, hoverInfo, drawCellCallback, hyperWrapping, theme, enqueue, renderStateProvider, getCellRenderer, overrideCursor, minimumCellWidth, getRowDetailHeight);
             walkColumns(effectiveCols, cellYOffset, translateX, translateY, totalHeaderHeight, (c, drawX, _colY, clipX) => {
                 const left = Math.max(drawX, clipX);
                 const right = drawX + c.width;
@@ -285,17 +292,17 @@ export function drawGrid(arg, lastArg) {
         }
         const clipped = hasSurface ? clipSurfaceContent(overlayCtx, surface) : false;
         drawGridHeaders(overlayCtx, effectiveCols, enableGroups, hoverInfo, width, translateX, headerHeight, groupHeaderHeight, dragAndDropState, isResizing, selection, theme, spriteManager, hoverValues, verticalBorder, getGroupDetails, activeDamage, drawHeaderCallback, touchMode);
-        drawGridLines(overlayCtx, effectiveCols, cellYOffset, translateX, translateY, width, height, undefined, undefined, groupHeaderHeight, totalHeaderHeight, getRowHeight, getRowThemeOverride, verticalBorder, freezeTrailingRows, rows, theme, true);
+        drawGridLines(overlayCtx, effectiveCols, cellYOffset, translateX, translateY, width, height, undefined, undefined, groupHeaderHeight, totalHeaderHeight, getRowHeight, getRowThemeOverride, verticalBorder, freezeTrailingRows, rows, theme, true, getRowDetailHeight);
         overlayCtx.beginPath();
         overlayCtx.moveTo(0, overlayHeight - 0.5);
         overlayCtx.lineTo(width, overlayHeight - 0.5);
         overlayCtx.strokeStyle = blend(theme.headerBottomBorderColor ?? theme.horizontalBorderColor ?? theme.borderColor, theme.bgHeader);
         overlayCtx.stroke();
         if (mustDrawHighlightRingsOnHeader) {
-            drawHighlightRings(overlayCtx, width, height, cellXOffset, cellYOffset, translateX, translateY, mappedColumns, freezeColumns, headerHeight, groupHeaderHeight, rowHeight, freezeTrailingRows, rows, highlightRegions, theme);
+            drawHighlightRings(overlayCtx, width, height, cellXOffset, cellYOffset, translateX, translateY, mappedColumns, freezeColumns, headerHeight, groupHeaderHeight, rowHeight, freezeTrailingRows, rows, highlightRegions, theme, getRowDetailHeight);
         }
         if (mustDrawFocusOnHeader) {
-            drawFillHandle(overlayCtx, width, height, cellYOffset, translateX, translateY, effectiveCols, mappedColumns, theme, totalHeaderHeight, selection, getRowHeight, getCellContent, freezeTrailingRows, hasAppendRow, fillHandle, rows);
+            drawFillHandle(overlayCtx, width, height, cellYOffset, translateX, translateY, effectiveCols, mappedColumns, theme, totalHeaderHeight, selection, getRowHeight, getCellContent, freezeTrailingRows, hasAppendRow, fillHandle, rows, getRowDetailHeight);
         }
         if (clipped) {
             endSurfaceContentClip(overlayCtx, surface);
@@ -347,20 +354,20 @@ export function drawGrid(arg, lastArg) {
         ]);
         const doDamage = (ctx) => {
             const clipped = hasSurface ? clipSurfaceContent(ctx, surface) : false;
-            drawCells(ctx, effectiveCols, mappedColumns, height, totalHeaderHeight, translateX, translateY, cellYOffset, rows, getRowHeight, getCellContent, getGroupDetails, getRowThemeOverride, disabledRows, isFocused, drawFocus, freezeTrailingRows, hasAppendRow, drawRegions, activeDamage, selection, prelightCells, highlightRegions, imageLoader, spriteManager, hoverValues, hoverInfo, drawCellCallback, hyperWrapping, theme, enqueue, renderStateProvider, getCellRenderer, overrideCursor, minimumCellWidth);
+            drawCells(ctx, effectiveCols, mappedColumns, height, totalHeaderHeight, translateX, translateY, cellYOffset, rows, getRowHeight, getCellContent, getGroupDetails, getRowThemeOverride, disabledRows, isFocused, drawFocus, freezeTrailingRows, hasAppendRow, drawRegions, activeDamage, selection, prelightCells, highlightRegions, imageLoader, spriteManager, hoverValues, hoverInfo, drawCellCallback, hyperWrapping, theme, enqueue, renderStateProvider, getCellRenderer, overrideCursor, minimumCellWidth, getRowDetailHeight);
             /* fork: damaged cell fills now reach outer cell edges, so always
                repaint the selection/focus rings inside the clipped content. */
             if (highlightRegions?.length) {
-                drawHighlightRings(ctx, width, height, cellXOffset, cellYOffset, translateX, translateY, mappedColumns, freezeColumns, headerHeight, groupHeaderHeight, rowHeight, freezeTrailingRows, rows, highlightRegions, theme);
+                drawHighlightRings(ctx, width, height, cellXOffset, cellYOffset, translateX, translateY, mappedColumns, freezeColumns, headerHeight, groupHeaderHeight, rowHeight, freezeTrailingRows, rows, highlightRegions, theme, getRowDetailHeight);
             }
-            paintStickyBand(ctx);
             const selectionCurrent = selection.current;
             if ((fillHandle !== false && fillHandle !== undefined) &&
                 drawFocus &&
                 selectionCurrent !== undefined &&
                 activeDamage.has(rectBottomRight(selectionCurrent.range))) {
-                drawFillHandle(ctx, width, height, cellYOffset, translateX, translateY, effectiveCols, mappedColumns, theme, totalHeaderHeight, selection, getRowHeight, getCellContent, freezeTrailingRows, hasAppendRow, fillHandle, rows);
+                drawFillHandle(ctx, width, height, cellYOffset, translateX, translateY, effectiveCols, mappedColumns, theme, totalHeaderHeight, selection, getRowHeight, getCellContent, freezeTrailingRows, hasAppendRow, fillHandle, rows, getRowDetailHeight);
             }
+            paintStickyBand(ctx);
             if (clipped) {
                 endSurfaceContentClip(ctx, surface);
             }
@@ -393,7 +400,7 @@ export function drawGrid(arg, lastArg) {
     }
     if (canBlit === true) {
         assert(blitSource !== undefined && last !== undefined);
-        const { regions } = blitLastFrame(targetCtx, blitSource, blitSource === bufferA ? last.aBufferScroll : last.bBufferScroll, blitSource === bufferA ? last.bBufferScroll : last.aBufferScroll, last, cellXOffset, cellYOffset, translateX, translateY, freezeTrailingRows, width, height, rows, totalHeaderHeight, dpr, mappedColumns, effectiveCols, rowHeight, doubleBuffer, outlineMargin);
+        const { regions } = blitLastFrame(targetCtx, blitSource, blitSource === bufferA ? last.aBufferScroll : last.bBufferScroll, blitSource === bufferA ? last.bBufferScroll : last.aBufferScroll, last, cellXOffset, cellYOffset, translateX, translateY, freezeTrailingRows, width, height, rows, totalHeaderHeight, dpr, mappedColumns, effectiveCols, rowHeight, doubleBuffer, getRowDetailHeight, outlineMargin);
         setGridTransform(targetCtx);
         drawRegions = regions;
     }
@@ -402,11 +409,11 @@ export function drawGrid(arg, lastArg) {
         const resizedCol = canBlit;
         drawRegions = blitResizedCol(last, cellXOffset, cellYOffset, translateX, translateY, width, height, totalHeaderHeight, effectiveCols, resizedCol);
     }
-    overdrawStickyBoundaries(targetCtx, effectiveCols, width, height, freezeTrailingRows, rows, verticalBorder, getRowHeight, theme);
-    const highlightRedraw = drawHighlightRings(targetCtx, width, height, cellXOffset, cellYOffset, translateX, translateY, mappedColumns, freezeColumns, headerHeight, groupHeaderHeight, rowHeight, freezeTrailingRows, rows, highlightRegions, theme);
+    overdrawStickyBoundaries(targetCtx, effectiveCols, width, height, freezeTrailingRows, rows, verticalBorder, getRowHeight, theme, getRowDetailHeight);
+    const highlightRedraw = drawHighlightRings(targetCtx, width, height, cellXOffset, cellYOffset, translateX, translateY, mappedColumns, freezeColumns, headerHeight, groupHeaderHeight, rowHeight, freezeTrailingRows, rows, highlightRegions, theme, getRowDetailHeight);
     // the overdraw may have nuked out our focus ring right edge.
     const focusRedraw = drawFocus
-        ? drawFillHandle(targetCtx, width, height, cellYOffset, translateX, translateY, effectiveCols, mappedColumns, theme, totalHeaderHeight, selection, getRowHeight, getCellContent, freezeTrailingRows, hasAppendRow, fillHandle, rows)
+        ? drawFillHandle(targetCtx, width, height, cellYOffset, translateX, translateY, effectiveCols, mappedColumns, theme, totalHeaderHeight, selection, getRowHeight, getCellContent, freezeTrailingRows, hasAppendRow, fillHandle, rows, getRowDetailHeight)
         : undefined;
     targetCtx.fillStyle = theme.bgCell;
     if (drawRegions.length > 0) {
@@ -421,20 +428,20 @@ export function drawGrid(arg, lastArg) {
     else {
         targetCtx.fillRect(0, 0, width, height);
     }
-    const spans = drawCells(targetCtx, effectiveCols, mappedColumns, height, totalHeaderHeight, translateX, translateY, cellYOffset, rows, getRowHeight, getCellContent, getGroupDetails, getRowThemeOverride, disabledRows, isFocused, drawFocus, freezeTrailingRows, hasAppendRow, drawRegions, activeDamage, selection, prelightCells, highlightRegions, imageLoader, spriteManager, hoverValues, hoverInfo, drawCellCallback, hyperWrapping, theme, enqueue, renderStateProvider, getCellRenderer, overrideCursor, minimumCellWidth);
-    drawBlanks(targetCtx, effectiveCols, mappedColumns, width, height, totalHeaderHeight, translateX, translateY, cellYOffset, rows, getRowHeight, getRowThemeOverride, selection.rows, disabledRows, freezeTrailingRows, hasAppendRow, drawRegions, activeDamage, theme);
-    drawExtraRowThemes(targetCtx, effectiveCols, cellYOffset, translateX, translateY, width, height, drawRegions, totalHeaderHeight, getRowHeight, getRowThemeOverride, verticalBorder, freezeTrailingRows, rows, theme);
-    drawGridLines(targetCtx, effectiveCols, cellYOffset, translateX, translateY, width, height, drawRegions, spans, groupHeaderHeight, totalHeaderHeight, getRowHeight, getRowThemeOverride, verticalBorder, freezeTrailingRows, rows, theme);
+    const spans = drawCells(targetCtx, effectiveCols, mappedColumns, height, totalHeaderHeight, translateX, translateY, cellYOffset, rows, getRowHeight, getCellContent, getGroupDetails, getRowThemeOverride, disabledRows, isFocused, drawFocus, freezeTrailingRows, hasAppendRow, drawRegions, activeDamage, selection, prelightCells, highlightRegions, imageLoader, spriteManager, hoverValues, hoverInfo, drawCellCallback, hyperWrapping, theme, enqueue, renderStateProvider, getCellRenderer, overrideCursor, minimumCellWidth, getRowDetailHeight);
+    drawBlanks(targetCtx, effectiveCols, mappedColumns, width, height, totalHeaderHeight, translateX, translateY, cellYOffset, rows, getRowHeight, getRowThemeOverride, selection.rows, disabledRows, freezeTrailingRows, hasAppendRow, drawRegions, activeDamage, theme, getRowDetailHeight);
+    drawExtraRowThemes(targetCtx, effectiveCols, cellYOffset, translateX, translateY, width, height, drawRegions, totalHeaderHeight, getRowHeight, getRowThemeOverride, verticalBorder, freezeTrailingRows, rows, theme, getRowDetailHeight);
+    drawGridLines(targetCtx, effectiveCols, cellYOffset, translateX, translateY, width, height, drawRegions, spans, groupHeaderHeight, totalHeaderHeight, getRowHeight, getRowThemeOverride, verticalBorder, freezeTrailingRows, rows, theme, false, getRowDetailHeight);
     /* fork: OVERSCROLL BAND — the space past the last row (Glide's
        overscrollY) is not more rows. Stock paints the full-height grid lines
        there, which reads as phantom empty rows; flatten it to the cell
        background. The band starts at the bottom of the LAST PAINTED row (the
        append row included, variable heights honoured). */
     if (freezeTrailingRows === 0) {
-        const lastRow = getLastRow(effectiveCols, height, totalHeaderHeight, translateX, translateY, cellYOffset, rows, getRowHeight, freezeTrailingRows, hasAppendRow);
+        const lastRow = getLastRow(effectiveCols, height, totalHeaderHeight, translateX, translateY, cellYOffset, rows, getRowHeight, freezeTrailingRows, hasAppendRow, getRowDetailHeight);
         let bandTop = totalHeaderHeight + translateY;
         for (let r = cellYOffset; r <= lastRow; r++)
-            bandTop += getRowHeight(r);
+            bandTop += getRowHeight(r) + rowDetailOf(getRowDetailHeight, r);
         if (typeof window !== "undefined" && window.__glideBandDebug) console.log("band", { rows, cellYOffset, translateY, lastRow, bandTop, height, rowHeight });
         if (bandTop < height) {
             const y = Math.max(totalHeaderHeight, bandTop);
@@ -475,7 +482,7 @@ export function drawGrid(arg, lastArg) {
         mainCtx.drawImage(targetCtx.canvas, 0, 0);
         mainCtx.restore();
     }
-    const lastRowDrawn = getLastRow(effectiveCols, height, totalHeaderHeight, translateX, translateY, cellYOffset, rows, getRowHeight, freezeTrailingRows, hasAppendRow);
+    const lastRowDrawn = getLastRow(effectiveCols, height, totalHeaderHeight, translateX, translateY, cellYOffset, rows, getRowHeight, freezeTrailingRows, hasAppendRow, getRowDetailHeight);
     imageLoader?.setWindow({
         x: cellXOffset,
         y: cellYOffset,

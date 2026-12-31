@@ -14,7 +14,9 @@ import {
   parseDateInput,
   parseDurationInput,
   parseTypedMathInput,
+  dateTimeFieldPreview,
   planDateTimeEntry,
+  planDateTimeFieldEntry,
   planDateTimeMath,
   planDateTimeMathAcrossTargets,
   planDateTimePaste,
@@ -31,6 +33,9 @@ describe('date parsing and formatting (RM-477)', () => {
     expect(parseDateInput('28/02/2028', { order: 'dmy' })).toEqual({ status: 'valid', value: '2028-02-28' });
     expect(parseDateInput('28.02.2028', { order: 'dmy' })).toEqual({ status: 'valid', value: '2028-02-28' });
     expect(parseDateInput('02/28/2028', { order: 'mdy' })).toEqual({ status: 'valid', value: '2028-02-28' });
+    expect(parseDateInput('2028/02/29', { order: 'ymd' })).toEqual({ status: 'valid', value: '2028-02-29' });
+    expect(parseDateInput('2028.2.29', { order: 'ymd' })).toEqual({ status: 'valid', value: '2028-02-29' });
+    expect(parseDateInput('2027/02/29', { order: 'ymd' })).toMatchObject({ status: 'invalid', code: 'invalid' });
     expect(parseDateInput('28/02/2028')).toMatchObject({ status: 'invalid', code: 'ambiguous-date' });
     expect(parseDateInput('31/02/2028', { order: 'dmy' })).toMatchObject({ status: 'invalid', code: 'invalid' });
     expect(parseDateInput('   ')).toEqual({ status: 'empty' });
@@ -250,6 +255,128 @@ describe('typed math preview (RM-477)', () => {
     expect(parseTypedMathInput('×2')).toEqual({ status: 'ready', operator: '*', operand: '2' });
     expect(parseTypedMathInput('÷2')).toEqual({ status: 'ready', operator: '/', operand: '2' });
     expect(parseTypedMathInput('2h')).toMatchObject({ status: 'invalid', code: 'unsupported-operator' });
+  });
+});
+
+describe('field entry planner + preview (RM-477)', () => {
+  const clock = createClockAdapter({
+    anchor: {
+      keepsLiveExpression: raw => /^[+-]\s*\d/.test(raw),
+      fixedOverrideNote: 'Math on a linked time creates a fixed override.',
+    },
+  });
+  const date = createDateAdapter({ order: 'dmy', format: value => formatDateValue(value, 'dmy') });
+  const duration = createDurationAdapter();
+
+  it('keeps empty, valid zero and invalid apart and normalises plain entry', () => {
+    expect(planDateTimeFieldEntry(duration, 45, '   ')).toMatchObject({ kind: 'empty', status: 'empty', raw: '' });
+    expect(planDateTimeFieldEntry(duration, 45, '0')).toMatchObject({ kind: 'plain', status: 'valid', value: 0, display: '0m' });
+    expect(planDateTimeFieldEntry(duration, 45, '1h junk')).toMatchObject({
+      kind: 'plain', status: 'invalid', error: { code: 'invalid-duration' },
+    });
+    expect(planDateTimeFieldEntry(clock, '08:00', '730')).toMatchObject({
+      kind: 'plain', status: 'valid', value: '07:30', display: '07:30',
+    });
+    expect(planDateTimeFieldEntry(clock, '08:00', '19:30')).toMatchObject({ value: '19:30' });
+    expect(planDateTimeFieldEntry(clock, '08:00', '7:30am')).toMatchObject({ value: '07:30' });
+    expect(planDateTimeFieldEntry(date, '2028-02-28', '28/02/2028')).toMatchObject({ value: '2028-02-28' });
+    expect(planDateTimeFieldEntry(date, '2028-02-28', '2027-02-29')).toMatchObject({
+      status: 'invalid', error: { code: 'invalid' },
+    });
+    // Empty draft previews nothing; a valid literal previews only on opt-in.
+    expect(dateTimeFieldPreview(planDateTimeFieldEntry(clock, '08:00', ''), clock)).toBeNull();
+    expect(dateTimeFieldPreview(planDateTimeFieldEntry(clock, '08:00', '730'), clock)).toBeNull();
+    expect(dateTimeFieldPreview(planDateTimeFieldEntry(clock, '08:00', '730'), clock, { showLiteralPreview: true }))
+      .toEqual({ status: 'valid', text: '07:30', result: '07:30' });
+  });
+
+  it('previews explicit `=` Math without falling back and never invents a base', () => {
+    const clockMath = planDateTimeFieldEntry(clock, '08:00', '=+2h 5m');
+    expect(clockMath).toMatchObject({
+      kind: 'math', status: 'valid', value: '10:05', left: '08:00', right: '+ 2h 5m',
+    });
+    expect(dateTimeFieldPreview(clockMath, clock)).toEqual({
+      status: 'valid', text: '08:00 + 2h 5m → 10:05', result: '10:05',
+      equation: { left: '08:00', right: '+ 2h 5m', result: '' },
+    });
+    // The same 125-minute adjustment on a 1h 30m duration gives 3h 35m.
+    const durationMath = planDateTimeFieldEntry(duration, 90, '=+2h 5m');
+    expect(durationMath).toMatchObject({ kind: 'math', status: 'valid', value: 215, display: '3h 35m' });
+    expect(dateTimeFieldPreview(durationMath, duration)?.text).toBe('1h 30m + 2h 5m → 3h 35m');
+    // Overnight carry is reported alongside the result.
+    const carry = planDateTimeFieldEntry(clock, '23:45', '=+30m');
+    expect(carry).toMatchObject({ status: 'valid', value: '00:15', dayCarry: 1 });
+    expect(dateTimeFieldPreview(carry, clock)?.detail).toBe('+1 day');
+    // Date arithmetic uses calendar offsets, never elapsed hours/minutes.
+    expect(planDateTimeFieldEntry(date, '2028-02-28', '=+1d')).toMatchObject({ value: '2028-02-29' });
+    expect(planDateTimeFieldEntry(date, '2028-01-31', '=+1mo')).toMatchObject({ value: '2028-02-29' });
+    expect(planDateTimeFieldEntry(date, '2028-01-31', '=-1mo')).toMatchObject({ value: '2027-12-31' });
+    expect(planDateTimeFieldEntry(date, '2028-02-28', '=+2h')).toMatchObject({
+      status: 'invalid', error: { code: 'date-time-unit' },
+    });
+    // Incomplete (operator only / bare `=`) and rejected operators block commit.
+    expect(planDateTimeFieldEntry(clock, '08:00', '=')).toMatchObject({ kind: 'math', status: 'incomplete' });
+    expect(planDateTimeFieldEntry(clock, '08:00', '=+')).toMatchObject({ kind: 'math', status: 'incomplete', operator: '+' });
+    expect(planDateTimeFieldEntry(clock, '08:00', '=*2')).toMatchObject({
+      status: 'invalid', error: { code: 'unsupported-operator' },
+    });
+    expect(planDateTimeFieldEntry(duration, 90, '=/0')).toMatchObject({
+      status: 'invalid', error: { code: 'zero-divisor' },
+    });
+    // `=` never falls back to plain parsing or a live expression.
+    expect(planDateTimeFieldEntry(clock, '08:00', '=not a clock')).toMatchObject({ status: 'invalid' });
+    expect(planDateTimeFieldEntry(clock, null, '=+30m')).toMatchObject({
+      status: 'invalid', error: { code: 'missing-base' },
+    });
+    expect(planDateTimeFieldEntry(duration, null, '=*2')).toMatchObject({
+      status: 'invalid', error: { code: 'missing-base' },
+    });
+    // Incomplete previews frame the captured base and operator.
+    const pending = dateTimeFieldPreview(planDateTimeFieldEntry(clock, '08:00', '=+'), clock);
+    expect(pending).toMatchObject({ status: 'incomplete', text: '08:00 + …', detail: 'Finish the adjustment.' });
+  });
+
+  it('preserves live expressions outside Math and explains fixed overrides inside it', () => {
+    // Signed offsets are live host data unless the host opts into direct operators.
+    const live = planDateTimeFieldEntry(clock, '08:00', '+30m');
+    expect(live).toEqual({ kind: 'live', status: 'live', draft: '+30m', raw: '+30m' });
+    expect(planDateTimeFieldEntry(clock, '08:00', '+30m', { directOperator: true }))
+      .toMatchObject({ kind: 'math', status: 'valid', value: '08:30' });
+    // A duration host may accept direct operators without compromising clocks.
+    expect(planDateTimeFieldEntry(duration, 90, '+20m', { directOperator: true }))
+      .toMatchObject({ kind: 'math', status: 'valid', value: 110 });
+    expect(planDateTimeFieldEntry(duration, 90, '+20m'))
+      .toMatchObject({ kind: 'plain', status: 'invalid' });
+    // Explicit host live policy wins and keeps arbitrary domain expressions raw.
+    expect(planDateTimeFieldEntry(clock, '08:00', '@day - 30m', {
+      keepsLiveExpression: raw => raw.startsWith('@'),
+    })).toEqual({ kind: 'live', status: 'live', draft: '@day - 30m', raw: '@day - 30m' });
+    // Math on a linked base creates a fixed override with the adapter's note.
+    const fixed = planDateTimeFieldEntry(clock, '08:00', '=+30m', { baseIsLinked: true });
+    expect(fixed).toMatchObject({ status: 'valid', value: '08:30', fixedOverride: true });
+    expect(dateTimeFieldPreview(fixed, clock)?.detail).toBe('Math on a linked time creates a fixed override.');
+    expect(planDateTimeFieldEntry(clock, '08:00', '=+2h 5m')).not.toHaveProperty('fixedOverride');
+  });
+
+  it('round-trips host locale formatting and calendar-day shifts across DST', () => {
+    const locale = createDateAdapter({
+      order: 'dmy',
+      format: value => formatDateValue(value, 'dmy'),
+    });
+    expect(locale.format('2028-02-29')).toBe('29/02/2028');
+    const roundTrip = locale.parse(locale.format('2028-02-29'));
+    expect(roundTrip).toEqual({ status: 'valid', value: '2028-02-29' });
+    expect(planDateTimeFieldEntry(locale, '2028-03-25', '=+1d')).toMatchObject({
+      value: '2028-03-26', display: '26/03/2028',
+    });
+    // Calendar days (not 24-hour ticks) cross the DST boundary correctly.
+    expect(applyCalendarOffset('2028-10-29', { months: 0, days: 1 }))
+      .toEqual({ status: 'valid', value: '2028-10-30' });
+    // Ambiguous slash dates stay rejected without a configured order.
+    const isoOnly = createDateAdapter();
+    expect(planDateTimeFieldEntry(isoOnly, '2028-02-28', '28/02/2028')).toMatchObject({
+      status: 'invalid', error: { code: 'ambiguous-date' },
+    });
   });
 });
 

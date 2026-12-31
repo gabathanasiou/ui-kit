@@ -16,3 +16,7 @@ export type { GlideCellRole, GlideHoverMode, GlideRoleCarrier, GlideCellRoleCont
 export { GLIDE_SELECTION_WASH_ALPHA, glideSelectionWash, withGlideCellTint, withGlideRoleSurface, } from './cellTint';
 export type { GlideCellTint, GlideCellTintOptions } from './cellTint';
 export { remapGlideSelectionAfterRows } from './gridModel';
+export { pendingDraftTextCell, pendingDraftActionCell, pendingDraftRowTheme, } from './pendingDraftCells';
+export type { PendingDraftTextCellOptions, PendingDraftActionCellOptions, } from './pendingDraftCells';
+export { pendingDraftRowPalette } from './pendingDraftRows';
+export type { PendingDraftMode, PendingDraftRowPalette } from './pendingDraftRows';

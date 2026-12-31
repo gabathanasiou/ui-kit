@@ -1,13 +1,18 @@
 # Glide data grid (kit module) — `src/glide/`
 
+Testing the wrapper or vendored fork: follow [Targeted reruns](TESTING.md#targeted-reruns).
+Keep `npm run lint:glide` and the vendor README's consumer checks. A simple
+follow-up fix only needs affected test cases rerun.
+
 Status: **released runtime, experimental wrapper.** The kit owns the grid
 runtime — a vendored fork of Glide Data Grid (`vendor/glide-data-grid/README.md`)
 — and publishes the painted control cells as `@gabriel/ui-kit/glide-controls`
-(released **v0.1.173**, pinned by lemon_schedule). `GlideSheet` itself is still
-the kit's internal/playground wrapper and is **not a package export** today:
-only `glide-controls` ships a runtime entry (the `dist/glide/*.d.ts` files are
-types-only). Promoting `GlideSheet` to a consumer API needs a new package entry
-first.
+(released **v0.1.173**, pinned by lemon_schedule). **`@gabriel/ui-kit/glide-sheet`**
+is the companion full-page entry (RM-465): `GlideSheet`, `RowDisclosureButton`,
+`textCell`/`staticCell`/tint helpers, `GlideSheetColumn`/`GlideSheetProps`
+types + `GridCellKind`/Glide cell types. It keeps `@glideapps/glide-data-grid`
+EXTERNAL so the host's single fork is the runtime (never bundle a second copy);
+the root entry still never pulls the grid runtime.
 
 ## Table outline and embedded layout
 
@@ -41,15 +46,19 @@ import {
   controlCellRenderers,
 } from '@gabriel/ui-kit/glide-controls';
 
-// B) The kit source/playground (or a future exported wrapper) using the
-//    compact `GlideSheet` — source import, NOT a package subpath:
+// B) A full-page host using the kit's `GlideSheet` (RM-465 entry):
+import { GlideSheet, RowDisclosureButton } from '@gabriel/ui-kit/glide-sheet';
+import '@glideapps/glide-data-grid/dist/index.css'; // the host's fork
+
+// C) The kit source/playground using the compact `GlideSheet` — source import:
 import { GlideSheet, textCell, kitGlyphCell } from './src/glide';
 ```
 
-`./glide-controls` is the only published glide entry. The rest of `src/glide`
-(`GlideSheet`, `textCell`, `createGlideCellEditor`, the theme helpers, the pure
-grid model) is exported from the kit's source barrel for the playground and the
-kit's own build, not from `@gabriel/ui-kit`.
+`./glide-controls` and `./glide-sheet` are the two published glide entries.
+`glide-sheet` pulls the kit's sheet wrapper + fork DOM helpers but keeps Glide
+external (the host owns the runtime). The rest of `src/glide` (editors, theme
+helpers, the pure grid model) stays in the kit's source barrel for the
+playground and its own build, not on `@gabriel/ui-kit`.
 
 `./glide-controls` keeps `@glideapps/glide-data-grid` EXTERNAL — it ships the
 renderers and cell factories, never a second copy of Glide. The root entry does
@@ -64,11 +73,16 @@ imports its own fork's CSS.
 
 | File | Owns |
 | --- | --- |
-| `GlideSheet.tsx` | the grid wrapper and its props/API: auto-fit OR scrollable columns, frozen columns + row markers, content/fixed height, trailing add row, editable tint, selection/cache, fill/paste/copy/cut/clear, `domCells` + `headerCells` |
+| `GlideSheet.tsx` | the grid wrapper and its props/API: auto-fit OR scrollable columns, frozen columns + row markers, content/fixed height, trailing add row, editable tint, selection/cache, fill/paste/copy/cut/clear, `domCells` + `headerCells`, expandable row details (`expandedRowKeys`/`renderRowDetail`, measured heights), native column resize hook |
+| `RowDisclosure.tsx` | `RowDisclosureButton` — the accessible chevron disclosure (name, `aria-expanded`, `aria-controls`, focus ring) used by row-detail hosts |
+| `glide-sheet.ts` | the published `@gabriel/ui-kit/glide-sheet` entry (GlideSheet + RowDisclosureButton + cell/types) |
 | `cells.ts` | `textCell`, `seededTextCell`, `staticCell`, `actionGlyphCell`, `isSeededNoop`, `buildCopyText`, `buildCutPlan` |
 | `gridModel.ts` | pure geometry: selection → rect, range fill, paste, clear, clipboard parsing (`effectiveGridRange`, `expandRangeFill`, `planGridPaste`, `planGridClear`, `parseClipboardGrid`) + `remapGlideSelectionAfterRows` |
 | `customCells.tsx` | `kitBadgeCell`, `kitFieldCell` + renderers + the morph editor; the shared `drawIcon`/`roundRect`/`isDark` paint helpers. There is deliberately **no** `kitButtonCell` |
 | `controlCells.tsx` | `kitPickerCell`, `kitGlyphCell`, `kitGlyphGroupCell`, `kitActionFieldCell` (+ `wrapActionFieldActivation`, `actionFieldCellText`) + renderers and guards: painted affordances (no DOM) |
+| `pendingDraftRowModel.ts` | pure RM-467 model: types, light/dark palette, validation normalization, insert-after display-row composition, issue summaries, revision hash |
+| `pendingDraftRows.ts` | opt-in headless `createPendingDraftRows` controller over edit sessions (RM-467): temp keys, insert-after display rows, validation, conflict/lock/discard, created-key mapping (re-exports the model) |
+| `pendingDraftCells.tsx` | opt-in `pendingDraftTextCell` (placeholder/disabled/error) + `pendingDraftActionCell` (check/x group) + `pendingDraftRowTheme` |
 | `controlGeometry.ts` | pure lane hit-test (`CONTROL_LANE`, `ACTION_LANE`, `GLYPH_LANE`, `PRESS_MS`, `isControlHit`) |
 | `editors.tsx` | `createGlideCellEditor`, `useGlideEscapeCancel` (text + kit `PickerField` select; seeds painted picker cells) |
 | `pickerCell.tsx` | the legacy `PickerChevron` / `pickerDomCell` passthrough affordance for native picker cells |
@@ -104,7 +118,7 @@ The behavior sections below assume those shapes.
   The value uses Glide's own `drawTextCell` (same metrics/padding/baseline),
   clipped before the lane.
 - **`kitGlyphCell`** — a painted button with NO DOM box. Icon-only (trash /
-  plus / chevron / check / info / lock / unlock — the unlocked padlock lifts its
+  plus / chevron / check / x / info / lock / unlock — the unlocked padlock lifts its
   shackle clear of the body with an unmistakable open gap); the lane is a pixel strip at the right edge (factory
   default `GLYPH_LANE = 28`) or `'full'` for a dedicated action column.
   Full-target hover fill (`hoverBg` or the tone's tint), a ~90ms painted press
@@ -150,6 +164,13 @@ The behavior sections below assume those shapes.
   width so draw and click share `actionFieldLaneGeometry`), and the host's
   select-before-act selects the span's first column. The hidden ARIA mirror
   announces `Action: <label>` from `glideActionLabel`.
+- **Pending draft row cells (opts in, RM-467):** `pendingDraftTextCell` paints
+  a useful placeholder (empty `data` so the overlay opens blank), an inert `—`
+  for disabled dependent fields, inline error text, and keeps valid `0` as a
+  value; `pendingDraftActionCell` returns a `kitGlyphGroupCell` with check/x
+  buttons and named confirm/discard labels. Pair with `pendingDraftRow` on
+  `GlideSheet` (band + dashed perimeter) and `onCellKeyDown` for Enter/Escape.
+  No existing grid changes unless it imports/opts in.
 - **Buttons** — there is deliberately **no `kitButtonCell`**: an interactive
   button with a text label is either a real kit `Button` mounted with
   `domCells` (native focus/tab order) or a painted `kitGlyphCell` /
@@ -259,6 +280,71 @@ changes. Fork/helper drift is guarded by `glideCellTint.test.ts` (fork wash
 constant, `withAlpha` use and `glideRoleBg` marker). Playground specimen:
 `glide-colored-cells-demo` (light + dark: tinted purple + plain editable role
 surface + static default cell); pixel regression in `glide.spec.ts`.
+
+## Expandable row details (RM-465)
+
+A row can open one full-width React detail region below its body while data
+row indices stay stable (the detail is never a cell: copy/paste, fill, row
+counts and the a11y grid table ignore it). The host owns expansion state and
+keys; the fork owns geometry + the DOM band; `GlideSheet` owns the measured
+height cache.
+
+```tsx
+const [open, setOpen] = useState<Set<string>>(new Set());
+<GlideSheet
+  columns={columns}
+  rows={rows}
+  getCellContent={getCellContent}
+  getRowKey={row => rows[row].key}          // expansion follows keys on sort/filter
+  expandedRowKeys={open}
+  renderRowDetail={(row, key) => <DetailRegion row={rows[row]} />}
+  rowDetailEstimate={72}                    // px until ResizeObserver reports
+  domCells={rows.map((r, row) => ({ row, colKey: 'name', passthrough: true,
+    node: <RowDisclosureButton id={toggleId(r.key)} expanded={open.has(r.key)}
+      controlsId={detailId(r.key)} label={r.label}
+      onToggle={() => toggle(r.key)} /> }))}
+  onColumnResize={(key, width) => setWidth(key, width)}
+/>
+```
+
+- **Fork geometry** (patch 16): `DataEditor` accepts `getRowDetailHeight(row)`.
+  Every geometry walk advances by body + detail (paint positions, scroll
+  extents, visible range, overlays, focus rings, fill handle, blit, sticky
+  band); body cells, hit-testing and bounds use the body height only, so
+  detail space is never a cell and `getRowIndexForY` returns undefined there.
+  `getRowDetailHeight` identity changes trigger a repaint when heights settle.
+  Row offsets are cached per geometry so scroll events binary-search the top
+  row and scan only the visible band (never every row per scroll event).
+- **DOM detail band**: `DataEditorWithDomCells` mounts `renderRowDetail(row)`
+  for visible rows + the same small overscan as DOM cells, in a full-width band
+  that scrolls vertically only (spans frozen panes and viewport width once) and
+  is clipped below the column headers and any pinned sticky band. The detail
+  box is keyed by `getRowDetailKey(row)` (`GlideSheet` passes `getRowKey`), so
+  a focused detail node follows its row through sort/filter, and wheel/touch
+  gestures over the band forward to the scroller (nested scroll regions keep
+  their own). Content is measured with `ResizeObserver` (batched once per
+  frame); the top visible row's content offset is preserved when heights
+  change. Pass a stable row key map so cached heights survive reorder;
+  `detailLayoutRevision` resets per-row measurements when rows reorder.
+- **GlideSheet cache**: heights are cached by row key for the current grid
+  width / `rowDetailRevision`; unmeasured rows use `rowDetailEstimate`.
+  Changing width or `rowDetailRevision` invalidates cached heights. Details
+  are enabled only while `expandedRowKeys.size > 0`, so a collapsed sheet keeps
+  Glide's numeric fast paths.
+- **Accessibility + keyboard**: the disclosure must be a real button
+  (`RowDisclosureButton`) with an accessible name, `aria-expanded` and
+  `aria-controls` pointing at the controlled region (`role="region"` +
+  `aria-labelledby`). Grid arrows skip detail space; Tab reaches the
+  disclosure and the region's controls; Enter on a selected row activates its
+  single DOM disclosure (the canvas keeps focus). The debounced accessibility
+  table's focused-cell ref and imperative `focus()` never steal focus from the
+  canvas — they only follow the a11y cell when focus is already inside that
+  subtree, so iPad/WebKit keeps keyboard navigation on the canvas. Escape/
+  collapse focus restoration is the host's job (focus the disclosure button
+  when a detail closes while focus was inside it). Use `smoothScroll` when
+  anchoring matters.
+- `onColumnResize(colKey, width)` exposes Glide's native header-edge resize;
+  `align: 'right'` now right-aligns the painted header title as well.
 
 ## Real DOM headers (`headerCells`)
 
@@ -417,6 +503,19 @@ dead-end focus bump, sticky ancestor band — `FORK-MANIFEST.json` patches
 13–15). Contracts, examples and boundaries (host owns
 store/evaluator/policy): **`docs/GLIDE-EDITING.md`**; playground
 `#glide-editing`; spec `playground/specs/glide-editing.spec.ts`.
+
+## Scene-colour row themes (roadmap 328)
+
+`GlideSheet.getRowThemeOverride(row)` paints a whole data row from a partial
+canvas theme (`bgCell`/`bgCellMedium`/`textDark`). It is applied inside the
+wrapper's per-cell paint rather than as Glide's native prop: the native prop
+also fills the numbered row-marker gutter, making its pale numbers unreadable.
+The row band replaces automatic editable/calculated/read-only hover surfaces
+(explicit host tints and text overrides still win), the hovered cell uses
+`bgCellMedium`, and selection keeps the low-alpha tinted-cell wash. Pair it
+with `glideRowTheme({ background, color })` for the scene-colour fallback
+mapping; the `#breakdown` playground exposes the `Scene colours` toggle with a
+fixture palette mirroring the app fallbacks (light + dark).
 
 ## Spreadsheet plumbing (already in `GlideSheet`)
 

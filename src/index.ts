@@ -201,6 +201,49 @@ export { GlideViewMenu } from './glide/ViewMenu';
 export type { GlideViewMenuProps } from './glide/ViewMenu';
 export { GlideColumnManagerDialog } from './glide/ColumnManager';
 export type { GlideColumnManagerDialogProps } from './glide/ColumnManager';
+export { RowDisclosureButton } from './glide/RowDisclosure';
+export type { RowDisclosureButtonProps } from './glide/RowDisclosure';
+/* Pure scene-colour row-theme mapper: no Glide runtime import — safe for
+   hosts (and Lemon's Breakdown) to consume from the package root. */
+export { glideRowTheme } from './glide/rowTheme';
+export type { GlideRowTheme, GlideRowStyle } from './glide/rowTheme';
+export {
+  GLIDE_ANNOTATION_KINDS,
+  GLIDE_ANNOTATION_SEVERITIES,
+  GLIDE_ANNOTATION_LANE,
+  GLIDE_ANNOTATION_FILL_GUARD,
+  glideAnnotationSeverity,
+  normalizeGlideAnnotationCount,
+  summarizeGlideAnnotations,
+  formatGlideAnnotationCount,
+  glideAnnotationColor,
+  glideAnnotationLaneGeometry,
+  drawGlideAnnotationLane,
+} from './glide/annotations';
+export type {
+  GlideAnnotationKind,
+  GlideAnnotationSeverity,
+  GlideCellAnnotation,
+  GlideAnnotationSummaryItem,
+  GlideAnnotationSummary,
+  GlideAnnotationLaneGeometry,
+} from './glide/annotations';
+export {
+  GLIDE_FOCUS_QUIET_FILL,
+  resolveGlideFocusRow,
+  isGlideFocusQuietRow,
+  glideFocusQuietFill,
+} from './glide/focus';
+export type { GlideFocusQuietArgs } from './glide/focus';
+export {
+  GlideAnnotationIcon,
+  GlideAnnotationSummaryView,
+  GlidePeekOverlay,
+} from './glide/GlideInteractions';
+export type {
+  GlideAnnotationSummaryProps,
+  GlidePeekOverlayProps,
+} from './glide/GlideInteractions';
 
 /* Glide's published entry is `@gabriel/ui-kit/glide-controls` (the painted
    control cells). `src/glide` itself is source-only — importing the root must
@@ -259,8 +302,12 @@ export {
   parseTypedMathInput, formatDateTimeOperator, previewTypedMath,
   createDateAdapter, createClockAdapter, createDurationAdapter,
   planDateTimeEntry, planDateTimePaste, planDateTimeMath,
-  planDateTimeMathAcrossTargets,
+  planDateTimeMathAcrossTargets, planDateTimeFieldEntry, dateTimeFieldPreview,
 } from './glide/dateTimeEntry';
+export { DateTimeEntryField } from './glide/DateTimeEntryField';
+export type {
+  DateTimeEntryMovement, DateTimeEntryCommit, DateTimeEntryFieldProps,
+} from './glide/DateTimeEntryField';
 export type {
   DateTimeKind, DateTimeOperator, ClockDisplayStyle, DurationDisplayStyle,
   DateDisplayStyle, DateTimeErrorCode, DateTimeError, DateTimeParseOutcome,
@@ -270,6 +317,8 @@ export type {
   TypedMathPreview, DateAdapterOptions, ClockAdapterOptions,
   DurationAdapterOptions, DateTimeEntryPlan, DateTimePasteCellPlan,
   DateTimePastePlan, DateTimeMathTargetPlan, DateTimeMathPlan,
+  DateTimeFieldKind, DateTimeFieldStatus, DateTimeFieldPlanOptions,
+  DateTimeFieldPlan, DateTimeFieldPreview,
 } from './glide/dateTimeEntry';
 export {
   stripFormulaEntryPrefix, splitFormulaEntry, formulaFragmentAt,
@@ -290,5 +339,60 @@ export type {
   FormulaSelectionChange, FormulaKeyContext, FormulaInputHandle, FormulaInputCommitInfo,
   FormulaInputProps,
 } from './FormulaInput';
+export { FormulaPreviewContent, FormulaPreviewPopover } from './FormulaPreviewPopover';
+export type {
+  FormulaPreviewContentProps, FormulaPreviewPopoverProps,
+} from './FormulaPreviewPopover';
+export {
+  normalizeNumericExpression, formatNumericOperator, hasNumericSnapshotToken,
+  substituteNumericSnapshotTokens, classifyNumericDraft, planNumericEntry,
+  planNumericPaste, createNumericAdapter,
+} from './glide/numericEntry';
+export { NumericEntryField } from './glide/NumericEntryField';
+export type {
+  NumericDraftKind, NumericOperator, NumericErrorCode, NumericError,
+  NumericClassifyOptions, NumericDraft, NumericEvaluationOk,
+  NumericEvaluationFailure, NumericEvaluation, NumericConstrainContext,
+  NumericAdapter, NumericAdapterOptions, NumericEquation, NumericTarget,
+  NumericTargetStatus, NumericTargetPlan, NumericPlan, NumericPasteCell,
+  NumericPasteCellPlan, NumericPastePlan, NumericPasteOptions,
+} from './glide/numericEntry';
+export type {
+  NumericEntryMovement, NumericEntryCommit, NumericEntryFieldProps,
+} from './glide/NumericEntryField';
 export { FormulaBrowserDialog } from './FormulaBrowser';
 export type { FormulaBrowserDialogProps } from './FormulaBrowser';
+
+/* Pending draft rows (roadmap 467) — pure headless controller + palette;
+   host grids compose the opt-in cells from glide-controls/glide-sheet. */
+export {
+  PENDING_DRAFT_ROW_FLAG,
+  PENDING_DRAFT_ROW_KEY,
+  pendingDraftRowPalette,
+  normalizePendingDraftValidation,
+  summarizePendingDraftIssues,
+  composePendingDraftRows,
+  isPendingDraftRow,
+  pendingDraftKeyOf,
+  createPendingDraftRows,
+} from './glide/pendingDraftRows';
+export type {
+  PendingDraftRowValues,
+  PendingDraftMode,
+  PendingDraftRowColumn,
+  PendingDraftRowPalette,
+  PendingDraftRowContext,
+  PendingDraftRowValidationOk,
+  PendingDraftRowValidationError,
+  PendingDraftRowValidation,
+  PendingDraftRowValidationResult,
+  PendingDraftRowCommit,
+  PendingDraftRowsOptions,
+  PendingDraftRowState,
+  PendingDraftConfirmed,
+  PendingDraftFailed,
+  PendingDraftConfirmResult,
+  PendingDraftDisplayRows,
+  PendingDraftIssueSummary,
+  PendingDraftRowsController,
+} from './glide/pendingDraftRows';

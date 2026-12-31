@@ -1,9 +1,197 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 
 /* Roadmap 466/468/469/471/477 — kit editing & data APIs:
    FormulaInput + FormulaBrowser, GhostValueText, SelectionStatsBar with the
    headless hook, and the date/time typed-math adapter interaction. Pure logic
    is covered by vitest; these prove the browser wiring only. */
+
+async function runNumericDemos(page: Page) {
+  {
+const card = page.getByTestId('numeric-entry-card');
+await card.scrollIntoViewIfNeeded();
+const demo = page.getByTestId('numeric-entry-demo');
+const input = demo.getByTestId('numeric-entry-input');
+await expect(input).toHaveValue('500/2+500');
+await expect(input).toHaveAttribute('data-numeric-status', 'valid');
+await expect(demo.locator('[data-formula-preview]')).toContainText('500/2+500 → 750');
+await input.press('Enter');
+await expect(demo.getByTestId('numeric-entry-commits')).toHaveText('committed 500/2+500');
+await expect(demo.getByTestId('numeric-entry-saved')).toHaveText('base: 750');
+await expect(input).toHaveValue('750');
+
+// Division by zero blocks Enter with an accessible error and no commit.
+await input.fill('1/0');
+await expect(input).toHaveAttribute('data-numeric-status', 'invalid');
+await expect(input).toHaveAttribute('aria-invalid', 'true');
+await expect(demo.getByRole('alert')).toContainText('Cannot divide by zero.');
+await input.press('Enter');
+await expect(input).toHaveValue('1/0');
+await expect(demo.getByTestId('numeric-entry-commits')).toHaveText('committed 500/2+500');
+
+// Escape cancels the draft and restores the saved value.
+await input.press('Escape');
+await expect(input).toHaveValue('750');
+
+// Explicit adjustment previews the baseline equation and commits once.
+await input.fill('*2');
+await expect(demo.locator('[data-formula-preview]')).toContainText('750 × 2 → 1500');
+await input.press('Enter');
+await expect(demo.getByTestId('numeric-entry-saved')).toHaveText('base: 1500');
+await expect(input).toHaveValue('1500');
+
+// Disabled is visibly distinct from a valid zero value.
+const disabled = demo.getByTestId('numeric-entry-disabled');
+await expect(disabled).toHaveValue('0');
+await expect(disabled).toBeDisabled();
+
+  }
+  {
+await page.getByTestId('numeric-grid-card').scrollIntoViewIfNeeded();
+const cell = (id: string) => page.getByTestId(`numeric-cell-${id}`);
+const selection = page.getByTestId('numeric-grid-selection');
+const undo = page.getByTestId('numeric-grid-undo');
+const editor = page.getByTestId('numeric-grid-editor');
+const popover = page.locator('[data-formula-popover]');
+await expect(undo).toBeDisabled();
+await expect(cell('r2-c')).toHaveText('0');
+
+// Direct arithmetic without = previews and stores one value, staying put.
+await cell('r1-a').click();
+await expect(selection).toHaveText('1 cell selected');
+await page.keyboard.press('5');
+await expect(editor).toBeFocused();
+await editor.pressSequentially('00/2+500');
+await expect(editor).toHaveValue('500/2+500');
+await expect(editor).not.toHaveAttribute('aria-invalid', 'true');
+await expect(popover).toContainText('500/2+500 → 750');
+await editor.press('Enter');
+await expect(cell('r1-a')).toHaveAttribute('data-value', '750');
+await expect(cell('r1-a')).toHaveAttribute('aria-selected', 'true');
+await expect(undo).toBeEnabled();
+await undo.click();
+await expect(cell('r1-a')).toHaveAttribute('data-value', '10');
+await expect(undo).toBeDisabled();
+
+// Range adjustment seeds every selected cell from its own snapshot; one undo.
+await cell('r1-a').click();
+await cell('r2-a').click({ modifiers: ['Shift'] });
+await expect(selection).toHaveText('2 cells selected');
+await page.keyboard.press('*');
+await expect(editor).toBeFocused();
+await editor.pressSequentially('2');
+await expect(popover).toContainText('15 × 2 → 30');
+await editor.press('Enter');
+await expect(cell('r1-a')).toHaveAttribute('data-value', '20');
+await expect(cell('r2-a')).toHaveAttribute('data-value', '30');
+await expect(selection).toHaveText('2 cells selected');
+await undo.click();
+await expect(cell('r1-a')).toHaveAttribute('data-value', '10');
+await expect(cell('r2-a')).toHaveAttribute('data-value', '15');
+
+// CELL/ME snapshot resolves per target and never stores the token.
+await cell('r1-a').click();
+await cell('r2-a').click({ modifiers: ['Shift'] });
+await page.keyboard.press('C');
+await expect(editor).toBeFocused();
+await editor.pressSequentially('ELL/2+5');
+await expect(editor).toHaveValue('CELL/2+5');
+await expect(popover).toContainText('CELL/2+5 → 12.5');
+await editor.press('Enter');
+await expect(cell('r1-a')).toHaveAttribute('data-value', '10');
+await expect(cell('r2-a')).toHaveAttribute('data-value', '12.5');
+await expect(cell('r2-a')).not.toContainText('CELL');
+await undo.click();
+await expect(cell('r2-a')).toHaveAttribute('data-value', '15');
+
+// Plain literal Enter moves down; Tab moves right; Escape cancels.
+await cell('r1-a').click();
+await page.keyboard.press('7');
+await expect(editor).toHaveValue('7');
+await editor.press('Enter');
+await expect(cell('r1-a')).toHaveAttribute('data-value', '7');
+await expect(cell('r2-a')).toHaveAttribute('aria-selected', 'true');
+await page.keyboard.press('8');
+await expect(editor).toHaveValue('8');
+await editor.press('Tab');
+await expect(cell('r2-a')).toHaveAttribute('data-value', '8');
+await expect(cell('r2-b')).toHaveAttribute('aria-selected', 'true');
+await cell('r1-b').click();
+await page.keyboard.press('Enter');
+await expect(editor).toHaveValue('100');
+await editor.fill('999');
+await editor.press('Escape');
+await expect(cell('r1-b')).toHaveAttribute('data-value', '100');
+await expect(page.getByTestId('numeric-grid-status')).toHaveText('Edit cancelled');
+
+// A leading minus stays a literal negative in the generic kit grid (kit
+// keeps roadmap 476 literal semantics; Budget adds explicit Math intent).
+await cell('r2-b').click();
+await page.keyboard.press('-');
+const negativeEditor = page.getByTestId('numeric-grid-editor');
+await expect(negativeEditor).toBeFocused();
+await negativeEditor.pressSequentially('5');
+await expect(page.locator('[data-formula-popover]')).toHaveCount(0);
+await negativeEditor.press('Enter');
+await expect(cell('r2-b')).toHaveAttribute('data-value', '-5');
+await undo.click();
+await expect(cell('r2-b')).toHaveAttribute('data-value', '200');
+
+  }
+  {
+await page.goto('/');
+await page.getByTestId('numeric-grid-card').scrollIntoViewIfNeeded();
+const cell = (id: string) => page.getByTestId(`numeric-cell-${id}`);
+const status = page.getByTestId('numeric-grid-status');
+const pasteText = async (text: string) => {
+  await page.evaluate((value) => {
+    const grid = document.querySelector('[data-testid="numeric-grid"]');
+    if (!grid) throw new Error('numeric grid missing');
+    const data = new DataTransfer();
+    data.setData('text/plain', value);
+    grid.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+  }, text);
+};
+
+await cell('r1-a').click();
+await pasteText('10+5\t1/0');
+// All-or-nothing: the valid cell is not written either.
+await expect(cell('r1-a')).toHaveAttribute('data-value', '10');
+await expect(cell('r1-b')).toHaveAttribute('data-value', '100');
+await expect(status).toHaveText('1 cell not changed — nothing was written');
+const errors = page.getByTestId('numeric-grid-errors');
+await expect(errors).toBeVisible();
+await errors.locator('summary').click();
+await expect(errors).toContainText('Rate row 1: Cannot divide by zero.');
+await expect(page.getByTestId('numeric-grid-undo')).toBeDisabled();
+
+// A valid paste writes both cells in one undo entry.
+await cell('r1-a').click();
+await pasteText('(2+3)*4\t100/2+100');
+await expect(cell('r1-a')).toHaveAttribute('data-value', '20');
+await expect(cell('r1-b')).toHaveAttribute('data-value', '150');
+await expect(errors).toHaveCount(0);
+await expect(status).toHaveText('Pasted 2 cells');
+await page.getByTestId('numeric-grid-undo').click();
+await expect(cell('r1-a')).toHaveAttribute('data-value', '10');
+await expect(cell('r1-b')).toHaveAttribute('data-value', '100');
+
+// Division by zero blocks Enter in the editor; Escape cancels cleanly.
+await cell('r1-c').click();
+await page.keyboard.press('1');
+const editor = page.getByTestId('numeric-grid-editor');
+await expect(editor).toBeFocused();
+await editor.pressSequentially('/0');
+await expect(editor).toHaveAttribute('data-numeric-status', 'invalid');
+await expect(page.locator('[data-formula-popover]')).toContainText('Cannot divide by zero.');
+await editor.press('Enter');
+await expect(editor).toBeVisible();
+await expect(cell('r1-c')).toHaveAttribute('data-value', '2');
+await editor.press('Escape');
+await expect(page.getByTestId('numeric-grid-editor')).toHaveCount(0);
+await expect(cell('r1-c')).toHaveAttribute('data-value', '2');
+await expect(cell('r2-c')).toHaveText('0');
+  }
+}
 
 test('formula input: suggestions insert at the caret, Escape reverts, error blocks commit, references decorate (RM-469)', async ({ page }) => {
   await page.goto('/');
@@ -23,7 +211,7 @@ test('formula input: suggestions insert at the caret, Escape reverts, error bloc
   await expect(roundOption).toBeVisible();
   await input.press('ArrowDown');
   await input.press('Enter');
-  await expect(page.getByTestId('formula-draft-value')).toHaveText('draft: SHOOT_DAYS * 2 + ROUND(');
+  await expect(page.getByTestId('formula-draft-value')).toHaveText('SHOOT_DAYS * 2 + ROUND(');
   await expect(input).toHaveValue('SHOOT_DAYS * 2 + ROUND(');
 
   // Escape while suggestions are open closes only the menu (draft stays);
@@ -35,7 +223,7 @@ test('formula input: suggestions insert at the caret, Escape reverts, error bloc
   await expect(page.getByTestId('formula-cancel-count')).toHaveText('0');
   await input.press('Escape');
   await expect(input).toHaveValue('SHOOT_DAYS * 2');
-  await expect(page.getByTestId('formula-commit-log')).toHaveText('no commits');
+  await expect(page.getByTestId('formula-commit-log')).toHaveText('No commits yet');
   await expect(page.getByTestId('formula-cancel-count')).toHaveText('1');
 
   // Invalid draft shows an accessible error, clears decorations and blocks Enter.
@@ -45,7 +233,7 @@ test('formula input: suggestions insert at the caret, Escape reverts, error bloc
   await expect(demo.locator('[data-formula-preview] [data-formula-result]')).toHaveText('#REF!');
   await expect(demo.getByRole('alert')).toContainText('Unknown symbol NOPE');
   await input.press('Enter');
-  await expect(page.getByTestId('formula-commit-log')).toHaveText('no commits');
+  await expect(page.getByTestId('formula-commit-log')).toHaveText('No commits yet');
   await expect(input).toHaveValue('NOPE + 1');
   // Escape reverts the invalid draft to the committed expression.
   await input.press('Escape');
@@ -57,16 +245,17 @@ test('formula input: suggestions insert at the caret, Escape reverts, error bloc
   await expect(demo.locator('[data-formula-preview] [data-formula-result]')).toHaveText('24');
   await expect(demo.locator('[data-formula-preview]')).toContainText('SHOOT_DAYS = 8');
   await input.press('Enter');
-  await expect(page.getByTestId('formula-committed-value')).toHaveText('committed: SHOOT_DAYS * 3');
-  await expect(page.getByTestId('formula-commit-log')).toHaveText('SHOOT_DAYS * 3|changed|stay');
+  await expect(page.getByTestId('formula-committed-value')).toHaveText('SHOOT_DAYS * 3');
+  await expect(page.getByTestId('formula-commit-log')).toHaveText('SHOOT_DAYS * 3 · changed · stay');
   await page.getByTestId('formula-input-card').locator('.pg-card-hint').click();
-  await expect(page.getByTestId('formula-commit-log')).toHaveText('SHOOT_DAYS * 3|changed|stay');
+  await expect(page.getByTestId('formula-commit-log')).toHaveText('SHOOT_DAYS * 3 · changed · stay');
+  await expect(page.getByTestId('formula-commit-count')).toHaveText('1');
 
   // Blur commits an ordinary edited draft once with changed=true.
   await input.fill('SHOOT_DAYS + 4');
   await expect(input).not.toHaveAttribute('aria-invalid', 'true');
   await page.getByTestId('formula-input-card').locator('.pg-card-hint').click();
-  await expect(page.getByTestId('formula-commit-log')).toContainText('SHOOT_DAYS + 4|changed|stay');
+  await expect(page.getByTestId('formula-commit-log')).toContainText('SHOOT_DAYS + 4 · changed · stay');
   await expect(demo.locator('[data-formula-reference]')).toHaveCount(0);
 
   // A leading `=` is consumed as the entry trigger and never stored.
@@ -107,14 +296,65 @@ test('formula input: preview popover shows result/detail/equation/error, describ
   await expect(errorText).toContainText('Unknown symbol NOPE');
   await expect(demo.locator('[data-formula-reference]')).toHaveCount(0);
   await input.press('Enter');
-  await expect(demo.getByTestId('formula-popover-commits')).toHaveText('commits: 0');
+  await expect(demo.getByTestId('formula-popover-commits')).toHaveText('0');
 
   await input.fill('SHOOT_DAYS * 3');
   await expect(popover.locator('[data-formula-preview] [data-formula-result]')).toHaveText('24');
   await input.press('Enter');
-  await expect(demo.getByTestId('formula-popover-commits')).toHaveText('commits: 1');
+  await expect(demo.getByTestId('formula-popover-commits')).toHaveText('1');
   await page.getByTestId('formula-popover-card').locator('.pg-card-hint').click();
   await expect(page.locator('[data-formula-popover]')).toHaveCount(0);
+
+  // Generic host proof (no Budget): the same kit field drives Math adjustment
+  // and Absolute replace through host preview/leading props and storage.
+  const math = page.getByTestId('formula-math-demo');
+  await math.scrollIntoViewIfNeeded();
+  const mathInput = math.getByTestId('formula-math-input').locator('[role="combobox"]');
+  const mathPopover = page.locator('[data-formula-popover]');
+  await expect(math.getByTestId('formula-math-stored')).toHaveText('10');
+  await expect(math.getByTestId('formula-math-leading')).toHaveText('10');
+  await mathInput.focus();
+  await mathInput.fill('*2');
+  await expect(mathPopover.locator('[data-formula-result]')).toHaveText('20');
+  await mathInput.press('Enter');
+  await expect(math.getByTestId('formula-math-stored')).toHaveText('20');
+  await expect(math.getByTestId('formula-math-commits')).toHaveText('1');
+  await expect(mathInput).toHaveValue('');
+  await math.getByTestId('formula-math-undo').click();
+  await expect(math.getByTestId('formula-math-stored')).toHaveText('10');
+
+  // Zero is a real result; division by zero blocks commit and Escape cancels.
+  await mathInput.focus();
+  await mathInput.fill('*0');
+  await expect(mathPopover.locator('[data-formula-result]')).toHaveText('0');
+  await mathInput.press('Enter');
+  await expect(math.getByTestId('formula-math-stored')).toHaveText('0');
+  await math.getByTestId('formula-math-undo').click();
+  await expect(math.getByTestId('formula-math-stored')).toHaveText('10');
+  await mathInput.focus();
+  await mathInput.fill('/0');
+  await expect(mathPopover).toContainText('Cannot divide by zero');
+  await mathInput.press('Enter');
+  await expect(math.getByTestId('formula-math-commits')).toHaveText('2');
+  await mathInput.press('Escape');
+  await expect(math.getByTestId('formula-math-cancels')).toHaveText('1');
+  await expect(math.getByTestId('formula-math-stored')).toHaveText('10');
+
+  await math.getByTestId('formula-math-mode-replace').click();
+  await expect(math.getByTestId('formula-math-leading')).toHaveText('10 →');
+  await mathInput.focus();
+  await mathInput.fill('CELL/2+5');
+  await expect(mathPopover.locator('[data-formula-result]')).toHaveText('Replace with 10');
+  await mathInput.fill('CELL+5');
+  await expect(mathPopover.locator('[data-formula-result]')).toHaveText('Replace with 15');
+  await mathInput.press('Enter');
+  await expect(math.getByTestId('formula-math-stored')).toHaveText('15');
+  await expect(math.getByTestId('formula-math-commits')).toHaveText('3');
+  await mathInput.focus();
+  await mathInput.fill('1/0');
+  await expect(mathPopover).toContainText('Cannot divide by zero');
+  await mathInput.press('Escape');
+  await expect(math.getByTestId('formula-math-stored')).toHaveText('15');
 });
 
 test('formula input: wrap mode swaps to an auto-growing textarea, caps height, preserves caret and commits on Enter', async ({ page }) => {
@@ -161,7 +401,7 @@ test('formula input: wrap mode swaps to an auto-growing textarea, caps height, p
   expect(await back.evaluate(el => el.selectionStart)).toBe('SHOOT_DAYS * 3'.length);
   await back.press('Shift+Enter');
   await expect(back).toHaveValue('SHOOT_DAYS * 3');
-  await expect(demo.getByTestId('formula-wrap-commits')).toHaveText('no commits');
+  await expect(demo.getByTestId('formula-wrap-commits')).toHaveText('No commits yet');
   await back.press('Enter');
   await expect(demo.getByTestId('formula-wrap-commits')).toHaveText('SHOOT_DAYS * 3');
   await page.getByTestId('formula-wrap-card').locator('.pg-card-hint').click();
@@ -190,7 +430,7 @@ test('formula input: grouped suggestions expose counts, detail rows, selectedId 
   await expect(rateRow.locator('[data-suggestion-checked]')).toHaveText('selected');
   await rateRow.click();
   await expect(input).toHaveValue('Rate');
-  await expect(demo.getByTestId('formula-suggestions-draft')).toHaveText('draft: Rate');
+  await expect(demo.getByTestId('formula-suggestions-draft')).toHaveText('Rate');
   await expect(demo.getByTestId('formula-suggestions-applied')).toHaveText('prop:Rate|payload');
 });
 
@@ -218,7 +458,7 @@ test('formula input: host keyboard hook edits atoms and selection changes are ob
   await expect(demo.getByTestId('formula-hook-selection')).toHaveText('2:2');
   await input.press('Backspace');
   await expect(input).toHaveValue(' + ');
-  await expect(demo.getByTestId('formula-hook-draft')).toHaveText('draft:  + ');
+  await expect(demo.getByTestId('formula-hook-draft')).toHaveText(' + ');
   await expect(demo.getByTestId('formula-hook-selection')).toHaveText('0:0');
 
   // Delete at an atom's start removes it via the host hook.
@@ -227,7 +467,7 @@ test('formula input: host keyboard hook edits atoms and selection changes are ob
   await expect(demo.getByTestId('formula-hook-selection')).toHaveText('5:5');
   await input.press('Delete');
   await expect(input).toHaveValue('@A + ');
-  await expect(demo.getByTestId('formula-hook-draft')).toHaveText('draft: @A + ');
+  await expect(demo.getByTestId('formula-hook-draft')).toHaveText('@A + ');
 });
 
 test('formula browser book variant: categories, details, insert/reference/copy actions and keyboard navigation', async ({ page }) => {
@@ -392,30 +632,152 @@ test('selection stats: money/minutes consumers, mixed units, zero vs empty, copy
   await expect(bar.locator('[data-stat-id="sum"]')).toHaveCount(0);
 });
 
-test('date/time typed math previews 08:00 + 2h 5m → 10:05, applies once with Enter and cancels with Escape (RM-477)', async ({ page }) => {
+test('date/time typed math (RM-477) and inline numeric calculator/plain numeric grid (RM-476)', async ({ page }) => {
   await page.goto('/');
+  const card = page.getByTestId('datetime-entry-card');
+  await card.scrollIntoViewIfNeeded();
   const demo = page.getByTestId('datetime-entry-demo');
-  await demo.scrollIntoViewIfNeeded();
   const input = demo.getByTestId('datetime-input');
+  const preview = page.locator('[data-formula-popover]');
   await expect(demo.getByTestId('datetime-value')).toHaveText('08:00');
   await input.fill('=+2h 5m');
-  await expect(demo.getByTestId('datetime-preview')).toHaveText('08:00 + 2h 5m → 10:05');
+  await expect(preview).toContainText('08:00 + 2h 5m → 10:05');
   await input.press('Enter');
   await expect(demo.getByTestId('datetime-value')).toHaveText('10:05');
   await expect(demo.getByTestId('datetime-commits')).toHaveText('1');
-  await expect(input).toHaveValue('');
-  // A second Enter with no draft commits nothing more.
+  await expect(input).toHaveValue('10:05');
+  // A second Enter with no new draft commits nothing more.
   await input.press('Enter');
   await expect(demo.getByTestId('datetime-commits')).toHaveText('1');
 
   // Escape cancels the draft without touching the committed value.
   await input.fill('=+30m');
-  await expect(demo.getByTestId('datetime-preview')).toHaveText('10:05 + 30m → 10:35');
+  await expect(preview).toContainText('10:05 + 30m → 10:35');
   await input.press('Escape');
-  await expect(input).toHaveValue('');
+  await expect(input).toHaveValue('10:05');
   await expect(demo.getByTestId('datetime-value')).toHaveText('10:05');
   await expect(demo.getByTestId('datetime-commits')).toHaveText('1');
-  await expect(demo.getByTestId('datetime-preview')).toHaveText('—');
+  await expect(preview).toHaveCount(0);
+
+  // Plain clock entry normalizes (730 → 07:30) and previews the formatted value.
+  await input.fill('730');
+  await expect(input).toHaveAttribute('data-datetime-status', 'valid');
+  await expect(preview).toContainText('07:30');
+  await input.press('Enter');
+  await expect(demo.getByTestId('datetime-value')).toHaveText('07:30');
+  await expect(demo.getByTestId('datetime-commits')).toHaveText('2');
+
+  // Overnight carry reports the next day alongside the wrapped time.
+  await input.fill('23:45');
+  await input.press('Enter');
+  await input.fill('=+30m');
+  await expect(preview).toContainText('23:45 + 30m → 00:15');
+  await expect(preview).toContainText('+1 day');
+  await input.press('Enter');
+  await expect(demo.getByTestId('datetime-value')).toHaveText('00:15');
+  await expect(demo.getByTestId('datetime-commits')).toHaveText('4');
+
+  // Unsupported operators block Enter with an accessible error and no write.
+  await input.fill('=*2');
+  await expect(input).toHaveAttribute('data-datetime-status', 'invalid');
+  await expect(input).toHaveAttribute('aria-invalid', 'true');
+  await expect(preview.locator('[role="alert"]')).toContainText('Clocks cannot be multiplied or divided.');
+  await input.press('Enter');
+  await expect(demo.getByTestId('datetime-value')).toHaveText('00:15');
+  await expect(demo.getByTestId('datetime-commits')).toHaveText('4');
+  await input.press('Escape');
+
+  // Linked time: signed offsets without `=` stay live raw expressions; Math on
+  // the linked base creates a fixed override and explains that in the preview.
+  await demo.getByText(/Linked time \(signed offsets/).click();
+  await input.fill('+30m');
+  await expect(input).toHaveAttribute('data-datetime-mode', 'live');
+  await expect(preview).toContainText('→ 00:45');
+  await input.press('Enter');
+  await expect(demo.getByTestId('datetime-value')).toHaveText('+30m');
+  await expect(demo.getByTestId('datetime-formatted')).toContainText('00:45');
+  await expect(demo.getByTestId('datetime-commits')).toHaveText('5');
+  await input.fill('=+30m');
+  await expect(preview).toContainText('00:45 + 30m → 01:15');
+  await expect(preview).toContainText('Math on a linked time creates a fixed override.');
+  await input.press('Escape');
+  await expect(input).toHaveValue('+30m');
+  await demo.getByText(/Linked time \(signed offsets/).click();
+
+  // 12-hour display preference changes rendering only; storage stays 24h/live raw.
+  await input.fill('19:30');
+  await input.press('Enter');
+  await demo.getByRole('button', { name: '12-hour' }).click();
+  await expect(demo.getByTestId('datetime-value')).toHaveText('19:30');
+  await expect(demo.getByTestId('datetime-formatted')).toHaveText('· 7:30 PM');
+
+  // Date arithmetic: leap day, month-end clamp, locale display and elapsed rejection.
+  const dateInput = demo.getByTestId('datetime-date-input');
+  await dateInput.fill('=+1d');
+  await expect(preview).toContainText('28/02/2028 + 1d → 29/02/2028');
+  await dateInput.press('Enter');
+  await expect(demo.getByTestId('datetime-date-value')).toHaveText('2028-02-29');
+  await expect(demo.getByTestId('datetime-date-formatted')).toContainText('29/02/2028');
+  await expect(demo.getByTestId('datetime-date-commits')).toHaveText('1');
+  await dateInput.fill('2028-01-31');
+  await dateInput.press('Enter');
+  await dateInput.fill('=+1mo');
+  await expect(preview).toContainText('31/01/2028 + 1mo → 29/02/2028');
+  await dateInput.press('Enter');
+  await expect(demo.getByTestId('datetime-date-value')).toHaveText('2028-02-29');
+  await dateInput.fill('=+2h');
+  await expect(preview.locator('[role="alert"]')).toContainText('Dates accept calendar offsets');
+  await dateInput.press('Enter');
+  await expect(demo.getByTestId('datetime-date-value')).toHaveText('2028-02-29');
+  await expect(demo.getByTestId('datetime-date-commits')).toHaveText('3');
+  await dateInput.press('Escape');
+
+  // Duration maths: per-target snapshot, scaling, zero divisor, valid zero vs empty.
+  const durationInput = demo.getByTestId('datetime-duration-input');
+  const durationValue = demo.getByTestId('datetime-duration-value');
+  await expect(durationValue).toHaveText('90 min');
+  await expect(demo.getByTestId('datetime-duration-formatted')).toContainText('1h 30m');
+  await durationInput.fill('=+2h 5m');
+  await expect(preview).toContainText('1h 30m + 2h 5m → 3h 35m');
+  await durationInput.press('Enter');
+  await expect(durationValue).toHaveText('215 min');
+  await expect(demo.getByTestId('datetime-duration-formatted')).toContainText('3h 35m');
+  await expect(demo.getByTestId('datetime-duration-commits')).toHaveText('1');
+  await durationInput.fill('=÷0');
+  await expect(preview.locator('[role="alert"]')).toContainText('Cannot divide by zero.');
+  await durationInput.press('Enter');
+  await expect(durationValue).toHaveText('215 min');
+  await durationInput.fill('=×2');
+  await expect(preview).toContainText('3h 35m × 2 → 7h 10m');
+  await durationInput.press('Enter');
+  await expect(durationValue).toHaveText('430 min');
+  await durationInput.fill('0');
+  await durationInput.press('Enter');
+  await expect(durationValue).toHaveText('0 min');
+  await expect(demo.getByTestId('datetime-duration-formatted')).toHaveText('· 0m');
+  await durationInput.fill('');
+  await durationInput.press('Enter');
+  await expect(durationValue).toHaveText('0 min');
+  await expect(durationInput).toHaveValue('');
+  await durationInput.fill('1h junk');
+  await expect(preview.locator('[role="alert"]')).toContainText('Enter an elapsed duration');
+  await durationInput.press('Enter');
+  await expect(durationValue).toHaveText('0 min');
+  await durationInput.press('Escape');
+
+  // Focus, Tab commit, read-only / disabled / unknown states and a11y wiring.
+  await dateInput.fill('2028-03-01');
+  await dateInput.press('Tab');
+  await expect(demo.getByTestId('datetime-date-value')).toHaveText('2028-03-01');
+  await expect(demo.getByTestId('datetime-date-commits')).toHaveText('4');
+  await expect(demo.getByTestId('datetime-clock-disabled')).toBeDisabled();
+  await expect(demo.getByTestId('datetime-clock-unknown')).toHaveAttribute('placeholder', 'No time set');
+  await expect(demo.getByTestId('datetime-clock-unknown')).not.toHaveAttribute('readonly', 'false');
+  await expect(demo.getByTestId('datetime-duration-zero')).toHaveValue('0m');
+  await expect(demo.getByTestId('datetime-date-locked')).toHaveAttribute('readonly', '');
+
+  // RM-476 inline numeric calculator + plain numeric grid (folded in to keep the spec cap).
+  await runNumericDemos(page);
 });
 
 test('inert cells and merged spans: Right/Left exit spans, vertical skips inert, Tab skips inert, entering from below anchors then restores the intended column (RM-463)', async ({ page }) => {
@@ -690,4 +1052,229 @@ test('sticky category and account ancestors pin under the headers and stay click
   expect(hidden).not.toBeNull();
   expect(hidden!.y).toBeLessThan(box.y);
   expect(hidden!.y + hidden!.height).toBeLessThanOrEqual(box.y);
+});
+
+/* RM-467 — opt-in generic pending draft rows over the kit edit sessions. The
+   canvas is not queryable; the demo exposes window.__glidePendingDraftsDemo
+   (cellBounds/openEditor) and asserts host-visible results/status. */
+test.describe('Glide pending draft rows (RM-467)', () => {
+  type Bounds = { x: number; y: number; width: number; height: number };
+
+  async function stableBounds(page: Page, row: number, colKey: string): Promise<Bounds> {
+    let previous = '';
+    let current: Bounds | null = null;
+    await expect.poll(async () => {
+      const next = await page.evaluate(({ row, colKey }) => {
+        const api = (window as any).__glidePendingDraftsDemo;
+        return api ? api.cellBounds(row, colKey) as Bounds | null : null;
+      }, { row, colKey });
+      const key = next ? `${Math.round(next.x)},${Math.round(next.y)},${Math.round(next.width)},${Math.round(next.height)}` : '';
+      const stable = !!key && key === previous;
+      previous = key;
+      if (next) current = next;
+      return stable;
+    }, { timeout: 3000 }).toBe(true);
+    if (!current) throw new Error(`no bounds for ${row}:${colKey}`);
+    return current;
+  }
+
+  async function openCard(page: Page) {
+    await page.goto('/#glide-editing');
+    const demo = page.getByTestId('pending-drafts-demo');
+    await demo.scrollIntoViewIfNeeded();
+    await expect(demo).toBeVisible();
+    return demo;
+  }
+
+  async function editorField(page: Page) {
+    const editor = page.locator('[data-glide-overlay-layer] textarea').first();
+    await expect(editor).toBeVisible();
+    await expect(editor).toBeFocused();
+    return editor;
+  }
+
+  async function openEditorViaApi(page: Page, row: number, colKey: string) {
+    await expect.poll(async () => page.evaluate(({ row, colKey }) => {
+      const api = (window as any).__glidePendingDraftsDemo;
+      return api ? !!api.cellBounds(row, colKey) : false;
+    }, { row, colKey }), { timeout: 3000 }).toBe(true);
+    await page.evaluate(({ row, colKey }) => {
+      const api = (window as any).__glidePendingDraftsDemo;
+      api?.openEditor(row, colKey);
+    }, { row, colKey });
+  }
+
+  async function fillCell(page: Page, row: number, colKey: string, value: string) {
+    await openEditorViaApi(page, row, colKey);
+    const editor = await editorField(page);
+    await editor.fill(value);
+    await page.keyboard.press('Enter');
+    await expect(page.locator('[data-glide-overlay-layer] textarea')).toHaveCount(0);
+  }
+
+  async function chooseKind(page: Page, row: number, option: 'Percent' | 'Flat') {
+    await openEditorViaApi(page, row, 'kind');
+    const overlay = page.locator('[data-glide-overlay-layer] [data-picker-field]').first();
+    await expect(overlay).toBeVisible();
+    const panel = page.locator('[data-search-panel]');
+    await expect(panel).toBeVisible();
+    await panel.getByText(option, { exact: true }).first().click();
+    await expect(page.locator('[data-glide-overlay-layer] [data-picker-field]')).toHaveCount(0);
+  }
+
+  async function clickAction(page: Page, row: number, kind: 'confirm' | 'discard') {
+    const b = await stableBounds(page, row, 'actions');
+    await page.mouse.click(b.x + b.width * (kind === 'confirm' ? 0.25 : 0.75), b.y + b.height / 2);
+  }
+
+  test('draft row: placeholders, dependent fields, valid zero, confirm focus, one undo and discard', async ({ page }) => {
+    const demo = await openCard(page);
+    const commits = demo.getByTestId('pending-drafts-commits');
+    const rows = demo.getByTestId('pending-drafts-rows');
+    const count = demo.getByTestId('pending-drafts-count');
+    await expect(count).toHaveText('2 real rows');
+
+    // Add opens on the first editable field (name).
+    await demo.getByTestId('pending-drafts-add').click();
+    const nameEditor = await editorField(page);
+    await expect(demo.getByTestId('pending-drafts-guidance')).toContainText('Draft row');
+    await expect(count).toHaveText('2 real rows');
+    await nameEditor.fill('Employer Tax');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('[data-glide-overlay-layer] textarea')).toHaveCount(0);
+
+    // Blank rate is invalid; rate is disabled until Kind is chosen.
+    await fillCell(page, 2, 'note', 'Payroll based');
+    await expect(demo.getByTestId('pending-drafts-feedback')).toContainText('Choose Percent or Flat.');
+    expect(await commits.textContent()).toBe('no commits');
+    await chooseKind(page, 2, 'Flat');
+    await fillCell(page, 2, 'rate', '0');
+    await expect(demo.getByTestId('pending-drafts-guidance')).toBeVisible();
+    expect(await commits.textContent()).toBe('no commits');
+
+    // Enter on the selected draft row confirms via the shared edit session.
+    await page.keyboard.press('Enter');
+    await expect(count).toHaveText('3 real rows');
+    await expect(rows).toContainText('r3:Employer Tax:Flat:0');
+    await expect(commits).toContainText('create:r3:Employer Tax');
+    await expect(demo.getByTestId('pending-drafts-feedback')).toHaveCount(0);
+    await expect(demo.getByTestId('pending-drafts-history')).toHaveText('1');
+    // Focus lands on the returned REAL row key: Enter opens its name editor.
+    await page.keyboard.press('Enter');
+    const reopened = await editorField(page);
+    await expect(reopened).toHaveValue('Employer Tax');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('[data-glide-overlay-layer] textarea')).toHaveCount(0);
+
+    // One undo removes the created row.
+    await demo.getByTestId('pending-drafts-undo').click();
+    await expect(count).toHaveText('2 real rows');
+    await expect(rows).not.toContainText('Employer Tax');
+    await expect(demo.getByTestId('pending-drafts-history')).toHaveText('0');
+
+    // Discard via × never writes; Escape after closing the editor also discards.
+    await demo.getByTestId('pending-drafts-add').click();
+    const second = await editorField(page);
+    await second.fill('Discard Me');
+    await page.keyboard.press('Enter');
+    await clickAction(page, 2, 'discard');
+    await expect(demo.getByTestId('pending-drafts-feedback')).toHaveCount(0);
+    await expect(count).toHaveText('2 real rows');
+
+    await demo.getByTestId('pending-drafts-add').click();
+    const third = await editorField(page);
+    await third.fill('Escape Me');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('[data-glide-overlay-layer] textarea')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(demo.getByTestId('pending-drafts-feedback')).toHaveCount(0);
+    await expect(count).toHaveText('2 real rows');
+    await expect(rows).not.toContainText('Escape Me');
+  });
+
+  test('multiple drafts summarize repeated warnings, insert after a chosen key, and commit in place', async ({ page }) => {
+    const demo = await openCard(page);
+    const rows = demo.getByTestId('pending-drafts-rows');
+    const count = demo.getByTestId('pending-drafts-count');
+    const feedback = demo.getByTestId('pending-drafts-feedback');
+
+    await demo.getByTestId('pending-drafts-add').click();
+    const first = await editorField(page);
+    await first.fill('First');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('[data-glide-overlay-layer] textarea')).toHaveCount(0);
+    await demo.getByTestId('pending-drafts-add').click();
+    const second = await editorField(page);
+    await second.fill('Second');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('[data-glide-overlay-layer] textarea')).toHaveCount(0);
+
+    await expect(demo.getByTestId('pending-drafts-open')).toHaveText('2 drafts');
+    await expect(feedback).toContainText('+');
+    await feedback.getByTestId('pending-drafts-details').locator('summary').click();
+    await expect(feedback.getByTestId('pending-drafts-details')).toContainText('2× Choose Percent or Flat.');
+    await expect(feedback.getByTestId('pending-drafts-details')).toContainText('First, Second');
+
+    // Insert below Pension → Third sits at row 1 before Insurance (row 2).
+    await demo.getByTestId('pending-drafts-insert-after').click();
+    const third = await editorField(page);
+    await third.fill('Third');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('[data-glide-overlay-layer] textarea')).toHaveCount(0);
+    await chooseKind(page, 1, 'Flat');
+    await fillCell(page, 1, 'rate', '0');
+    await expect(demo.getByTestId('pending-drafts-count')).toHaveText('2 real rows');
+    await clickAction(page, 1, 'confirm');
+    await expect(count).toHaveText('3 real rows');
+    await expect(rows).toContainText('r1:Pension:Percent:5 | r3:Third:Flat:0 | r2:Insurance:Flat:120');
+    await expect(rows).not.toContainText('First');
+    await expect(rows).not.toContainText('Second');
+    await expect(demo.getByTestId('pending-drafts-open')).toHaveText('2 drafts');
+
+    await demo.getByTestId('pending-drafts-discard-all').click();
+    await expect(feedback).toHaveCount(0);
+    await expect(count).toHaveText('3 real rows');
+    await demo.getByTestId('pending-drafts-undo').click();
+    await expect(rows).toContainText('r1:Pension:Percent:5 | r2:Insurance:Flat:120');
+  });
+
+  test('peer-change conflict refreshes/revalidates; lock blocks and recovers after unlock', async ({ page }) => {
+    const demo = await openCard(page);
+    const rows = demo.getByTestId('pending-drafts-rows');
+    const count = demo.getByTestId('pending-drafts-count');
+    const feedback = demo.getByTestId('pending-drafts-feedback');
+
+    await demo.getByTestId('pending-drafts-add').click();
+    const editor = await editorField(page);
+    await editor.fill('Conflict Row');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('[data-glide-overlay-layer] textarea')).toHaveCount(0);
+    await chooseKind(page, 2, 'Percent');
+    await fillCell(page, 2, 'rate', '5');
+    await expect(demo.getByTestId('pending-drafts-guidance')).toBeVisible();
+
+    // A host row change while drafting invalidates the session snapshot.
+    await demo.getByTestId('pending-drafts-peer').click();
+    await expect(count).toHaveText('3 real rows');
+    await clickAction(page, 3, 'confirm');
+    await expect(demo.getByTestId('pending-drafts-conflict')).toContainText('The grid changed since this edit began.');
+    await expect(demo.getByTestId('pending-drafts-refresh')).toBeVisible();
+    await expect(rows).not.toContainText('Conflict Row');
+    await demo.getByTestId('pending-drafts-refresh').click();
+    await expect(demo.getByTestId('pending-drafts-conflict')).toHaveCount(0);
+    await expect(demo.getByTestId('pending-drafts-guidance')).toBeVisible();
+
+    await demo.getByTestId('pending-drafts-lock').click();
+    await expect(demo.getByTestId('pending-drafts-locked')).toBeVisible();
+    await clickAction(page, 3, 'confirm');
+    await expect(demo.getByTestId('pending-drafts-conflict')).toContainText('This version is locked.');
+    await expect(rows).not.toContainText('Conflict Row');
+    await demo.getByTestId('pending-drafts-lock').click();
+    await expect(demo.getByTestId('pending-drafts-locked')).toHaveCount(0);
+    await demo.getByTestId('pending-drafts-refresh').click();
+    await clickAction(page, 3, 'confirm');
+    await expect(count).toHaveText('4 real rows');
+    await expect(rows).toContainText('r4:Conflict Row:Percent:5');
+    await expect(feedback).toHaveCount(0);
+  });
 });

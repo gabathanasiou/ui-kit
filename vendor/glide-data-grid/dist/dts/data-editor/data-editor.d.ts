@@ -398,6 +398,11 @@ export interface DataEditorProps extends Props, Pick<DataGridSearchProps, "image
      * (null/undefined keeps it pinned). Smooth push-out clamps the pinned row
      * and clips lower pinned rows under earlier ones. Default none. */
     readonly getStickyRowPush?: (pinnedRow: number, topRow: number, totalRows: number) => number | null | undefined;
+    /** fork: expanding row details (RM-465). Height of the host-rendered
+     * detail region below a row body (0/undefined = none). Geometry walks
+     * advance by body+detail; cells, focus rings, hit tests and bounds use the
+     * body only. Body heights still come from `rowHeight`. */
+    readonly getRowDetailHeight?: (row: number) => number;
     /** The number of columns which should remain in place when scrolling horizontally. The row marker column, if
      * enabled is always frozen and is not included in this count.
      * @defaultValue 0

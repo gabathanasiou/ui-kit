@@ -64,7 +64,7 @@ const getVisiblePinnedSticky = (band, row) => {
     return slice.bottom > slice.top ? { pin, slice } : undefined;
 };
 const DataGrid = (p, forwardedRef) => {
-    const { width, height, accessibilityHeight, columns, cellXOffset: cellXOffsetReal, cellYOffset, headerHeight, fillHandle = false, groupHeaderHeight, rowHeight, rows, getCellContent, getRowThemeOverride, onHeaderMenuClick, onHeaderIndicatorClick, enableGroups, isFilling, onCanvasFocused, onCanvasBlur, isFocused, selection, freezeColumns, onContextMenu, freezeTrailingRows, fixedShadowX = true, fixedShadowY = true, drawFocusRing, onMouseDown, onMouseUp, onMouseMoveRaw, onMouseMove, onItemHovered, dragAndDropState, firstColAccessible, onKeyDown, onKeyUp, highlightRegions, canvasRef, onDragStart, onDragEnd, eventTargetRef, isResizing, resizeColumn: resizeCol, isDragging, isDraggable = false, allowResize, disabledRows, hasAppendRow, getGroupDetails, theme, prelightCells, headerIcons, verticalBorder, drawCell: drawCellCallback, drawHeader: drawHeaderCallback, onCellFocused, onDragOverCell, onDrop, onDragLeave, imageWindowLoader, smoothScrollX = false, smoothScrollY = false, experimental, getCellRenderer, resizeIndicator = "full", } = p;
+    const { width, height, accessibilityHeight, columns, cellXOffset: cellXOffsetReal, cellYOffset, headerHeight, fillHandle = false, groupHeaderHeight, rowHeight, rows, getCellContent, getRowThemeOverride, onHeaderMenuClick, onHeaderIndicatorClick, enableGroups, isFilling, onCanvasFocused, onCanvasBlur, isFocused, selection, freezeColumns, onContextMenu, freezeTrailingRows, getRowDetailHeight, fixedShadowX = true, fixedShadowY = true, drawFocusRing, onMouseDown, onMouseUp, onMouseMoveRaw, onMouseMove, onItemHovered, dragAndDropState, firstColAccessible, onKeyDown, onKeyUp, highlightRegions, canvasRef, onDragStart, onDragEnd, eventTargetRef, isResizing, resizeColumn: resizeCol, isDragging, isDraggable = false, allowResize, disabledRows, hasAppendRow, getGroupDetails, theme, prelightCells, headerIcons, verticalBorder, drawCell: drawCellCallback, drawHeader: drawHeaderCallback, onCellFocused, onDragOverCell, onDrop, onDragLeave, imageWindowLoader, smoothScrollX = false, smoothScrollY = false, experimental, getCellRenderer, resizeIndicator = "full", } = p;
     const translateX = p.translateX ?? 0;
     const translateY = p.translateY ?? 0;
     const cellXOffset = Math.max(freezeColumns, Math.min(columns.length - 1, cellXOffsetReal));
@@ -150,7 +150,7 @@ const DataGrid = (p, forwardedRef) => {
         /* fork: grid-space metrics of the outline-bleed surface canvas. */
         const metrics = canvasSurfaceMetrics(canvas, width);
         const scale = metrics.scale;
-        const result = computeBounds(col, row, width, height, groupHeaderHeight, totalHeaderHeight, cellXOffset, cellYOffset, translateX, translateY, rows, freezeColumns, freezeTrailingRows, mappedColumns, rowHeight);
+        const result = computeBounds(col, row, width, height, groupHeaderHeight, totalHeaderHeight, cellXOffset, cellYOffset, translateX, translateY, rows, freezeColumns, freezeTrailingRows, mappedColumns, rowHeight, getRowDetailHeight);
         if (scale !== 1) {
             result.x *= scale;
             result.y *= scale;
@@ -174,6 +174,7 @@ const DataGrid = (p, forwardedRef) => {
         freezeTrailingRows,
         mappedColumns,
         rowHeight,
+        getRowDetailHeight,
     ]);
     /* fork: a cell's rect in CONTENT space — canvas-relative, independent of
        the scroll position — which is what a scroll-driven DOM overlay pins its
@@ -181,7 +182,7 @@ const DataGrid = (p, forwardedRef) => {
        stale for a frame during a fast scroll; this never is. */
     const getContentBoundsForItem = React.useCallback((canvas, col, row) => {
         const scale = canvasSurfaceMetrics(canvas, width).scale;
-        const result = computeBounds(col, row, width, height, groupHeaderHeight, totalHeaderHeight, freezeColumns, 0, 0, 0, rows, freezeColumns, freezeTrailingRows, mappedColumns, rowHeight);
+        const result = computeBounds(col, row, width, height, groupHeaderHeight, totalHeaderHeight, freezeColumns, 0, 0, 0, rows, freezeColumns, freezeTrailingRows, mappedColumns, rowHeight, getRowDetailHeight);
         if (scale !== 1) {
             result.x *= scale;
             result.y *= scale;
@@ -199,13 +200,14 @@ const DataGrid = (p, forwardedRef) => {
         freezeTrailingRows,
         mappedColumns,
         rowHeight,
+        getRowDetailHeight,
     ]);
     const getBoundsForPinnedItem = React.useCallback((canvas, col, hit, slice) => {
         if (col >= mappedColumns.length)
             return undefined;
         const metrics = canvasSurfaceMetrics(canvas, width);
         const scale = metrics.scale;
-        const result = computeBounds(col, hit.row, width, height, groupHeaderHeight, totalHeaderHeight, cellXOffset, cellYOffset, translateX, translateY, rows, freezeColumns, freezeTrailingRows, mappedColumns, rowHeight);
+        const result = computeBounds(col, hit.row, width, height, groupHeaderHeight, totalHeaderHeight, cellXOffset, cellYOffset, translateX, translateY, rows, freezeColumns, freezeTrailingRows, mappedColumns, rowHeight, getRowDetailHeight);
         result.x *= scale;
         result.width *= scale;
         result.y = hit.y * scale;
@@ -233,6 +235,7 @@ const DataGrid = (p, forwardedRef) => {
         freezeTrailingRows,
         mappedColumns,
         rowHeight,
+        getRowDetailHeight,
     ]);
     const getMouseArgsForPosition = React.useCallback((canvas, posX, posY, ev) => {
         const metrics = canvasSurfaceMetrics(canvas, width);
@@ -271,7 +274,7 @@ const DataGrid = (p, forwardedRef) => {
         // undefined: offbottom
         const row = stickyHit !== undefined
             ? stickyHit.row
-            : getRowIndexForY(y, height, enableGroups, headerHeight, groupHeaderHeight, rows, rowHeight, cellYOffset, translateY, freezeTrailingRows);
+            : getRowIndexForY(y, height, enableGroups, headerHeight, groupHeaderHeight, rows, rowHeight, cellYOffset, translateY, freezeTrailingRows, getRowDetailHeight);
         const shiftKey = ev?.shiftKey === true;
         const ctrlKey = ev?.ctrlKey === true;
         const metaKey = ev?.metaKey === true;
@@ -415,6 +418,7 @@ const DataGrid = (p, forwardedRef) => {
         groupHeaderHeight,
         rows,
         rowHeight,
+        getRowDetailHeight,
         cellYOffset,
         translateY,
         freezeTrailingRows,
@@ -505,6 +509,7 @@ const DataGrid = (p, forwardedRef) => {
             groupHeaderHeight,
             disabledRows: disabledRows ?? CompactSelection.empty(),
             rowHeight,
+            getRowDetailHeight,
             verticalBorder,
             isResizing,
             resizeCol,
@@ -577,6 +582,7 @@ const DataGrid = (p, forwardedRef) => {
         groupHeaderHeight,
         disabledRows,
         rowHeight,
+        getRowDetailHeight,
         verticalBorder,
         isResizing,
         hasAppendRow,
@@ -1274,27 +1280,46 @@ const DataGrid = (p, forwardedRef) => {
         // We don't want to steal the focus if we don't currently own the focus.
         if (ref.current === null || !ref.current.contains(document.activeElement))
             return;
+        /* fork: a11y cell refs must not steal focus from the canvas (RM-465).
+           The debounced accessibility table calls this ref after keyboard
+           selection changes; only follow the cell when focus is already in
+           the accessibility subtree (screen-reader/table focus), never when
+           the canvas itself is focused. */
+        const active = document.activeElement;
+        const subdomFocused = active !== null && active !== ref.current && ref.current.contains(active);
         if (el === null && selectionRef.current.current !== undefined) {
-            canvasRef?.current?.focus({
-                preventScroll: true,
-            });
+            if (!subdomFocused) {
+                // already on the canvas — nothing to restore
+            }
+            else {
+                canvasRef?.current?.focus({
+                    preventScroll: true,
+                });
+            }
         }
         else if (el !== null) {
-            el.focus({
-                preventScroll: true,
-            });
+            if (subdomFocused && active !== el) {
+                el.focus({
+                    preventScroll: true,
+                });
+            }
         }
         focusRef.current = el;
     }, [canvasRef]);
     React.useImperativeHandle(forwardedRef, () => ({
         focus: () => {
             const el = focusRef.current;
+            const canvas = canvasRef?.current;
+            /* fork: imperative grid focus stays on the canvas unless the user
+               is actually focused inside the accessibility subtree (RM-465). */
+            const active = document.activeElement;
+            const activeInSubdom = canvas != null && active !== null && active !== canvas && canvas.contains(active);
             // The element in the ref may have been removed however our callback method ref
             // won't see the removal so bad things happen. Checking to see if the element is
             // no longer attached is enough to resolve the problem. In the future this
             // should be replaced with something much more robust.
-            if (el === null || !document.contains(el)) {
-                canvasRef?.current?.focus({
+            if (!activeInSubdom || el === null || !document.contains(el)) {
+                canvas?.focus({
                     preventScroll: true,
                 });
             }

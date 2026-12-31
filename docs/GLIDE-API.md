@@ -44,6 +44,7 @@ per-column hint on the trailing add row.
 | `onCellActivated(cell, event)` | — | Enter/Space/double-click/type-to-edit hook; a painted glyph fires its action first, a picker is left to Glide. |
 | `selectionKey` | — | Per-window selection memory that survives a remount. |
 | `themeOverrides` | — | Merged over the kit canvas theme. |
+| `getRowThemeOverride(row)` | — | `Partial<Theme>` row band (`bgCell`, `bgCellMedium`, `textDark`, …) merged over the row's DATA cells; return `undefined` for off / out-of-range / trailing add-row. Applied per cell (not Glide's native prop) so the numbered row-marker gutter stays neutral; the hovered cell uses `bgCellMedium` when present, an explicit cell background wins, and `glideRowTheme({ background, color })` maps a scene style to the three keys. |
 | `fillHandle` | `true` | Drag-fill handle; always off when `readOnly`. |
 | `disableClipboard` | `false` | Disables paste interception + Cmd/Ctrl C/X/V shortcuts (a grid inside another grid's editor). Context-menu Paste is disabled too; Copy/Cut stay available. |
 | `domCells` | — | `GlideDomCellSpec[]`; real controls pinned over cells. |
@@ -64,13 +65,38 @@ per-column hint on the trailing add row.
 | `hoverMode` | `cell` | Decorative hover policy: `none` \| `cell` \| `row` (`DEFAULT_GLIDE_HOVER_MODE = 'cell'`; `row`/`none` are opt-ins). Off removes hover paint only — focus, click, tooltips and touch keep working. |
 | `stickyRowAncestors(topRow, totalRows)` | — | Ordered sticky ancestor row indexes pinned under the column headers (fork patch 15): capped to half the body height, hit-tests/focuses/actions the real rows, mirrors focus/range outlines + dead-end bump, exposes `data-glide-sticky-rows`. |
 | `stickyRowPush(pinnedRow, topRow, totalRows)` | — | Sibling push-out lookup for sticky ancestors (RM-472): return the next sibling row index that pushes `pinnedRow` up as it reaches the band (clamped bottom, earlier pinned rows clip over it, visible-slice hit testing falls through to body rows); omit/null keeps it pinned. External bounds of a clipped pin use its visible slice, and a fully hidden pin falls back to its body row. |
+| `onColumnResize(colKey, width)` | — | Native header-edge resize hook (RM-465): receive the stable column key + new rendered width and persist it in the host's width map. |
+| `getRowKey(row)` | row index | Stable key per data row (RM-465); expansion + measured detail heights follow keys through sort/filter. |
+| `expandedRowKeys` | — | `ReadonlySet<string>` of open row keys (host-owned). Enables row-detail geometry when `renderRowDetail` is also set and at least one row is open (collapsed sheets keep numeric fast paths). |
+| `renderRowDetail(row, key)` | — | Returns the controlled detail node for an expanded row (`null` = none). Wrap it in the host's `role="region"` + id/`aria-labelledby` element. |
+| `rowDetailEstimate` | `56` | Detail height (px) used until ResizeObserver measures the content. |
+| `rowDetailRevision` | — | String/number revision: changing it invalidates the cached detail heights (content revision). Width changes invalidate automatically. |
+| `pendingDraftRow(row, rowIndex)` | — | Opt-in RM-467: true for local draft rows; paints the tinted draft band (host `getRowThemeOverride` wins) + inset dashed perimeter across the row. Existing consumers are unchanged. |
+| `onCellKeyDown(cell, key, event)` | — | Opt-in grid capture hook before Glide handles a key (never overlay editors/menus). Return true to consume (e.g. Enter confirms / Escape discards the selected draft row). |
 
 `GlideSheetApi` (via `apiRef`): `openCellEditor(row, colKey)` (the double-click
 path), `getCellBounds(row, colKey)` (viewport rect for lane clicks/anchors),
 `selectCell(row, colKey)` (moves + focuses + scrolls; used after a row delete),
 `clearSelection()` (drops it; the grid keeps focus).
 
-`GlideSheetColumn` also accepts `role?: GlideCellRole` (`calculated` paints the header `ƒ` cue and adds the ARIA description).
+`GlideSheetColumn` also accepts `role?: GlideCellRole` (`calculated` paints the header `ƒ` cue and adds the ARIA description). `align: 'right'` right-aligns the painted header title (the host still sets per-cell `contentAlign`).
+
+### Published `@gabriel/ui-kit/glide-sheet` entry (RM-465)
+
+Exports `GlideSheet`, `RowDisclosureButton` (`{ expanded, controlsId, label, onToggle, id?, testId?, buttonRef?, className? }` — `aria-label="Expand|Collapse <label>"`, `aria-expanded`, `aria-controls`), `textCell`/`staticCell`/`seededTextCell`/`withGlideCellTint`/`withGlideCellSelectable`, `GridCellKind`, the Glide cell/grid types and `GlideSheetColumn`/`GlideSheetEdit`/`GlideRange`/`GlideSheetProps`/`GlideDomCellSpec`/`GlideSheetApi`. RM-467 adds the pure `createPendingDraftRows` controller + `composePendingDraftRows`/`summarizePendingDraftIssues`/`pendingDraftRowPalette` and the `pendingDraftTextCell`/`pendingDraftActionCell`/`pendingDraftRowTheme` helpers (also on `glide-controls` where applicable). `@glideapps/glide-data-grid` stays external — the host's fork is the one runtime.
+
+### Fork prop: `getRowDetailHeight(row)` (patch 16)
+
+Optional callback on `DataEditor` (and `DataEditorWithDomCells`): measured
+detail height below a row body. Geometry walks by body + detail; body paint,
+selection, hit tests, `getBounds`/`getContentBounds`, overlays and fill/copy
+rectangles stay body-only. `DataEditorWithDomCells` adds
+`renderRowDetail(row)` (visible rows + overscan, full-width band, no horizontal
+scroll, clipped below headers/pinned band, wheel/touch scroll forwarded to the
+scroller), `getRowDetailKey(row)` (stable React key for the detail node;
+`GlideSheet` passes `getRowKey`), and reports batched heights; the host
+supplies the same function as measured geometry. See `GLIDE.md`
+§Expandable row details.
 
 `GlideDomCellSpec` = `{ row, colKey, node, passthrough?, bleed? }`. `colKey`
 must match a real column; an unknown key is ignored. `passthrough` makes the
@@ -159,6 +185,7 @@ none → ascending → descending.
 | `withGlideCellTint(cell, tint)` | `string \| { bg, text? }` | Typed colour-aware cell: stamps `themeOverride.bgCell` + `bgCellMedium` (and optional `textDark`) on the cell, keeping its own type, existing `themeOverride` keys and role; clears any `glideRoleBg` marker. A deliberately tinted cell keeps its hue under selection (low-alpha wash); `GlideSheet` preserves the tint across role/hover surfaces. |
 | `withGlideRoleSurface(cell, bg)` | `bg: string` | Typed automatic role/hover surface: stamps `themeOverride.bgCell` + `bgCellMedium` **and** the fork marker `glideRoleBg: true`. Selected cells keep the legacy opaque `accentLight` tint. Use in `GlideSheet` and host adapters (Lemon `InlineGlideTable.withBg` / `applyGlideHoverTint`) — never over a deliberate tint. |
 | `glideSelectionWash(accentLight, accentCount?)` | — | Pure selection-wash rule shared with the fork: opaque `accentLight` → `rgba(r, g, b, 0.18)` (`GLIDE_SELECTION_WASH_ALPHA`), deepened across `accentCount` stacked accents; translucent `accentLight` keeps its own alpha (no double-wash). Accepts `#rgb/#rgba/#rrggbb/#rrggbbaa`, `rgb()/rgba()`, `hsl()/hsla()`; unparseable colours return unchanged (opaque fallback, never a black wash). |
+| `glideRowTheme(style)` | `{ background?, color? }` | Pure scene-colour row mapping (roadmap 328), exported from the package root (`@gabriel/ui-kit`) with `GlideRowTheme` / `GlideRowStyle` types: always returns `{ bgCell, bgCellMedium, textDark }`; `bgCellMedium` is a real 12% blend toward the scene text colour (`GLIDE_ROW_WASH_WEIGHT = 0.88`) for the hover/range wash. Missing/invalid fields fall back to white/black. No Glide runtime import. |
 
 ### Tinted cells & selection wash (colour-aware selection)
 
@@ -207,7 +234,7 @@ const custom = withGlideCellTint(textCell('Custom value'), '#f5f3ff');
 | Factory | Data | Notes |
 | --- | --- | --- |
 | `kitPickerCell({ value, label?, placeholder?, seedValue?, hoverBg?, onOpen?, align? })` | `KitPickerCellData` | Value + 24px chevron lane (`CONTROL_LANE`). Lane click calls `onOpen`; body click only selects. |
-| `kitGlyphCell({ icon, label, tone?, hoverBg?, onActivate?, lane? })` | `KitGlyphCellData` | One painted glyph button. `icon` = `trash \| plus \| chevron \| check \| info \| lock \| unlock`; `tone` = `neutral \| danger \| accent`; `lane` = px from the right edge (factory default `GLYPH_LANE = 28`) or `'full'`. |
+| `kitGlyphCell({ icon, label, tone?, hoverBg?, onActivate?, lane? })` | `KitGlyphCellData` | One painted glyph button. `icon` = `trash \| plus \| chevron \| check \| x \| info \| lock \| unlock`; `tone` = `neutral \| danger \| accent`; `lane` = px from the right edge (factory default `GLYPH_LANE = 28`) or `'full'`. |
 | `kitGlyphGroupCell({ buttons, lane? })` | `KitGlyphGroupCellData` | 2+ `KitGlyphButton`s split into equal lanes; the first is primary. |
 | `kitActionFieldCell({ value, displayValue?, placeholder?, align?, readonly?, allowOverlay?, role?, span?, cursor?, themeOverride?, action?, lane?, actionPlacement? })` | `KitActionFieldCellData` | Text/value + ONE action glyph lane (`ACTION_LANE = 24`; `action: KitGlyphButton`). Placement: `trailing` (right edge) for editable/plain rows, `after-text` by default for `role: 'structural'` headings (lane 4px after the measured label, clipped before the lane; clamped right for long labels). Glyph always painted; lane click calls `action.onActivate` (body click selects/edits). `copyData` = value only. Supports `span`/`role`; report the same cell for every column of a span (fork click bounds expand to the span); readonly defaults `allowOverlay` false. |
 
@@ -296,6 +323,7 @@ Three separate things live below the last data row; do not confuse them:
 | Export | Use |
 | --- | --- |
 | `kitPickerCell`, `kitGlyphCell`, `kitGlyphGroupCell`, `kitActionFieldCell` | the four painted control-cell factories |
+| `pendingDraftTextCell`, `pendingDraftActionCell`, `pendingDraftRowTheme`, `pendingDraftRowPalette` | RM-467 opt-in pending draft row cells/palette |
 | `wrapActionFieldActivation`, `actionFieldCellText`, `clearActionFieldCell` | select-before-act wrapper, committed-text extractor and Delete-clear helper for the in-cell action lane |
 | `controlCellRenderers` | register on the host's `DataEditor` (`customRenderers`) |
 | `isControlCell`, `isKitPickerCell`, `isKitGlyphCell`, `isKitGlyphGroupCell`, `isKitActionFieldCell` | guards for host hit-testing/press-repaint |

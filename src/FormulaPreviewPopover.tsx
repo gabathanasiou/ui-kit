@@ -28,14 +28,14 @@ export function FormulaPreviewContent({ preview, errorId, errorIsResult, placeme
         : 'flex flex-wrap items-baseline gap-x-2 gap-y-0.5 px-2 py-1 text-xs leading-snug'}
     >
       {preview.equation && (
-        <span className="tabular-nums text-[color:var(--ui-text-muted)]" data-formula-equation>
+        <span className="min-w-0 break-words tabular-nums text-[color:var(--ui-text-muted)]" data-formula-equation>
           {preview.equation.left} {preview.equation.right} → {preview.equation.result}
         </span>
       )}
       <span
         data-formula-result
         {...(errorIsResult ? { id: errorId, role: 'alert' } : {})}
-        className={error ? 'font-semibold text-[color:var(--ui-danger-text)]' : 'font-semibold text-[color:var(--ui-text-strong)]'}
+        className={error ? 'min-w-0 break-words font-semibold text-[color:var(--ui-danger-text)]' : 'min-w-0 break-words font-semibold text-[color:var(--ui-text-strong)]'}
       >
         {preview.result}
       </span>

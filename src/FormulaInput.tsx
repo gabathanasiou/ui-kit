@@ -133,6 +133,7 @@ export function FormulaInput({
     emitSelection,
     syncCaret,
     focusAt,
+    noteFocusChange,
     applyDraft,
     resetDraft,
     commitDraft,
@@ -525,6 +526,7 @@ export function FormulaInput({
     // Swapping input ↔ textarea detaches the old node; its blur is not a real
     // close (the swap hook restores focus on the new node).
     if (wrapField.isSwapping()) return;
+    noteFocusChange();
     const browserHoldsFocus = browserOpenRef.current || browserOpen === true;
     if (browserHoldsFocus) return;
     focusedRef.current = false;
@@ -633,6 +635,7 @@ export function FormulaInput({
           onCompositionStart: () => { composingRef.current = true; setComposing(true); setDismissedDraft(null); },
           onCompositionEnd: () => { composingRef.current = false; setComposing(false); syncCaret(); },
           onFocus: () => {
+            noteFocusChange();
             if (readOnly) return;
             focusedRef.current = true;
             setFocused(true);

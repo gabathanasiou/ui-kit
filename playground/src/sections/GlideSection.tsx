@@ -5,6 +5,8 @@ import { RolesDemo } from '../glideRolesDemo';
 import { ColumnViewDemo } from '../glideColumnManagerDemo';
 import { ColoredCellsDemo } from '../glideColoredCellsDemo';
 import { TableOutlineDemo } from '../glideTableOutlineDemo';
+import { RowDetailsDemo } from '../glideDetailsDemo';
+import { PeekFocusAnnotationsDemo } from '../glideInteractionsDemo';
 
 /* Glide data grid: the canvas spreadsheet primitives. The crew card is the
    Day Manager's real card rebuilt on the kit's GlideSheet; the gallery is the
@@ -37,6 +39,24 @@ export const GlideSection: React.FC = () => (
       testId="glide-crew-demo"
     >
       <CrewCardDemo />
+    </DemoCard>
+
+    <DemoCard
+      wide
+      label="Expandable row details — measured heights (RM-465)"
+      hint="An expansion opens one full-width React detail region below its row body: placement summary + wrapping scene chips (Uncle Billy), measured with ResizeObserver and pinned to the row through scroll. Expand several, Expand all, open the narrow dark sheet and resize; arrows skip detail space, Tab reaches the disclosure and controls, Escape inside a detail collapses it and returns focus to its disclosure."
+      testId="glide-details-demo"
+    >
+      <RowDetailsDemo />
+    </DemoCard>
+
+    <DemoCard
+      wide
+      label="Cell peek, row focus mode and shared annotations (RM-473)"
+      hint="Hold Space on a focused read-only cell for a read-only peek; release, Escape, blur or virtualizing the row closes it. Errors sort first in the annotation lane, repeated warnings carry a count, and hover/screen-reader/keyboard peek all show the same summary. Focus row quiets unrelated rows with a background-only wash while errors, selection and DOM controls keep contrast. Typing in the editable Stage cell and closing an editor never intercept Space; the edit count stays 0 for peek/focus."
+      testId="glide-interactions-demo"
+    >
+      <PeekFocusAnnotationsDemo />
     </DemoCard>
 
     <DemoCard

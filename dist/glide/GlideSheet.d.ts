@@ -1,5 +1,6 @@
 import React from 'react';
-import { type CellActivatedEventArgs, type CellClickedEventArgs, type CustomRenderer, type GridCell, type Item, type Theme } from '@glideapps/glide-data-grid';
+import { type CellActivatedEventArgs, type CellClickedEventArgs, type CustomRenderer, type GridCell, type Item, type TableOutline, type Theme } from '@glideapps/glide-data-grid';
+import { type GlideCellAnnotation } from './annotations';
 import { type GlideColumnEditor } from './editors';
 import type { GlideSheetColumn, GlideSheetEdit } from './types';
 import { type GlideHoverMode } from './roles';
@@ -69,6 +70,10 @@ export interface GlideSheetApi {
     selectCell: (row: number, colKey: string) => void;
     /** Drops the selection (the grid keeps focus). */
     clearSelection: () => void;
+    /** Opens the read-only peek overlay for a cell (explicit touch / menu / host action). */
+    openPeek: (row: number, colKey: string) => void;
+    /** Closes the peek overlay and returns focus to the grid. */
+    closePeek: () => void;
 }
 export interface GlideSheetProps {
     columns: GlideSheetColumn[];
@@ -106,6 +111,28 @@ export interface GlideSheetProps {
     selectionKey?: string;
     /** Merged over the kit theme (a host's one-off palette tweak). */
     themeOverrides?: Partial<Theme>;
+    /** Opt-in native outer table outline drawn by the Glide canvas: one crisp
+     *  edge (radius/width independent, CSS `var(--…)` colours resolved live).
+     *  Omitted = the existing unframed sheet; the host needs no wrapper border. */
+    tableOutline?: TableOutline;
+    /** Per-row canvas theme (roadmap 328): merged over the row's DATA cells
+     *  (`bgCell`, `bgCellMedium`, `textDark`, …). Return `undefined` for off /
+     *  out-of-range / the trailing add row. Applied per data cell (never through
+     *  Glide's native prop) so the numbered row-marker gutter stays neutral and
+     *  legible; an explicit cell background beats the row theme, and the hovered
+     *  cell uses `bgCellMedium` when present. */
+    getRowThemeOverride?: (rowIndex: number) => Partial<Theme> | undefined;
+    /** Opt-in pending draft rows (roadmap 467): return true for local draft
+     *  rows. The sheet paints the shared tinted band (unless a host row theme
+     *  wins) plus the inset dashed perimeter across the whole row; real rows are
+     *  unchanged. Pair with the headless `createPendingDraftRows` controller and
+     *  `pendingDraftTextCell` / `pendingDraftActionCell`. */
+    pendingDraftRow?: (row: Record<string, string>, rowIndex: number) => boolean;
+    /** Opt-in grid keyboard hook (roadmap 467): called in capture before
+     *  Glide's own key handling when focus is on the grid (never for overlay
+     *  editors/menus). Return true to consume the key (e.g. Enter confirms and
+     *  Escape discards the selected draft row). */
+    onCellKeyDown?: (cell: Item, key: string, event: React.KeyboardEvent<HTMLDivElement>) => boolean;
     /** Drag-fill handle (default true). */
     fillHandle?: boolean;
     /** Disable the host's clipboard shortcuts/paste interception (a grid inside
@@ -125,6 +152,9 @@ export interface GlideSheetProps {
     /** Optional header column-drag guard: return false to reject a proposed drop
      *  (zone / locked / frozen boundary). Receives stable column keys. */
     onColumnProposeMove?: (fromKey: string, toKey: string) => boolean;
+    /** Optional native header-edge resize hook: drag a column edge and receive
+     *  the stable column key + new rendered width (host persists the width). */
+    onColumnResize?: (colKey: string, width: number) => void;
     /** Optional sticky ancestor rows (RM-472): receives the top visible row
      *  index and total rows; return row indexes to pin under the column headers. */
     stickyRowAncestors?: (topRow: number, totalRows: number) => readonly number[];
@@ -140,6 +170,13 @@ export interface GlideSheetProps {
     /** Fixed grid height in px — defaults to the content height. A smaller value
      *  makes the grid scroll vertically (the header stays pinned). */
     height?: number;
+    /** Opt-in whole-row sizing for fixed-height embedded grids: the sheet is
+     *  exactly header + min(actual rows, visibleRows) full rows tall (trailing
+     *  add-row included when present) and scrolls to the remaining rows. No
+     *  dummy trailing rows; every real row is fully reachable by scroll and
+     *  keyboard. Explicit `height` wins; omit for the existing content-height
+     *  (or full workspace) behavior. */
+    visibleRows?: number;
     /** Keep the declared column widths and scroll horizontally instead of fitting
      *  every column to the card. Pair with `freezeColumns`. */
     scrollable?: boolean;
@@ -164,6 +201,40 @@ export interface GlideSheetProps {
     /** Decorative hover policy: `none` | `cell` | `row` (default `cell`). Off
      *  removes only hover paint — focus, clicks, tooltips and touch keep working. */
     hoverMode?: GlideHoverMode;
+    /** Expandable row details (RM-465): stable key per data row. Defaults to the
+     *  row index. Expansion state follows keys through sort/filter. */
+    getRowKey?: (row: number) => string;
+    /** Host-owned set of expanded row keys (empty/undefined = no details). */
+    expandedRowKeys?: ReadonlySet<string>;
+    /** Detail content below an expanded row. Return the controlled region node
+     *  (role="region" + id/aria-labelledby are the host's accessibility job). */
+    renderRowDetail?: (row: number, key: string) => React.ReactNode;
+    /** Estimated detail height (px) before ResizeObserver measures the content. */
+    rowDetailEstimate?: number;
+    /** Invalidate cached detail heights when detail content changes (revision). */
+    rowDetailRevision?: string | number;
+    /** Shared cell annotations (RM-473): notes, validation, overrides and links.
+     *  Painted in a reserved trailing lane on text cells (errors first, repeated
+     *  counts grouped), summarised accessibly on hover/selection/peek and never
+     *  written to clipboard or data. */
+    getCellAnnotations?: (row: number, colKey: string) => readonly GlideCellAnnotation[] | null | undefined;
+    /** True for rows that keep full contrast in focus mode (errors, blockers). */
+    isRowPriority?: (row: number) => boolean;
+    /** Optional read-only cell preview (RM-473): Space-hold on a focused eligible
+     *  cell, an explicit touch Preview action, the context menu, or `api.openPeek`. */
+    renderPeek?: (row: number, colKey: string) => React.ReactNode | null;
+    /** Accessible label for the peek overlay / touch trigger. */
+    peekLabel?: (row: number, colKey: string) => string;
+    /** Quiet unrelated rows around the focus row; selection, errors/priority
+     *  rows and DOM/peer indicators keep full contrast. No data edits. */
+    focusMode?: boolean;
+    /** Row kept prominent in focus mode; defaults to the focused/selected row. */
+    focusRow?: number | null;
+    /** Fires when the current active cell changes (or selection clears). */
+    onCurrentCellChange?: (cell: {
+        row: number;
+        colKey: string;
+    } | null) => void;
 }
 export declare const GlideSheet: React.FC<GlideSheetProps>;
 export default GlideSheet;

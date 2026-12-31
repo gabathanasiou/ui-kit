@@ -1,7 +1,8 @@
 # Testing — Agent Manual
 
 Status: **read this before writing, changing, retiring, or debugging playground specs or unit tests.**
-`playground/playwright.config.ts`, `vitest.config.ts` and `scripts/` are the harness; this file is the policy.
+`playground/playwright.config.ts` and `scripts/smart-test.mjs` (selection rules in
+`scripts/smartTestSelection.ts`) are the harness; this file is the policy.
 Ported (right-sized) from lemon_schedule's `docs/TESTING.md` — the app proves the model.
 
 ## Mental model
@@ -10,10 +11,29 @@ Ported (right-sized) from lemon_schedule's `docs/TESTING.md` — the app proves 
    the Playwright playground suite proves the kit behaves end-to-end in real browsers
    (Chrome desktop + WebKit iPad). If a bug can be reproduced without a browser, it
    belongs in a unit test — then keep ONE e2e case proving the surface is wired.
-2. **The suite is the kit's regression net.** ~22 specs / ~213 tests, fully parallel,
-   ~30s. Keep it fast and trustworthy: a slow/red suite stops being run.
+2. **The suite is the kit's regression net.** ~22 specs / ~213 tests (447 project
+   runs incl. retries/skips), fully parallel, ~3m 52s–4m 04s locally at 5 workers
+   (measured 2026-12-30). Keep it fast and trustworthy; a slow/red suite stops being run.
 3. **A red run is not proof of a regression.** Answer "was it me?" with
    `npm run test:baseline` — never by `git checkout`/`git stash` (destroys work).
+
+## Targeted reruns
+
+After a broader run, **rerun only the affected cases for a straightforward,
+isolated fix**. Keep passing results. For a corrected accessible name, use
+`npm run test:playground -- playground/specs/glide-native-cells.spec.ts -g 'picker cell'`
+if those are the affected cases. For unit tests pass the affected file or
+`-t` to `npm run test:unit --`. Run `npm run lint` as usual.
+
+This includes `src/glide/` and the custom vendored fork. Keep drift checks
+and any required consumer verification. Test each affected runtime directly;
+a kit pass cannot cover Lemon's local patches. A release does not by itself
+require repeating an unchanged suite.
+
+Run the full playground for initial behavior changes. Expand coverage again
+if a follow-up changes shared behavior, data handling or persistence, or if
+its impact is uncertain. Report failures, skipped or unrun cases and targeted
+results separately. Never describe a partial run as a full pass.
 
 ## Test sizes & the pyramid
 
@@ -87,7 +107,7 @@ inline-style/utility-class/parent selectors.
 1. **Web-first assertions.** `expect`/`expect.poll`/`waitForFunction` — only true
    animation/interaction pacing may `waitForTimeout`, with a comment. The ratchet in
    `scripts/check-test-hygiene.mjs` enforces the count (currently 9).
-2. **Specs must be reachable from `scripts/smart-test.mjs` RULES** — an unmapped spec
+2. **Specs must be reachable from `scripts/smartTestSelection.ts` RULES** — an unmapped spec
    is an orphan and `npm run lint` fails.
 3. **Never `git checkout`/`git stash` to test a baseline** — use `npm run test:baseline`
    (throwaway HEAD worktree, isolated port).
@@ -121,16 +141,38 @@ inline-style/utility-class/parent selectors.
 4. Read the trace from the first retry (`test-results/**/trace.zip`).
 5. Only if it's genuinely yours: fix it; if flaky, quarantine it in the same change.
 
-**Known (2026-10-26)**: `rich-text-staged-tokens.spec.ts` → "a token typed after a
-pair stays a separate chip (no link bleed)" fails on clean HEAD in BOTH projects
-(baseline-confirmed) — pre-existing, not a diff. Fix or quarantine separately.
+**Known (2026-12-30, three baseline runs on clean HEAD)**: `overlay-morph.spec.ts:107`
+"open and close morphs animate (transform frames mid-flight)" failed on the iPad project
+in 1 of 3 full runs after retry; `search-menu-morph.spec.ts:43` "opens fast at its final
+left edge" is flaky on iPad (and one desktop case on retry) and failed once on iPad in 3
+runs. Both are pre-existing / tracked separately (app roadmap 448), not a diff.
+
+## Smart-test selection (roadmap 447)
+
+- **One pure selector** — `scripts/smartTestSelection.ts` (rules, relevance,
+  prior-failure ID mapping) is unit-tested by `src/__tests__/smartTestSelection.test.ts`;
+  `scripts/smart-test.mjs` is the thin CLI (run through `tsx` for Node-floor support).
+- **Mapping policy** — component/shared changes map to the specs that consume them;
+  core shared surfaces (`DropdownMenu`, `overlayMorph`, `device`, `ThemeScope`,
+  `selection`, `styles/tokens.css`, `index.ts`, configs, `scripts/glide-fork.mjs`)
+  escalate to `ALL`; Glide source/vendor/control changes select `glide` +
+  `glide-native-cells` + `glide-editing`; test-only changes select no browser specs;
+  an unmapped source change runs the two canaries (`dropdown-menu`, `overlay-morph`)
+  only and prints a loud warning — add a rule or run the full suite before done.
+- **Prior failures** — Playwright writes opaque test IDs (`<sha1(testDir-relative spec)>-<hash>`);
+  the selector maps them back to specs and includes them alongside changed files, or
+  retries with `--last-failed` before the no-change exit (legacy file paths accepted).
+- **Coverage** — every selection runs the config's default projects (desktop Chrome
+  + iPad WebKit; iphone for `iphone-touch`). There is no CI test workflow; local gates
+  are authoritative. Keep the full playground for releases and risky shared changes;
+  `--list` previews a diff's selection without starting a server, `--full` runs all.
 
 ## Commands
 
 - `npm run test:unit` — Vitest (watch: `test:unit:watch`).
-- `npm run test:playground` — full Playwright suite (both projects).
+- `npm run test:playground` — full Playwright suite (all projects).
 - `npm run test:smart` — only specs your diff can touch + canaries + last failures
-  (`--list` to preview, `--full` to force everything).
+  (`--list` to preview, `--full` to force everything; rules in `scripts/smartTestSelection.ts`).
 - `npm run test:baseline -- <spec>` — clean HEAD worktree, isolated port.
 - `npm run lint` — typecheck + `scripts/check-test-hygiene.mjs` (ratchets, orphan
   specs, caps, doc budget).

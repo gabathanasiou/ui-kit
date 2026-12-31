@@ -3,6 +3,13 @@
 import { CompactSelection, GridColumnIcon, GridCellKind, isInnerOnlyCell, } from "../data-grid-types.js";
 import { CellSet } from "../cell-set.js";
 import { cellIsSelected, cellIsInRange, getFreezeTrailingHeight, drawLastUpdateUnderlay, } from "./data-grid-lib.js";
+/* fork: expanding row details (RM-465) */
+function rowDetailOf(getRowDetailHeight, row) {
+    if (getRowDetailHeight === undefined)
+        return 0;
+    const h = getRowDetailHeight(row);
+    return typeof h === "number" && Number.isFinite(h) && h > 0 ? h : 0;
+}
 import { mergeAndRealizeTheme } from "../../../common/styles.js";
 import { damageCellFillRect } from "./data-grid-table-outline.js";
 import { blend, parseToRgba, withAlpha } from "../color-parser.js";
@@ -32,14 +39,16 @@ const loadingCell = {
 // - Prep next item, giving previous result
 // - If next item type is different, de-prep
 // - Result per column
-export function drawCells(ctx, effectiveColumns, allColumns, height, totalHeaderHeight, translateX, translateY, cellYOffset, rows, getRowHeight, getCellContent, getGroupDetails, getRowThemeOverride, disabledRows, isFocused, drawFocus, freezeTrailingRows, hasAppendRow, drawRegions, damage, selection, prelightCells, highlightRegions, imageLoader, spriteManager, hoverValues, hoverInfo, drawCellCallback, hyperWrapping, outerTheme, enqueue, renderStateProvider, getCellRenderer, overrideCursor, minimumCellWidth) {
+export function drawCells(ctx, effectiveColumns, allColumns, height, totalHeaderHeight, translateX, translateY, cellYOffset, rows, getRowHeight, getCellContent, getGroupDetails, getRowThemeOverride, disabledRows, isFocused, drawFocus, freezeTrailingRows, hasAppendRow, drawRegions, damage, selection, prelightCells, highlightRegions, imageLoader, spriteManager, hoverValues, hoverInfo, drawCellCallback, hyperWrapping, outerTheme, enqueue, renderStateProvider, getCellRenderer, overrideCursor, minimumCellWidth, getRowDetailHeight) {
     let toDraw = damage?.size ?? Number.MAX_SAFE_INTEGER;
     const frameTime = performance.now();
     let font = outerTheme.baseFontFull;
     ctx.font = font;
     const deprepArg = { ctx };
     const cellIndex = [0, 0];
-    const freezeTrailingRowsHeight = freezeTrailingRows > 0 ? getFreezeTrailingHeight(rows, freezeTrailingRows, getRowHeight) : 0;
+    const freezeTrailingRowsHeight = freezeTrailingRows > 0
+        ? getFreezeTrailingHeight(rows, freezeTrailingRows, (r) => getRowHeight(r) + rowDetailOf(getRowDetailHeight, r))
+        : 0;
     /* fork: native framed surface — damage repaints must fill to the silhouette
        on outer edges instead of leaving the stock 1px stale strip. */
     const glideSurface = outerTheme?.glideTableOutline !== undefined;
@@ -347,7 +356,7 @@ export function drawCells(ctx, effectiveColumns, allColumns, height, totalHeader
                 ctx.font = colFont;
             }
             return toDraw <= 0;
-        });
+        }, getRowDetailHeight);
         ctx.restore();
         return toDraw <= 0;
     });
