@@ -139,3 +139,8 @@ export { FormulaBrowserDialog } from './FormulaBrowser';
 export type { FormulaBrowserDialogProps } from './FormulaBrowser';
 export { PENDING_DRAFT_ROW_FLAG, PENDING_DRAFT_ROW_KEY, pendingDraftRowPalette, normalizePendingDraftValidation, summarizePendingDraftIssues, composePendingDraftRows, isPendingDraftRow, pendingDraftKeyOf, createPendingDraftRows, } from './glide/pendingDraftRows';
 export type { PendingDraftRowValues, PendingDraftMode, PendingDraftRowColumn, PendingDraftRowPalette, PendingDraftRowContext, PendingDraftRowValidationOk, PendingDraftRowValidationError, PendingDraftRowValidation, PendingDraftRowValidationResult, PendingDraftRowCommit, PendingDraftRowsOptions, PendingDraftRowState, PendingDraftConfirmed, PendingDraftFailed, PendingDraftConfirmResult, PendingDraftDisplayRows, PendingDraftIssueSummary, PendingDraftRowsController, } from './glide/pendingDraftRows';
+export { GlideTableSection } from './glide/GlideTableSection';
+export type { GlideTableSectionProps, GlideTableSectionBand } from './glide/GlideTableSection';
+export type { TableOutline } from '@glideapps/glide-data-grid';
+export { GLIDE_DEFAULT_ROW_HEIGHT, GLIDE_DEFAULT_HEADER_HEIGHT, GLIDE_DEFAULT_FONT_SIZE, glideVerticalMetrics, } from './glide/verticalMetrics';
+export type { GlideHeightMode, GlideVerticalMetrics, GlideVerticalMetricsInput } from './glide/verticalMetrics';

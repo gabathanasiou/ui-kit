@@ -58,7 +58,7 @@ export type {
   GlidePeekOverlayProps,
 } from './glide/GlideInteractions';
 export { GridCellKind } from '@glideapps/glide-data-grid';
-export type { GridCell, GridSelection, EditableGridCell, Item, Theme, CustomCell, CustomRenderer } from '@glideapps/glide-data-grid';
+export type { GridCell, GridSelection, EditableGridCell, Item, Theme, TableOutline, CustomCell, CustomRenderer } from '@glideapps/glide-data-grid';
 export {
   textCell, staticCell, withGlideCellTint, withGlideCellSelectable, seededTextCell,
 } from './glide/index';

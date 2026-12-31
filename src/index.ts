@@ -396,3 +396,13 @@ export type {
   PendingDraftIssueSummary,
   PendingDraftRowsController,
 } from './glide/pendingDraftRows';
+export { GlideTableSection } from './glide/GlideTableSection';
+export type { GlideTableSectionProps, GlideTableSectionBand } from './glide/GlideTableSection';
+export type { TableOutline } from '@glideapps/glide-data-grid';
+export {
+  GLIDE_DEFAULT_ROW_HEIGHT,
+  GLIDE_DEFAULT_HEADER_HEIGHT,
+  GLIDE_DEFAULT_FONT_SIZE,
+  glideVerticalMetrics,
+} from './glide/verticalMetrics';
+export type { GlideHeightMode, GlideVerticalMetrics, GlideVerticalMetricsInput } from './glide/verticalMetrics';
