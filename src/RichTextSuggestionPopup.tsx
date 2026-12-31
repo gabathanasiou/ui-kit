@@ -1,21 +1,30 @@
 "use client";
-import React, { useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot, Root } from 'react-dom/client';
-import { SuggestionOptions, SuggestionProps, SuggestionKeyDownProps } from '@tiptap/suggestion';
+import type { Placement } from '@floating-ui/react-dom';
+import { SuggestionOptions, SuggestionProps, SuggestionKeyDownProps, SuggestionPluginKey, exitSuggestion } from '@tiptap/suggestion';
+import type { PluginKey } from '@tiptap/pm/state';
 import type { TokenItem } from './TokenExtension';
-import { MenuHighlightContext, useMenuHighlightState, useHighlightRow, getDropdownClasses } from './DropdownMenu';
-import { useCoarseScale, coarsePx } from './device';
+import { MenuHighlightContext, useMenuHighlightState, useHighlightRow, getDropdownClasses, useItemSize } from './DropdownMenu';
 import { revealRowInScroller } from './revealInScroller';
 import { isImeConfirm } from './ime';
 import { useMenuPointerGuard } from './menuInputGuard';
 import type { MenuHighlightApi } from './DropdownMenu';
+import {
+  getFloatingLayer,
+  useFloatingLayer,
+  useFloatingSurface,
+  type FloatingEngineMode,
+  type FloatingSurfacePosition,
+} from './floating';
 
 // Caret-anchored token autocomplete for the rich text editor, adapted to the
 // @tiptap/suggestion render contract. The plugin filters `items` between
 // onStart/onUpdate (items callback = consumer's suggestionItems); this
 // renderer only renders the rows, tracks the highlight, and commits via
-// `props.command`. Positioning is managed by the plugin's `props.mount`
-// (Floating UI, flips above/below automatically, appended to document.body).
+// `props.command`. Legacy mode keeps the plugin's `props.mount` positioning.
+// Next mode portals a STABLE panel into the document's floating layer and
+// positions it in measured layer-local space through `useFloatingSurface`.
 
 export type TokenSuggestionProps = SuggestionProps<TokenItem, { field: string }>;
 
@@ -25,7 +34,14 @@ interface PopupState {
   unmount: (() => void) | null;
   props: TokenSuggestionProps | null;
   api: MenuHighlightApi | null;
+  engineMode: FloatingEngineMode;
+  doc: Document | null;
+  revision: number;
+  cleanup: (() => void) | null;
 }
+
+type TokenSuggestionRender = NonNullable<SuggestionOptions<TokenItem, { field: string }>['render']>;
+type TokenSuggestionRenderer = ReturnType<TokenSuggestionRender>;
 
 const MAX_H = 240;
 const W = 280;
@@ -39,10 +55,49 @@ const W = 280;
    these rows use the shared `useHighlightRow` contract + token classes. */
 const TokenPopup: React.FC<{
   props: TokenSuggestionProps;
+  engineMode: FloatingEngineMode;
+  doc: Document | null;
+  revision: number;
   onApi: (api: MenuHighlightApi) => void;
-}> = ({ props, onApi }) => {
+}> = ({ props, engineMode, doc, revision, onApi }) => {
+  const nextFloating = engineMode === 'next';
+  const layer = useFloatingLayer(nextFloating ? doc : null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const propsRef = useRef(props);
+  propsRef.current = props;
+  const [pos, setPos] = useState<FloatingSurfacePosition | null>(null);
+  const surfaceOpen = nextFloating && props.items.length > 0 && layer !== null;
+
+  /* Virtual anchor = the live suggestion decoration rect. The plugin anchors
+     to the `@`-decoration's start while the caret sits at its END; shift a
+     start placement by the anchor width (same geometry as the legacy mount). */
+  const nextAnchor = useCallback(() => {
+    const current = propsRef.current;
+    const rect = current.clientRect?.();
+    if (!rect) return null;
+    const placement = current.placement ?? 'bottom-start';
+    const dx = placement.endsWith('-end') ? 0 : rect.width;
+    return { x: rect.left + dx, y: rect.top, width: rect.width, height: rect.height };
+  }, []);
+
+  useFloatingSurface({
+    open: surfaceOpen,
+    anchor: nextAnchor,
+    panelRef,
+    layer: nextFloating ? layer : null,
+    placement: (props.placement ?? 'bottom-start') as Placement,
+    gap: props.offset?.mainAxis ?? 4,
+    maxHeight: MAX_H,
+    refreshKey: revision,
+    onPosition: setPos,
+  });
+
+  useEffect(() => {
+    if (!surfaceOpen) setPos(prev => (prev === null ? prev : null));
+  }, [surfaceOpen]);
+
   const api = useMenuHighlightState();
-  useMenuPointerGuard(typeof document !== 'undefined' ? document : null);
+  useMenuPointerGuard(doc);
   const onApiRef = useRef(onApi);
   onApiRef.current = onApi;
   useEffect(() => { onApiRef.current(api); }, [api]);
@@ -65,13 +120,25 @@ const TokenPopup: React.FC<{
     }
   }, [props.items.length, api.highlightedIndex, api]);
   const d = getDropdownClasses('dark');
+  const panelStyle: React.CSSProperties = nextFloating
+    ? {
+        position: 'absolute',
+        left: pos?.left ?? 0,
+        top: pos?.top ?? 0,
+        visibility: pos ? 'visible' : 'hidden',
+        pointerEvents: 'auto',
+        width: W,
+        maxHeight: pos?.maxH ?? MAX_H,
+      }
+    : { width: W, maxHeight: MAX_H };
   return (
     <MenuHighlightContext.Provider value={api}>
       <div
+        ref={panelRef}
         role="listbox"
         data-token-popup
         className="ui-menu rounded-lg shadow-xl p-1 flex flex-col min-w-[220px] overflow-y-auto"
-        style={{ width: W, maxHeight: MAX_H }}
+        style={panelStyle}
         onMouseDown={e => e.preventDefault()}
       >
         <div ref={listRef}>
@@ -90,12 +157,13 @@ const TokenPopup: React.FC<{
 };
 
 const AutocompleteRow: React.FC<{ item: TokenItem; d: ReturnType<typeof getDropdownClasses>; command: () => void }> = ({ item: f, d, command }) => {
+  const commandRef = useRef(command);
+  commandRef.current = command;
   const { myIndex, highlighted, pointerMove } = useHighlightRow({
     label: () => f.label,
-    activate: command,
+    activate: () => commandRef.current(),
   });
-  const scale = useCoarseScale();
-  const rowStyle = { padding: `${coarsePx(8, 12, scale)}px ${coarsePx(12, 16, scale)}px`, fontSize: coarsePx(12, 14, scale) };
+  const rowStyle = useItemSize();
   return (
     <div
       role="option"
@@ -118,32 +186,54 @@ const AutocompleteRow: React.FC<{ item: TokenItem; d: ReturnType<typeof getDropd
   );
 };
 
+export interface TokenSuggestionOptions {
+  /** Resolve the active floating engine at trigger time. */
+  engineMode?: () => FloatingEngineMode;
+  /** Explicit popout document from the editor's React tree (isolated roots
+   *  do not inherit context); editor DOM `ownerDocument` is the fallback. */
+  popoutDocument?: () => Document | null;
+  /** The suggestion plugin key (outside-dismiss in the Next path). */
+  pluginKey?: PluginKey;
+}
+
 /** The suggestion renderer for the Token extension's `@` trigger. */
-export const TokenSuggestion: SuggestionOptions<TokenItem, { field: string }>['render'] = () => {
+export function createTokenSuggestion(options: TokenSuggestionOptions = {}): TokenSuggestionRenderer {
+  const getEngineMode = options.engineMode ?? (() => 'legacy');
+  const getPopoutDocument = options.popoutDocument ?? (() => null);
+  const pluginKey = options.pluginKey ?? SuggestionPluginKey;
   let popup: PopupState | null = null;
+  const docFor = (props: TokenSuggestionProps): Document | null =>
+    getPopoutDocument()
+    ?? props.editor?.view?.dom?.ownerDocument
+    ?? (typeof document !== 'undefined' ? document : null);
 
   const render = (props: TokenSuggestionProps) => {
     if (!popup) return;
     popup.props = props;
+    popup.revision += 1;
     popup.holder.style.display = props.items.length > 0 ? '' : 'none';
     popup.root.render(
-      <TokenPopup props={props} onApi={(api) => { popup!.api = api; }} />,
+      <TokenPopup
+        props={props}
+        engineMode={popup.engineMode}
+        doc={popup.doc}
+        revision={popup.revision}
+        onApi={(api) => { if (popup) popup.api = api; }}
+      />,
     );
   };
 
-  /** (Re)creates the plugin's mount — it anchors once on creation, so an
-   *  update re-mounts to re-run computePosition against the current
-   *  decoration. The previous mount's autoUpdate/dismiss listeners are
-   *  cleaned before recreating (no accumulation). */
-  const position = () => {
-    if (!popup?.props) return;
+  /* Legacy path: the plugin owns mounting, autoUpdate and outside dismissal;
+     it anchors once on creation, so an update re-mounts to follow the caret. */
+  const positionLegacy = () => {
+    if (!popup || popup.engineMode !== 'legacy') return;
     popup.unmount?.();
-    popup.unmount = popup.props.mount(popup.holder, {
+    popup.unmount = popup.props!.mount(popup.holder, {
       // The plugin anchors to the `@`-decoration's start; the caret sits at
       // its END, so shift the popup right by the anchor width — matches the
       // pre-TipTap popup, which anchored exactly at the caret.
       onPosition: ({ x, y, placement, strategy }) => {
-        if (!popup) return;
+        if (!popup || popup.engineMode !== 'legacy') return;
         const rect = popup.props?.clientRect?.();
         const dx = rect && !placement.endsWith('-end') ? rect.width : 0;
         // Use the plugin's strategy (absolute by default — document coords)
@@ -158,24 +248,53 @@ export const TokenSuggestion: SuggestionOptions<TokenItem, { field: string }>['r
 
   return {
     onStart(props) {
-      const holder = document.createElement('div');
+      const engineMode = getEngineMode();
+      const doc = docFor(props);
+      if (!doc) return;
+      const holder = doc.createElement('div');
       // Above modals (content z-10000) and kit menus (z-10001) — the editor
       // can live inside a Modal.
       holder.style.zIndex = '10002';
-      const root = createRoot(holder);
-      popup = { holder, root, unmount: null, props, api: null };
-      position();
+      popup = { holder, root: null as unknown as Root, unmount: null, props, api: null, engineMode, doc, revision: 0, cleanup: null };
+      if (engineMode === 'next') {
+        /* Stable portal into the explicit document's floating layer. The
+           holder stays attached for the popup's whole lifetime — updates only
+           re-render its React tree, never detaching rows/scroll. */
+        holder.style.position = 'absolute';
+        holder.style.left = '0';
+        holder.style.top = '0';
+        holder.style.width = '0';
+        holder.style.height = '0';
+        holder.style.pointerEvents = 'none';
+        const layer = getFloatingLayer(doc);
+        if (!layer) {
+          popup = null;
+          return;
+        }
+        layer.appendChild(holder);
+        /* The Next path skips the plugin's `props.mount`, so keep its
+           dismissOnOutsideClick semantics on the explicit document. */
+        const view = props.editor?.view;
+        const onOutsidePointerDown = (event: Event) => {
+          const target = event.target as Node | null;
+          if (!view || !target || typeof target.nodeType !== 'number') return;
+          if (holder.contains(target) || view.dom.contains(target)) return;
+          exitSuggestion(view, pluginKey);
+        };
+        doc.addEventListener('pointerdown', onOutsidePointerDown, true);
+        popup.cleanup = () => doc.removeEventListener('pointerdown', onOutsidePointerDown, true);
+      }
+      popup.root = createRoot(holder);
+      if (engineMode === 'legacy') positionLegacy();
       render(props);
     },
     onUpdate(props) {
       if (!popup) return;
       render(props);
-      // The mount anchors ONCE when it is created; the caret moves as the
-      // query grows (the reference is a virtual decoration rect, so
-      // autoUpdate can't observe it). Re-mount per update runs a fresh
-      // computePosition against the CURRENT decoration, so the popup stays
-      // glued to the caret instead of trailing it by the last keystrokes.
-      position();
+      /* Legacy re-mounts per update to chase the virtual caret rect. Next
+         updates the stable React tree; its virtual anchor + `revision`
+         refreshKey reposition through the shared engine without detaching. */
+      if (popup.engineMode === 'legacy') positionLegacy();
     },
     onKeyDown({ event }: SuggestionKeyDownProps) {
       if (!popup?.props || !popup.api) return false;
@@ -211,10 +330,14 @@ export const TokenSuggestion: SuggestionOptions<TokenItem, { field: string }>['r
     },
     onExit() {
       if (!popup) return;
+      popup.cleanup?.();
       popup.unmount?.();
       popup.root.unmount();
       popup.holder.remove();
       popup = null;
     },
   };
-};
+}
+
+/** Legacy/default renderer kept for direct callers. */
+export const TokenSuggestion: TokenSuggestionRender = () => createTokenSuggestion();

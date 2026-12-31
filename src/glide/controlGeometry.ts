@@ -83,3 +83,19 @@ export function isControlHit(localX: number, width: number, lane: ControlLane): 
   const start = width - Math.max(0, lane);
   return localX >= start && localX <= width;
 }
+
+/** Resolve a painted lane width against the responsive Glide theme. Lane
+ *  values equal to the factory default (`fallback`) follow the theme's
+ *  coarse-scaled default; explicit custom widths stay fixed; `'full'` covers
+ *  the whole cell. No theme / desktop theme → the original constant (pixel
+ *  parity at fine pointers). */
+export function resolveControlLane(
+  lane: ControlLane | undefined,
+  fallback: number,
+  theme?: object | null,
+): ControlLane {
+  if (lane === 'full') return lane;
+  const scaled = (theme as { glideControlLane?: number } | null | undefined)?.glideControlLane ?? fallback;
+  if (lane === undefined) return scaled;
+  return lane === fallback ? scaled : lane;
+}

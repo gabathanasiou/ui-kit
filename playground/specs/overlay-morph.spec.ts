@@ -44,6 +44,25 @@ test('reopening the panel does not spawn a phantom close clone', async ({ page }
   await page.waitForTimeout(400);
   await expect(page.getByTestId('panel')).toHaveCount(1);
   await expect(page.locator('[data-morph-clone]')).toHaveCount(0);
+
+  // The shared positioner keeps the panel inside the viewport; keyboard
+  // arrows move between items, Escape closes and restores the trigger.
+  const panelBox = (await page.getByTestId('panel').boundingBox())!;
+  const vw = page.viewportSize()!.width;
+  expect(panelBox.x).toBeGreaterThanOrEqual(0);
+  expect(panelBox.x + panelBox.width).toBeLessThanOrEqual(vw + 1);
+  await expect(page.getByTestId('panel').getByRole('menuitem').first()).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByTestId('panel').getByRole('menuitem').nth(1)).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('panel')).toHaveCount(0, { timeout: 3000 });
+  await expect(t).toBeFocused();
+
+  // Outside pointer dismissal closes as well.
+  await t.click();
+  await expect(page.getByTestId('panel')).toBeVisible();
+  await page.getByText('ui-kit playground — component zoo').first().click();
+  await expect(page.getByTestId('panel')).toHaveCount(0, { timeout: 3000 });
 });
 
 test('the close clone is pinned at the panel rect, never at the view origin', async ({ page }) => {

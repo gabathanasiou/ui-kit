@@ -1,4 +1,5 @@
-import { test, expect, Page } from '@playwright/test';
+import { test, expect, Page, Locator } from '@playwright/test';
+import { setFloatingEngineMode, installVisualViewportMock, setVisualViewport, burstVisualViewport, type SyntheticViewport } from './helpers';
 
 /* Item 64: the kit DropdownMenu behaves like the EntityDropdown panel.
    - ONE highlighted row (`.ui-item-highlighted`), written by pointer hover
@@ -12,8 +13,9 @@ import { test, expect, Page } from '@playwright/test';
 const litRows = (page: Page) => page.locator('[role="menuitem"].ui-item-highlighted');
 const menu = (page: Page) => page.locator('[role="menu"]');
 
-async function openCtrl(page: Page) {
+async function openCtrl(page: Page, mode: 'legacy' | 'next' = 'legacy') {
   await page.goto('/');
+  if (mode === 'next') await setFloatingEngineMode(page, 'next');
   const t = page.getByTestId('ctrl-menu-trigger');
   await t.click();
   await expect(menu(page)).toBeVisible();
@@ -21,28 +23,32 @@ async function openCtrl(page: Page) {
 }
 
 test('pointer hover lights exactly ONE row and leaving the list clears it', async ({ page }) => {
-  await openCtrl(page);
+  for (const mode of ['legacy', 'next'] as const) {
+    await openCtrl(page, mode);
 
-  await page.getByRole('menuitem', { name: 'Travel' }).hover();
-  await expect(litRows(page)).toHaveCount(1);
-  await expect(litRows(page)).toContainText('Travel');
+    await page.getByRole('menuitem', { name: 'Travel' }).hover();
+    await expect(litRows(page)).toHaveCount(1);
+    await expect(litRows(page)).toContainText('Travel');
 
-  // no row is lit while the cursor sits between rows
-  await page.mouse.move(400, 300);
-  await expect(litRows(page)).toHaveCount(0);
+    // no row is lit while the cursor sits between rows
+    await page.mouse.move(400, 300);
+    await expect(litRows(page)).toHaveCount(0);
+  }
 });
 
 test('arrows move the highlight (keyboard wins over a stale pointer highlight)', async ({ page }) => {
-  await openCtrl(page);
+  for (const mode of ['legacy', 'next'] as const) {
+    await openCtrl(page, mode);
 
-  // pointer lights Day Off, then the keyboard takes over
-  await page.getByRole('menuitem', { name: 'Day Off' }).hover();
-  await expect(litRows(page)).toContainText('Day Off');
-  await page.keyboard.press('ArrowDown');
-  await expect(litRows(page)).toHaveCount(1);
-  await expect(litRows(page)).toContainText('Rehearsal');
-  await page.keyboard.press('ArrowDown');
-  await expect(litRows(page)).toContainText('Hold'); // wraps
+    // pointer lights Day Off, then the keyboard takes over
+    await page.getByRole('menuitem', { name: 'Day Off' }).hover();
+    await expect(litRows(page)).toContainText('Day Off');
+    await page.keyboard.press('ArrowDown');
+    await expect(litRows(page)).toHaveCount(1);
+    await expect(litRows(page)).toContainText('Rehearsal');
+    await page.keyboard.press('ArrowDown');
+    await expect(litRows(page)).toContainText('Hold'); // wraps
+  }
 });
 
 test('typeahead letter-jump highlights the first matching item', async ({ page }) => {
@@ -52,35 +58,40 @@ test('typeahead letter-jump highlights the first matching item', async ({ page }
 });
 
 test('Enter activates the highlighted item', async ({ page }) => {
-  await openCtrl(page);
-  await page.keyboard.press('ArrowDown'); // -1 → Hold
-  await page.keyboard.press('ArrowDown'); // Hold → Travel
-  await page.keyboard.press('Enter');
-  await expect(menu(page)).toHaveCount(0, { timeout: 5000 });
-  await expect(page.getByTestId('ctrl-menu-trigger')).toContainText('Travel');
+  for (const mode of ['legacy', 'next'] as const) {
+    await openCtrl(page, mode);
+    await page.keyboard.press('ArrowDown'); // -1 → Hold
+    await page.keyboard.press('ArrowDown'); // Hold → Travel
+    await page.keyboard.press('Enter');
+    await expect(menu(page)).toHaveCount(0, { timeout: 5000 });
+    await expect(page.getByTestId('ctrl-menu-trigger')).toContainText('Travel');
+  }
 });
 
 test('the panel is width-matched to the trigger and opens below it', async ({ page }) => {
-  // Tall viewport + trigger parked below the sticky coarse bar (y≈120): room
-  // below, so the engine opens below (the flip case near the bottom edge is
-  // dropdown-flip's job).
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto('/');
-  await page.evaluate(() => {
-    const el = document.querySelector('[data-testid="long-trigger"]')!;
-    window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 120);
-  });
-  const t = page.getByTestId('long-trigger');
-  await t.click();
-  await expect(menu(page)).toBeVisible();
-  const trigger = await t.boundingBox();
-  // the triggerWidth state lands one effect after the open — poll until the
-  // panel actually matches the trigger
-  await expect.poll(async () => (await menu(page).boundingBox())!.width).toBeLessThanOrEqual(trigger!.width + 40);
-  const panel = await menu(page).boundingBox();
-  expect(panel!.width).toBeGreaterThanOrEqual(trigger!.width - 3);
-  expect(panel!.y).toBeGreaterThanOrEqual(trigger!.y + trigger!.height);
-  expect(panel!.x).toBeCloseTo(trigger!.x, -1);
+  for (const mode of ['legacy', 'next'] as const) {
+    // Tall viewport + trigger parked below the sticky coarse bar (y≈120): room
+    // below, so the engine opens below (the flip case near the bottom edge is
+    // dropdown-flip's job).
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto('/');
+    if (mode === 'next') await setFloatingEngineMode(page, 'next');
+    await page.evaluate(() => {
+      const el = document.querySelector('[data-testid="long-trigger"]')!;
+      window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 120);
+    });
+    const t = page.getByTestId('long-trigger');
+    await t.click();
+    await expect(menu(page)).toBeVisible();
+    const trigger = await t.boundingBox();
+    // the triggerWidth state lands one effect after the open — poll until the
+    // panel actually matches the trigger
+    await expect.poll(async () => (await menu(page).boundingBox())!.width).toBeLessThanOrEqual(trigger!.width + 40);
+    const panel = await menu(page).boundingBox();
+    expect(panel!.width).toBeGreaterThanOrEqual(trigger!.width - 3);
+    expect(panel!.y).toBeGreaterThanOrEqual(trigger!.y + trigger!.height);
+    expect(panel!.x).toBeCloseTo(trigger!.x, -1);
+  }
 });
 
 test('initialHighlightIndex pre-lights the row on open', async ({ page }) => {
@@ -210,44 +221,46 @@ test('keyboard highlight survives stationary hover while rows move; real movemen
 
 test('submenu: ArrowRight/Left keep the keyboard target over a parked cursor (RM-462)', async ({ page, isMobile }) => {
   test.skip(!!isMobile, 'desktop flyout; coarse replace/Back is covered by touch specs');
-  await page.goto('/');
-  await page.getByTestId('submenu-trigger').click();
-  await expect(menu(page)).toHaveCount(1);
-  const root = menu(page).first();
-  const plain = root.getByRole('menuitem', { name: 'Plain item', exact: true });
-  const more = root.getByRole('menuitem', { name: /More…/ });
-  const plainBox = (await plain.boundingBox())!;
-  const parked = { x: Math.round(plainBox.x + plainBox.width / 2), y: Math.round(plainBox.y + plainBox.height / 2) };
-  await page.mouse.move(parked.x, parked.y);
-  await expect(root.locator('.ui-item-highlighted')).toContainText('Plain item');
+  for (const mode of ['legacy', 'next'] as const) {
+    await page.goto('/');
+    if (mode === 'next') await setFloatingEngineMode(page, 'next');
+    await page.getByTestId('submenu-trigger').click();
+    await expect(menu(page)).toHaveCount(1);
+    const root = menu(page).first();
+    const plain = root.getByRole('menuitem', { name: 'Plain item', exact: true });
+    const plainBox = (await plain.boundingBox())!;
+    const parked = { x: Math.round(plainBox.x + plainBox.width / 2), y: Math.round(plainBox.y + plainBox.height / 2) };
+    await page.mouse.move(parked.x, parked.y);
+    await expect(root.locator('.ui-item-highlighted')).toContainText('Plain item');
 
-  // Keyboard walks to More… and opens the submenu; the child lights its first
-  // item. Closing with ArrowLeft returns the root highlight to More…
-  await page.keyboard.press('ArrowDown');
-  await expect(root.locator('.ui-item-highlighted')).toContainText('More…');
-  await page.keyboard.press('ArrowRight');
-  const sub = menu(page).last();
-  await expect(sub).toBeVisible();
-  await expect(sub.locator('.ui-item-highlighted')).toContainText('Nested A');
-  await page.keyboard.press('ArrowLeft');
-  await expect(menu(page)).toHaveCount(1);
-  await expect(root.locator('.ui-item-highlighted')).toHaveCount(1);
-  await expect(root.locator('.ui-item-highlighted')).toContainText('More…');
+    // Keyboard walks to More… and opens the submenu; the child lights its first
+    // item. Closing with ArrowLeft returns the root highlight to More…
+    await page.keyboard.press('ArrowDown');
+    await expect(root.locator('.ui-item-highlighted')).toContainText('More…');
+    await page.keyboard.press('ArrowRight');
+    const sub = menu(page).last();
+    await expect(sub).toBeVisible();
+    await expect(sub.locator('.ui-item-highlighted')).toContainText('Nested A');
+    await page.keyboard.press('ArrowLeft');
+    await expect(menu(page)).toHaveCount(1);
+    await expect(root.locator('.ui-item-highlighted')).toHaveCount(1);
+    await expect(root.locator('.ui-item-highlighted')).toContainText('More…');
 
-  // Parked cursor over Plain item: same-coordinate replay is ignored; 1–2px
-  // real movement within that row takes the highlight back.
-  await page.evaluate(({ x, y }) => {
-    const el = document.elementFromPoint(x, y);
-    el?.dispatchEvent(new PointerEvent('pointermove', {
-      bubbles: true, clientX: x, clientY: y, pointerId: 1, pointerType: 'mouse',
-    }));
-  }, parked);
-  await expect(root.locator('.ui-item-highlighted')).toHaveCount(1);
-  await expect(root.locator('.ui-item-highlighted')).toContainText('More…');
-  await page.mouse.move(parked.x + 1, parked.y + 1);
-  await expect(root.locator('.ui-item-highlighted')).toHaveCount(1);
-  await expect(root.locator('.ui-item-highlighted')).toContainText('Plain item');
-  await expect(menu(page)).toHaveCount(1);
+    // Parked cursor over Plain item: same-coordinate replay is ignored; 1–2px
+    // real movement within that row takes the highlight back.
+    await page.evaluate(({ x, y }) => {
+      const el = document.elementFromPoint(x, y);
+      el?.dispatchEvent(new PointerEvent('pointermove', {
+        bubbles: true, clientX: x, clientY: y, pointerId: 1, pointerType: 'mouse',
+      }));
+    }, parked);
+    await expect(root.locator('.ui-item-highlighted')).toHaveCount(1);
+    await expect(root.locator('.ui-item-highlighted')).toContainText('More…');
+    await page.mouse.move(parked.x + 1, parked.y + 1);
+    await expect(root.locator('.ui-item-highlighted')).toHaveCount(1);
+    await expect(root.locator('.ui-item-highlighted')).toContainText('Plain item');
+    await expect(menu(page)).toHaveCount(1);
+  }
 });
 
 test('long menu: hovering either edge with real movement never scrolls the list (RM-462)', async ({ page }) => {
@@ -323,43 +336,129 @@ test('a fixed-width menu at the right viewport edge stays fully inside it', asyn
   /* The Schedule version-manager pattern: w-80 (320px) menu under a trigger
      at the right edge. The viewport clamp must use the CONTENT's width —
      clamping with the trigger's width leaves the menu cropped at the edge. */
-  await page.goto('/');
-  await page.getByTestId('right-edge-trigger').click();
-  const edgeMenu = page.locator('[role="menu"]', { hasText: 'Edge A' });
-  await expect(edgeMenu).toBeVisible();
-  const box = await edgeMenu.boundingBox();
-  const vw = page.viewportSize()!.width;
-  expect(box!.x + box!.width).toBeLessThanOrEqual(vw);
-  expect(box!.x).toBeGreaterThanOrEqual(0);
+  for (const mode of ['legacy', 'next'] as const) {
+    await page.goto('/');
+    if (mode === 'next') await setFloatingEngineMode(page, 'next');
+    await page.getByTestId('right-edge-trigger').click();
+    const edgeMenu = page.locator('[role="menu"]', { hasText: 'Edge A' });
+    await expect(edgeMenu).toBeVisible();
+    const box = await edgeMenu.boundingBox();
+    const vw = page.viewportSize()!.width;
+    expect(box!.x + box!.width).toBeLessThanOrEqual(vw);
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+  }
 });
 
-test('submenu still opens sideways and its items get their own highlight', async ({ page }) => {
-  await page.goto('/');
-  await page.getByTestId('submenu-trigger').click();
-  await expect(menu(page)).toBeVisible();
+test('submenu still opens sideways and its items get their own highlight', async ({ page, isMobile }) => {
+  /* Both engines must place the normal trigger/menu/submenu identically; the
+     next engine portals into the floating layer and neutralizes Radix's popper
+     wrapper (display: contents, no box/transform/position). */
+  const rects: Record<'legacy' | 'next', unknown> = { legacy: null, next: null };
+  const deepRects: Partial<Record<'legacy' | 'next', unknown>> = {};
+  const neutralWrapper = async (menuEl: Locator) => menuEl.evaluate(el => {
+    const cs = getComputedStyle(el.closest('[data-radix-popper-content-wrapper]')!);
+    return { display: cs.display, position: cs.position, transform: cs.transform };
+  });
 
-  // hover the submenu trigger row, then Enter opens it
-  await page.getByRole('menuitem', { name: 'More…' }).hover();
-  await page.keyboard.press('Enter');
-  const sub = page.locator('[role="menu"]').last();
-  await expect(sub).toBeVisible();
-  await page.getByRole('menuitem', { name: 'Nested A' }).hover();
-  await expect(litRows(page).last()).toContainText('Nested A');
+  for (const mode of ['legacy', 'next'] as const) {
+    await page.goto('/');
+    if (mode === 'next') await setFloatingEngineMode(page, 'next');
+    const submenuTrigger = page.getByTestId('submenu-trigger');
+    await submenuTrigger.click();
+    await expect(menu(page)).toBeVisible();
 
-  // Portaled submenus must inherit the PARENT's resolved theme attrs — not a
-  // light/dark preset (which silently drops the project accent: an emerald
-  // project's nested menu would go zinc/blue).
-  const parent = await menu(page).first().evaluate(el => ({
-    attrs: ['data-theme', 'data-mode', 'data-accent'].map(a => el.getAttribute(a)),
-    accent: getComputedStyle(el).getPropertyValue('--ui-accent-solid').trim(),
-  }));
-  const nested = await sub.evaluate(el => ({
-    attrs: ['data-theme', 'data-mode', 'data-accent'].map(a => el.getAttribute(a)),
-    accent: getComputedStyle(el).getPropertyValue('--ui-accent-solid').trim(),
-  }));
-  expect(nested.attrs).toEqual(parent.attrs);
-  expect(nested.accent).toBe(parent.accent);
-  expect(nested.accent).not.toBe('');
+    // hover the submenu trigger row, then Enter opens it
+    const root = menu(page).first();
+    const more = root.getByRole('menuitem', { name: 'More…' });
+    await more.hover();
+    await page.keyboard.press('Enter');
+    const sub = page.locator('[role="menu"]').last();
+    await expect(sub).toBeVisible();
+
+    if (mode === 'next') {
+      expect(await root.evaluate(el => el.closest('[data-floating-layer]') !== null)).toBe(true);
+      expect(await sub.evaluate(el => el.closest('[data-floating-layer]') !== null)).toBe(true);
+      expect(await root.evaluate(el => getComputedStyle(el).position)).toBe('absolute');
+      expect(await sub.evaluate(el => getComputedStyle(el).position)).toBe('absolute');
+      const wrappers = await page.locator('[role="menu"]').evaluateAll(els => els.map(el => {
+        const cs = getComputedStyle(el.closest('[data-radix-popper-content-wrapper]')!);
+        return { display: cs.display, position: cs.position, transform: cs.transform };
+      }));
+      expect(wrappers).toHaveLength(2);
+      for (const wrapper of wrappers) {
+        expect(wrapper.display).toBe('contents');
+        expect(wrapper.position).toBe('static');
+        expect(wrapper.transform).toBe('none');
+      }
+    } else {
+      expect(await page.locator('[data-floating-layer]').count()).toBe(0);
+      expect(await root.evaluate(el => getComputedStyle(el.closest('[data-radix-popper-content-wrapper]')!).display)).not.toBe('contents');
+    }
+
+    rects[mode] = {
+      trigger: await submenuTrigger.boundingBox(),
+      menu: await root.boundingBox(),
+      submenuRow: await more.boundingBox(),
+      submenu: await sub.boundingBox(),
+    };
+
+    await page.getByRole('menuitem', { name: 'Nested A' }).hover();
+    await expect(litRows(page).last()).toContainText('Nested A');
+
+    // Portaled submenus must inherit the PARENT's resolved theme attrs — not a
+    // light/dark preset (which silently drops the project accent: an emerald
+    // project's nested menu would go zinc/blue).
+    const parent = await root.evaluate(el => ({
+      attrs: ['data-theme', 'data-mode', 'data-accent'].map(a => el.getAttribute(a)),
+      accent: getComputedStyle(el).getPropertyValue('--ui-accent-solid').trim(),
+    }));
+    const nested = await sub.evaluate(el => ({
+      attrs: ['data-theme', 'data-mode', 'data-accent'].map(a => el.getAttribute(a)),
+      accent: getComputedStyle(el).getPropertyValue('--ui-accent-solid').trim(),
+    }));
+    expect(nested.attrs).toEqual(parent.attrs);
+    expect(nested.accent).toBe(parent.accent);
+    expect(nested.accent).not.toBe('');
+
+    // Escape closes the open menu + submenu in both engines.
+    await page.keyboard.press('Escape');
+    await expect(menu(page)).toHaveCount(0, { timeout: 5000 });
+
+    if (!isMobile) {
+      // Mouse hover alone opens the submenu; moving into the card keeps it
+      // open and lights the hovered row. Deeper depths use the same engine.
+      await submenuTrigger.click();
+      await expect(menu(page)).toHaveCount(1);
+      await root.getByRole('menuitem', { name: 'More…' }).hover();
+      const hoverSub = page.locator('[role="menu"][data-submenu-content]').filter({ hasText: 'Nested A' });
+      await expect(hoverSub).toBeVisible({ timeout: 5000 });
+      await page.getByRole('menuitem', { name: 'Nested A' }).hover();
+      await expect(hoverSub).toBeVisible();
+      await expect(litRows(page).last()).toContainText('Nested A');
+
+      const deeperRow = hoverSub.getByRole('menuitem', { name: 'Deeper…' });
+      await deeperRow.hover();
+      const deep = page.locator('[role="menu"][data-submenu-content]').filter({ hasText: 'Level 3 A' });
+      await expect(deep).toBeVisible({ timeout: 5000 });
+      await page.getByRole('menuitem', { name: 'Level 3 A' }).hover();
+      await expect(litRows(page).last()).toContainText('Level 3 A');
+      deepRects[mode] = {
+        submenu: await hoverSub.boundingBox(),
+        submenuRow: await deeperRow.boundingBox(),
+        menu: await deep.boundingBox(),
+      };
+      if (mode === 'next') {
+        expect(await deep.evaluate(el => el.closest('[data-floating-layer]') !== null)).toBe(true);
+        expect(await neutralWrapper(deep)).toEqual({ display: 'contents', position: 'static', transform: 'none' });
+      } else {
+        expect((await neutralWrapper(deep)).display).not.toBe('contents');
+      }
+      await page.keyboard.press('Escape');
+      await expect(menu(page)).toHaveCount(0, { timeout: 5000 });
+    }
+  }
+  expect(rects.next).toEqual(rects.legacy);
+  if (!isMobile) expect(deepRects.next).toEqual(deepRects.legacy);
 });
 
 test('the currently selected item keeps a distinct selected tint', async ({ page }) => {
@@ -526,4 +625,164 @@ test('item manager: arrows keep the focused row in view in its list', async ({ p
   const box = await list.boundingBox();
   expect(r!.y).toBeGreaterThanOrEqual(box!.y);
   expect(r!.y + r!.height).toBeLessThanOrEqual(box!.y + box!.height + 1);
+});
+
+/* ItemManager inline rename under keyboard/zoom geometry: the focused input
+   must stay inside the scrolling item list above the measured visible
+   viewport (never behind the keyboard, never scrolling the page), the panel
+   must re-clamp/re-flip through the floating engine when the visual viewport
+   changes, and commit/cancel must restore focus to the edited row. */
+test('item manager rename stays visible above synthetic keyboard and zoom (both engines)', async ({ page }) => {
+  const isIpad = test.info().project.name === 'ipad';
+  const vp = page.viewportSize() ?? { width: 1000, height: 900 };
+  const full: SyntheticViewport = { width: vp.width, height: vp.height, offsetTop: 0, offsetLeft: 0, scale: 1 };
+  const keyboard: SyntheticViewport = isIpad
+    ? { width: vp.width, height: 620, offsetTop: 0, offsetLeft: 0, scale: 1 }
+    : { width: 1000, height: 400, offsetTop: 150, offsetLeft: 0, scale: 1 };
+  const zoomed: SyntheticViewport = isIpad
+    ? { width: Math.round(vp.width / 1.25), height: Math.round(vp.height / 1.25), offsetTop: 80, offsetLeft: 40, scale: 1.25 }
+    : { width: 800, height: 720, offsetTop: 120, offsetLeft: 20, scale: 1.25 };
+
+  const expectPanelFits = async (
+    menu: Locator,
+    state: SyntheticViewport,
+  ) => {
+    await expect.poll(async () => {
+      const box = await menu.boundingBox();
+      if (!box) return false;
+      const left = state.offsetLeft ?? 0;
+      const top = state.offsetTop ?? 0;
+      return box.x >= left - 1
+        && box.y >= top - 1
+        && box.x + box.width <= left + state.width + 1
+        && box.y + box.height <= top + state.height + 1;
+    }).toBe(true);
+  };
+
+  const expectInputVisibleInList = async (menu: Locator, state: SyntheticViewport) => {
+    const visibleBottom = (state.offsetTop ?? 0) + state.height;
+    await expect.poll(async () => {
+      const ib = await menu.locator('input').boundingBox();
+      const lb = await menu.locator('[data-im-list]').boundingBox();
+      if (!ib || !lb) return false;
+      return ib.y >= lb.y - 1
+        && ib.y + ib.height <= Math.min(lb.y + lb.height, visibleBottom) + 1;
+    }).toBe(true);
+  };
+
+  const openManager = async () => {
+    const trigger = page.getByTestId('itemmanager-trigger');
+    await trigger.scrollIntoViewIfNeeded();
+    await trigger.evaluate(el => {
+      const r = el.getBoundingClientRect();
+      window.scrollBy(0, r.top - 430);
+    });
+    await trigger.click();
+    const menu = page.locator('[role="menu"]:visible');
+    await expect(menu).toBeVisible();
+    return { trigger, menu };
+  };
+
+  for (const mode of ['legacy', 'next'] as const) {
+    await page.goto('/');
+    await setFloatingEngineMode(page, mode);
+    await installVisualViewportMock(page);
+    await setVisualViewport(page, full);
+
+    /* Normal desktop/coarse flow: focus, commit, cancel, focus restore. */
+    {
+      const { menu } = await openManager();
+      const scrollY = await page.evaluate(() => window.scrollY);
+      await menu.getByRole('menuitem', { name: 'Rename Beta', exact: true }).click();
+      const input = menu.locator('input');
+      await expect(input).toBeFocused();
+      await input.fill('Beta renamed');
+      await page.keyboard.press('Enter');
+      await expect(input).toHaveCount(0);
+      const editedRow = menu.locator('[data-im-row]').filter({ hasText: 'Beta renamed' });
+      await expect(editedRow).toHaveCount(1);
+      await expect(editedRow.locator('[role="menuitem"]').first()).toBeFocused();
+      await expect(menu).toBeVisible();
+
+      await menu.getByRole('menuitem', { name: 'Rename Beta renamed', exact: true }).click();
+      await expect(menu.locator('input')).toBeFocused();
+      await menu.locator('input').fill('Discarded');
+      await page.keyboard.press('Escape');
+      await expect(menu.locator('input')).toHaveCount(0);
+      await expect(menu.locator('[data-im-row]').filter({ hasText: 'Beta renamed' })).toHaveCount(1);
+      await expect(menu.locator('[data-im-row]').filter({ hasText: 'Beta renamed' }).locator('[role="menuitem"]').first()).toBeFocused();
+      await expect(menu).toBeVisible();
+      expect(await page.evaluate(() => window.scrollY)).toBe(scrollY);
+      await page.keyboard.press('Escape');
+      await expect(menu).toHaveCount(0, { timeout: 5000 });
+    }
+
+    /* Keyboard opens while renaming a row near the end of the list. */
+    {
+      await setVisualViewport(page, full);
+      const { menu } = await openManager();
+      const scrollY = await page.evaluate(() => window.scrollY);
+      const rename = menu.getByRole('menuitem', { name: 'Rename Item 29', exact: true });
+      await rename.evaluate(el => el.scrollIntoView({ block: 'nearest' }));
+      await rename.click();
+      const input = menu.locator('input');
+      await expect(input).toBeFocused();
+      await burstVisualViewport(page, full, keyboard);
+      await expectPanelFits(menu, keyboard);
+      await expectInputVisibleInList(menu, keyboard);
+      expect(await menu.locator('[data-im-list]').evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
+      expect(await page.evaluate(() => window.scrollY)).toBe(scrollY);
+      await input.fill('Item 29 edited');
+      await page.keyboard.press('Enter');
+      await expect(input).toHaveCount(0);
+      const editedRow = menu.locator('[data-im-row]').filter({ hasText: 'Item 29 edited' });
+      await expect(editedRow).toHaveCount(1);
+      await expect(editedRow.locator('[role="menuitem"]').first()).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(menu).toHaveCount(0, { timeout: 5000 });
+    }
+
+    /* Zoomed-in viewport: open, rename, then zoom back out to 100%. */
+    {
+      await setVisualViewport(page, zoomed);
+      const { menu } = await openManager();
+      const scrollY = await page.evaluate(() => window.scrollY);
+      await expectPanelFits(menu, zoomed);
+      const rename = menu.getByRole('menuitem', { name: 'Rename Item 25', exact: true });
+      await rename.evaluate(el => el.scrollIntoView({ block: 'nearest' }));
+      await rename.click();
+      const input = menu.locator('input');
+      await expect(input).toBeFocused();
+      await expectInputVisibleInList(menu, zoomed);
+      await burstVisualViewport(page, zoomed, full);
+      await expectPanelFits(menu, full);
+      await expectInputVisibleInList(menu, full);
+      expect(await page.evaluate(() => window.scrollY)).toBe(scrollY);
+      await page.keyboard.press('Escape');
+      await expect(input).toHaveCount(0);
+      await page.keyboard.press('Escape');
+      await expect(menu).toHaveCount(0, { timeout: 5000 });
+    }
+
+    /* Next engine keeps tracking when the page zooms in while open (legacy
+       intentionally pauses automatic repositioning at visualViewport.scale>1). */
+    if (mode === 'next') {
+      await setVisualViewport(page, full);
+      const { menu } = await openManager();
+      const scrollY = await page.evaluate(() => window.scrollY);
+      const rename = menu.getByRole('menuitem', { name: 'Rename Item 25', exact: true });
+      await rename.evaluate(el => el.scrollIntoView({ block: 'nearest' }));
+      await rename.click();
+      const input = menu.locator('input');
+      await expect(input).toBeFocused();
+      await burstVisualViewport(page, full, zoomed);
+      await expectPanelFits(menu, zoomed);
+      await expectInputVisibleInList(menu, zoomed);
+      expect(await page.evaluate(() => window.scrollY)).toBe(scrollY);
+      await page.keyboard.press('Escape');
+      await expect(input).toHaveCount(0);
+      await page.keyboard.press('Escape');
+      await expect(menu).toHaveCount(0, { timeout: 5000 });
+    }
+  }
 });

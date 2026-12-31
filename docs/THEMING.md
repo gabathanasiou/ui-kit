@@ -162,7 +162,8 @@ resolve to the neutral ladder.
 | `--ui-accent-highlight-bg` / `-text` | soft (cursor) / strong text | A400 @ 12% / white | pointer + keyboard cursor on an UNSELECTED row |
 | `--ui-accent-selected-hover-bg` | A300 | A400 @ 32% | hovering an already-selected row/chip (keeps the selection) |
 | `--ui-accent-soft-bg` / `-text` | A600 @ 10% / A700 | A400 @ 12% / A300 | active icon buttons, soft badges, ghost hover |
-| `--ui-accent-header-bg` / `-hover` | A900 / A800 | A950 / A900 | card + calendar headers (modal header is A950 in both modes) |
+| `--ui-accent-header-bg` / `-hover` | A900 / A800 | A950 / A900 | card + calendar headers |
+| `--ui-app-header-bg` / `-hover` | A950 / A900 | A950 / A900 | THE app header colour — app chrome + the accent-surface modal header (one step in both modes) |
 | `--ui-accent-pill-bg` / `-text` | A950 / A50 | A800 / white | Seg pill, chrome variant, toggles |
 | `--ui-accent-check-bg` / `-mark` | A800 / white | A400 / accent-tinted dark ink | checkbox + radio |
 | `--ui-accent-focus` | neutral | neutral | keyboard focus outlines (never coloured) |
@@ -188,6 +189,10 @@ Rules:
 
 - **Accent scale** — `--ui-accent-50/100/200/300/400/500/600/700/800/900/950`.
   Everything themed derives from it.
+- **App header** — `--ui-app-header-bg` / `-hover` (A950/A900 in both modes):
+  the app chrome and the accent-surface modal header share this one role;
+  card/calendar headers keep `--ui-accent-header-bg` (A900/A800 in light so
+  they stay a softer band than the app header).
 - **Interaction** — `--ui-item-selected-*`, `--ui-item-hover-*`,
   `--ui-row-active-*`, `--ui-row-hover-*`, `--ui-check-*`, `--ui-btn-active-*`,
   `--ui-btn-hover-*`, `--ui-seg-*`.

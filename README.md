@@ -14,6 +14,7 @@ Shared interaction primitives for Gabriel's apps — extracted from the **lemon_
 - `PickerField` — the ONE value picker: single/multi, `inline` / `wrap` / `chip` / `morph` / **`button`** faces, `names` / `chips` / `count` / custom display, commit-on-close, async `loadItems` (manual: `docs/PICKER-FIELD.md`)
 - `Button` / `Seg` / `NumberInput` / `inputCls` — the control family on ONE scale: every control 30px tall, `--ui-radius-btn` 6px, nested corners via `--ui-radius-inset`
 - `useSmartPosition` / `useFixedPosition` — visualViewport-aware popup positioning (stays above the iOS keyboard)
+- `overlayGeometry` — measured overlay space (origin + scale) for fixed overlays under WebKit zoom/pinch + CSS `zoom` (`overlayOriginFromRect`, `overlaySpaceFromRect`, `localOverlayPoint`, `overlayViewportPoint`, `readOverlayOrigin`, `useOverlayOrigin`, `overlayLocalPoint`, `readOverlaySpace`, `useOverlaySpace`, `localOverlayViewportBox`)
 - `popout` — `PopoutWindowContext` + portal/document/window helpers
 
 ## Install

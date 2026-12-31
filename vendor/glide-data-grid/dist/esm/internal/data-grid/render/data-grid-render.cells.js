@@ -39,7 +39,7 @@ const loadingCell = {
 // - Prep next item, giving previous result
 // - If next item type is different, de-prep
 // - Result per column
-export function drawCells(ctx, effectiveColumns, allColumns, height, totalHeaderHeight, translateX, translateY, cellYOffset, rows, getRowHeight, getCellContent, getGroupDetails, getRowThemeOverride, disabledRows, isFocused, drawFocus, freezeTrailingRows, hasAppendRow, drawRegions, damage, selection, prelightCells, highlightRegions, imageLoader, spriteManager, hoverValues, hoverInfo, drawCellCallback, hyperWrapping, outerTheme, enqueue, renderStateProvider, getCellRenderer, overrideCursor, minimumCellWidth, getRowDetailHeight) {
+export function drawCells(ctx, effectiveColumns, allColumns, height, totalHeaderHeight, translateX, translateY, cellYOffset, rows, getRowHeight, getCellContent, getGroupDetails, getRowThemeOverride, disabledRows, isFocused, drawFocus, freezeTrailingRows, hasAppendRow, drawRegions, damage, selection, prelightCells, highlightRegions, imageLoader, spriteManager, hoverValues, hoverInfo, drawCellCallback, hyperWrapping, outerTheme, enqueue, renderStateProvider, getCellRenderer, overrideCursor, minimumCellWidth, getRowDetailHeight, damageRects) {
     let toDraw = damage?.size ?? Number.MAX_SAFE_INTEGER;
     const frameTime = performance.now();
     let font = outerTheme.baseFontFull;
@@ -49,9 +49,6 @@ export function drawCells(ctx, effectiveColumns, allColumns, height, totalHeader
     const freezeTrailingRowsHeight = freezeTrailingRows > 0
         ? getFreezeTrailingHeight(rows, freezeTrailingRows, (r) => getRowHeight(r) + rowDetailOf(getRowDetailHeight, r))
         : 0;
-    /* fork: native framed surface — damage repaints must fill to the silhouette
-       on outer edges instead of leaving the stock 1px stale strip. */
-    const glideSurface = outerTheme?.glideTableOutline !== undefined;
     let result;
     let handledSpans = undefined;
     const skipPoint = getSkipPoint(drawRegions);
@@ -272,17 +269,20 @@ export function drawCells(ctx, effectiveColumns, allColumns, height, totalHeader
             }
             const isLastColumn = c.sourceIndex === allColumns.length - 1;
             const isLastRow = row === rows - 1;
-            /* fork: damage repaint fills the WHOLE cell to the grid's outer edges
-               on the first/last row and column — no stock 1px stale strip between
-               hover/focus fill and the border (applies framed and unframed alike).
-               Interior cells keep the 1px top/left gridline inset. */
+            // fork: full-lane action cells (trash/glyph) light on keyboard focus like hover (RM-464).
+            // The control renderers treat an omitted lane as full; mirror that default here.
+            const actionFull = glideRole === "action" && (cell.data?.lane ?? "full") === "full";
+            /* fork: native damage — the fill covers the complete cell rectangle
+               (edge to edge, no inset). The caller restores the lines after the
+               cell loop, so hover/focus fills leave no stale border pixels. */
             const damageFill = damageCellFillRect(cellX, drawY, cellWidth, rh, row);
             const fillLeft = damageFill.left;
             const fillTop = damageFill.top;
-            const fillRight = damageFill.right;
-            const fillBottom = damageFill.bottom;
             const fillW = damageFill.width;
             const fillH = damageFill.height;
+            if (damageRects !== undefined) {
+                damageRects.push({ x: cellX, y: drawY, width: cellWidth, height: rh });
+            }
             let didDamageClip = false;
             if (damage !== undefined) {
                 // we want to clip each cell individually rather than form a super clip region. The reason for
@@ -338,7 +338,11 @@ export function drawCells(ctx, effectiveColumns, allColumns, height, totalHeader
                 /* fork: hoverMode 'none' paints no decorative hover fill in
                    custom/built-in renderers; focus, clicks and touch are kept. */
                 const hoverAmount = outerTheme.glideHoverMode === "none" || selectableInert ? 0 : (hoverValue?.hoverAmount ?? 0);
-                prepResult = drawCell(ctx, cell, c.sourceIndex, row, isLastColumn, isLastRow, cellX, drawY, cellWidth, rh, accentCount > 0, theme, fill ?? theme.bgCell, imageLoader, spriteManager, hoverAmount, hoverInfo, hyperWrapping, frameTime, drawCellCallback, prepResult, enqueue, renderStateProvider, getCellRenderer, overrideCursor);
+                // fork: action focus lights the control like hover (RM-464).
+                const focusedAction = actionFull && isFocused && drawFocus
+                    && selection.current?.cell?.[0] === c.sourceIndex
+                    && selection.current?.cell?.[1] === row;
+                prepResult = drawCell(ctx, cell, c.sourceIndex, row, isLastColumn, isLastRow, cellX, drawY, cellWidth, rh, accentCount > 0 || focusedAction, theme, fill ?? theme.bgCell, imageLoader, spriteManager, hoverAmount, hoverInfo, hyperWrapping, frameTime, drawCellCallback, prepResult, enqueue, renderStateProvider, getCellRenderer, overrideCursor);
             }
             if (didDamageClip) {
                 ctx.restore();
@@ -407,7 +411,7 @@ export function drawCell(ctx, cell, col, row, isLastCol, isLastRow, x, y, w, h, 
         overrideCursor: hoverX !== undefined ? overrideCursor : undefined,
         requestAnimationFrame: animRequest,
     };
-    const needsAnim = drawLastUpdateUnderlay(args, cell.lastUpdated, frameTime, lastPrep, isLastCol, isLastRow);
+    const needsAnim = drawLastUpdateUnderlay(args, cell.lastUpdated, frameTime, lastPrep, isLastCol, isLastRow, cell.flashDuration);
     const r = getCellRenderer(cell);
     if (r !== undefined) {
         if (lastPrep?.renderer !== r) {

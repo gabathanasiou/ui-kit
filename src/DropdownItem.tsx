@@ -5,6 +5,7 @@ import { useDropdownTheme, getDropdownClasses, useHighlightRow, useMenuSearch, u
 import { useSelectionContext } from './selection';
 import { SelectionCheck } from './SelectionControls';
 import { useCoarseItemTap } from './coarseItemTap';
+import TouchButton from './TouchButton';
 
 // typeahead label extractor — shared with ContextMenuItem
 import { menuItemLabel as itemLabel } from './DropdownMenu';
@@ -130,8 +131,7 @@ export default function DropdownItem({
           >
             {selection && groupSelectable.length > 0 ? (
               <span className="flex items-center gap-2">
-                <button
-                  type="button"
+                <TouchButton
                   tabIndex={-1}
                   aria-label={`Select all ${groupLabel}`}
                   onMouseDown={e => e.preventDefault()}
@@ -143,7 +143,7 @@ export default function DropdownItem({
                     indeterminate={groupState === 'some'}
                     indicator={selection.indicator}
                   />
-                </button>
+                </TouchButton>
                 <span className="flex-1 truncate">{groupLabel}</span>
               </span>
             ) : groupLabel}

@@ -18,11 +18,27 @@ export {
   isKitPickerCell,
   isKitActionFieldCell,
   wrapActionFieldActivation,
+  wrapGlyphGroupActivation,
   actionFieldCellText,
   clearActionFieldCell,
   pressControlCell,
 } from './controlCells';
+export {
+  glideCellActionLabels,
+  resolveGlideActionKey,
+  withGlideActionFocus,
+} from './actionFocus';
+export type { GlideCellActionFocus, GlideActionKeyInput, GlideActionKeyEffect } from './actionFocus';
+export { useGlideCellActionFocus } from './useGlideCellActionFocus';
+export type {
+  GlideCellLocation,
+  GlideActionKeyEvent,
+  UseGlideCellActionFocusOptions,
+  GlideCellActionFocusController,
+} from './useGlideCellActionFocus';
 export { KIT_GLYPH_ICONS } from './controlCells';
+export { glideHeaderChrome } from './chrome';
+export type { GlideHeaderChrome, GlideMode } from './chrome';
 export type {
   KitGlyphButton,
   KitGlyphCell,

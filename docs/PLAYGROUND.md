@@ -265,10 +265,12 @@ row — blank space, not empty rows.
 cells page: no `domCells` for pickers, trash or add. A zone Seg switches three
 shapes — a 60-scene Breakdown, the crew card embedded, and the same card inside
 a kit `Modal`. Testids: `glide-native-cells-demo`, `-back`, `-rows`, `-zone`,
-`-freeze`, `-add`, `-clicks`, `-status`, `-commits`,
-`-open-modal`, `glide-native-crew-card`. The action column is one cell with TWO
-painted buttons (add · trash, split lanes) and is **not** frozen by default.
-The dev-only `window.__glideNativeCells` helper
+`-freeze`, `-hover` (hover None/Cell/Row), `-add`, `-clicks`, `-status`,
+`-commits`, `-open-modal`, `glide-native-crew-card`. The action column is one
+cell with TWO painted buttons (add · trash, split lanes) and is **not** frozen
+by default. Painted actions expose their active action through
+`[data-glide-action-live]` (polite live region) and the hidden gridcell's
+`aria-description`. The dev-only `window.__glideNativeCells` helper
 (`chevronCenter`/`glyphCenter`/`cellBounds`, from the grid's `getBounds`) is how
 the spec clicks a painted lane without hardcoding coordinates.
 
@@ -281,18 +283,21 @@ Enter edit in place). Testids: `glide-native-single-<kind>`,
 `-text-value`/`-text-status`, `-picker-value`, `-button-clicks`,
 `-group-clicks`/`-group-last`, `-toggle-value`, `-rows-value`/`-rows-status`,
 `-columns-value`/`-columns-status`; dev helper
-`window.__glideNativeCells.singlePoint(key, row, colKey, where)`. A
+`window.__glideNativeCells.singlePoint(key, row, colKey, where, index?, count?)`
+(split-segment `index`/`count` for the Two buttons card). A
 **Pop out ↗** button opens the hidden `#glide-single-cell` route in its own
 window (not in the rail). Mirrors the other experiment's single-cell harness
 for a side-by-side canvas-vs-DOM comparison.
 
-## Playground CSS gotchas (both REQUIRED for correct rendering)
+## Playground CSS gotchas
 
 - `playground.css` imports Tailwind v4 + `@source '../../src'` — without the
   `@source`, the kit's utilities are never generated (items lay out
   horizontally, modals render `position: static`).
-- `.ui-menu { z-index: 10001 !important }` — kit menus portal to body at
-  z-[200], UNDER a modal (z-10000); the app's index.css does the same.
+- No `.ui-menu` z-index override is needed: `tokens.css` owns the unlayered
+  `.ui-menu { z-index: 10001 }` tier (it beats Tailwind's layered `z-[200]`
+  utility), keeping menus above modal overlay/content (z 9999/10000) in both
+  floating engines.
 
 ## Specs
 

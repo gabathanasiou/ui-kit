@@ -8,7 +8,12 @@ import { clickToVisibleMs } from './helpers';
 
 const panel = (page: Page) => page.locator('[data-search-panel]');
 
-async function measure(page: Page, rowTestId: string, expandedWidth: number) {
+async function measure(page: Page, rowTestId: string, desktopExpandedWidth: number) {
+  /* Coarse pointers scale the morph width with the trigger typography
+     (button.minimal fs 12 → 13 at the default 0.5 scale). */
+  const expandedWidth = test.info().project.name === 'ipad'
+    ? Math.round(desktopExpandedWidth * 13 / 12)
+    : desktopExpandedWidth;
   const row = page.getByTestId(rowTestId);
   const trigger = row.locator('[data-search-trigger]').first();
   const root = row.locator('[data-search-menu]').first();

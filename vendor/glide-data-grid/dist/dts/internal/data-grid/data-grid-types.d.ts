@@ -202,6 +202,8 @@ export type CellActivationBehavior = "double-click" | "single-click" | "second-c
 export interface BaseGridCell {
     readonly allowOverlay: boolean;
     readonly lastUpdated?: number;
+    /** Change flash in milliseconds, clamped to 200–1050. Defaults to 640. */
+    readonly flashDuration?: number;
     readonly style?: "normal" | "faded";
     readonly themeOverride?: Partial<Theme>;
     readonly span?: readonly [start: number, end: number];

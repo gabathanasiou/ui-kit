@@ -1,6 +1,7 @@
 "use client";
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { MORPH_MS } from './overlayMorph';
+import { useCoarseTokens } from './coarseTokens';
 
 /**
  * The ONE button→text-box cross-fade shell. Layout only: it owns
@@ -45,17 +46,26 @@ export function canRestoreCollapsedTriggerFocus(root: HTMLElement | null): boole
  *  candidates). The shell's first child is the trigger layer. */
 export function focusCollapsedTrigger(root: HTMLElement | null, trigger?: HTMLButtonElement | null) {
   if (trigger && isUsableTriggerCandidate(trigger)) {
-    trigger.focus();
+    trigger.focus({ preventScroll: true });
     return;
   }
   const face = root?.firstElementChild;
   if (!face) return;
   for (const candidate of face.querySelectorAll<HTMLElement>(TRIGGER_FOCUSABLE)) {
     if (isUsableTriggerCandidate(candidate)) {
-      candidate.focus();
+      candidate.focus({ preventScroll: true });
       return;
     }
   }
+}
+
+/** Coarse-scaled design widths for morph fields. The fixed px design values
+ *  grow with the trigger's typography on coarse pointers (desktop stays exact;
+ *  scale 0 is desktop) so a coarse trigger label does not clip. */
+export function useMorphWidth(width: number): number {
+  const { button, coarse } = useCoarseTokens();
+  if (!coarse) return width;
+  return Math.max(width, Math.round(width * (button.minimal.fs / 12)));
 }
 
 export interface MorphFieldShellProps extends Omit<React.HTMLAttributes<HTMLDivElement>, 'children'> {
@@ -95,6 +105,9 @@ export function MorphFieldShell({
   ...rest
 }: MorphFieldShellProps) {
   const innerRef = useRef<HTMLDivElement | null>(null);
+  const resolvedExpandedWidth = useMorphWidth(expandedWidth);
+  const scaledCollapsedWidth = useMorphWidth(collapsedWidth === 'auto' ? 0 : collapsedWidth);
+  const resolvedCollapsedWidth = collapsedWidth === 'auto' ? 'auto' : scaledCollapsedWidth;
   /** Live collapsed width (follows the hover-grow trigger). */
   const collapsedWRef = useRef<number | null>(null);
   /** Width the expand animation starts from (one pre-paint frame). */
@@ -120,16 +133,16 @@ export function MorphFieldShell({
   }, [expanded]);
 
   /* FLIP: paint one frame at the measured collapsed width, then let the
-     existing 220ms width transition run to expandedWidth — otherwise an auto
+     existing 220ms width transition run to resolvedExpandedWidth — otherwise an auto
      trigger's field pops in at full size ("the textbox just appears"). */
   useLayoutEffect(() => {
-    if (!expanded || collapsedWidth !== 'auto') { setFromW(null); return; }
+    if (!expanded || resolvedCollapsedWidth !== 'auto') { setFromW(null); return; }
     setFromW(collapsedWRef.current);
     const raf = requestAnimationFrame(() => setFromW(null));
     return () => cancelAnimationFrame(raf);
-  }, [expanded, collapsedWidth]);
+  }, [expanded, resolvedCollapsedWidth]);
 
-  /** Close FLIP (auto triggers): hold expandedWidth for one frame, animate to
+  /** Close FLIP (auto triggers): hold resolvedExpandedWidth for one frame, animate to
    *  the trigger's measured width, then hand the width back to `auto`. */
   const [closing, setClosing] = useState(false);
   const [closingTo, setClosingTo] = useState<number | null>(null);
@@ -141,7 +154,7 @@ export function MorphFieldShell({
       setClosingTo(null);
       return;
     }
-    if (!wasExpandedRef.current || collapsedWidth !== 'auto') return;
+    if (!wasExpandedRef.current || resolvedCollapsedWidth !== 'auto') return;
     wasExpandedRef.current = false;
     setClosing(true);
     let raf = 0;
@@ -158,13 +171,13 @@ export function MorphFieldShell({
     };
     toTrigger();
     return () => { cancelAnimationFrame(raf); window.clearTimeout(timer); };
-  }, [expanded, collapsedWidth]);
+  }, [expanded, resolvedCollapsedWidth]);
 
   const width = expanded
-    ? (fromW ?? expandedWidth)
+    ? (fromW ?? resolvedExpandedWidth)
     : closing
-      ? (closingTo ?? expandedWidth)
-      : (collapsedWidth === 'auto' ? 'auto' : collapsedWidth);
+      ? (closingTo ?? resolvedExpandedWidth)
+      : (resolvedCollapsedWidth === 'auto' ? 'auto' : resolvedCollapsedWidth);
 
   return (
     <div
@@ -178,7 +191,7 @@ export function MorphFieldShell({
       }}
     >
       <div
-        className={`${stretch ? 'w-full' : collapsedWidth === 'auto' ? 'w-auto' : 'w-full'} origin-left ${expanded ? 'opacity-0 pointer-events-none' : 'opacity-100'} motion-reduce:transition-none`}
+        className={`${stretch ? 'w-full' : resolvedCollapsedWidth === 'auto' ? 'w-auto' : 'w-full'} origin-left ${expanded ? 'opacity-0 pointer-events-none' : 'opacity-100'} motion-reduce:transition-none`}
         style={{
           transform: expanded ? 'scaleX(0.98)' : 'scaleX(1)',
           transition: 'opacity 150ms ease, transform 220ms cubic-bezier(0.32, 0.72, 0, 1)',

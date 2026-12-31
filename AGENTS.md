@@ -103,10 +103,10 @@ section). **Read `docs/PLAYGROUND.md` before adding/moving a demo or a spec**
 (`vendor/glide-data-grid`, alias `scripts/glide-fork.mjs`) — read
 `docs/GLIDE.md` (behavior), `docs/GLIDE-API.md` (props/cells/API) + `docs/GLIDE-EDITING.md` (editing/data APIs).
 
-Playground CSS gotchas (REQUIRED — the kit ships Tailwind classes the consumer
+Playground CSS gotcha (REQUIRED — the kit ships Tailwind classes the consumer
 provides): `playground.css` imports Tailwind v4 + `@source '../../src'` (without
-it the kit's utilities are never generated) and raises `.ui-menu` to z-10001
-(kit menus portal to body at z-[200], UNDER a modal at z-10000).
+it the kit's utilities are never generated). `.ui-menu` z-index lives in
+`tokens.css` (unlayered 10001 beats Tailwind's layered `z-[200]`; no override).
 
 ## Testing (read `docs/TESTING.md` before writing/changing specs)
 

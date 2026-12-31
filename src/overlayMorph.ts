@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { localOverlayPoint, readOverlaySpace } from './overlayGeometry';
 
 /* Overlay morph — the motion language shared by every floating surface
    (menus, submenus, context menus, entity-dropdown panels). This is the
@@ -367,8 +368,6 @@ export function cloneOverlayClose(
   clone.setAttribute('aria-hidden', 'true');
   clone.style.pointerEvents = 'none';
   clone.style.position = 'fixed';
-  clone.style.left = `${r.left}px`;
-  clone.style.top = `${r.top}px`;
   clone.style.margin = '0';
   clone.style.visibility = 'visible';
   clone.style.transition = 'none';
@@ -392,13 +391,24 @@ export function cloneOverlayClose(
   const doc = el.ownerDocument;
   const shell = doc.createElement('div');
   shell.setAttribute('data-morph-clone-shell', '');
-  shell.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;pointer-events:none;';
+  shell.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;margin:0;border:0;padding:0;pointer-events:none;';
   if (snap?.ancestorClass) shell.setAttribute('class', snap.ancestorClass);
   if (snap?.ancestorAttrs) {
     for (const [name, value] of Object.entries(snap.ancestorAttrs)) shell.setAttribute(name, value);
   }
   shell.appendChild(clone);
   doc.body.appendChild(shell);
+  /* Measure the body-level shell's fixed local space (origin + CSS scale) so
+     the clone pins at the live painted rect under WebKit pinch/pan, CSS zoom
+     and transformed ancestors. Sizes are stored in that same local space. */
+  const space = readOverlaySpace(shell.parentElement, doc);
+  if (snap) {
+    clone.style.width = `${r.width / (space.scale.x || 1)}px`;
+    clone.style.height = `${r.height / (space.scale.y || 1)}px`;
+  }
+  const pinned = localOverlayPoint({ x: r.left, y: r.top }, space.origin, space.scale);
+  clone.style.left = `${pinned.x}px`;
+  clone.style.top = `${pinned.y}px`;
 
   if (snap) {
     /* Restore scrolled lists and edited fields on the already-mounted clone

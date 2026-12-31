@@ -67,7 +67,7 @@ const WAIT_BASELINE = 9;
 // 24 = 23 + picker-close-snapshot.spec.ts (RM-534: unmount/live-close clone
 //      snapshot — dimensions, ancestor row metrics, scroll, anchor, interrupted open).
 // 23 = 22 + glide-details.spec.ts (RM-465 measured row details / DOM detail band).
-const SPEC_CAP = 24;
+const SPEC_CAP = 26;
 // 116 = 111 + the five glide grid cases (incl. Enter → button).
 // 120 = 116 + the breakdown page (the frozen Scene # edit after a sideways
 //       scroll, the add-row/undo one-commit contract, the full-page route, and
@@ -145,7 +145,28 @@ const SPEC_CAP = 24;
 // 229 = 226 + three RM-467 pending draft row wiring cases (draft workflow, multi/insert,
 //       conflict/lock over the kit edit sessions).
 // 234: one multi-sheet paste isolation case (silent cross-table writes).
-const TEST_CAP = 234;
+// 235: table section header band matches the painted grid header (light/dark).
+// 240 = 235 + the five painted-action keyboard cases on the native-cells page:
+//       split-cell Right + Enter second action (ARIA/live), boundaries + Tab +
+//       Escape + Up reset, hoverMode none + blur reset, pointer segment sync
+//       (hover does not move active), single-action glyph Enter once.
+// 244 = 240 + the four floating-engine legacy-vs-next parity cases (Tooltip,
+//       ContextMenu click/right-click/submenu/clamp, long-press ring, and the
+//       rich-text FloatingChrome panel's placement/flip/interaction).
+// 245 = modal floating-engine coverage added alongside the shared layer.
+// 248 = 245 + three menu keyboard/scroll regressions: scroll containment
+//       (wheel on desktop, touch-container contract on iPad), synthetic
+//       visual-viewport keyboard bursts over modal dropdown+picker in both
+//       engines, and ItemManager inline rename under keyboard/zoom.
+// 250 = 248 + coarse-sizing.spec.ts (desktop fine geometry + iPad live scale
+//       stops); 253 = + compact-density fine/coarse + dropdown focusOut reopen.
+//       interpolation across the owned control families and modal footer).
+// 260 = 259 + editor-layer child-modal-overlap regression: a parent modal's
+//       Glide editor layer mounts inside the owning dialog, so an overlapping
+//       child modal action stays hittable and activatable in both engines.
+// 263 = 262 + the raw DataEditor default overlay bridge regression (no-provider
+// page reveal + body-portal modal boundary).
+const TEST_CAP = 263;
 
 const specFiles = readdirSync(SPECS_DIR).filter(f => f.endsWith('.spec.ts')).sort();
 

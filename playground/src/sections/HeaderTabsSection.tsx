@@ -60,7 +60,6 @@ export function HeaderTabsSection() {
     <DemoCard
       wide
       label="Dock-style header tabs"
-      hint="Icon-first collapse: the active tab shows its label, resting tabs show only the icon, hover reveals the label. Toggle collapse / iconWithLabel to compare the resting modes."
     >
       <HeaderTabsDemo />
     </DemoCard>

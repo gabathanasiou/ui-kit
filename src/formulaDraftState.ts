@@ -114,7 +114,7 @@ export function useFormulaDraftState({
       const el = inputRef.current;
       if (!el) return;
       const live = clampSelection(clamped, el.value.length);
-      el.focus();
+      el.focus({ preventScroll: true });
       if (direction === 'none') el.setSelectionRange(live.start, live.end);
       else el.setSelectionRange(live.start, live.end, direction);
       selectionDirRef.current = direction;
@@ -150,7 +150,7 @@ export function useFormulaDraftState({
     scheduleFocusFrame(() => {
       const el = inputRef.current;
       if (!el) return;
-      el.focus();
+      el.focus({ preventScroll: true });
       const live = clampSelection(clamped, el.value.length);
       if (direction === 'none') el.setSelectionRange(live.start, live.end);
       else el.setSelectionRange(live.start, live.end, direction);

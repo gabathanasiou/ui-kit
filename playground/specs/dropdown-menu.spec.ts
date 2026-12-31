@@ -1,4 +1,5 @@
-import { test, expect, Page } from '@playwright/test';
+import { test, expect, Page, Locator } from '@playwright/test';
+import { setFloatingEngineMode } from './helpers';
 
 /* Debugging spec: the DropdownMenu dismiss-click bug.
    Repro (the app's exact pattern — controlled menu, Button trigger):
@@ -21,44 +22,97 @@ async function openMenu(page: Page, label: string) {
 }
 
 test('trigger-click dismiss closes cleanly, then the trigger reopens the menu', async ({ page }) => {
-  await page.goto('/');
-  const t = page.getByTestId('ctrl-menu-trigger');
+  for (const mode of ['legacy', 'next'] as const) {
+    await page.goto('/');
+    await setFloatingEngineMode(page, mode);
+    const t = page.getByTestId('ctrl-menu-trigger');
 
-  // open
-  await t.click();
-  await expect(page.locator('[role="menu"]')).toBeVisible();
-  // a menu item is interactive
-  await page.getByRole('menuitem', { name: 'Hold' }).hover();
-  await expect(page.getByRole('menuitem', { name: 'Hold' })).toBeVisible();
+    // open
+    await t.click();
+    await expect(page.locator('[role="menu"]')).toBeVisible();
+    // a menu item is interactive
+    await page.getByRole('menuitem', { name: 'Hold' }).hover();
+    await expect(page.getByRole('menuitem', { name: 'Hold' })).toBeVisible();
 
-  // dismiss with the SAME trigger click
-  await t.click();
-  // the menu content must be gone (unmounted after the close morph) — the
-  // bug keeps it stuck invisible in the DOM
-  await expect(page.locator('[role="menu"]')).toHaveCount(0, { timeout: 5000 });
-  await expect(t).toBeVisible();
+    // dismiss with the SAME trigger click
+    await t.click();
+    // the menu content must be gone (unmounted after the close morph) — the
+    // bug keeps it stuck invisible in the DOM
+    await expect(page.locator('[role="menu"]')).toHaveCount(0, { timeout: 5000 });
+    await expect(t).toBeVisible();
 
-  // reopen with the trigger
-  await t.click();
-  await expect(page.locator('[role="menu"]')).toBeVisible();
-  await page.getByRole('menuitem', { name: 'Travel' }).click();
-  await expect(page.locator('[role="menu"]')).toHaveCount(0);
+    // reopen with the trigger
+    await t.click();
+    await expect(page.locator('[role="menu"]')).toBeVisible();
+    await page.getByRole('menuitem', { name: 'Travel' }).click();
+    await expect(page.locator('[role="menu"]')).toHaveCount(0);
+  }
 });
 
 test('dismiss via click-away then immediate trigger reopen works', async ({ page }) => {
-  await page.goto('/');
-  const t = page.getByTestId('ctrl-menu-trigger');
+  for (const mode of ['legacy', 'next'] as const) {
+    await page.goto('/');
+    await setFloatingEngineMode(page, mode);
+    const t = page.getByTestId('ctrl-menu-trigger');
 
-  await t.click();
-  await expect(page.locator('[role="menu"]')).toBeVisible();
+    await t.click();
+    await expect(page.locator('[role="menu"]')).toBeVisible();
 
-  // click-away dismiss
-  await page.getByText('ui-kit playground — component zoo').first().click();
-  await expect(page.locator('[role="menu"]')).toHaveCount(0, { timeout: 5000 });
+    // click-away dismiss
+    await page.getByText('ui-kit playground — component zoo').first().click();
+    await expect(page.locator('[role="menu"]')).toHaveCount(0, { timeout: 5000 });
 
-  // quick trigger reopen
-  await t.click();
-  await expect(page.locator('[role="menu"]')).toBeVisible();
+    // quick trigger reopen
+    await t.click();
+    await expect(page.locator('[role="menu"]')).toBeVisible();
+  }
+});
+
+test('quick close→reopen survives trailing focus on the trigger and its dialog', async ({ page }) => {
+  for (const mode of ['legacy', 'next'] as const) {
+    await page.goto('/');
+    await setFloatingEngineMode(page, mode);
+    const t = page.getByTestId('ctrl-menu-trigger');
+    await t.click();
+    await expect(menu(page)).toBeVisible();
+    await t.click();
+    await expect(menu(page)).toHaveCount(0, { timeout: 5000 });
+
+    for (const dwell of [0, 80, 160]) {
+      await t.click();
+      await expect(menu(page)).toBeVisible();
+      await t.click();
+      await expect(menu(page)).toHaveCount(0, { timeout: 5000 });
+      if (dwell) await page.evaluate(ms => new Promise<void>(resolve => setTimeout(resolve, ms)), dwell);
+      await t.click();
+      await expect(menu(page)).toBeVisible();
+      /* The previous tap's trailing focus lands on the trigger after the new
+         menu opened — it is still part of the control, never a dismissal. */
+      await t.focus();
+      await expect(menu(page)).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(menu(page)).toHaveCount(0, { timeout: 5000 });
+    }
+
+    /* Same race inside a modal: trailing focus on the dialog that owns the
+       trigger must also keep the newly opened menu alive. */
+    await page.getByTestId('menu-modal-open').click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    const inModal = dialog.getByTestId('inmodal-menu-trigger');
+    await inModal.click();
+    await expect(menu(page)).toBeVisible();
+    await inModal.click();
+    await expect(menu(page)).toHaveCount(0, { timeout: 5000 });
+    await inModal.click();
+    await expect(menu(page)).toBeVisible();
+    await dialog.evaluate(el => (el as HTMLElement).focus());
+    await expect(menu(page)).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(menu(page)).toHaveCount(0, { timeout: 5000 });
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0, { timeout: 5000 });
+  }
 });
 
 test.describe('the close-morph interleave (needs real motion)', () => {
@@ -172,4 +226,237 @@ test('multiple: Cmd/Ctrl+A selects the visible set and max disables the rest', a
   await page.getByRole('menuitemcheckbox', { name: 'Camera Operator' }).click();
   await expect(multiFooter(page)).toContainText('2 of 3 selected');
   await expect(page.getByRole('menuitemcheckbox', { name: 'Best Boy Grip' })).not.toHaveAttribute('aria-disabled', 'true');
+});
+
+/* Scroll containment: reaching the first/last row of any menu list must never
+   chain the wheel/touch gesture into the page or the modal behind it. Every
+   menu panel + inner scroller owns its scroll (overscroll-behavior: contain)
+   and still allows vertical panning (touch-action: manipulation). */
+const SCROLL_TIMEOUT = 5000;
+
+async function pinTrigger(page: Page, locator: Locator, top: number) {
+  await locator.scrollIntoViewIfNeeded();
+  await locator.evaluate((el, y) => {
+    const r = el.getBoundingClientRect();
+    window.scrollBy(0, r.top - y);
+  }, top);
+}
+
+async function settleScroll(scroller: Locator): Promise<void> {
+  await scroller.evaluate(el => new Promise<void>(resolve => {
+    let last = el.scrollTop;
+    let stable = 0;
+    let frames = 0;
+    const tick = () => {
+      if (Math.abs(el.scrollTop - last) < 0.5) stable += 1;
+      else { last = el.scrollTop; stable = 0; }
+      if (stable >= 4 || ++frames > 240) resolve();
+      else requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }));
+}
+
+async function expectWheelContained(
+  page: Page,
+  scroller: Locator,
+  point: { x: number; y: number },
+): Promise<void> {
+  await expect.poll(() => scroller.evaluate(el => el.scrollHeight > el.clientHeight + 1)).toBe(true);
+  await expect(scroller).toHaveCSS('overscroll-behavior-y', 'contain');
+  const maxTop = await scroller.evaluate(el => el.scrollHeight - el.clientHeight);
+  const pageY = await page.evaluate(() => window.scrollY);
+  await page.mouse.move(point.x, point.y);
+
+  // At the bottom edge an extra wheel down keeps the page still and the list pinned.
+  await scroller.evaluate(el => { el.scrollTop = el.scrollHeight; });
+  await settleScroll(scroller);
+  const atBottom = await scroller.evaluate(el => el.scrollTop);
+  expect(atBottom).toBeGreaterThanOrEqual(maxTop - 1);
+  await page.mouse.wheel(0, 300);
+  await settleScroll(scroller);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(pageY);
+  expect(await scroller.evaluate(el => el.scrollTop)).toBe(atBottom);
+
+  // At the top edge an extra wheel up keeps the page still too.
+  await scroller.evaluate(el => { el.scrollTop = 0; });
+  await settleScroll(scroller);
+  await page.mouse.wheel(0, -300);
+  await settleScroll(scroller);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(pageY);
+  expect(await scroller.evaluate(el => el.scrollTop)).toBeLessThanOrEqual(1);
+}
+
+test('menus keep wheel and touch scroll inside their own scrollers', async ({ page }) => {
+  const ipad = test.info().project.name === 'ipad';
+  if (!ipad) await page.setViewportSize({ width: 1400, height: 700 });
+  await page.goto('/');
+  const viewport = page.viewportSize()!;
+
+  const checkContained = async (container: Locator) => {
+    await expect(container).toHaveCSS('overscroll-behavior-y', 'contain');
+    const touchAction = await container.evaluate(el => getComputedStyle(el).touchAction);
+    expect(touchAction).not.toBe('none');
+    expect(touchAction).not.toBe('pan-x');
+  };
+
+  if (ipad) {
+    /* WebKit touch scrolling cannot be synthesised through Playwright; assert
+       the real touch-scroll container contract instead (the same property
+       desktop Chrome exercises via wheel). */
+    for (const triggerId of ['long-trigger', 'capped-trigger']) {
+      const trigger = page.getByTestId(triggerId);
+      await pinTrigger(page, trigger, 240);
+      await trigger.tap();
+      const menu = page.locator('[role="menu"]:visible');
+      await expect(menu).toBeVisible();
+      await checkContained(menu);
+      expect(await menu.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
+      await page.keyboard.press('Escape');
+      await expect(menu).toHaveCount(0, { timeout: SCROLL_TIMEOUT });
+    }
+    const flat = page.getByTestId('search-menu-flat-picker');
+    await pinTrigger(page, flat, 200);
+    await flat.getByRole('button').tap();
+    const panel = page.locator('[data-search-panel]:visible');
+    await expect(panel).toBeVisible();
+    await checkContained(panel);
+    await checkContained(panel.locator('[data-search-scroller]'));
+    expect(await panel.locator('[data-search-scroller]').evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(panel).toHaveCount(0, { timeout: SCROLL_TIMEOUT });
+
+    const ctxTarget = page.getByTestId('ctx-long-target');
+    await pinTrigger(page, ctxTarget, 180);
+    await ctxTarget.tap();
+    const ctx = page.locator('[role="menu"]:visible').filter({ hasText: 'Item 1' });
+    await expect(ctx).toBeVisible();
+    await checkContained(ctx);
+    await page.keyboard.press('Escape');
+    await expect(ctx).toHaveCount(0, { timeout: SCROLL_TIMEOUT });
+
+    const subTrigger = page.getByTestId('submenu-trigger');
+    await pinTrigger(page, subTrigger, 220);
+    await subTrigger.tap();
+    const root = page.locator('[role="menu"]:visible').filter({ hasText: 'More…' });
+    await expect(root).toBeVisible();
+    await root.getByRole('menuitem', { name: /More/ }).tap();
+    const sub = page.locator('[role="menu"][data-submenu-content]');
+    await expect(sub).toBeVisible();
+    await checkContained(sub);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('[role="menu"]')).toHaveCount(0, { timeout: SCROLL_TIMEOUT });
+
+    await page.getByTestId('menu-modal-open').tap();
+    const modal = page.getByRole('dialog');
+    await expect(modal).toBeVisible();
+    await modal.getByTestId('inmodal-long-trigger').tap();
+    const modalMenu = page.locator('[role="menu"]:visible');
+    await expect(modalMenu).toBeVisible();
+    await checkContained(modalMenu);
+    await page.keyboard.press('Escape');
+    await expect(modalMenu).toHaveCount(0, { timeout: SCROLL_TIMEOUT });
+    return;
+  }
+
+  for (const triggerId of ['long-trigger', 'capped-trigger']) {
+    const trigger = page.getByTestId(triggerId);
+    await pinTrigger(page, trigger, 240);
+    await trigger.click();
+    const menu = page.locator('[role="menu"]:visible');
+    await expect(menu).toBeVisible();
+    await checkContained(menu);
+    const box = (await menu.boundingBox())!;
+    await expectWheelContained(page, menu, { x: box.x + box.width / 2, y: box.y + box.height / 2 });
+    await page.keyboard.press('Escape');
+    await expect(menu).toHaveCount(0, { timeout: SCROLL_TIMEOUT });
+  }
+
+  const flat = page.getByTestId('search-menu-flat-picker');
+  await pinTrigger(page, flat, 200);
+  await flat.getByRole('button').click();
+  const panel = page.locator('[data-search-panel]:visible');
+  await expect(panel).toBeVisible();
+  await checkContained(panel);
+  const scroller = panel.locator('[data-search-scroller]');
+  await checkContained(scroller);
+  const panelBox = (await panel.boundingBox())!;
+  await expectWheelContained(page, scroller, {
+    x: panelBox.x + panelBox.width / 2,
+    y: panelBox.y + panelBox.height / 2,
+  });
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0, { timeout: SCROLL_TIMEOUT });
+
+  const ctxTarget = page.getByTestId('ctx-long-target');
+  await pinTrigger(page, ctxTarget, 180);
+  await ctxTarget.click();
+  const ctx = page.locator('[role="menu"]:visible').filter({ hasText: 'Item 1' });
+  await expect(ctx).toBeVisible();
+  await checkContained(ctx);
+  const ctxBox = (await ctx.boundingBox())!;
+  await expectWheelContained(page, ctx, { x: ctxBox.x + ctxBox.width / 2, y: ctxBox.y + ctxBox.height / 2 });
+  await page.keyboard.press('Escape');
+  await expect(ctx).toHaveCount(0, { timeout: SCROLL_TIMEOUT });
+
+  const subTrigger = page.getByTestId('submenu-trigger');
+  await pinTrigger(page, subTrigger, 220);
+  await subTrigger.click();
+  const root = page.locator('[role="menu"]:visible').filter({ hasText: 'More…' });
+  await expect(root).toBeVisible();
+  await root.getByRole('menuitem', { name: /More/ }).hover();
+  const sub = page.locator('[role="menu"][data-submenu-content]');
+  await expect(sub).toBeVisible();
+  await checkContained(sub);
+  const subBox = (await sub.boundingBox())!;
+  const pageY = await page.evaluate(() => window.scrollY);
+  await page.mouse.move(subBox.x + subBox.width / 2, subBox.y + subBox.height / 2, { steps: 8 });
+  await expect(sub).toBeVisible();
+  await page.mouse.wheel(0, 600);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(pageY);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('[role="menu"]')).toHaveCount(0, { timeout: SCROLL_TIMEOUT });
+
+  /* Inside a modal: keep the page and the scrollable modal body still while a
+     portaled long menu scrolls at its edges. */
+  await page.setViewportSize({ width: 1000, height: 250 });
+  await page.getByTestId('menu-modal-open').scrollIntoViewIfNeeded();
+  await page.getByTestId('menu-modal-open').click();
+  const modal = page.getByRole('dialog');
+  await expect(modal).toBeVisible();
+  const body = modal.getByTestId('modal-body');
+  await body.evaluate(el => { el.scrollTop = 20; });
+  const bodyTop = await body.evaluate(el => el.scrollTop);
+  const trigger = modal.getByTestId('inmodal-long-trigger');
+  await trigger.scrollIntoViewIfNeeded();
+  await trigger.click();
+  const modalMenu = page.locator('[role="menu"]:visible');
+  await expect(modalMenu).toBeVisible();
+  await checkContained(modalMenu);
+  const bodyBeforeWheel = await body.evaluate(el => el.scrollTop);
+  const pageBeforeWheel = await page.evaluate(() => window.scrollY);
+  const modalBox = (await modalMenu.boundingBox())!;
+  await modalMenu.evaluate(el => { el.scrollTop = el.scrollHeight; });
+  const maxTop = await modalMenu.evaluate(el => el.scrollTop);
+  await page.mouse.move(modalBox.x + modalBox.width / 2, modalBox.y + modalBox.height / 2);
+  await page.mouse.wheel(0, 600);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(pageBeforeWheel);
+  expect(await body.evaluate(el => el.scrollTop)).toBe(bodyBeforeWheel);
+  expect(await modalMenu.evaluate(el => el.scrollTop)).toBe(maxTop);
+  await page.keyboard.press('Escape');
+  await expect(modalMenu).toHaveCount(0, { timeout: SCROLL_TIMEOUT });
+  expect(await body.evaluate(el => el.scrollTop)).toBeLessThanOrEqual(bodyTop + 80);
+  await page.keyboard.press('Escape');
+  await expect(modal).toHaveCount(0, { timeout: SCROLL_TIMEOUT });
+
+  /* Formula preview popover owns its overflow too. */
+  await page.setViewportSize({ width: 1000, height: 700 });
+  const formulaDemo = page.getByTestId('formula-popover-demo');
+  await formulaDemo.scrollIntoViewIfNeeded();
+  const formulaInput = formulaDemo.getByTestId('formula-popover-input').locator('[role="combobox"]');
+  await formulaInput.focus();
+  const popover = page.locator('[data-formula-popover]');
+  await expect(popover).toBeVisible();
+  await expect(popover).toHaveCSS('overscroll-behavior-y', 'contain');
+  expect(viewport.width).toBeGreaterThan(0);
 });

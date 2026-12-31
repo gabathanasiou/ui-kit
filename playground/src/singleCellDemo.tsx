@@ -39,6 +39,7 @@ export type SingleCellKey = 'text' | 'picker' | 'button' | 'group' | 'toggle' | 
 const COLUMN = (label: string, width = 240): GlideSheetColumn[] => [{ key: 'value', label, width }];
 const VALUE_COLUMN = COLUMN('Value');
 const NO_EDIT = new Set<string>();
+const GROUP_ROWS = [{ value: '' }];
 
 const LOCATIONS = [
   "GEORGE BAILEY'S HOUSE — LIVING ROOM",
@@ -203,7 +204,14 @@ const GroupCell: React.FC<{ register: (api: GlideSheetApi | null) => void }> = (
   const apiRef = useCellApi(register);
   const [last, setLast] = useState<'add' | 'remove' | null>(null);
   const [clicks, setClicks] = useState(0);
-  const hit = (which: 'add' | 'remove') => { setLast(which); setClicks(c => c + 1); };
+  const hit = useCallback((which: 'add' | 'remove') => { setLast(which); setClicks(c => c + 1); }, []);
+  const getCellContent = useCallback(() => kitGlyphGroupCell({
+    lane: 'full',
+    buttons: [
+      { icon: 'plus', label: 'Add', tone: 'accent', onActivate: () => hit('add') },
+      { icon: 'trash', label: 'Remove', tone: 'danger', onActivate: () => hit('remove') },
+    ],
+  }), [hit]);
   return (
     <CellFrame
       label="Two buttons"
@@ -214,14 +222,8 @@ const GroupCell: React.FC<{ register: (api: GlideSheetApi | null) => void }> = (
       <GlideSheet
         dataAttr="data-glide-single-group"
         columns={VALUE_COLUMN}
-        rows={[{ value: '' }]}
-        getCellContent={() => kitGlyphGroupCell({
-          lane: 'full',
-          buttons: [
-            { icon: 'plus', label: 'Add', tone: 'accent', onActivate: () => hit('add') },
-            { icon: 'trash', label: 'Remove', tone: 'danger', onActivate: () => hit('remove') },
-          ],
-        })}
+        rows={GROUP_ROWS}
+        getCellContent={getCellContent}
         onCommit={() => {}}
         editableKeys={NO_EDIT}
         apiRef={apiRef}

@@ -72,18 +72,18 @@ Same shell, filter semantics: `triggerLabel` defaults to “Filter”, `triggerI
 
 ## Coarse/touch scaling
 
-- The trigger uses `Button size="minimal"`, which switches to the kit's coarse
-  padding/font (the same switch as `inputCls('sm')`). The field body follows
-  `inputCls('sm')` too.
+- The trigger uses `Button size="minimal"` and the field body `inputCls('sm')`
+  + `useInputSize('sm')` from the canonical coarse tokens (`coarseTokens.ts`);
+  fine pointers keep the desktop values and coarse pointers interpolate.
 - **Field action buttons, the clear X, and the accordion chevrons** use the
-  exported `useIconButtonSize()` recipe: 20px box / 14px glyph on fine pointers,
-  interpolating to 32px / 18px at the default coarse scale (0.5), up to
-  36px / 20px. The input's right padding is derived from that box, so the
-  actions never overlap the text.
-- `collapsedWidth` / `expandedWidth` are **fixed px design values** (the same
-  convention as `SearchMenu`/`MorphSearchField`), not coarse-interpolated. If a
-  coarse layout needs more room, pass larger widths; the internal buttons and
-  text still scale.
+  canonical `iconButton` tokens (`useMenuTokens()`): 20px box / 14px glyph on
+  fine pointers, interpolating to 36px / 20px at full coarse scale (compact
+  density shrinks fine-pointer boxes to 18/12). The input's right padding is
+  derived from that box, so the actions never overlap the text.
+- `collapsedWidth` / `expandedWidth` stay exact desktop design values; on
+  coarse pointers `useMorphWidth` scales them with the trigger typography
+  (button.minimal fs 12 → 14; desktop and scale 0 unchanged). `SearchMenu`'s
+  panel width/measurement uses the same scaled width.
 
 ## Design rules
 

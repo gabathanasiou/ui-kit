@@ -4,8 +4,8 @@ import './playground.css';
 /* Glide's compiled styles (canvas sizing + overlay/editor chrome) — a consumer
    imports this once next to the kit's own stylesheet. */
 import '../../vendor/glide-data-grid/dist/index.css';
-import { DialogProvider, ThemeScope } from '../../src/index';
-import type { KitAccent, KitMode, KitSurface } from '../../src/index';
+import { DialogProvider, ThemeScope, FloatingEngineProvider, FLOATING_ENGINE_STORAGE_KEY, KeyboardViewportPage } from '../../src/index';
+import type { FloatingEngineMode, KitAccent, KitMode, KitSurface } from '../../src/index';
 import { SectionNav, TopBar, useActiveSection } from './shell/chrome';
 import type { NavSection } from './shell/chrome';
 import type { LabState } from './shell/lab';
@@ -93,7 +93,7 @@ const SECTIONS: SectionDef[] = [
   },
   {
     id: 'morph-panels', group: 'Overlays', title: 'Morph panels',
-    blurb: 'The clone-on-unmount panel (the app\u2019s DropdownPanel pattern): the close morph plays on a pinned clone at the panel rect.',
+    blurb: 'A panel that closes with a clone morph pinned to its box.',
     render: () => <PanelsSection />,
   },
   {
@@ -113,7 +113,7 @@ const SECTIONS: SectionDef[] = [
   },
   {
     id: 'glide-editing', group: 'Data grid', title: 'Glide editing & data APIs',
-    blurb: 'Roadmap 466/467/468/469/471/477: edit sessions and pending draft rows, formula entry with suggestions/decorations/browser, ghost values, headless selection statistics and date/time typed math.',
+    blurb: 'Edit sessions and draft rows, formula entry, ghost values, selection statistics and typed date/time math.',
     render: () => <GlideEditingSection />,
   },
 ];
@@ -153,14 +153,8 @@ function Intro({ count }: { count: number }) {
       <div className="pg-hero-kicker">Component zoo &amp; debugging surfaces</div>
       <h2 className="pg-hero-title">Every primitive, one page.</h2>
       <p className="pg-hero-text">
-        The same surfaces the Playwright suite drives, kept live against the kit source.
-        Poke them, break them, then run <code>npm run test:playground</code>.
+        Live kit surfaces, kept in step with the source.
       </p>
-      <ul className="pg-hero-tips">
-        <li><b>Menus:</b> click the same trigger to dismiss — that&rsquo;s the buggy path.</li>
-        <li><b>Panels:</b> open/close twice — StrictMode must not spawn a phantom clone.</li>
-        <li><b>Theme:</b> the lab at the top recolours the whole playground; Surface is the modal shell property.</li>
-      </ul>
       <div className="pg-hero-tags">
         <span>{count} sections</span>
         <span>desktop + iPad + iPhone</span>
@@ -180,10 +174,27 @@ function Footer() {
   );
 }
 
+function readFloatingEngine(): FloatingEngineMode {
+  try {
+    return localStorage.getItem(FLOATING_ENGINE_STORAGE_KEY) === 'next' ? 'next' : 'legacy';
+  } catch {
+    return 'legacy';
+  }
+}
+
 export function App() {
   const [mode, setMode] = useState<KitMode>('dark');
   const [accent, setAccent] = useState<KitAccent>('emerald');
   const [surface, setSurface] = useState<KitSurface>('accent');
+  const [engine, setEngineState] = useState<FloatingEngineMode>(readFloatingEngine);
+  const setEngine = (next: FloatingEngineMode) => {
+    setEngineState(next);
+    try {
+      localStorage.setItem(FLOATING_ENGINE_STORAGE_KEY, next);
+    } catch {
+      // Storage can be blocked — the in-memory switch still works.
+    }
+  };
   const lab: LabState = { mode, accent, surface, setMode, setAccent, setSurface };
   const activeId = useActiveSection(SECTION_IDS);
   const page = useHashPage();
@@ -214,44 +225,52 @@ export function App() {
 
   if (page !== null) {
     return (
-      <ThemeScope mode={mode} accent={accent} surface="accent" className="pg-app" style={{ minHeight: '100vh' }}>
-        {page === 'touch' ? (
-          <TouchAuditPage onExit={() => { window.location.hash = 'buttons'; }} />
-        ) : page === 'breakdown' ? (
-          <BreakdownPage onExit={() => { window.location.hash = 'glide'; }} />
-        ) : page === 'glide-native-cells' ? (
-          <GlideNativeCellsPage onExit={() => { window.location.hash = 'glide'; }} />
-        ) : page === 'glide-single-cell' ? (
-          <SingleCellsStandalone />
-        ) : null}
-      </ThemeScope>
+      <FloatingEngineProvider mode={engine}>
+        <ThemeScope mode={mode} accent={accent} surface="accent" className="pg-app" style={{ minHeight: '100vh' }}>
+          {page === 'touch' ? (
+            <TouchAuditPage onExit={() => { window.location.hash = 'buttons'; }} />
+          ) : (
+            <KeyboardViewportPage>
+              {page === 'breakdown' ? (
+                <BreakdownPage onExit={() => { window.location.hash = 'glide'; }} />
+              ) : page === 'glide-native-cells' ? (
+                <GlideNativeCellsPage onExit={() => { window.location.hash = 'glide'; }} />
+              ) : page === 'glide-single-cell' ? (
+                <SingleCellsStandalone />
+              ) : null}
+            </KeyboardViewportPage>
+          )}
+        </ThemeScope>
+      </FloatingEngineProvider>
     );
   }
 
   return (
-    <ThemeScope mode={mode} accent={accent} surface="accent" className="pg-app" style={{ minHeight: '100vh' }}>
-      <div id="top" />
-      <TopBar sections={SECTIONS} pages={PAGES} />
-      <div className="pg-layout">
-        <SectionNav sections={SECTIONS} pages={PAGES} activeId={activeId} />
-        <main className="pg-main">
-          <Intro count={SECTIONS.length} />
-          {SECTIONS.map((s, i) => (
-            <section key={s.id} id={s.id} data-section={s.id} data-testid={s.testId} className="pg-section">
-              <header className="pg-section-head">
-                <div className="pg-section-eyebrow">
-                  {s.group}<span className="pg-section-num">{String(i + 1).padStart(2, '0')}</span>
-                </div>
-                <h2 className="pg-section-title">{s.title}</h2>
-                <p className="pg-section-blurb">{s.blurb}</p>
-              </header>
-              <div className="pg-grid">{s.render(lab)}</div>
-            </section>
-          ))}
-          <Footer />
-        </main>
-      </div>
-    </ThemeScope>
+    <FloatingEngineProvider mode={engine}>
+      <ThemeScope mode={mode} accent={accent} surface="accent" className="pg-app" style={{ minHeight: '100vh' }}>
+        <div id="top" />
+        <TopBar sections={SECTIONS} pages={PAGES} engine={engine} onEngineChange={setEngine} />
+        <div className="pg-layout">
+          <SectionNav sections={SECTIONS} pages={PAGES} activeId={activeId} />
+          <main className="pg-main">
+            <Intro count={SECTIONS.length} />
+            {SECTIONS.map((s, i) => (
+              <section key={s.id} id={s.id} data-section={s.id} data-testid={s.testId} className="pg-section">
+                <header className="pg-section-head">
+                  <div className="pg-section-eyebrow">
+                    {s.group}<span className="pg-section-num">{String(i + 1).padStart(2, '0')}</span>
+                  </div>
+                  <h2 className="pg-section-title">{s.title}</h2>
+                  <p className="pg-section-blurb">{s.blurb}</p>
+                </header>
+                <div className="pg-grid">{s.render(lab)}</div>
+              </section>
+            ))}
+            <Footer />
+          </main>
+        </div>
+      </ThemeScope>
+    </FloatingEngineProvider>
   );
 }
 

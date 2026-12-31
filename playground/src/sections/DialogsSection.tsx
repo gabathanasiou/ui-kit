@@ -28,7 +28,6 @@ function DialogSpawnDemo() {
           }
         >
           <div className="space-y-4">
-            <p className="label">Spawn the nested dialog — it grows OUT of this box (stack FLIP).</p>
             <Button data-testid="dlg-spawn-child" variant="subtle" onClick={() => setNestedOpen(true)}>Spawn nested dialog</Button>
           </div>
         </Modal>
@@ -44,7 +43,6 @@ function DialogSpawnDemo() {
           }
         >
           <div className="space-y-4">
-            <p className="label">Back → return to the outer dialog. Cancel → abort everything. Save → closes both.</p>
             <input data-testid="dlg-nested-input" className="w-full px-3 py-2 text-sm ui-input" placeholder="Some field…" />
           </div>
         </Modal>
@@ -63,7 +61,6 @@ export function DialogsSection() {
       <DemoCard
         wide
         label="Confirm / danger / prompt / alert"
-        hint="All four render through the Modal (flat chrome, one dim layer). The danger confirm carries the “don't warn again” suppression; Reset clears it."
       >
         <div className="row" data-testid="dialog-demo">
           <Button data-testid="dlg-confirm" onClick={async () => { const ok = await dialog.confirm({ title: 'Delete Scene?', message: 'This can be restored from Trash.' }); setLast(`confirm → ${ok}`); }}>
@@ -103,7 +100,6 @@ export function DialogsSection() {
             }
           >
             <div className="p-6 space-y-5">
-              <p>An alert opened here morphs OUT OF THIS BOX (stack FLIP); the dim stays one layer.</p>
               <Button data-testid="dlg-in-host" onClick={async () => { const ok = await dialog.confirm({ title: 'Over modal', message: 'Confirm from inside the host modal.', danger: true }); setLast(`over-modal → ${ok}`); }}>
                 Danger confirm over modal
               </Button>
@@ -112,7 +108,7 @@ export function DialogsSection() {
         )}
       </DemoCard>
 
-      <DemoCard wide label="Dialog spawning a dialog" hint="Back returns to the outer dialog, Cancel aborts the whole stack, Save closes both — the stack FLIP plays on every move.">
+      <DemoCard wide label="Dialog spawning a dialog">
         <DialogSpawnDemo />
       </DemoCard>
     </>

@@ -32,6 +32,39 @@ with the keyboard up, keeps a scrollable body + reachable footer and allows
 whole-card scroll when chrome alone cannot fit. App consumers own viewport CSS
 vars, navigation policy, browse-vs-edit touch intent and raw controls.
 
+**Canonical coarse tokens (`src/coarseTokens.ts`):** every responsive size is
+a desktop → coarse pair interpolated by the global `coarseScale` knob (0 =
+desktop/minimum, 0.5 = default, 1 = full touch); fine pointers always resolve
+the desktop endpoint. `useCoarseTokens()` is the reactive source (derived from
+`useCoarseScale`/`coarsePx`); `resolveCoarseTokens()` is its pure test twin.
+Three families: **form** inputs (`md`/`sm` — coarse editable text keeps the
+16px focus floor and 20px line-height at every stop, the only minimum at
+scale 0), **compact toolbar** (buttons incl. `minimal`, `useToolbarChrome`
+toggle/control/input, Seg, icons) and **touch minimum** (modal footer, menu
+rows/groups/icons, `touchTarget`). `inputCls(size)` stays the static class
+helper (desktop classes + `ui-touch-editable` + coarse leading floor); pair it
+with `style={useInputSize(size)}` for proportional coarse sizing — the kit's
+own fields do. `TB_*` exports carry the structural/colour recipe PLUS shared
+`.ui-tb-*` semantic sizing classes (tokens.css, coarse media query) so external
+callers keep the original sizing without inline styles; apply
+`useToolbarChrome()`/`useCoarseTokens()` inline styles for live `coarseScale`
+geometry (inline wins). `getDropdownClasses()` keeps its legacy `headerPad`/
+`headerText`/`itemPad`/`input`/`btnSize`/`btnIcon` keys backed by the shared
+`.ui-dd-*` classes (coarse-friendly CSS; canonical menu token values).
+
+**Menu density (`src/menuDensity.tsx`):** `MenuDensityProvider density="default"|"compact"`
+feeds `useMenuDensity()` (effective) and `useMenuTokens()` (canonical tokens
+for inputs/menu rows/groups/headers/action buttons/edit lanes/icons/buttons/
+modal footer/touch targets; `useInputSize` shares it so inputs shrink with
+their menu). Compact is honoured only on fine pointers — coarse pointers keep
+the coarse tokens. Glide cell editors wrap their subtree in
+`MenuDensityProvider density="compact"` (React context survives portals; no
+ancestor class/CSS). Raw kit buttons that cannot compose `Button` use
+`TouchButton` for the same pointerup tap + ghost-click contract.
+Owned buttons/rows (Button, ModalFooterButton, Seg, Checklist, DatePicker,
+FormulaBrowser rows, NumberInput steppers, CardSection toggle, FormatToolbar
+swatches) use `useCoarseItemTap` for pointerup activation on touch.
+
 `.ui-input-ghost` is the borderless field: no edge at rest, edge + fill on
 hover, stronger edge on focus. Never shrink a control below 30 with negative
 margins — if a row looks tight, fix the row.
@@ -419,3 +452,11 @@ cancel/close until the consumer commits it).
   `Remove <visible label> — <full localized date>` (keeping the visible label
   substring for voice control) and removing one moves focus to the next chip
   (or back to the removed day / month tile when the last chip goes).
+
+## 10. Interface copy
+
+**No unsolicited explanatory UI copy** (owner rule, all contributors and agents):
+omit redundant captions, repeated hints, purpose-restating subtitles, permanent
+shortcut instructions, coaching and generic helper prose. Prefer clear labels
+plus contextual help/accessible names where needed; keep concise errors,
+consequences, blockers, recovery and essential data.

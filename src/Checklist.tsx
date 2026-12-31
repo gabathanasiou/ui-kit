@@ -1,6 +1,7 @@
 "use client";
 import React from 'react';
-import { useCoarseScale, coarsePx } from './device';
+import { useCoarseTokens } from './coarseTokens';
+import { useCoarseItemTap } from './coarseItemTap';
 import { CheckMark } from './Checkbox';
 
 /**
@@ -18,6 +19,37 @@ export interface ChecklistItem {
   secondary?: React.ReactNode;
   /** Extra attributes on the row button (e.g. `data-*` test hooks). */
   dataProps?: Record<string, string>;
+}
+
+/** Row button with the shared coarse tap contract (pointerup activation). */
+function ChecklistRowButton({
+  onToggle, disabled, checked, style, className, dataProps, children,
+}: {
+  onToggle: () => void;
+  disabled: boolean;
+  checked: boolean;
+  style: React.CSSProperties;
+  className: string;
+  dataProps?: Record<string, string>;
+  children: React.ReactNode;
+}) {
+  const tap = useCoarseItemTap(() => {}, disabled);
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      aria-pressed={checked}
+      onClick={onToggle}
+      className={className}
+      style={style}
+      onPointerDown={tap.onPointerDown}
+      onPointerUp={tap.onPointerUp}
+      onPointerCancel={tap.onPointerCancel}
+      {...dataProps}
+    >
+      {children}
+    </button>
+  );
 }
 
 export interface ChecklistProps {
@@ -62,9 +94,10 @@ export default function Checklist({
     if (selected instanceof Set) return selected.has(id);
     return (selected as readonly (string | number)[]).includes(id);
   };
-  const scale = useCoarseScale();
-  const itemPadX = coarsePx(12, 16, scale), itemPadY = coarsePx(8, 12, scale), itemFs = coarsePx(12, 14, scale);
-  const checkDim = coarsePx(16, 20, scale);
+  const { check } = useCoarseTokens();
+  const itemPadX = check.checklistPadX, itemPadY = check.checklistPadY, itemFs = check.checklistFs;
+  const checkDim = check.checkDim;
+  const toggleAllTap = useCoarseItemTap(() => {}, disabled);
   const showHeader = title != null || onToggleAll != null;
   return (
     <div className={className} {...(theme ? { 'data-theme': theme } : {})}>
@@ -72,7 +105,15 @@ export default function Checklist({
         <div className="flex items-center justify-between ui-checklist-header">
           {title != null && <span className="ui-checklist-title">{title}</span>}
           {onToggleAll != null && (
-            <button type="button" disabled={disabled} onClick={onToggleAll} className="ui-checklist-toggleall">
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={onToggleAll}
+              className="ui-checklist-toggleall"
+              onPointerDown={toggleAllTap.onPointerDown}
+              onPointerUp={toggleAllTap.onPointerUp}
+              onPointerCancel={toggleAllTap.onPointerCancel}
+            >
               {toggleAllLabel ?? (allSelected ? 'Deselect all' : 'Select all')}
             </button>
           )}
@@ -86,22 +127,21 @@ export default function Checklist({
           const checked = has(item.id);
           const mark = <CheckMark checked={checked} size={checkDim} />;
           return (
-            <button
+            <ChecklistRowButton
               key={item.id}
-              type="button"
               disabled={disabled}
-              onClick={() => onToggle(item.id)}
-              aria-pressed={checked}
+              checked={checked}
+              onToggle={() => onToggle(item.id)}
               className={`ui-checklist-item ${checked ? 'ui-checklist-item-checked' : ''}`}
               style={{ padding: `${itemPadY}px ${itemPadX}px`, fontSize: itemFs }}
-              {...item.dataProps}
+              dataProps={item.dataProps}
             >
               {checkPosition === 'leading' && mark}
               {item.leading != null && <span className="ui-checklist-leading">{item.leading}</span>}
               <span className="ui-checklist-label">{item.label}</span>
               {item.secondary != null && <span className="ui-checklist-secondary">{item.secondary}</span>}
               {checkPosition === 'trailing' && <span className="ml-auto flex shrink-0">{mark}</span>}
-            </button>
+            </ChecklistRowButton>
           );
         })}
         {items.length === 0 && <div className="ui-checklist-empty">{emptyHint}</div>}

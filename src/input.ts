@@ -1,42 +1,47 @@
 "use client";
-import { IS_COARSE, getCoarseScale, useCoarseSize } from './device';
+import { TOUCH_EDITABLE_FONT } from './coarseTokens';
+import { useMenuTokens } from './menuDensity';
+
+export { TOUCH_EDITABLE_FONT };
 
 /** The kit's text-input recipe — `.ui-input` token (bg/border/color/radius
- *  come from tokens.css per theme) + the modal/dialog sizing bump (touch
- *  devices get the coarse tap target, gated by the global coarseScale knob —
- *  setCoarseScale(0) renders desktop-sized fields everywhere). Consumers use
- *  this for any free-text field inside a Modal/Dialog/panel instead of
- *  hand-composing padding:
+ *  come from tokens.css per theme) + the canonical desktop control classes.
  *
- *    <input className={`w-full ${inputCls()}`} … />
+ *  `inputCls` is the STATIC class-string helper (safe to call outside React /
+ *  in plain class names). It carries the desktop geometry from the canonical
+ *  coarse tokens (`coarseTokens.ts` → input.md/sm) plus the coarse touch
+ *  editing floor via `.ui-touch-editable`; on a coarse pointer its leading is
+ *  raised to 20px so the 16px floor never clips. For the proportional coarse
+ *  scale, pair it with `useInputSize(size)` spread on the element's style —
+ *  the two share the same canonical tokens (and the surrounding menu density),
+ *  so desktop renders identically:
  *
- * `size` picks the vertical rhythm: `'md'` (default, modal/dialog bodies) or
+ *    <input className={`w-full ${inputCls('md')}`} style={useInputSize('md')} … />
+ *
+ *  `size` picks the vertical rhythm: `'md'` (default, modal/dialog bodies) or
  *  `'sm'` (compact chrome fields). */
 export function inputCls(size: 'md' | 'sm' = 'md'): string {
-  const coarse = IS_COARSE && getCoarseScale() > 0;
-  if (size === 'sm') {
-    return `${coarse ? 'px-3 py-2 text-sm' : 'px-2 py-1.5 text-xs'} ui-input ui-touch-editable`;
-  }
-  /* Same 30px control box as the buttons/Seg (6 + 6 + 16 + 2 border) — the
-     old 8px padding made md fields 34px and they never sat level in a row. */
-  return `${coarse ? 'px-4 py-3 text-sm' : 'px-3 py-1.5 text-xs'} ui-input ui-touch-editable`;
+  /* Tailwind classes must be static literals; these mirror the canonical
+     desktop tokens (md: 12/6/12/16; sm: 8/6/12/16). */
+  const desktop = size === 'sm' ? 'px-2 py-1.5 text-xs leading-4' : 'px-3 py-1.5 text-xs leading-4';
+  return `${desktop} [@media(pointer:coarse)]:leading-5 ui-input ui-touch-editable`;
 }
 
-/** PROPORTIONAL input sizing (spread as an inline style next to `ui-input`):
- *  interpolates by the global coarseScale so fields scale with the slider. The
- *  `md` size is vertically MATCHED to the kit Button (same padding + font), so
- *  a textbox sits level with an adjacent button. Tailwind can't JIT runtime
- *  classes, hence inline styles. */
-/** Touch-capable contexts must focus editable text at >= 16 CSS px or iOS
- *  Safari may zoom the page (and raising only a label breaks caret alignment).
- *  `max(16px, 1rem)` respects a larger author root size. Gate on the primary
- *  coarse pointer (`IS_COARSE`), never on mere touch hardware: a touch-capable
- *  laptop driven by mouse/trackpad keeps its compact control alignment. */
-export const TOUCH_EDITABLE_FONT = 'max(16px, 1rem)';
-
-export function useInputSize(size: 'md' | 'sm' = 'md'): { padding: string; fontSize: string } {
-  const sized = size === 'sm'
-    ? useCoarseSize({ px: 8, py: 6, fs: 12 }, { px: 12, py: 8, fs: 14 })
-    : useCoarseSize({ px: 10, py: 5, fs: 12 }, { px: 14, py: 9, fs: 14 });
-  return IS_COARSE ? { ...sized, fontSize: TOUCH_EDITABLE_FONT } : sized;
+/** Reactive proportional input sizing (spread as an inline style next to
+ *  `ui-input`): interpolates the canonical input tokens by the global
+ *  `coarseScale`, so fields scale with the slider and stay vertically matched
+ *  to the kit's buttons. Editable text on a coarse primary pointer keeps the
+ *  16px iOS focus-zoom floor (`TOUCH_EDITABLE_FONT`) at every knob position;
+ *  its line-height never drops below 20px so the floor never clips. */
+export function useInputSize(size: 'md' | 'sm' = 'md'): { padding: string; fontSize: string; lineHeight: string } {
+  /* Menus/Glide pickers carry MenuDensityProvider density="compact" through
+     portals; useMenuTokens resolves it (fine pointers only) so inputs shrink
+     with their menu. Outside a provider this is identical to useCoarseTokens. */
+  const tokens = useMenuTokens();
+  const sized = tokens.input[size];
+  return {
+    padding: `${sized.py}px ${sized.px}px`,
+    fontSize: tokens.coarse ? TOUCH_EDITABLE_FONT : `${sized.fs}px`,
+    lineHeight: `${tokens.coarse ? Math.max(20, sized.lineHeight) : sized.lineHeight}px`,
+  };
 }

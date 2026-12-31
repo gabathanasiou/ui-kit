@@ -1723,7 +1723,10 @@ test('record edit: draft preserved, rename by ID, shortcuts and focus return', a
   await expect(healthEdit).toBeVisible();
   await expect(healthEdit).toHaveAttribute('aria-haspopup', 'dialog');
   await expect(healthEdit).toHaveAttribute('aria-label', 'Edit shared fringe: Health');
-  await expect(panel(page).locator('[data-search-edit-hint]')).toContainText('Alt+Enter');
+  await expect(input).toHaveAttribute('aria-keyshortcuts', 'Alt+Enter F2');
+  await expect(healthEdit).toHaveAttribute('aria-keyshortcuts', 'Alt+Enter');
+  await expect(panel(page).locator('[data-search-edit-hint]')).toHaveCount(0);
+  await expect(panel(page)).not.toContainText('Alt+Enter edit');
   await expect(panel(page).locator('[data-search-edit="locked"]')).toHaveCount(0);
 
   // Edit an unchecked row → Cancel must keep the draft and leave the picker open.
@@ -1732,7 +1735,10 @@ test('record edit: draft preserved, rename by ID, shortcuts and focus return', a
   await panel(page).locator('[data-search-edit="overtime"]').click();
   await expect(dialog(page)).toBeVisible();
   await expect(panel(page)).toHaveAttribute('data-search-editing', '');
-  await page.getByTestId('record-edit-cancel').click();
+  await expect(page.getByRole('dialog')).toHaveAttribute('aria-modal', 'true');
+  await expect(page.getByTestId('record-edit-name')).toBeFocused();
+  // Escape cancels through the kit Modal and restores the picker field.
+  await page.keyboard.press('Escape');
   await expect(dialog(page)).toHaveCount(0);
   await expect(panel(page)).toBeVisible();
   await expect(input).toBeFocused();

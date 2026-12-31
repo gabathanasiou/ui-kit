@@ -1,8 +1,10 @@
 "use client";
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { useCoarseScale, coarsePx } from './device';
+import { useCoarseTokens } from './coarseTokens';
+import { useCoarseItemTap } from './coarseItemTap';
 import { useKitTheme } from './ThemeScope';
+import { useKeyboardReveal } from './floating';
 import {
   MAX_YEAR,
   MIN_YEAR,
@@ -19,6 +21,28 @@ import {
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** DatePicker button with the shared coarse tap contract (pointerup
+ *  activation); all day/nav/month/chip controls are touch actions. */
+function TapButton({
+  btnRef, disabled, onClick, onPointerDown, onPointerUp, onPointerCancel, type = 'button', children, ...rest
+}: React.ButtonHTMLAttributes<HTMLButtonElement> & { btnRef?: React.Ref<HTMLButtonElement> }) {
+  const tap = useCoarseItemTap(() => {}, !!disabled);
+  return (
+    <button
+      {...rest}
+      ref={btnRef}
+      type={type}
+      disabled={disabled}
+      onClick={onClick}
+      onPointerDown={e => { tap.onPointerDown(e); onPointerDown?.(e); }}
+      onPointerUp={e => { tap.onPointerUp(e); onPointerUp?.(e); }}
+      onPointerCancel={e => { tap.onPointerCancel(); onPointerCancel?.(e); }}
+    >
+      {children}
+    </button>
+  );
+}
 
 /**
  * Multi-select month calendar (dates as ISO `YYYY-MM-DD` keys). Themeable for
@@ -70,9 +94,11 @@ export default function DatePicker({ selected, onChange, theme: themeProp, showC
   const dayRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
   const monthRefs = useRef<Map<number, HTMLButtonElement>>(new Map());
   const chipRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
+  const yearInputRef = useRef<HTMLInputElement>(null);
   const pendingDayFocusRef = useRef<string | null>(null);
   const pendingMonthFocusRef = useRef<number | null>(null);
   const pendingChipFocusRef = useRef<{ index: number; removedKey: string } | null>(null);
+  const { onFocus: revealYearOnFocus } = useKeyboardReveal(yearInputRef);
 
   const selectedSet = useMemo(() => new Set(selected), [selected]);
 
@@ -111,7 +137,7 @@ export default function DatePicker({ selected, onChange, theme: themeProp, showC
   const focusDay = (key: string) => {
     const el = dayRefs.current.get(key);
     if (el) {
-      el.focus();
+      el.focus({ preventScroll: true });
       return true;
     }
     return false;
@@ -125,7 +151,7 @@ export default function DatePicker({ selected, onChange, theme: themeProp, showC
     const el = dayRefs.current.get(key);
     if (el) {
       pendingDayFocusRef.current = null;
-      el.focus();
+      el.focus({ preventScroll: true });
     }
   }, [view, viewYear, viewMonth, cells]);
 
@@ -137,7 +163,7 @@ export default function DatePicker({ selected, onChange, theme: themeProp, showC
     const el = monthRefs.current.get(month);
     if (el) {
       pendingMonthFocusRef.current = null;
-      el.focus();
+      el.focus({ preventScroll: true });
     }
   }, [view, viewYear, viewMonth]);
 
@@ -151,17 +177,17 @@ export default function DatePicker({ selected, onChange, theme: themeProp, showC
     const nextKey = selected[Math.min(pending.index, selected.length - 1)];
     const chip = nextKey != null ? chipRefs.current.get(nextKey) : undefined;
     if (chip) {
-      chip.focus();
+      chip.focus({ preventScroll: true });
       return;
     }
     if (view === 'days') {
       const targetKey = isInView(pending.removedKey) ? pending.removedKey : tabbableKey;
       if (targetKey !== activeKey) setActiveKey(targetKey);
       const dayEl = dayRefs.current.get(targetKey);
-      if (dayEl) dayEl.focus();
+      if (dayEl) dayEl.focus({ preventScroll: true });
     } else {
       const monthEl = monthRefs.current.get(viewMonth);
-      if (monthEl) monthEl.focus();
+      if (monthEl) monthEl.focus({ preventScroll: true });
     }
   }, [selected, view, viewYear, viewMonth, activeKey, tabbableKey]);
 
@@ -235,23 +261,16 @@ export default function DatePicker({ selected, onChange, theme: themeProp, showC
      marker on the month grid. */
   const monthHasSelected = (m: number) => selected.some(d => d.startsWith(`${viewYear}-${String(m + 1).padStart(2, '0')}`));
 
-  /* Coarse pointers (iPad/mobile): bigger touch targets + readable text —
-     the kit's standard sizing up (menus, modals, footer buttons). Proportional
-     via the global coarseScale (inline — Tailwind can't JIT runtime classes). */
-  const scale = useCoarseScale();
-  const navPad = coarsePx(4, 8, scale);
-  const navDim = coarsePx(16, 20, scale);
-  const dayHeaderFs = coarsePx(10, 11, scale), dayHeaderPy = coarsePx(6, 8, scale);
-  const cellFs = coarsePx(12, 14, scale), cellPy = coarsePx(6, 10, scale);
-  const monthCellFs = coarsePx(12, 14, scale), monthCellPy = coarsePx(8, 12, scale);
-  const chipFs = coarsePx(10, 12, scale), chipPx = coarsePx(6, 10, scale), chipPy = coarsePx(2, 6, scale);
-  const yearW = coarsePx(64, 80, scale);
-  const NAV_BTN_STYLE = { padding: navPad };
-  const NAV_ICON_STYLE = { width: navDim, height: navDim };
-  const DAY_HEADER_STYLE = { fontSize: dayHeaderFs, paddingTop: dayHeaderPy, paddingBottom: dayHeaderPy };
-  const CELL_STYLE = { fontSize: cellFs, paddingTop: cellPy, paddingBottom: cellPy };
-  const MONTH_CELL_STYLE = { fontSize: monthCellFs, paddingTop: monthCellPy, paddingBottom: monthCellPy };
-  const CHIP_STYLE = { fontSize: chipFs, padding: `${chipPy}px ${chipPx}px` };
+  /* Coarse pointers (iPad/mobile): bigger touch targets + readable text from
+     the canonical coarse tokens (inline — Tailwind can't JIT runtime classes). */
+  const { datePicker: dp } = useCoarseTokens();
+  const NAV_BTN_STYLE = { padding: dp.navPad };
+  const NAV_ICON_STYLE = { width: dp.navIcon, height: dp.navIcon };
+  const DAY_HEADER_STYLE = { fontSize: dp.dayHeaderFs, paddingTop: dp.dayHeaderPy, paddingBottom: dp.dayHeaderPy };
+  const CELL_STYLE = { fontSize: dp.cellFs, paddingTop: dp.cellPy, paddingBottom: dp.cellPy };
+  const MONTH_CELL_STYLE = { fontSize: dp.monthCellFs, paddingTop: dp.monthCellPy, paddingBottom: dp.monthCellPy };
+  const CHIP_STYLE = { fontSize: dp.chipFs, padding: `${dp.chipPy}px ${dp.chipPx}px` };
+  const yearW = dp.yearW;
 
   const selectedCls = 'bg-[var(--ui-date-selected-bg)] text-[color:var(--ui-date-selected-text)] hover:bg-[var(--ui-date-selected-hover-bg)]';
   const plainCls = 'text-[color:var(--ui-text)] hover:bg-[var(--ui-card-hover)]';
@@ -259,31 +278,30 @@ export default function DatePicker({ selected, onChange, theme: themeProp, showC
   return (
     <div data-mode={theme} data-accent={kit?.accent} data-surface={kit?.surface} className={`border rounded-lg overflow-hidden w-full border-[color:var(--ui-border-strong)] bg-[var(--ui-date-body-bg)] text-[color:var(--ui-text)] ${className}`}>
       <div className="flex items-center justify-between px-3 py-2 border-b bg-[var(--ui-date-header-bg)] text-[color:var(--ui-date-header-text)] border-[color:var(--ui-border)]">
-        <button
-          type="button"
+        <TapButton
           onClick={() => (view === 'months' ? stepYear(-1) : stepMonth(-1))}
           style={NAV_BTN_STYLE} className="rounded transition-colors text-[color:var(--ui-date-header-muted)] hover:bg-[var(--ui-date-header-hover)] hover:text-[color:var(--ui-date-header-text)]"
           aria-label={view === 'months' ? 'Previous year' : 'Previous month'}
         >
           <ChevronLeft style={NAV_ICON_STYLE} />
-        </button>
+        </TapButton>
         {view === 'days' ? (
-          <button
-            type="button"
+          <TapButton
             onClick={openMonthsView}
             aria-label={`${formatMonthYear(viewYear, viewMonth)} — select year and month`}
             className="text-sm font-semibold rounded px-2 py-0.5 transition-colors text-[color:var(--ui-date-header-text)] hover:bg-[var(--ui-date-header-hover)]"
           >
             {formatMonthYear(viewYear, viewMonth)}
-          </button>
+          </TapButton>
         ) : (
           <input
+            ref={yearInputRef}
             type="text"
             inputMode="numeric"
             aria-label="Year"
             value={yearDraft ?? String(viewYear)}
             onChange={e => setYearDraft(e.target.value.replace(/\D/g, '').slice(0, 4))}
-            onFocus={e => e.target.select()}
+            onFocus={e => { e.target.select(); revealYearOnFocus(); }}
             onBlur={commitYear}
             onKeyDown={e => {
               if (e.key === 'Enter') { e.preventDefault(); commitYear(); }
@@ -292,14 +310,13 @@ export default function DatePicker({ selected, onChange, theme: themeProp, showC
             style={{ width: yearW }} className="text-sm text-center font-semibold rounded outline-none py-0.5 bg-[var(--ui-date-header-hover)] text-[color:var(--ui-date-header-text)] ui-touch-editable"
           />
         )}
-        <button
-          type="button"
+        <TapButton
           onClick={() => (view === 'months' ? stepYear(1) : stepMonth(1))}
           style={NAV_BTN_STYLE} className="rounded transition-colors text-[color:var(--ui-date-header-muted)] hover:bg-[var(--ui-date-header-hover)] hover:text-[color:var(--ui-date-header-text)]"
           aria-label={view === 'months' ? 'Next year' : 'Next month'}
         >
           <ChevronRight style={NAV_ICON_STYLE} />
-        </button>
+        </TapButton>
       </div>
       <div role="status" aria-live="polite" aria-atomic="true" className="ui-visually-hidden">
         {formatMonthYear(viewYear, viewMonth)}
@@ -308,10 +325,9 @@ export default function DatePicker({ selected, onChange, theme: themeProp, showC
         <div>
           <div role="group" aria-label="Months" className="grid grid-cols-3 text-center">
             {MONTHS.map((m, i) => (
-              <button
+              <TapButton
                 key={m}
-                ref={el => { if (el) monthRefs.current.set(i, el); else monthRefs.current.delete(i); }}
-                type="button"
+                btnRef={el => { if (el) monthRefs.current.set(i, el); else monthRefs.current.delete(i); }}
                 onClick={() => selectMonth(i)}
                 aria-label={formatMonthYear(viewYear, i)}
                 aria-current={i === viewMonth ? 'true' : undefined}
@@ -321,18 +337,17 @@ export default function DatePicker({ selected, onChange, theme: themeProp, showC
                 {monthHasSelected(i) && (
                   <span className={`absolute bottom-1 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full ${i === viewMonth ? 'bg-[var(--ui-date-selected-text)]' : 'bg-[var(--ui-accent-solid)]'}`} />
                 )}
-              </button>
+              </TapButton>
             ))}
           </div>
           <div className="text-center border-t border-[color:var(--ui-border)]">
-            <button
-              type="button"
+            <TapButton
               onClick={jumpToday}
-              style={{ paddingTop: cellPy, paddingBottom: cellPy, fontSize: cellFs }}
+              style={CELL_STYLE}
               className="px-3 font-semibold rounded transition-colors text-[color:var(--ui-text-muted)] hover:text-[color:var(--ui-text-strong)] hover:bg-[var(--ui-card-hover)]"
             >
               Today
-            </button>
+            </TapButton>
           </div>
         </div>
       ) : (
@@ -348,10 +363,9 @@ export default function DatePicker({ selected, onChange, theme: themeProp, showC
             cell.empty ? (
               <div key={cell.key} />
             ) : (
-              <button
+              <TapButton
                 key={cell.key}
-                ref={el => { if (el) dayRefs.current.set(cell.key, el); else dayRefs.current.delete(cell.key); }}
-                type="button"
+                btnRef={el => { if (el) dayRefs.current.set(cell.key, el); else dayRefs.current.delete(cell.key); }}
                 onClick={() => toggle(cell.key)}
                 onFocus={() => setActiveKey(cell.key)}
                 onKeyDown={e => handleDayKeyDown(e, cell.key)}
@@ -362,7 +376,7 @@ export default function DatePicker({ selected, onChange, theme: themeProp, showC
                 style={CELL_STYLE} className={`font-medium transition-colors border-b border-[color:var(--ui-border)] ${selectedSet.has(cell.key) ? selectedCls : plainCls}`}
               >
                 {cell.day}
-              </button>
+              </TapButton>
             )
           ))}
         </div>
@@ -380,17 +394,16 @@ export default function DatePicker({ selected, onChange, theme: themeProp, showC
                 ? date.toLocaleString('default', { month: 'short', day: 'numeric' })
                 : date.toLocaleString('default', { month: 'short', day: 'numeric', year: 'numeric' });
               return (
-                <button
+                <TapButton
                   key={d}
-                  ref={el => { if (el) chipRefs.current.set(d, el); else chipRefs.current.delete(d); }}
-                  type="button"
+                  btnRef={el => { if (el) chipRefs.current.set(d, el); else chipRefs.current.delete(d); }}
                   onClick={() => removeChip(d)}
                   aria-label={`Remove ${label} — ${formatFullDateKey(d)}`}
                   style={CHIP_STYLE} className="inline-flex items-center gap-1 rounded font-medium cursor-pointer transition-colors bg-[var(--ui-date-chip-bg)] text-[color:var(--ui-date-chip-text)] hover:bg-[var(--ui-date-chip-hover-bg)]"
                 >
                   {label}
                   <span className="leading-none text-[color:var(--ui-text-muted)]" aria-hidden="true">&times;</span>
-                </button>
+                </TapButton>
               );
             })}
           </div>

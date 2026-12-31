@@ -1,7 +1,8 @@
 "use client";
 import React from 'react';
 import { ArrowUp, ArrowDown, CopyPlus, Trash2 } from 'lucide-react';
-import { IS_COARSE, useCoarseScale, useCoarseSize, coarsePx } from './device';
+import { TOUCH_EDITABLE_FONT, useCoarseTokens } from './coarseTokens';
+import { useCoarseItemTap } from './coarseItemTap';
 import { Tooltip } from './Tooltip';
 import { useSlidingPill } from './slidingPill';
 import { TabFace } from './TabFace';
@@ -9,53 +10,98 @@ import { useKitTheme, segModeOf } from './ThemeScope';
 
 // ---- editor-toolbox vocabulary (token-driven: follows mode + accent) --------
 
-/** Proportional coarse sizes for the editor-chrome toolbar (TB_* constants
- *  are load-time; this returns INLINE sizes interpolated by the global
- *  coarseScale — Tailwind can't JIT runtime classes). ALWAYS returns the
- *  sizes (fine devices get the desktop values) so consumers spread them on
- *  their toggle/btn/input elements. */
+/** Proportional coarse sizes for the editor-chrome toolbar — derived from the
+ *  canonical coarse tokens (inline sizes; Tailwind can't JIT runtime classes).
+ *  Always returns the sizes (fine devices get the desktop values) so consumers
+ *  spread them on their toggle/btn/input elements.
+ *
+ *  The exported `TB_*` class constants carry structure/colour + the shared
+ *  `.ui-tb-*` semantic sizing classes (tokens.css, coarse-friendly media
+ *  query) so external callers get the original sizing unchanged. Consumers
+ *  that also spread these inline styles get live `coarseScale` reactivity —
+ *  inline geometry wins over the class defaults. */
 export function useToolbarChrome() {
-  const scale = useCoarseScale();
-  const c = IS_COARSE;
-  const dim = c ? coarsePx(28, 40, scale) : 28;   // toggle square
-  const h = c ? coarsePx(28, 40, scale) : 28;     // btn/picker height
-  const px = c ? coarsePx(10, 14, scale) : 10;    // btn/picker horizontal pad
-  const fs = c ? coarsePx(10, 14, scale) : 10;    // btn/picker font
-  const ipx = c ? coarsePx(8, 10, scale) : 8;     // input horizontal pad
+  const tokens = useCoarseTokens();
+  const { toolbar } = tokens;
   return {
-    toggle: { width: dim, height: dim },
-    control: { height: h, padding: `0 ${px}px`, fontSize: fs },
-    input: { height: h, padding: `0 ${ipx}px`, fontSize: IS_COARSE ? 'max(16px, 1rem)' : fs },
+    toggle: { width: toolbar.toggle, height: toolbar.toggle },
+    control: { height: toolbar.controlHeight, padding: `0 ${toolbar.controlPx}px`, fontSize: toolbar.controlFs, gap: toolbar.btnGap },
+    input: {
+      height: toolbar.controlHeight,
+      padding: `0 ${toolbar.inputPx}px`,
+      fontSize: tokens.coarse ? TOUCH_EDITABLE_FONT : `${toolbar.inputFs}px`,
+      gap: toolbar.btnGap,
+    },
   };
 }
 
-export const TB_ROW_LABEL = IS_COARSE ? 'text-xs font-semibold text-[color:var(--ui-label)] uppercase tracking-wider shrink-0 w-24' : 'text-[9px] font-semibold text-[color:var(--ui-label)] uppercase tracking-wider shrink-0 w-16';
-export const TB_BTN = IS_COARSE ? 'h-10 px-3.5 text-sm font-medium rounded bg-[var(--ui-btn-bg)] border border-[color:var(--ui-input-border)] text-[color:var(--ui-text)] hover:bg-[var(--ui-item-hover-bg)] disabled:opacity-30 flex items-center gap-2 transition-colors' : 'h-7 px-2.5 text-[10px] font-medium rounded bg-[var(--ui-btn-bg)] border border-[color:var(--ui-input-border)] text-[color:var(--ui-text)] hover:bg-[var(--ui-item-hover-bg)] disabled:opacity-30 flex items-center gap-1.5 transition-colors';
-export const TB_BTN_ICON = IS_COARSE ? 'h-10 px-3 text-sm font-medium rounded bg-[var(--ui-btn-bg)] border border-[color:var(--ui-input-border)] text-[color:var(--ui-text-muted)] hover:bg-[var(--ui-item-hover-bg)] disabled:opacity-25 flex items-center gap-1 transition-colors' : 'h-7 px-2 text-[10px] font-medium rounded bg-[var(--ui-btn-bg)] border border-[color:var(--ui-input-border)] text-[color:var(--ui-text-muted)] hover:bg-[var(--ui-item-hover-bg)] disabled:opacity-25 flex items-center gap-0.5 transition-colors';
+export const TB_ROW_LABEL = 'ui-tb-row-label font-semibold text-[color:var(--ui-label)] uppercase tracking-wider shrink-0';
+export const TB_BTN = 'ui-tb-btn font-medium rounded bg-[var(--ui-btn-bg)] border border-[color:var(--ui-input-border)] text-[color:var(--ui-text)] hover:bg-[var(--ui-item-hover-bg)] disabled:opacity-30 flex items-center transition-colors';
+export const TB_BTN_ICON = 'ui-tb-btn-icon font-medium rounded bg-[var(--ui-btn-bg)] border border-[color:var(--ui-input-border)] text-[color:var(--ui-text-muted)] hover:bg-[var(--ui-item-hover-bg)] disabled:opacity-25 flex items-center transition-colors';
 export const TB_DANGER = 'hover:bg-[var(--ui-danger-hover-bg)] hover:text-[color:var(--ui-danger-hover-text)]';
-export const TB_TOGGLE = IS_COARSE ? 'h-10 w-10 rounded border flex items-center justify-center disabled:opacity-25 transition-colors' : 'h-7 w-7 rounded border flex items-center justify-center disabled:opacity-25 transition-colors';
+export const TB_TOGGLE = 'ui-tb-toggle rounded border flex items-center justify-center disabled:opacity-25 transition-colors';
 export const TB_TOGGLE_ON = 'bg-[var(--ui-accent-selected-bg)] border-[var(--ui-border-strong)] text-[color:var(--ui-accent-selected-text)]';
 export const TB_TOGGLE_OFF = 'bg-[var(--ui-btn-bg)] border-[color:var(--ui-input-border)] text-[color:var(--ui-text-faint)] hover:bg-[var(--ui-item-hover-bg)]';
-export const TB_INPUT = IS_COARSE ? 'h-10 px-2.5 text-sm bg-[var(--ui-input-bg)] border border-[color:var(--ui-input-border)] rounded text-[color:var(--ui-input-text)] placeholder:text-[color:var(--ui-text-disabled)] outline-none focus:border-[var(--ui-input-focus-border)] disabled:opacity-30' : 'h-7 px-2 text-[10px] bg-[var(--ui-input-bg)] border border-[color:var(--ui-input-border)] rounded text-[color:var(--ui-input-text)] placeholder:text-[color:var(--ui-text-disabled)] outline-none focus:border-[var(--ui-input-focus-border)] disabled:opacity-30';
-export const TB_NUM = IS_COARSE ? 'w-14 h-9 bg-[var(--ui-input-bg)] border border-[color:var(--ui-input-border)] rounded text-sm text-center text-[color:var(--ui-input-text)] outline-none focus:border-[var(--ui-input-focus-border)] shrink-0 read-only:opacity-50' : 'w-10 h-6 bg-[var(--ui-input-bg)] border border-[color:var(--ui-input-border)] rounded text-[11px] text-center text-[color:var(--ui-input-text)] outline-none focus:border-[var(--ui-input-focus-border)] shrink-0 read-only:opacity-50';
-export const TB_DIVIDER = IS_COARSE ? 'w-px h-7 bg-[var(--ui-sep)] mx-1' : 'w-px h-5 bg-[var(--ui-sep)] mx-0.5';
+/* `h-7` is the legacy compact marker callers strip/replace (`compactOf(TB_INPUT)`
+ * turns h-7 into h-6 on fine pointers). Keep it alongside the semantic class;
+ * on coarse pointers the unlayered `.ui-tb-input` rule wins over both. */
+export const TB_INPUT = 'ui-tb-input h-7 bg-[var(--ui-input-bg)] border border-[color:var(--ui-input-border)] rounded text-[color:var(--ui-input-text)] placeholder:text-[color:var(--ui-text-disabled)] outline-none focus:border-[var(--ui-input-focus-border)] disabled:opacity-30';
+export const TB_NUM = 'ui-tb-num bg-[var(--ui-input-bg)] border border-[color:var(--ui-input-border)] rounded text-center text-[color:var(--ui-input-text)] outline-none focus:border-[var(--ui-input-focus-border)] shrink-0 read-only:opacity-50';
+export const TB_DIVIDER = 'ui-tb-divider w-px bg-[var(--ui-sep)]';
 export const TB_SEG = 'inline-flex rounded-[var(--ui-radius-btn)] overflow-hidden border border-[var(--ui-border-strong)]';
-/** Dropdown trigger look shared by every picker — matches the ribbon designer's
- *  dropdown buttons (h-7, coarse h-10) instead of the old thin strip. */
-export const TB_PICKER = IS_COARSE
-  ? 'h-10 px-3 text-sm rounded bg-[var(--ui-input-bg)] border border-[color:var(--ui-input-border)] text-[color:var(--ui-input-text)] hover:border-[var(--ui-input-focus-border)] disabled:opacity-30 disabled:pointer-events-none flex items-center justify-between gap-1'
-  : 'h-7 px-2.5 text-[10px] rounded bg-[var(--ui-input-bg)] border border-[color:var(--ui-input-border)] text-[color:var(--ui-input-text)] hover:border-[var(--ui-input-focus-border)] disabled:opacity-30 disabled:pointer-events-none flex items-center justify-between gap-1';
+/** Dropdown trigger look shared by every picker — structure/colour + shared
+ *  `.ui-tb-picker` sizing; `useToolbarChrome` supplies live geometry inline. */
+export const TB_PICKER = 'ui-tb-picker rounded bg-[var(--ui-input-bg)] border border-[color:var(--ui-input-border)] text-[color:var(--ui-input-text)] hover:border-[var(--ui-input-focus-border)] disabled:opacity-30 disabled:pointer-events-none flex items-center justify-between gap-1';
 
 export const ToolButton: React.FC<{ onClick: () => void; disabled?: boolean; title: string; className?: string; children: React.ReactNode }> = ({ onClick, disabled, title, className = TB_BTN, children }) => {
   const chrome = useToolbarChrome();
+  const coarseTap = useCoarseItemTap(() => {}, !!disabled);
   return (
     <Tooltip content={title}>
-      <button onClick={onClick} disabled={disabled} aria-label={title} style={chrome.control} className={`${className} ${disabled ? 'disabled:opacity-30 disabled:pointer-events-none' : ''}`}>
+      <button
+        onClick={onClick}
+        disabled={disabled}
+        aria-label={title}
+        style={chrome.control}
+        className={`${className} ${disabled ? 'disabled:opacity-30 disabled:pointer-events-none' : ''}`}
+        onPointerDown={coarseTap.onPointerDown}
+        onPointerUp={coarseTap.onPointerUp}
+        onPointerCancel={coarseTap.onPointerCancel}
+      >
         {children}
       </button>
     </Tooltip>
   );
 };
+
+/** Seg option button — owns the shared coarse tap contract (pointerup
+ *  activation) for both track and chrome variants. */
+interface SegButtonProps extends Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'type' | 'disabled' | 'style' | 'className' | 'onClick'> {
+  onActivate: () => void;
+  disabled?: boolean;
+  style?: React.CSSProperties;
+  className: string;
+  btnRef?: (el: HTMLButtonElement | null) => void;
+}
+function SegButton({ onActivate, disabled, style, className, btnRef, children, ...rest }: SegButtonProps) {
+  const coarseTap = useCoarseItemTap(() => {}, !!disabled);
+  return (
+    <button
+      {...rest}
+      ref={btnRef}
+      type="button"
+      disabled={disabled}
+      onClick={onActivate}
+      style={style}
+      className={className}
+      onPointerDown={coarseTap.onPointerDown}
+      onPointerUp={coarseTap.onPointerUp}
+      onPointerCancel={coarseTap.onPointerCancel}
+    >
+      {children}
+    </button>
+  );
+}
 
 export interface SegOption {
   v: string;
@@ -106,8 +152,8 @@ export const Seg: React.FC<{
    *  docked inspector column wants the control to span the full row. */
   stretch?: boolean;
   /** Ride a plain toolbar row (24px on fine pointers) instead of the editor
-   *  chrome's 28px control height. Ignored on coarse pointers. Applies to
-   *  `track` too (26px on fine pointers). */
+   *  chrome's 28px control height. Scales with the canonical coarse tokens
+   *  (both variants taper into the coarse track size at full scale). */
   dense?: boolean;
   variant?: 'chrome' | 'track';
   /** Track palette. Ignored by `chrome`: `blue`/`emerald` are the colored
@@ -134,16 +180,17 @@ export const Seg: React.FC<{
   const trackAccent = themeProp === 'blue' || themeProp === 'emerald' ? themeProp : kit?.accent ?? 'zinc';
   const trackAttrs = { 'data-mode': theme === 'dark' ? 'dark' : 'light', 'data-accent': trackAccent };
   const chrome = useToolbarChrome();
-  const scale = useCoarseScale();
-  const height = dense && !IS_COARSE ? 24 : chrome.control.height;
-  const trackSize = useCoarseSize({ px: 12, py: 6, fs: 12 }, { px: 16, py: 10, fs: 14 });
-  /* Fixed segment height on fine pointers so text and icon segments agree
-     (line-height vs icon glyph would otherwise differ by 4px): toolbar-dense
-     = 20px (26px container), comfortable = 30px (36px container, the modal
-     look). Coarse keeps the padding-driven touch size. */
-  const trackSegStyle: React.CSSProperties = IS_COARSE
-    ? trackSize
-    : { padding: '0 12px', fontSize: 12, height: dense ? 20 : 24 };
+  const { seg: segTokens } = useCoarseTokens();
+  const height = dense ? segTokens.chromeDenseHeight : segTokens.chromeHeight;
+  const trackHeight = dense ? segTokens.trackDenseHeight : segTokens.trackHeight;
+  /* Explicit segment height so text and icon segments agree (line-height vs
+     icon glyph would otherwise differ by 4px). Every value interpolates with
+     the global coarse scale via the canonical tokens. */
+  const trackSegStyle: React.CSSProperties = {
+    padding: `0 ${segTokens.trackPaddingX}px`,
+    fontSize: segTokens.trackFs,
+    height: dense ? segTokens.trackDenseSegmentHeight : segTokens.trackSegmentHeight,
+  };
   const isOn = (v: string) => (active ? active(v) : value === v);
 
   /* Sliding pill: the shared measured-highlight mechanism (useSlidingPill —
@@ -161,7 +208,8 @@ export const Seg: React.FC<{
         role={tablist ? 'tablist' : 'group'}
         aria-label={ariaLabel}
         {...trackAttrs}
-        className={`relative inline-flex items-center rounded-[var(--ui-radius-btn)] border p-0.5 ${IS_COARSE ? '' : (dense ? 'h-[26px]' : 'h-[30px]')} ${stretch ? 'w-full' : ''} ${TRACK.wrap}`}
+        style={{ height: trackHeight }}
+        className={`relative inline-flex items-center rounded-[var(--ui-radius-btn)] border p-0.5 ${stretch ? 'w-full' : ''} ${TRACK.wrap}`}
       >
         {pill.style && (
           <span
@@ -174,31 +222,30 @@ export const Seg: React.FC<{
           const on = isOn(o.v);
           const collapsible = iconCollapse && !!o.icon;
           return (
-            <button
+            <SegButton
               key={o.v}
-              ref={el => { btnRefs.current[i] = el; }}
+              btnRef={el => { btnRefs.current[i] = el; }}
               {...o.dataProps}
-              type="button"
               disabled={disabled}
-              onClick={() => onChange(o.v)}
+              onActivate={() => onChange(o.v)}
               title={o.title}
               role={tablist ? 'tab' : undefined}
               aria-selected={tablist ? on : undefined}
               aria-pressed={tablist ? undefined : on}
               aria-label={o.ariaLabel ?? (o.l ? undefined : o.title)}
-              style={trackSegStyle}
-              className={`ui-focus-fill relative z-10 inline-flex cursor-pointer select-none items-center justify-center whitespace-nowrap rounded-[var(--ui-radius-inset)] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-30 ${collapsible ? 'group gap-0' : 'gap-1.5'} ${stretch ? 'flex-1' : ''} ${on ? TRACK.active : `${TRACK.idle} focus-visible:bg-[var(--ui-accent-hover-bg)]`}`}
+              style={{ ...trackSegStyle, gap: collapsible ? 0 : segTokens.trackGap }}
+              className={`ui-focus-fill relative z-10 inline-flex cursor-pointer select-none items-center justify-center whitespace-nowrap rounded-[var(--ui-radius-inset)] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-30 ${collapsible ? 'group' : ''} ${stretch ? 'flex-1' : ''} ${on ? TRACK.active : `${TRACK.idle} focus-visible:bg-[var(--ui-accent-hover-bg)]`}`}
             >
               <TabFace
                 icon={o.icon}
                 collapse={collapsible}
                 iconWithLabel={iconWithLabel}
                 active={on}
-                gap={coarsePx(6, 8, scale)}
+                gap={segTokens.trackGap}
               >
                 {o.l}
               </TabFace>
-            </button>
+            </SegButton>
           );
         })}
       </div>
@@ -221,19 +268,19 @@ export const Seg: React.FC<{
       {options.map((o, i) => {
         const on = isOn(o.v);
         return (
-          <button
+          <SegButton
             key={o.v}
-            ref={el => { btnRefs.current[i] = el; }}
+            btnRef={el => { btnRefs.current[i] = el; }}
             {...o.dataProps}
             disabled={disabled}
-            onClick={() => onChange(o.v)}
+            onActivate={() => onChange(o.v)}
             title={o.title}
             style={{ ...chrome.control, height }}
             className={`ui-focus-fill relative z-10 font-medium transition-colors disabled:opacity-30 ${stretch ? 'flex-1' : ''} ${on ? 'text-[color:var(--ui-accent-pill-text)]' : 'text-[color:var(--ui-text-muted)] hover:bg-[var(--ui-accent-hover-bg)] focus-visible:bg-[var(--ui-accent-hover-bg)]'} ${o.v !== options[options.length - 1].v ? 'border-r border-[var(--ui-border)]' : ''}`}
           >
             {o.icon}
             {o.l}
-          </button>
+          </SegButton>
         );
       })}
     </div>
@@ -241,12 +288,15 @@ export const Seg: React.FC<{
 };
 
 /** Section eyebrow: uppercase label with a hairline rule. */
-export const SectionHeader: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <div className="flex items-center gap-2 min-w-max">
-    <span className={IS_COARSE ? 'text-xs font-semibold text-[color:var(--ui-label)] uppercase tracking-wider' : 'text-[9px] font-semibold text-[color:var(--ui-label)] uppercase tracking-wider'}>{children}</span>
-    <div className="h-px bg-[var(--ui-sep)]" style={{ minWidth: 24, flex: 1 }} />
-  </div>
-);
+export const SectionHeader: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { toolbar } = useCoarseTokens();
+  return (
+    <div className="flex items-center gap-2 min-w-max">
+      <span className="font-semibold text-[color:var(--ui-label)] uppercase tracking-wider" style={{ fontSize: toolbar.sectionHeaderFs }}>{children}</span>
+      <div className="h-px bg-[var(--ui-sep)]" style={{ minWidth: 24, flex: 1 }} />
+    </div>
+  );
+};
 
 const CONTENT_LABEL_CLS = 'text-[10px] font-medium text-[color:var(--ui-label)] uppercase tracking-wider mb-1';
 const CONTENT_ROW_LABEL_CLS = 'text-[10px] font-medium text-[color:var(--ui-label)] uppercase tracking-wider w-28 shrink-0';
@@ -280,14 +330,19 @@ export interface StructureControlsProps {
   compact?: boolean;
 }
 
-export const StructureControls: React.FC<StructureControlsProps> = ({ readOnly, onDuplicate, onRemove, onMove, compact }) => (
-  // One unbreakable cluster: when a header's trailing wraps, the move pair and
-  // the duplicate/delete pair stay together (no orphaned icons on a line).
-  <div className="flex items-center gap-1 shrink-0">
-    <ToolButton onClick={() => onMove(-1)} disabled={readOnly} title="Move up" className={TB_BTN_ICON}><ArrowUp className="w-2.5 h-2.5" /></ToolButton>
-    <ToolButton onClick={() => onMove(1)} disabled={readOnly} title="Move down" className={TB_BTN_ICON}><ArrowDown className="w-2.5 h-2.5" /></ToolButton>
-    <ToolButton onClick={onDuplicate} disabled={readOnly} title="Duplicate" className={TB_BTN_ICON}><CopyPlus className="w-2.5 h-2.5" /></ToolButton>
-    <div className={TB_DIVIDER} />
-    <ToolButton onClick={onRemove} disabled={readOnly} title="Delete" className={`${TB_BTN_ICON} ${TB_DANGER}`}><Trash2 className="w-2.5 h-2.5" /></ToolButton>
-  </div>
-);
+export const StructureControls: React.FC<StructureControlsProps> = ({ readOnly, onDuplicate, onRemove, onMove }) => {
+  const { toolbar } = useCoarseTokens();
+  const iconStyle = { width: toolbar.icon, height: toolbar.icon };
+  const dividerStyle = { height: toolbar.dividerH, marginLeft: toolbar.dividerMargin, marginRight: toolbar.dividerMargin };
+  return (
+    // One unbreakable cluster: when a header's trailing wraps, the move pair and
+    // the duplicate/delete pair stay together (no orphaned icons on a line).
+    <div className="flex items-center gap-1 shrink-0">
+      <ToolButton onClick={() => onMove(-1)} disabled={readOnly} title="Move up" className={TB_BTN_ICON}><ArrowUp className="w-2.5 h-2.5" style={iconStyle} /></ToolButton>
+      <ToolButton onClick={() => onMove(1)} disabled={readOnly} title="Move down" className={TB_BTN_ICON}><ArrowDown className="w-2.5 h-2.5" style={iconStyle} /></ToolButton>
+      <ToolButton onClick={onDuplicate} disabled={readOnly} title="Duplicate" className={TB_BTN_ICON}><CopyPlus className="w-2.5 h-2.5" style={iconStyle} /></ToolButton>
+      <div className={TB_DIVIDER} style={dividerStyle} />
+      <ToolButton onClick={onRemove} disabled={readOnly} title="Delete" className={`${TB_BTN_ICON} ${TB_DANGER}`}><Trash2 className="w-2.5 h-2.5" style={iconStyle} /></ToolButton>
+    </div>
+  );
+};

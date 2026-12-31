@@ -3,10 +3,12 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import { flushSync } from 'react-dom';
 import { Search, X } from 'lucide-react';
 import Button from './Button';
-import { inputCls } from './input';
+import { inputCls, useInputSize } from './input';
 import MorphFieldShell from './MorphFieldShell';
-import { useIconButtonSize, useCoarseScale, coarsePx } from './device';
+import { useMenuTokens } from './menuDensity';
+import TouchButton from './TouchButton';
 import { isImeConfirm } from './ime';
+import { useKeyboardReveal } from './floating';
 import type { MorphFieldAction } from './morphFieldTypes';
 export type { MorphFieldAction } from './morphFieldTypes';
 
@@ -112,12 +114,14 @@ export function MorphSearchField({
   const rootRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const iconBtn = useIconButtonSize();
-  const scale = useCoarseScale();
+  const { reveal: revealInput } = useKeyboardReveal(inputRef);
+  const tokens = useMenuTokens();
+  const iconBtn = tokens.iconButton;
+  const inputSize = useInputSize('sm');
   /* The trigger is a `Button size="minimal"`: its icon starts at the button's
      padding + 1px transparent border. The field's leading icon uses the SAME
      inset, so the icon does not jump when the button morphs into the field. */
-  const fieldIconInset = coarsePx(9, 13, scale);
+  const fieldIconInset = tokens.button.minimal.px + 1;
 
   const setOpen = useCallback((next: boolean) => {
     if (expandedRef.current === next) return;
@@ -131,7 +135,7 @@ export function MorphSearchField({
   const collapse = useCallback((focusTrigger = false) => {
     setOpen(false);
     inputRef.current?.blur();
-    if (focusTrigger) requestAnimationFrame(() => triggerRef.current?.focus());
+    if (focusTrigger) requestAnimationFrame(() => triggerRef.current?.focus({ preventScroll: true }));
   }, [setOpen]);
 
   const focusInput = useCallback(() => {
@@ -140,7 +144,8 @@ export function MorphSearchField({
     input.focus({ preventScroll: true });
     const end = input.value.length;
     input.setSelectionRange(end, end);
-  }, []);
+    revealInput();
+  }, [revealInput]);
 
   const expand = useCallback(() => {
     /* The collapsed field face is inert in MorphFieldShell; commit the expanded
@@ -282,14 +287,13 @@ export function MorphSearchField({
             aria-label={ariaLabel || placeholder}
             tabIndex={expanded ? 0 : -1}
             data-morph-search-input
-            style={{ paddingLeft: fieldLeadIcon ? fieldIconInset + iconBtn.icon + 6 : 10, paddingRight: rightPad }}
+            style={{ ...inputSize, paddingLeft: fieldLeadIcon ? fieldIconInset + iconBtn.icon + 6 : 10, paddingRight: rightPad }}
             className={`${inputCls('sm')} w-full`}
           />
           <span className="absolute right-1 top-1/2 -translate-y-1/2 flex items-center gap-0.5">
             {actions?.map(action => (
-              <button
+              <TouchButton
                 key={action.key}
-                type="button"
                 aria-label={action.label}
                 title={action.label}
                 tabIndex={expanded ? 0 : -1}
@@ -303,11 +307,10 @@ export function MorphSearchField({
                 data-morph-search-action={action.key}
               >
                 {iconWrap(action.icon)}
-              </button>
+              </TouchButton>
             ))}
             {showClear && value && (
-              <button
-                type="button"
+              <TouchButton
                 aria-label="Clear"
                 tabIndex={expanded ? 0 : -1}
                 onClick={() => {
@@ -320,7 +323,7 @@ export function MorphSearchField({
                 data-morph-search-clear
               >
                 <X size={iconBtn.icon} />
-              </button>
+              </TouchButton>
             )}
           </span>
         </>

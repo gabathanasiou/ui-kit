@@ -1,5 +1,30 @@
 import { test, expect, type Page } from '@playwright/test';
 
+/** Contrast ratio between an element's text colour and its painted surface. */
+async function textContrast(page: Page, selector: string): Promise<number> {
+  return page.evaluate(sel => {
+    const el = document.querySelector(sel);
+    if (!el) return 0;
+    const parse = (c: string) => (c.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
+    const lum = (rgb: number[]) => {
+      const [r, g, b] = rgb.map(v => {
+        const s = v / 255;
+        return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    let node: Element | null = el;
+    let bg = 'rgba(0, 0, 0, 0)';
+    while (node && (bg === 'rgba(0, 0, 0, 0)' || bg === 'transparent')) {
+      bg = getComputedStyle(node).backgroundColor;
+      node = node.parentElement;
+    }
+    const l1 = lum(parse(getComputedStyle(el).color));
+    const l2 = lum(parse(bg));
+    return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+  }, selector);
+}
+
 /* Roadmap 466/468/469/471/477 — kit editing & data APIs:
    FormulaInput + FormulaBrowser, GhostValueText, SelectionStatsBar with the
    headless hook, and the date/time typed-math adapter interaction. Pure logic
@@ -293,7 +318,12 @@ test('formula input: preview popover shows result/detail/equation/error, describ
   await input.evaluate(el => el.setSelectionRange(el.value.length, el.value.length));
   const popover = page.locator('[data-formula-popover]');
   await expect(popover).toBeVisible();
-  await expect(popover).toHaveCSS('position', 'fixed');
+  // Legacy engine portals a fixed panel to body; the next engine portals an
+  // absolute child into the per-document floating layer.
+  const expectedPosition = await page.evaluate(() => (
+    localStorage.getItem('ui-kit:floating-engine') === 'next' ? 'absolute' : 'fixed'
+  ));
+  await expect(popover).toHaveCSS('position', expectedPosition);
   await expect(popover.locator('[data-formula-preview] [data-formula-result]')).toHaveText('16');
   await expect(popover.locator('[data-formula-equation]')).toContainText('× 2');
   await expect(popover.locator('[data-formula-detail]')).toContainText('SHOOT_DAYS = 8');
@@ -644,6 +674,17 @@ test('selection stats: money/minutes consumers, mixed units, zero vs empty, copy
   await expect(bar).toHaveAttribute('data-stats-status', 'ready');
   await expect(bar.locator('[data-stat-id="sum"]')).toContainText('£0.00');
   await expect(bar.locator('[data-stat-id="sum"] [data-copy-stat="sum"]')).toBeVisible();
+
+  // Kit mode tokens: the bar surface/text follow the ambient scope in both
+  // modes (no hardcoded white/dark: classes), keeping the summary readable.
+  const statSelector = '[data-testid="selection-stats-bar"] [data-stat-id="sum"] > span';
+  await expect(bar).toHaveCSS('background-color', 'rgb(24, 24, 27)');
+  expect(await textContrast(page, statSelector)).toBeGreaterThan(7);
+  await page.evaluate(() => window.scrollTo(0, 0)); // theme controls live under the sticky bar
+  await page.getByTestId('theme-mode-light').click();
+  await page.getByTestId('theme-accent-zinc').click();
+  await expect(bar).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  expect(await textContrast(page, statSelector)).toBeGreaterThan(7);
 
   await demo.getByTestId('stats-select-none').click();
   await expect(bar).toHaveAttribute('data-stats-status', 'empty');
@@ -1137,6 +1178,16 @@ test.describe('Glide pending draft rows (RM-467)', () => {
     await expect(overlay).toBeVisible();
     const panel = page.locator('[data-search-panel]');
     await expect(panel).toBeVisible();
+    /* Glide cell editors carry MenuDensityProvider density="compact": fine
+       pointers shrink the option row; coarse pointers keep coarse tokens. */
+    const optStyle = await panel.locator('[data-search-item]').first().evaluate(el => {
+      const cs = getComputedStyle(el);
+      return { pt: cs.paddingTop, pl: cs.paddingLeft, fs: cs.fontSize, lh: cs.lineHeight };
+    });
+    const coarse = test.info().project.name === 'ipad';
+    expect(optStyle).toEqual(coarse
+      ? { pt: '10px', pl: '14px', fs: '13px', lh: '20px' }
+      : { pt: '5px', pl: '10px', fs: '11px', lh: '16px' });
     await panel.getByText(option, { exact: true }).first().click();
     await expect(page.locator('[data-glide-overlay-layer] [data-picker-field]')).toHaveCount(0);
   }

@@ -18,6 +18,27 @@ the simple or three-pane book browser), ghost values (`ghostValues.ts`,
 preview/plans (`dateTimeEntry.ts`). All are root `@gabriel/ui-kit` exports;
 `GlideSheet` stays the grid wrapper documented below.
 
+### Overlay geometry (root exports)
+
+Raw fixed overlays position in a measured containing-block **space** (origin
+AND scale — WebKit pinch/pan shifts it, CSS `zoom`/transforms scale it), never
+an assumed `0,0`/1×. `src/overlayGeometry.ts` is exported from the root:
+- `overlayOriginFromRect(rect, clientLeft?, clientTop?)` — padding-box origin of a layer.
+- `overlaySpaceFromRect(rect, probeSize?, clientLeft?, clientTop?)` — origin + CSS scale from a measured probe rect (`client = origin + local * scale`).
+- `localOverlayPoint(target, origin, scale?)` / `overlayViewportPoint(local, origin, scale?)` — client ↔ local conversion (identity at 100% zoom).
+- `readOverlayOrigin(portal?)` / `overlayLocalPoint(target, portal?)` — legacy origin-only helpers (explicit positioned/fixed portal, else a per-ownerDocument fixed probe; iframe/popout-safe).
+- `readOverlaySpace(host?, doc?, position?)` / `useOverlaySpace(host?, doc?, position?)` — measure a fixed/absolute probe inside the overlay's own parent (the real containing block); the hook re-measures on window resize + `visualViewport` scroll/resize with SSR-safe cleanup.
+- `localOverlayViewportBox(space, usable, doc, win)` — translate `readFrame().usable` into the overlay's local CSS space, handling WebKit's visual-viewport-relative client rects.
+
+Raw fixed writers use the measured space. Floating UI surfaces go through
+`localOverlayPlatform` in `useDropdownPosition.ts` (DropdownMenu, SearchMenu,
+FormulaPreviewPopover, GlidePeekOverlay, FloatingChrome, Tooltip): it supplies
+the anchor rect and usable boundary in the panel's local CSS space and returns
+local left/top — so WebKit's fixed-strategy visual-offset quirk and a Radix
+popper wrapper's containing block can never double-shift, and normal 100% zoom
+is the identity. Never apply a second portal subtraction or post-hoc viewport
+clamp on top.
+
 ## `GlideSheet`
 
 `columns` is `{ key, label, width, align?, trailingRowOptions? }[]`. `align`
@@ -45,9 +66,9 @@ per-column hint on the trailing add row.
 | `getEditor(row, colKey)` | — | Per-cell editor; wins over `editors`. |
 | `customRenderers` | — | Extra Glide renderers, appended AFTER the kit badge/field + control renderers. |
 | `onCellClick(cell, event)` | — | Raw Glide cell click (the host's chance to react to any cell). |
-| `onCellActivated(cell, event)` | — | Enter/Space/double-click/type-to-edit hook; a painted glyph fires its action first, a picker is left to Glide. |
+| `onCellActivated(cell, event)` | — | Enter/Space/double-click/type-to-edit hook; a painted glyph fires its action first (multi-action cells consume Enter/Space in the action handler and fire the ACTIVE action — see Painted action keyboard focus), a picker is left to Glide. |
 | `selectionKey` | — | Per-window selection memory that survives a remount. |
-| `themeOverrides` | — | Merged over the kit canvas theme. |
+| `themeOverrides` | — | Merged over the kit canvas theme. Pass the same object to a wrapping `GlideTableSection` so its header band matches an overridden `bgHeader`/`textHeader`. |
 | `getRowThemeOverride(row)` | — | `Partial<Theme>` row band (`bgCell`, `bgCellMedium`, `textDark`, …) merged over the row's DATA cells; return `undefined` for off / out-of-range / trailing add-row. Applied per cell (not Glide's native prop) so the numbered row-marker gutter stays neutral; the hovered cell uses `bgCellMedium` when present, an explicit cell background wins, and `glideRowTheme({ background, color })` maps a scene style to the three keys. |
 | `fillHandle` | `true` | Drag-fill handle; always off when `readOnly`. |
 | `disableClipboard` | `false` | Disables paste interception + Cmd/Ctrl C/X/V shortcuts (a grid inside another grid's editor). Context-menu Paste is disabled too; Copy/Cut stay available. |
@@ -88,7 +109,7 @@ path), `getCellBounds(row, colKey)` (viewport rect for lane clicks/anchors),
 
 ### Published `@gabriel/ui-kit/glide-sheet` entry (RM-465)
 
-Exports `GlideSheet`, `GlideTableSection` (optional header/footer embedded card with one native frame), `glideVerticalMetrics` + `GLIDE_DEFAULT_ROW_HEIGHT`/`GLIDE_DEFAULT_HEADER_HEIGHT`/`GLIDE_DEFAULT_FONT_SIZE`, `RowDisclosureButton` (`{ expanded, controlsId, label, onToggle, id?, testId?, buttonRef?, className? }` — `aria-label="Expand|Collapse <label>"`, `aria-expanded`, `aria-controls`), `textCell`/`staticCell`/`seededTextCell`/`withGlideCellTint`/`withGlideCellSelectable`, `GridCellKind`, the Glide cell/grid types and `GlideSheetColumn`/`GlideSheetEdit`/`GlideRange`/`GlideSheetProps`/`GlideDomCellSpec`/`GlideSheetApi`. RM-467 adds the pure `createPendingDraftRows` controller + `composePendingDraftRows`/`summarizePendingDraftIssues`/`pendingDraftRowPalette` and the `pendingDraftTextCell`/`pendingDraftActionCell`/`pendingDraftRowTheme` helpers (also on `glide-controls` where applicable). `@glideapps/glide-data-grid` stays external — the host's fork is the one runtime.
+Exports `GlideSheet`, `GlideTableSection` (optional header/footer embedded card with one native frame; `themeOverrides?: Partial<Theme>` keeps its band on the same resolved canvas header as the sheet), `glideHeaderChrome` (+ `GlideHeaderChrome`; also on the root and `glide-controls` entries), `glideVerticalMetrics` + `GLIDE_DEFAULT_ROW_HEIGHT`/`GLIDE_DEFAULT_HEADER_HEIGHT`/`GLIDE_DEFAULT_FONT_SIZE`, `RowDisclosureButton` (`{ expanded, controlsId, label, onToggle, id?, testId?, buttonRef?, className? }` — `aria-label="Expand|Collapse <label>"`, `aria-expanded`, `aria-controls`), `textCell`/`staticCell`/`seededTextCell`/`withGlideCellTint`/`withGlideCellSelectable`, `GridCellKind`, the Glide cell/grid types and `GlideSheetColumn`/`GlideSheetEdit`/`GlideRange`/`GlideSheetProps`/`GlideDomCellSpec`/`GlideSheetApi`. RM-467 adds the pure `createPendingDraftRows` controller + `composePendingDraftRows`/`summarizePendingDraftIssues`/`pendingDraftRowPalette` and the `pendingDraftTextCell`/`pendingDraftActionCell`/`pendingDraftRowTheme` helpers (also on `glide-controls` where applicable). Painted-action keyboard focus helpers (`glideCellActionLabels`, `resolveGlideActionKey`, `withGlideActionFocus`, `useGlideCellActionFocus`, `wrapGlyphGroupActivation` + types) are exported from this entry too (and root/`glide-controls`). `@glideapps/glide-data-grid` stays external — the host's fork is the one runtime.
 
 ### Fork prop: `getRowDetailHeight(row)` (patch 16)
 
@@ -239,9 +260,9 @@ const custom = withGlideCellTint(textCell('Custom value'), '#f5f3ff');
 | Factory | Data | Notes |
 | --- | --- | --- |
 | `kitPickerCell({ value, label?, placeholder?, seedValue?, hoverBg?, onOpen?, align? })` | `KitPickerCellData` | Value + 24px chevron lane (`CONTROL_LANE`). Lane click calls `onOpen`; body click only selects. |
-| `kitGlyphCell({ icon, label, tone?, hoverBg?, onActivate?, lane? })` | `KitGlyphCellData` | One painted glyph button. `icon` = `trash \| plus \| chevron \| check \| x \| info \| lock \| unlock`; `tone` = `neutral \| danger \| accent`; `lane` = px from the right edge (factory default `GLYPH_LANE = 28`) or `'full'`. |
-| `kitGlyphGroupCell({ buttons, lane? })` | `KitGlyphGroupCellData` | 2+ `KitGlyphButton`s split into equal lanes; the first is primary. |
-| `kitActionFieldCell({ value, displayValue?, placeholder?, align?, readonly?, allowOverlay?, role?, span?, cursor?, themeOverride?, action?, lane?, actionPlacement? })` | `KitActionFieldCellData` | Text/value + ONE action glyph lane (`ACTION_LANE = 24`; `action: KitGlyphButton`). Placement: `trailing` (right edge) for editable/plain rows, `after-text` by default for `role: 'structural'` headings (lane 4px after the measured label, clipped before the lane; clamped right for long labels). Glyph always painted; lane click calls `action.onActivate` (body click selects/edits). `copyData` = value only. Supports `span`/`role`; report the same cell for every column of a span (fork click bounds expand to the span); readonly defaults `allowOverlay` false. |
+| `kitGlyphCell({ icon, label, tone?, hoverBg?, onActivate?, lane? })` | `KitGlyphCellData` | One painted glyph button. `icon` = `trash \| plus \| chevron \| check \| x \| info \| lock \| unlock`; `tone` = `neutral \| danger \| accent`; `lane` = px from the right edge (factory default `GLYPH_LANE = 28`) or `'full'`. Single-action action-only cell: ordinary arrows + existing Enter/Space activation; selected focused cell lights the same tone/hoverBg wash as pointer hover (no custom inner ring/outline; works under hoverMode `none` and numeric lanes). |
+| `kitGlyphGroupCell({ buttons, lane? })` | `KitGlyphGroupCellData` | 2+ `KitGlyphButton`s split into equal lanes; the first is primary until Left/Right moves focus inside the cell. Left/Right move actions (boundary release), Up/Down reset active, Enter/Space activate the active action, Escape resets at active > 0, pointer segment click syncs active (hover never does); active segment lights the SAME tone/hoverBg wash as pointer hover (no extra border/thick ring; grid cell outline frames focus) and updates ARIA description + polite live region. |
+| `kitActionFieldCell({ value, displayValue?, placeholder?, align?, readonly?, allowOverlay?, role?, span?, cursor?, themeOverride?, action?, lane?, actionPlacement? })` | `KitActionFieldCellData` | Text/value + ONE action glyph lane (`ACTION_LANE = 24`; `action: KitGlyphButton`). Placement: `trailing` (right edge) for editable/plain rows, `after-text` by default for `role: 'structural'` headings (lane 4px after the measured label, clipped before the lane; clamped right for long labels). Glyph always painted; lane click calls `action.onActivate` (body click selects/edits). `copyData` = value only. Supports `span`/`role`; report the same cell for every column of a span (fork click bounds expand to the span); readonly defaults `allowOverlay` false. **Data-bearing action lane — excluded from the keyboard action model and per-action focus paint** (ordinary navigation + existing activation; no `actionFocus` stamp / no `glideActionLabel` override). |
 
 `KitGlyphButton` = `{ icon, label, tone?, hoverBg?, onActivate? }`; `icon` =
 `trash | plus | chevron | check | info | lock | unlock`. `label` is the accessible name and
@@ -263,6 +284,68 @@ ellipsizes long labels. Pure lane geometry: `CONTROL_LANE = 24`, `ACTION_LANE = 
 `isControlHit(localX, width, lane)`.
 `pressControlCell(cell, label)` starts the painted press flash (for a host
 that implements its own keyboard activation).
+
+### Painted action keyboard focus (shared host API)
+
+`GlideSheet` wires it in; other Glide hosts (Lemon `InlineGlideTable` /
+`glideShell`) use the same exports — all available from the root, `glide-sheet`
+and `glide-controls` entries (no Glide runtime import):
+
+```ts
+import {
+  glideCellActionLabels, resolveGlideActionKey, withGlideActionFocus,
+  useGlideCellActionFocus, wrapGlyphGroupActivation,
+  type GlideCellActionFocus, type GlideActionKeyInput, type GlideActionKeyEffect,
+  type GlideCellLocation, type GlideActionKeyEvent,
+  type UseGlideCellActionFocusOptions, type GlideCellActionFocusController,
+} from '@gabriel/ui-kit';
+```
+
+- `glideCellActionLabels(cell)` → ordered labels for **action-only** cells
+  (`glideRole === 'action'`): `kit-glyph-group` (left→right), `kit-glyph` (1),
+  and app action-only glyph controls publishing `glideActionLabels`. Returns
+  `[]` for data-bearing cells carrying an action lane (`kit-action-field`, app
+  multi-action fields, info/disclosure/formula/date/link lanes), non-action
+  cells, unknown cells and inert (`selectable:false`) cells. Action-only app
+  glyph controls must publish labels (`glideActionLabels`) and carry
+  `glideRole: 'action'`; cells with data fields (`value`/`displayValue`/
+  `actions`/`state`) are excluded.
+- `resolveGlideActionKey({ key, activeIndex, actionCount, metaKey?, ctrlKey?,
+  altKey?, shiftKey? })` → `{ kind: 'none' | 'reset' | 'move' | 'activate' |
+  'escape', consume, index }`. Multi-action (`actionCount >= 2`) only:
+  Left/Right move inside (`move`) or release (`none`) at the first/last
+  boundary; Up/Down return non-consuming `reset`; Enter/Space `activate` the
+  active index (Enter allows Shift; Space rejects modifiers; modifiers reject
+  arrows/Enter/Space/Escape); Escape at active > 0 returns `escape` to 0,
+  otherwise `none`; Tab and single-action cells always `none`.
+- `withGlideActionFocus(cell, focus | null)` → new cell with
+  `data.actionFocus = { activeIndex, focused }` (paint: same tone wash as
+  pointer hover, no custom ring) and
+  `glideActionLabel = '<active label>'` or `'<label> (<n> of <N>)'` (hidden
+  gridcell `aria-description`); `null` clears focus. Never mutates. Only
+  action-only cells are stamped; non-action and data-bearing action-lane cells
+  are returned **unchanged** (original cell reference, no `actionFocus`, no
+  overriding `glideActionLabel`).
+- `wrapGlyphGroupActivation(cell, beforeActivate(index, button))` → new group
+  cell whose segment clicks call the host sync FIRST, then the original
+  `onActivate` exactly once (pointer sync; hover is untouched).
+- `useGlideCellActionFocus({ cell, actions, resetKey?, onActivate? })` →
+  `{ activeIndex, activeLabel, multi, announcement, handleKeyDown(event),
+  syncFromPointer(index, cell?), reset() }`. State is keyed to the selected
+  cell + `resetKey` (rows/columns/data identity), so selection / data changes
+  reset immediately in the same render; `reset()` wires blur; `handleKeyDown`
+  returns `true` when consumed (host calls preventDefault/stopPropagation);
+  `onActivate(index, label, key)` fires Enter/Space; `announcement` is the
+  polite live-region string (empty for non/single-action cells).
+  `syncFromPointer` accepts the clicked cell when it differs from the current
+  selection (e.g. before selecting on a segment click).
+- `data.actionFocus` on the rendered **action-only** glyph cell lights the
+  active action with the SAME tone/`hoverBg` wash as pointer hover (plus the
+  grid's existing cell focus outline) — no custom inner border/thick ring.
+  Works under hoverMode `none` and on numeric glyph lanes. Data-bearing action
+  lanes (`kitActionFieldCell`, app multi-action fields, info/disclosure/
+  formula/date/link lanes) never receive this stamp and keep their pre-existing
+  hover/selection paint.
 
 ### Badge / morph-face cells
 
@@ -329,7 +412,8 @@ Three separate things live below the last data row; do not confuse them:
 | --- | --- |
 | `kitPickerCell`, `kitGlyphCell`, `kitGlyphGroupCell`, `kitActionFieldCell` | the four painted control-cell factories |
 | `pendingDraftTextCell`, `pendingDraftActionCell`, `pendingDraftRowTheme`, `pendingDraftRowPalette` | RM-467 opt-in pending draft row cells/palette |
-| `wrapActionFieldActivation`, `actionFieldCellText`, `clearActionFieldCell` | select-before-act wrapper, committed-text extractor and Delete-clear helper for the in-cell action lane |
+| `wrapActionFieldActivation`, `wrapGlyphGroupActivation`, `actionFieldCellText`, `clearActionFieldCell` | select-before-act wrappers (action-field + split group pointer sync), committed-text extractor and Delete-clear helper for the in-cell action lane |
+| `glideCellActionLabels`, `resolveGlideActionKey`, `withGlideActionFocus`, `useGlideCellActionFocus` (+ `GlideCellActionFocus`, `GlideActionKeyInput`, `GlideActionKeyEffect`, `GlideCellLocation`, `GlideActionKeyEvent`, `UseGlideCellActionFocusOptions`, `GlideCellActionFocusController`) | shared painted-action keyboard model: labels, pure key resolution, render-time focus/ARIA stamping and the host hook (also root + `glide-sheet`) |
 | `controlCellRenderers` | register on the host's `DataEditor` (`customRenderers`) |
 | `isControlCell`, `isKitPickerCell`, `isKitGlyphCell`, `isKitGlyphGroupCell`, `isKitActionFieldCell` | guards for host hit-testing/press-repaint |
 | `CONTROL_LANE` (24), `ACTION_LANE` (24), `ACTION_LANE_GAP` (4), `GLYPH_LANE` (28), `PRESS_MS` (90), `actionFieldLaneGeometry`, `isActionFieldLaneHit`, `isControlHit` | pure lane geometry (`localX` → in-lane?; trailing vs after-text placement) |
@@ -354,10 +438,11 @@ subpath):
 | `effectiveGridRange`, `expandRangeFill`, `planGridPaste`, `planGridClear`, `parseClipboardGrid`, `remapGlideSelectionAfterRows` | pure selection/fill/paste/clear math |
 | role + hover helpers (`GLIDE_CELL_ROLES`, `DEFAULT_GLIDE_HOVER_MODE`, `resolveGlideCellRole`, `isGlideCellHovered`, `withGlideCellRole`, `withGlideHoverMode`, …) | the same semantic role/hover API as `glide-controls` |
 | `kitActionFieldCell` + `isKitActionFieldCell` / `wrapActionFieldActivation` / `actionFieldCellText` / `ACTION_LANE` | the in-cell action lane (also published via `glide-controls`) |
+| `glideCellActionLabels`, `resolveGlideActionKey`, `withGlideActionFocus`, `useGlideCellActionFocus`, `wrapGlyphGroupActivation` (+ action-focus types) | painted-action keyboard focus model (also published via `glide-controls`, `glide-sheet` and root) |
 | `kitBadgeCell`, `kitFieldCell`, `kitCellRenderers` (`KIT_GLIDE_RENDERERS`) | the badge + morph-face cells |
 | `createGlideCellEditor`, `useGlideEscapeCancel` + `GlideColumnEditor` / `GlideTextEditor` / `GlideSelectEditor` / `GlideEditorOptions` | the overlay editor factory |
 | `PickerChevron`, `pickerDomCell` | the legacy passthrough chevron |
-| `createGlideTheme`, `useGlideTheme`, `glideCellColors`, `readGlideAccent` | canvas theme helpers (canvas cannot read CSS vars; `useGlideTheme` follows the kit ThemeScope) |
+| `createGlideTheme`, `useGlideTheme`, `glideCellColors`, `readGlideAccent`, `glideHeaderChrome`, `resolveGlideChrome`, `glideChromeCssVars`, `glideHexIsDark` | canvas theme + shared header chrome helpers (canvas cannot read CSS vars; `useGlideTheme` follows the kit ThemeScope; `glideHeaderChrome` is the one header palette shared with `GlideTableSection` and host adapters) |
 | `GridCellKind` + `GridCell` / `GridSelection` / `EditableGridCell` / `Item` / `Theme` / `CustomCell` / `CustomRenderer` | re-exported Glide types so hosts do not deep-import |
 
 ## Column settings model + View menu (roadmap 402)

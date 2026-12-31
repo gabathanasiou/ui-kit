@@ -18,7 +18,7 @@ import {
  */
 
 const ALL_SPECS = [
-  'context-menu', 'datepicker', 'dialog', 'dropdown-flip', 'dropdown-highlight',
+  'coarse-sizing', 'context-menu', 'datepicker', 'dialog', 'dropdown-flip', 'dropdown-highlight',
   'dropdown-menu', 'glide', 'glide-details', 'glide-editing', 'glide-native-cells', 'header-tabs',
   'iphone-touch', 'modal-drag-dismiss', 'modal-portal', 'morph-action-field',
   'number-input', 'overlay-morph', 'picker-close-snapshot', 'rich-text-formatting', 'rich-text-staged-tokens',
@@ -81,17 +81,17 @@ describe('smart-test selection — changed-file rules', () => {
       'dropdown-menu', 'dropdown-highlight', 'context-menu', 'searchable-dropdown',
       'modal-portal', 'modal-drag-dismiss', 'search-menu-morph', 'morph-action-field',
       'rich-text-formatting', 'rich-text-staged-tokens', 'glide', 'glide-native-cells',
-      'seg', 'header-tabs', 'iphone-touch', 'picker-close-snapshot',
+      'seg', 'header-tabs', 'iphone-touch', 'picker-close-snapshot', 'coarse-sizing',
     ]));
   });
 
   it('SelectionControls reaches every multi-select consumer (not touch-only)', () => {
     const result = select(['src/SelectionControls.tsx']);
     expect(result.full).toBe(false);
-    for (const base of ['dropdown-menu', 'searchable-dropdown', 'search-menu-morph', 'glide', 'glide-native-cells', 'iphone-touch']) {
+    for (const base of ['dropdown-menu', 'searchable-dropdown', 'search-menu-morph', 'glide', 'glide-native-cells', 'iphone-touch', 'coarse-sizing']) {
       expect(result.specs).toContain(spec(base));
     }
-    expect(result.specs).toHaveLength(13);
+    expect(result.specs).toHaveLength(14);
   });
 
   it.each([
@@ -112,11 +112,11 @@ describe('smart-test selection — changed-file rules', () => {
     ['glide src', 'src/glide/GlideSheet.tsx'],
     ['glide fork vendor', 'vendor/glide-data-grid/dist/dts/index.d.ts'],
     ['glide control cells', 'src/glide/controlCells.tsx'],
-  ])('%s selects all four grid specs (never only glide.spec) + canaries', (_label, file) => {
+  ])('%s selects all grid specs (never only glide.spec) + canaries', (_label, file) => {
     const result = select([file]);
     expect(result.full).toBe(false);
     expect(result.unmatched).toEqual([]);
-    expect(result.specs).toEqual(sortedSpecs([...CANARIES, 'glide', 'glide-native-cells', 'glide-editing', 'glide-details']));
+    expect(result.specs).toEqual(sortedSpecs([...CANARIES, 'glide', 'glide-native-cells', 'glide-editing', 'glide-details', 'glide-keyboard']));
   });
 
   it('build/config changes escalate to the full suite (including the shared glide alias)', () => {
@@ -128,12 +128,15 @@ describe('smart-test selection — changed-file rules', () => {
   });
 
   it('tooling and type-only files select canaries with no unmatched warning', () => {
-    for (const file of ['scripts/smart-test.mjs', 'scripts/smartTestSelection.ts', 'src/__tests__/themeScope.test.ts', 'src/__tests__/packageBuild.test.ts', 'src/morphFieldTypes.ts', 'src/FloatingChrome.tsx']) {
+    for (const file of ['scripts/smart-test.mjs', 'scripts/smartTestSelection.ts', 'src/__tests__/themeScope.test.ts', 'src/__tests__/packageBuild.test.ts', 'src/morphFieldTypes.ts']) {
       const result = select([file]);
       expect(result.mode, file).toBe('specs');
       expect(result.specs, file).toEqual(CANARIES);
       expect(result.unmatched, file).toEqual([]);
     }
+    const floatingChrome = select(['src/FloatingChrome.tsx']);
+    expect(floatingChrome.unmatched).toEqual([]);
+    expect(floatingChrome.specs).toEqual(sortedSpecs([...CANARIES, 'rich-text-formatting']));
   });
 
   it('an existing spec change pulls in exactly that spec plus canaries (not ALL)', () => {
@@ -145,13 +148,13 @@ describe('smart-test selection — changed-file rules', () => {
   });
 
   it('previously unmapped kit files now map explicitly (or are clearly no-op/ALL)', () => {
-    const expectations: Array<[string, 'ALL' | 'CARD' | 'PICKER' | '']> = [
+    const expectations: Array<[string, 'ALL' | 'CARD' | 'PICKER' | 'RICH' | '']> = [
       ['src/CardSection.tsx', 'CARD'],
       ['src/pickerModel.ts', 'PICKER'],
       ['src/useTouchMode.ts', ''],
       ['src/frameMetrics.ts', ''],
       ['src/menuMetrics.ts', ''],
-      ['src/FloatingChrome.tsx', ''],
+      ['src/FloatingChrome.tsx', 'RICH'],
       ['src/morphFieldTypes.ts', ''],
       ['src/ThemeScope.tsx', 'ALL'],
       ['src/selection.ts', 'ALL'],
@@ -161,10 +164,11 @@ describe('smart-test selection — changed-file rules', () => {
       const rule = firstMatch(file);
       expect(rule, `expected a rule for ${file}`).not.toBeNull();
       if (kind === 'ALL') expect(rule?.s, file).toBe('ALL');
-      if (kind === 'CARD') expect(rule?.s, file).toEqual(['modal-portal', 'theme-lab', 'iphone-touch']);
+      if (kind === 'CARD') expect(rule?.s, file).toEqual(['modal-portal', 'theme-lab', 'iphone-touch', 'coarse-sizing']);
       if (kind === 'PICKER') {
         expect(rule?.s, file).toEqual(['searchable-dropdown', 'glide', 'glide-native-cells', 'iphone-touch']);
       }
+      if (kind === 'RICH') expect(rule?.s, file).toEqual(['rich-text-formatting']);
     }
   });
 
@@ -265,7 +269,7 @@ describe('smart-test selection — prior failures / no-change path', () => {
     const result = select(['src/CardSection.tsx'], { status: 'failed', failedTests: [id] });
     expect(result.mode).toBe('specs');
     expect(result.specs).toEqual(sortedSpecs([
-      ...CANARIES, 'modal-portal', 'theme-lab', 'iphone-touch', 'dialog',
+      ...CANARIES, 'modal-portal', 'theme-lab', 'iphone-touch', 'coarse-sizing', 'dialog',
     ]));
     expect(result.prior.files).toEqual(['playground/specs/dialog.spec.ts']);
   });

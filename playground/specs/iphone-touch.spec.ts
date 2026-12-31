@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { setFloatingEngineMode } from './helpers';
 
 /* Roadmap 331/182 — iPhone/iPad touch audit. The playground matrix
    (`#touch-audit`) is the checklist; this spec drives every case.
@@ -97,69 +98,94 @@ test('submenu on touch: accordion — only the header stays, the panel expands b
 });
 
 test('submenu default: every coarse device uses the in-place card (335)', async ({ page }) => {
-  await open(page);
-  await caseOf(page, 'dropdown').getByRole('button', { name: 'Menu' }).tap();
-  await page.getByRole('menuitem', { name: 'More…' }).tap();
-  const card = page.locator('[data-submenu-presentation="replace"]');
-  await expect(card).toBeVisible();
-  await expect(card.locator('[data-submenu-back]')).toBeVisible();
-  await expect(page.locator('[data-submenu-panel]')).toHaveCount(0);
+  for (const mode of ['legacy', 'next'] as const) {
+    await open(page);
+    if (mode === 'next') await setFloatingEngineMode(page, 'next');
+    await caseOf(page, 'dropdown').getByRole('button', { name: 'Menu' }).tap();
+    await page.getByRole('menuitem', { name: 'More…' }).tap();
+    const card = page.locator('[data-submenu-presentation="replace"]');
+    await expect(card).toBeVisible();
+    await expect(card.locator('[data-submenu-back]')).toBeVisible();
+    await expect(page.locator('[data-submenu-panel]')).toHaveCount(0);
+
+    // The replace card covers the parent card's left/top/width exactly.
+    const parentBox = (await page.locator('[role="menu"]').first().boundingBox())!;
+    const cardBox = (await card.boundingBox())!;
+    expect(Math.abs(cardBox.x - parentBox.x)).toBeLessThanOrEqual(1);
+    expect(Math.abs(cardBox.y - parentBox.y)).toBeLessThanOrEqual(1);
+    expect(Math.abs(cardBox.width - parentBox.width)).toBeLessThanOrEqual(1);
+    if (mode === 'next') {
+      expect(await card.evaluate(el => el.closest('[data-floating-layer]') !== null)).toBe(true);
+      expect(await card.evaluate(el => getComputedStyle(el).position)).toBe('absolute');
+    } else {
+      expect(await page.locator('[data-floating-layer]').count()).toBe(0);
+    }
+  }
 });
 
 test('nested 3 levels: ONE card, ONE Back, Back returns exactly one level (335)', async ({ page }) => {
-  await open(page);
-  await caseOf(page, 'dropdown').getByRole('button', { name: 'Menu' }).tap();
-  const root = page.locator('[role="menu"]').first();
-  const rootBox = (await root.boundingBox())!;
-  await page.getByRole('menuitem', { name: 'More…' }).tap();
-  const level2 = page.locator('[role="menu"]').nth(1);
-  await expect(level2).toBeVisible();
-  await page.getByRole('menuitem', { name: 'Deeper…' }).tap();
-  const level3 = page.locator('[role="menu"]').nth(2);
-  await expect(level3).toBeVisible();
+  for (const mode of ['legacy', 'next'] as const) {
+    await open(page);
+    if (mode === 'next') await setFloatingEngineMode(page, 'next');
+    await caseOf(page, 'dropdown').getByRole('button', { name: 'Menu' }).tap();
+    const root = page.locator('[role="menu"]').first();
+    const rootBox = (await root.boundingBox())!;
+    await page.getByRole('menuitem', { name: 'More…' }).tap();
+    const level2 = page.locator('[role="menu"]').nth(1);
+    await expect(level2).toBeVisible();
+    await page.getByRole('menuitem', { name: 'Deeper…' }).tap();
+    const level3 = page.locator('[role="menu"]').nth(2);
+    await expect(level3).toBeVisible();
 
-  /* Exactly ONE painted card: the ancestors keep their layout (the FLIP needs
-     their rects) but are fully transparent — no dimmed stack, no second
-     shadow. */
-  const painted = await page.locator('[role="menu"]').evaluateAll(els =>
-    els.filter(el => Number(getComputedStyle(el).opacity) > 0).length);
-  expect(painted).toBe(1);
-  const backs = await page.locator('[data-submenu-back]').evaluateAll(els => els.filter(el => {
-    let p: HTMLElement | null = el as HTMLElement;
-    while (p) {
-      if (Number(getComputedStyle(p).opacity) === 0) return false;
-      p = p.parentElement;
+    /* Exactly ONE painted card: the ancestors keep their layout (the FLIP needs
+       their rects) but are fully transparent — no dimmed stack, no second
+       shadow. */
+    const painted = await page.locator('[role="menu"]').evaluateAll(els =>
+      els.filter(el => Number(getComputedStyle(el).opacity) > 0).length);
+    expect(painted).toBe(1);
+    const backs = await page.locator('[data-submenu-back]').evaluateAll(els => els.filter(el => {
+      let p: HTMLElement | null = el as HTMLElement;
+      while (p) {
+        if (Number(getComputedStyle(p).opacity) === 0) return false;
+        p = p.parentElement;
+      }
+      return true;
+    }).length);
+    expect(backs).toBe(1);
+
+    // The whole chain shares ONE width: the nested card covers its parent card
+    // exactly (action menus keep their natural width; only wide pickers like the
+    // version menu fill the phone — roadmap 336).
+    const level3Box = (await level3.boundingBox())!;
+    expect(Math.abs(level3Box.width - rootBox.width)).toBeLessThanOrEqual(2);
+    expect(level3Box.x).toBeGreaterThanOrEqual(0);
+    expect(level3Box.x + level3Box.width).toBeLessThanOrEqual(page.viewportSize()!.width + 1);
+
+    // Back is a NORMAL item: same height as the list's rows, with the divider,
+    // and it names the card it returns from.
+    const back = page.locator('[data-submenu-back]').filter({ hasText: 'Deeper…' });
+    const backBox = (await back.boundingBox())!;
+    const deepRow = page.getByRole('menuitem', { name: 'Deep A' });
+    const rowBox = (await deepRow.boundingBox())!;
+    expect(Math.abs(backBox.height - rowBox.height)).toBeLessThanOrEqual(3);
+
+    // One level at a time: level 3 → level 2 (its own Back still present) →
+    // root.
+    await back.tap();
+    await expect(page.getByRole('menuitem', { name: 'Deep A' })).toHaveCount(0);
+    await expect(page.getByRole('menuitem', { name: 'Nested A' })).toBeVisible();
+    const level2Back = page.locator('[data-submenu-back]').filter({ hasText: 'More…' });
+    await expect(level2Back).toBeVisible();
+    await level2Back.tap();
+    await expect(page.getByRole('menuitem', { name: 'More…' })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: 'First item' })).toBeVisible();
+
+    if (mode === 'next') {
+      expect(await page.locator('[role="menu"]').evaluateAll(els => els.every(el => el.closest('[data-floating-layer]') !== null))).toBe(true);
+    } else {
+      expect(await page.locator('[data-floating-layer]').count()).toBe(0);
     }
-    return true;
-  }).length);
-  expect(backs).toBe(1);
-
-  // The whole chain shares ONE width: the nested card covers its parent card
-  // exactly (action menus keep their natural width; only wide pickers like the
-  // version menu fill the phone — roadmap 336).
-  const level3Box = (await level3.boundingBox())!;
-  expect(Math.abs(level3Box.width - rootBox.width)).toBeLessThanOrEqual(2);
-  expect(level3Box.x).toBeGreaterThanOrEqual(0);
-  expect(level3Box.x + level3Box.width).toBeLessThanOrEqual(page.viewportSize()!.width + 1);
-
-  // Back is a NORMAL item: same height as the list's rows, with the divider,
-  // and it names the card it returns from.
-  const back = page.locator('[data-submenu-back]').filter({ hasText: 'Deeper…' });
-  const backBox = (await back.boundingBox())!;
-  const deepRow = page.getByRole('menuitem', { name: 'Deep A' });
-  const rowBox = (await deepRow.boundingBox())!;
-  expect(Math.abs(backBox.height - rowBox.height)).toBeLessThanOrEqual(3);
-
-  // One level at a time: level 3 → level 2 (its own Back still present) →
-  // root.
-  await back.tap();
-  await expect(page.getByRole('menuitem', { name: 'Deep A' })).toHaveCount(0);
-  await expect(page.getByRole('menuitem', { name: 'Nested A' })).toBeVisible();
-  const level2Back = page.locator('[data-submenu-back]').filter({ hasText: 'More…' });
-  await expect(level2Back).toBeVisible();
-  await level2Back.tap();
-  await expect(page.getByRole('menuitem', { name: 'More…' })).toBeVisible();
-  await expect(page.getByRole('menuitem', { name: 'First item' })).toBeVisible();
+  }
 });
 
 test.describe('nested card with REAL motion', () => {

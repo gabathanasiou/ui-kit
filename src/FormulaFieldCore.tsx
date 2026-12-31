@@ -2,6 +2,7 @@
 
 import React, { type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { BookOpen } from 'lucide-react';
+import TouchButton from './TouchButton';
 import { FormulaDecorationMirror } from './FormulaDecorationMirror';
 import type { FormulaDecorationSegment } from './formulaEditing';
 
@@ -128,8 +129,7 @@ export function FormulaFieldCore({
           />
         )}
         {showBookButton && (
-          <button
-            type="button"
+          <TouchButton
             disabled={readOnly}
             aria-label="Formula browser"
             title="Formula browser (F1)"
@@ -150,7 +150,7 @@ export function FormulaFieldCore({
             style={{ width: icon.box, height: icon.box }}
           >
             <BookOpen size={icon.icon} strokeWidth={2} aria-hidden="true" />
-          </button>
+          </TouchButton>
         )}
       </div>
     </div>

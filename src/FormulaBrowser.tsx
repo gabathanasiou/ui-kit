@@ -4,8 +4,11 @@ import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Check, Copy, CornerDownLeft } from 'lucide-react';
 import Modal, { ModalFooter } from './Modal';
 import ModalFooterButton from './ModalFooterButton';
-import { inputCls } from './input';
+import { inputCls, useInputSize } from './input';
+import { useMenuTokens } from './menuDensity';
+import { useCoarseItemTap } from './coarseItemTap';
 import { isImeConfirm } from './ime';
+import { useKeyboardReveal } from './floating';
 import {
   formulaCatalogCategory,
   formulaCatalogGroups,
@@ -63,6 +66,25 @@ function resultToneClass(tone: FormulaTone): string {
   return 'text-[color:var(--ui-text-strong)]';
 }
 
+/** Formula-browser row/category button with the shared coarse tap contract. */
+function TapButton({
+  disabled, onPointerDown, onPointerUp, onPointerCancel, type = 'button', children, ...rest
+}: React.ButtonHTMLAttributes<HTMLButtonElement>) {
+  const tap = useCoarseItemTap(() => {}, !!disabled);
+  return (
+    <button
+      {...rest}
+      type={type}
+      disabled={disabled}
+      onPointerDown={e => { tap.onPointerDown(e); onPointerDown?.(e); }}
+      onPointerUp={e => { tap.onPointerUp(e); onPointerUp?.(e); }}
+      onPointerCancel={e => { tap.onPointerCancel(); onPointerCancel?.(e); }}
+    >
+      {children}
+    </button>
+  );
+}
+
 /**
  * Generic formula/function browser (host supplies the catalog). The simple
  * variant lists entries grouped by category with detail/example text, filters
@@ -97,6 +119,10 @@ export function FormulaBrowserDialog({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const { onFocus: revealSearchOnFocus } = useKeyboardReveal(inputRef, { enabled: open });
+  const { formulaBrowser: fb } = useMenuTokens();
+  const inputMd = useInputSize('md');
+  const inputSm = useInputSize('sm');
   const listRef = useRef<HTMLDivElement | null>(null);
   const copiedTimer = useRef<number | null>(null);
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
@@ -192,6 +218,7 @@ export function FormulaBrowserDialog({
             aria-label="Search formula browser"
             spellCheck={false}
             autoFocus
+            style={inputMd}
             className={`w-full ${inputCls('md')}`}
             data-formula-browser-search
           />
@@ -209,12 +236,12 @@ export function FormulaBrowserDialog({
                   <ul role="list" className="flex flex-col gap-0.5">
                     {group.entries.map(entry => (
                       <li key={entry.key}>
-                        <button
-                          type="button"
+                        <TapButton
                           disabled={entry.disabled}
                           data-formula-browser-entry={entry.key}
                           onClick={() => choose(entry)}
-                          className="flex w-full items-start gap-3 rounded-[var(--ui-radius-btn)] px-2 py-1.5 text-left transition-colors hover:bg-[var(--ui-item-hover-bg)] disabled:opacity-40 disabled:pointer-events-none"
+                          style={{ padding: `${fb.simpleRowPadY}px ${fb.simpleRowPadX}px` }}
+                          className="flex w-full items-start gap-3 rounded-[var(--ui-radius-btn)] text-left transition-colors hover:bg-[var(--ui-item-hover-bg)] disabled:opacity-40 disabled:pointer-events-none"
                         >
                           <span className="min-w-0 flex-1">
                             <span className="block truncate text-xs font-semibold text-[color:var(--ui-text-strong)]">
@@ -229,7 +256,7 @@ export function FormulaBrowserDialog({
                               </code>
                             )}
                           </span>
-                        </button>
+                        </TapButton>
                       </li>
                     ))}
                   </ul>
@@ -302,7 +329,7 @@ export function FormulaBrowserDialog({
     }
   };
   const focusInput = () => {
-    inputRef.current?.focus();
+    inputRef.current?.focus({ preventScroll: true });
   };
   const selectRow = (entry: FormulaCatalogEntry) => {
     setSelectedId(entry.key);
@@ -438,6 +465,7 @@ export function FormulaBrowserDialog({
         <div className="shrink-0 border-b border-[color:var(--ui-border)] px-4 py-3">
           <input
             ref={inputRef}
+            style={inputMd}
             className={`${inputCls('md')} w-full`}
             value={query}
             onChange={event => {
@@ -454,6 +482,7 @@ export function FormulaBrowserDialog({
             aria-autocomplete="list"
             aria-activedescendant={selectedIndex >= 0 ? rowDomId(selectedIndex) : undefined}
             autoFocus
+            onFocus={revealSearchOnFocus}
             spellCheck={false}
             data-formula-browser-search
           />
@@ -462,6 +491,7 @@ export function FormulaBrowserDialog({
               value={category}
               onChange={event => setCategory(event.target.value)}
               aria-label="Formula browser category"
+              style={inputSm}
               className={`${inputCls('sm')} w-full`}
               data-formula-browser-category-select
             >
@@ -485,13 +515,13 @@ export function FormulaBrowserDialog({
             {categories.map(item => {
               const active = category === item.key;
               return (
-                <button
+                <TapButton
                   key={item.key}
-                  type="button"
                   onClick={() => setCategory(item.key)}
                   aria-pressed={active}
                   data-formula-browser-category={item.key}
-                  className={`flex h-8 shrink-0 items-center justify-between gap-2 rounded-md px-2.5 text-left text-[11.5px] ${
+                  style={{ height: fb.categoryHeight }}
+                  className={`flex shrink-0 items-center justify-between gap-2 rounded-md px-2.5 text-left text-[11.5px] ${
                     active
                       ? 'bg-[var(--ui-item-hover-bg)] font-medium text-[color:var(--ui-text-strong)]'
                       : 'text-[color:var(--ui-text-muted)] hover:bg-[var(--ui-item-hover-bg)] hover:text-[color:var(--ui-text-strong)]'
@@ -501,7 +531,7 @@ export function FormulaBrowserDialog({
                   <span className="shrink-0 text-[10px] tabular-nums text-[color:var(--ui-text-faint)]">
                     {counts[item.key] ?? 0}
                   </span>
-                </button>
+                </TapButton>
               );
             })}
           </nav>
@@ -519,8 +549,7 @@ export function FormulaBrowserDialog({
                   {query.trim() ? `No matches for “${query.trim()}”.` : emptyLabel}
                 </p>
                 {query.trim() && (
-                  <button
-                    type="button"
+                  <TapButton
                     onClick={() => {
                       setQuery('');
                       setCategory('all');
@@ -531,7 +560,7 @@ export function FormulaBrowserDialog({
                     className="rounded-md border border-[color:var(--ui-border)] px-2.5 py-1 text-[11px] font-medium text-[color:var(--ui-text-strong)] hover:bg-[var(--ui-item-hover-bg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-accent-focus)]"
                   >
                     Clear search
-                  </button>
+                  </TapButton>
                 )}
               </div>
             ) : visible.map((entry, index) => {
@@ -539,9 +568,8 @@ export function FormulaBrowserDialog({
               const summary = entry.summary ?? entry.result?.text ?? '';
               const summaryTone = entry.summaryTone ?? entry.result?.tone ?? 'normal';
               return (
-                <button
+                <TapButton
                   key={entry.key}
-                  type="button"
                   id={rowDomId(index)}
                   role="option"
                   aria-selected={isSelected}
@@ -551,7 +579,8 @@ export function FormulaBrowserDialog({
                   data-formula-browser-entry={entry.key}
                   onClick={() => selectRow(entry)}
                   onDoubleClick={() => runAction(entry)}
-                  className={`flex h-[34px] w-full cursor-default select-none items-center gap-2 rounded-md px-2.5 text-left disabled:opacity-40 disabled:pointer-events-none ${
+                  style={{ height: fb.rowHeight }}
+                  className={`flex w-full cursor-default select-none items-center gap-2 rounded-md px-2.5 text-left disabled:opacity-40 disabled:pointer-events-none ${
                     isSelected ? 'bg-[var(--ui-item-hover-bg)]' : 'hover:bg-[var(--ui-item-hover-bg)]'
                   }`}
                 >
@@ -569,7 +598,7 @@ export function FormulaBrowserDialog({
                       {summary}
                     </span>
                   )}
-                </button>
+                </TapButton>
               );
             })}
           </div>

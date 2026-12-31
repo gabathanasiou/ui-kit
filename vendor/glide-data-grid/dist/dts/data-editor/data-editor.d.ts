@@ -485,6 +485,29 @@ export interface DataEditorProps extends Props, Pick<DataGridSearchProps, "image
      * Allows overriding the default portal element.
      */
     readonly portalElementRef?: React.RefObject<HTMLElement>;
+    /** fork: sole overlay coordinator from the shared floating engine (hosts
+     *  supply `createGlideOverlayBridge(layer, hostRef)`); it owns keyboard
+     *  page reveal + measured layer-local editor placement while open. */
+    readonly overlayBridge?: GlideOverlayBridge;
+}
+/** fork: live cell rect in client coords. */
+export interface GlideClientRect {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+}
+/** fork: coordinator result in measured layer-local space. */
+export interface GlideOverlayPlacement {
+    readonly client: GlideClientRect;
+    readonly local: { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
+    readonly viewport: { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
+}
+/** fork: active-editor coordinator seam for Glide overlay hosts. */
+export interface GlideOverlayBridge {
+    readonly gap: number;
+    observe(onChange: () => void): () => void;
+    coordinate(readTarget: () => GlideClientRect | null | undefined): GlideOverlayPlacement | null;
 }
 type ScrollToFn = (col: number | {
     amount: number;

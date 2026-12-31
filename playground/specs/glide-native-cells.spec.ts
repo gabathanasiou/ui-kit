@@ -1,4 +1,5 @@
 import { test, expect, Page } from '@playwright/test';
+import { setFloatingEngineMode } from './helpers';
 
 /* Canvas-native control cells (#glide-native-cells) — picker chevrons and
    glyph buttons painted on the canvas, with no DOM box.
@@ -58,14 +59,21 @@ const sheetCanvas = (page: Page, sheet: 'breakdown' | 'crew') =>
   page.locator(`[data-glide-native-${sheet}] canvas`).first();
 
 /** A stable point in one of the Single cells cards (they mount with the tab). */
-async function singleCellPoint(page: Page, key: string, row: number, colKey: string): Promise<Point> {
+async function singleCellPoint(
+  page: Page,
+  key: string,
+  row: number,
+  colKey: string,
+  index = 0,
+  count = 1,
+): Promise<Point> {
   let previous = '';
   let point: Point = { x: 0, y: 0 };
   await expect.poll(async () => {
-    const next = await page.evaluate(({ key, row, colKey }) => {
-      const api = (window as unknown as { __glideNativeCells?: { singlePoint: (k: string, r: number, c: string) => Point | null } }).__glideNativeCells;
-      return api?.singlePoint(key, row, colKey) ?? null;
-    }, { key, row, colKey });
+    const next = await page.evaluate(({ key, row, colKey, index, count }) => {
+      const api = (window as unknown as { __glideNativeCells?: { singlePoint: (k: string, r: number, c: string, where?: string, i?: number, n?: number) => Point | null } }).__glideNativeCells;
+      return api?.singlePoint(key, row, colKey, 'center', index, count) ?? null;
+    }, { key, row, colKey, index, count });
     const usable = !!next && Number.isFinite(next.x) && Number.isFinite(next.y);
     const stable = usable && !!previous && `${next!.x},${next!.y}` === previous;
     previous = usable ? `${next!.x},${next!.y}` : '';
@@ -73,6 +81,26 @@ async function singleCellPoint(page: Page, key: string, row: number, colKey: str
     return stable;
   }, { timeout: 3000 }).toBe(true);
   return point;
+}
+
+async function clickCell(page: Page, row: number, colKey: string, dx = 20): Promise<void> {
+  const cell = await stableNativePoint(page, 'cellBounds', row, colKey);
+  await page.mouse.click(cell.x + dx, cell.y + cell.height / 2);
+}
+
+const actionLive = (page: Page) => page.locator('[data-glide-action-live]');
+
+/** Read one painted pixel at a viewport point from the native breakdown canvas. */
+async function sampleNativePixel(page: Page, x: number, y: number): Promise<[number, number, number]> {
+  return page.locator('[data-glide-native-breakdown] canvas').first().evaluate((canvas, pt) => {
+    const rect = canvas.getBoundingClientRect();
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('canvas has no 2d context');
+    const px = Math.max(0, Math.min(canvas.width - 1, Math.round((pt.x - rect.left) * (canvas.width / rect.width))));
+    const py = Math.max(0, Math.min(canvas.height - 1, Math.round((pt.y - rect.top) * (canvas.height / rect.height))));
+    const d = ctx.getImageData(px, py, 1, 1).data;
+    return [d[0], d[1], d[2]] as [number, number, number];
+  }, { x, y });
 }
 
 async function pickerOverlay(page: Page) {
@@ -242,19 +270,358 @@ test.describe('Glide canvas-native cell controls', () => {
     await expect(page.getByTestId('glide-native-single-columns-status')).toHaveText('pages → 3 1/8');
   });
 
-  test('the card inside a kit Modal: the lane opens the picker above the dialog', async ({ page }) => {
-    await page.getByTestId('glide-native-cells-zone').getByRole('button', { name: 'Modal', exact: true }).click();
-    const dialog = page.locator('[role="dialog"]');
-    await expect(dialog).toBeVisible();
+  test('the card inside a kit Modal: dialog-owned editor layer, picker above it in both engines', async ({ page, hasTouch }) => {
+    for (const mode of ['legacy', 'next'] as const) {
+      await page.goto('/#glide-native-cells');
+      await expect(page.getByTestId('glide-native-cells-demo')).toBeVisible();
+      if (mode === 'next') await setFloatingEngineMode(page, 'next');
 
-    const lane = await stableNativePoint(page, 'chevronCenter', 0, 'reportTo');
-    await page.mouse.click(lane.x, lane.y);
-    await expect(await pickerOverlay(page)).toBeVisible();
+      await page.getByTestId('glide-native-cells-zone').getByRole('button', { name: 'Modal', exact: true }).click();
+      const dialog = page.locator('[role="dialog"]');
+      await expect(dialog).toBeVisible();
 
-    const panel = page.locator('[data-search-panel]');
-    await expect(panel).toBeVisible();
-    await panel.getByText('Unit Base — Battersea', { exact: true }).first().click();
-    await expect(page.getByTestId('glide-native-cells-status')).toHaveText('report to → Unit Base — Battersea');
-    await expect(dialog).toBeVisible();
+      // The overlay layer is a fixed 0x0 child of the owning dialog — not a
+      // body layer with a z-index/focus-guard workaround.
+      const layer = await page.evaluate(() => {
+        const dialogEl = document.querySelector('[role="dialog"]');
+        const layerEl = document.querySelector('[data-glide-overlay-layer]');
+        if (!dialogEl || !layerEl) return null;
+        const cs = getComputedStyle(layerEl);
+        return {
+          directChild: layerEl.parentElement === dialogEl,
+          position: cs.position,
+          width: cs.width,
+          height: cs.height,
+          zIndex: cs.zIndex,
+          inlineZ: (layerEl as HTMLElement).style.zIndex,
+          inlinePointerEvents: (layerEl as HTMLElement).style.pointerEvents,
+          inFloatingLayer: !!layerEl.closest('[data-floating-layer]'),
+        };
+      });
+      expect(layer?.directChild).toBe(true);
+      expect(layer?.position).toBe('fixed');
+      expect(layer?.width).toBe('0px');
+      expect(layer?.height).toBe('0px');
+      expect(layer?.zIndex).toBe('auto');
+      expect(layer?.inlineZ).toBe('');
+      expect(layer?.inlinePointerEvents).toBe('');
+      expect(layer?.inFloatingLayer).toBe(mode === 'next');
+
+      const lane = await stableNativePoint(page, 'chevronCenter', 0, 'reportTo');
+      if (hasTouch) {
+        await page.touchscreen.tap(lane.x, lane.y);
+        await page.touchscreen.tap(lane.x, lane.y);
+      } else {
+        await page.mouse.click(lane.x, lane.y);
+      }
+      const overlay = await pickerOverlay(page);
+      await expect(overlay).toBeVisible();
+      const panel = page.locator('[data-search-panel]');
+      await expect(panel).toBeVisible();
+      // The selected floating engine drives the picker (parity, not implicit Next).
+      await expect.poll(() => panel.evaluate(el => !!el.closest('[data-floating-layer]'))).toBe(mode === 'next');
+
+      // Real hit-test at the option center — the picker sits above the editor/dialog.
+      const option = panel.getByText('Unit Base — Battersea', { exact: true }).first();
+      await option.scrollIntoViewIfNeeded();
+      const optionBox = (await option.boundingBox())!;
+      const hit = await page.evaluate(([x, y]) => {
+        const el = document.elementFromPoint(x, y);
+        return {
+          inPanel: !!el?.closest('[data-search-panel]'),
+          inOption: !!el?.closest('[role="option"]'),
+        };
+      }, [optionBox.x + optionBox.width / 2, optionBox.y + optionBox.height / 2]);
+      expect(hit).toEqual({ inPanel: true, inOption: true });
+
+      // Field activation (tap on touch) + multi-character typing inside the
+      // dialog-owned editor layer: focus stays in the field and every char lands.
+      const input = overlay.locator('input').first();
+      const inputBox = (await input.boundingBox())!;
+      if (hasTouch) {
+        await page.touchscreen.tap(inputBox.x + inputBox.width / 2, inputBox.y + inputBox.height / 2);
+      } else {
+        await input.click();
+      }
+      await expect(input).toBeFocused();
+      await input.evaluate(el => (el as HTMLInputElement).select());
+      await page.keyboard.type('Unit', { delay: 20 });
+      await expect(input).toHaveValue('Unit');
+      await expect(input).toBeFocused();
+
+      const filteredOption = panel.getByText('Unit Base — Battersea', { exact: true }).first();
+      await expect(filteredOption).toBeVisible();
+      const filteredBox = (await filteredOption.boundingBox())!;
+      if (hasTouch) {
+        await page.touchscreen.tap(filteredBox.x + filteredBox.width / 2, filteredBox.y + filteredBox.height / 2);
+      } else {
+        await page.mouse.click(filteredBox.x + filteredBox.width / 2, filteredBox.y + filteredBox.height / 2);
+      }
+      await expect(page.getByTestId('glide-native-cells-status')).toHaveText('report to → Unit Base — Battersea');
+      await expect(dialog).toBeVisible();
+      await expect(page.locator('[data-search-panel]')).toHaveCount(0);
+      await expect(overlay).toHaveCount(0);
+
+      await page.keyboard.press('Escape');
+      await expect(dialog).toHaveCount(0);
+    }
+  });
+
+  test('child modal action stays above a parent Glide editor in both engines', async ({ page, hasTouch }) => {
+    for (const mode of ['legacy', 'next'] as const) {
+      await page.goto('/editor-layer-fixture.html');
+      await expect(page.getByTestId('editor-layer-fixture')).toBeVisible();
+      await setFloatingEngineMode(page, mode);
+      await expect(page.getByTestId('editor-layer-fixture')).toBeVisible();
+      const dialogs = page.locator('[role="dialog"]');
+      await expect(dialogs).toHaveCount(1);
+
+      await page.evaluate(() => window.__editorLayerFixture?.openEditor(0, 'note'));
+      const editor = page.locator('[data-glide-overlay-layer] input.ui-input');
+      await expect(editor).toBeVisible();
+      expect(await page.evaluate(() => document.querySelector('[data-glide-overlay-layer]')?.parentElement === document.querySelector('[role="dialog"]'))).toBe(true);
+
+      await page.getByTestId('fixture-open-child').click();
+      await expect(dialogs).toHaveCount(2);
+      const child = dialogs.nth(1);
+      await expect(child).toBeVisible();
+      // The faded/hidden parent dialog (and its editor layer) follows the stack.
+      await expect.poll(() => page.evaluate(() => {
+        const parent = document.querySelector('[role="dialog"]');
+        if (!parent) return '';
+        const cs = getComputedStyle(parent);
+        return `${cs.pointerEvents}:${cs.opacity}`;
+      })).toBe('none:0');
+
+      const overlap = await page.evaluate(() => {
+        const editorEl = document.querySelector('[data-glide-overlay-layer] input.ui-input');
+        const action = document.querySelector('[data-testid="fixture-child-action"]');
+        if (!editorEl || !action) return null;
+        const er = editorEl.getBoundingClientRect();
+        const ar = action.getBoundingClientRect();
+        const left = Math.max(er.left, ar.left);
+        const top = Math.max(er.top, ar.top);
+        const right = Math.min(er.right, ar.right);
+        const bottom = Math.min(er.bottom, ar.bottom);
+        if (right <= left || bottom <= top) return null;
+        const x = (left + right) / 2;
+        const y = (top + bottom) / 2;
+        const hitEl = document.elementFromPoint(x, y);
+        return {
+          x,
+          y,
+          topIsChildAction: !!hitEl?.closest('[data-testid="fixture-child-action"]'),
+          topInEditor: !!hitEl?.closest('[data-glide-overlay-layer]'),
+        };
+      });
+      expect(overlap).not.toBeNull();
+      expect(overlap!.topIsChildAction).toBe(true);
+      expect(overlap!.topInEditor).toBe(false);
+      if (hasTouch) await page.touchscreen.tap(overlap!.x, overlap!.y);
+      else await page.mouse.click(overlap!.x, overlap!.y);
+      await expect(page.getByTestId('fixture-child-result')).toHaveText('child-action');
+      await expect(dialogs).toHaveCount(2);
+
+      await page.getByTestId('fixture-child-cancel').click();
+      await expect(dialogs).toHaveCount(1);
+      await expect.poll(() => page.evaluate(() => {
+        const parent = document.querySelector('[role="dialog"]');
+        if (!parent) return '';
+        const cs = getComputedStyle(parent);
+        return `${cs.pointerEvents}:${cs.opacity}`;
+      })).toBe('auto:1');
+
+      // Parent restored: its editor layer still mounts in the dialog and edits.
+      await page.evaluate(() => window.__editorLayerFixture?.openEditor(0, 'note'));
+      await expect(editor).toBeVisible();
+      await editor.click();
+      await editor.evaluate(el => (el as HTMLInputElement).select());
+      await page.keyboard.type('BACK', { delay: 20 });
+      await expect(editor).toHaveValue('BACK');
+
+      await page.locator('[role="dialog"] [data-modal-close]').first().click();
+      await expect(dialogs).toHaveCount(0);
+      await expect(page.locator('[data-glide-overlay-layer]')).toHaveCount(0);
+    }
+  });
+
+  test('split action cell: ArrowRight focuses the second action, Enter fires it once, ARIA + live region follow', async ({ page }) => {
+    await page.goto('/#glide-native-cells');
+    await expect(page.getByTestId('glide-native-cells-demo')).toBeVisible();
+    const canvas = sheetCanvas(page, 'breakdown');
+    const scope = page.locator('[data-glide-native-breakdown]');
+
+    await clickCell(page, 1, 'sceneNumber');
+    await expect(canvas).toBeFocused();
+    await page.keyboard.press('ArrowLeft');
+    await expect(actionLive(page)).toHaveText('Add scene after 2, action 1 of 2');
+    await expect(scope.locator('#glide-cell-1-1[aria-selected="true"]')).toBeAttached();
+    await expect.poll(async () => scope.locator('#glide-cell-1-1').getAttribute('aria-description'))
+      .toContain('Add scene after 2 (1 of 2)');
+
+    // Hover paints the same tone wash as keyboard focus and adds no extra
+    // hover-only whole-cell surface (sample clear of the glyph).
+    const actionBounds = await stableNativePoint(page, 'cellBounds', 1, 'actions');
+    const firstPoint = { x: actionBounds.x + 4, y: actionBounds.y + 8 };
+    const secondPoint = { x: actionBounds.x + actionBounds.width / 2 + 4, y: actionBounds.y + 8 };
+    const focusPixel = await sampleNativePixel(page, firstPoint.x, firstPoint.y);
+    const secondBase = await sampleNativePixel(page, secondPoint.x, secondPoint.y);
+    await page.mouse.move(secondPoint.x, secondPoint.y);
+    await expect.poll(() => sampleNativePixel(page, secondPoint.x, secondPoint.y)).not.toEqual(secondBase);
+    await page.mouse.move(firstPoint.x, firstPoint.y);
+    await expect.poll(() => sampleNativePixel(page, firstPoint.x, firstPoint.y)).toEqual(focusPixel);
+    await page.mouse.move(0, 0);
+
+    // Right moves INSIDE the split cell (selection stays) and updates the
+    // hidden gridcell description + polite live region.
+    await page.keyboard.press('ArrowRight');
+    await expect(actionLive(page)).toHaveText('Remove scene 2, action 2 of 2');
+    await expect(scope.locator('#glide-cell-1-1[aria-selected="true"]')).toBeAttached();
+    await expect.poll(async () => scope.locator('#glide-cell-1-1').getAttribute('aria-description'))
+      .toContain('Remove scene 2 (2 of 2)');
+
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('glide-native-cells-clicks')).toHaveText('clicks: 1');
+    await expect(page.getByTestId('glide-native-cells-rows')).toHaveText('59 scenes');
+    await expect(page.getByTestId('glide-native-cells-status')).toHaveText('removed scene 2');
+    await expect(canvas).toBeFocused();
+  });
+
+  test('split action cell: boundaries release, Tab stays cell navigation, Escape/Up reset without clearing', async ({ page }) => {
+    await page.goto('/#glide-native-cells');
+    await expect(page.getByTestId('glide-native-cells-demo')).toBeVisible();
+    const canvas = sheetCanvas(page, 'breakdown');
+    const scope = page.locator('[data-glide-native-breakdown]');
+
+    await clickCell(page, 1, 'sceneNumber');
+    await page.keyboard.press('ArrowLeft');
+    await expect(actionLive(page)).toHaveText('Add scene after 2, action 1 of 2');
+
+    // Last action + Right = boundary release: ordinary grid navigation moves
+    // to the next cell, and the live region clears.
+    await page.keyboard.press('ArrowRight');
+    await expect(actionLive(page)).toHaveText('Remove scene 2, action 2 of 2');
+    await page.keyboard.press('ArrowRight');
+    await expect(actionLive(page)).toHaveText('');
+    await expect(scope.locator('#glide-cell-2-1[aria-selected="true"]')).toBeAttached();
+
+    // Tab / Shift+Tab stay ordinary cell navigation (never cycle actions).
+    await page.keyboard.press('ArrowLeft');
+    await expect(actionLive(page)).toHaveText('Add scene after 2, action 1 of 2');
+    await page.keyboard.press('Tab');
+    await expect(actionLive(page)).toHaveText('');
+    await expect(scope.locator('#glide-cell-2-1[aria-selected="true"]')).toBeAttached();
+    await page.keyboard.press('Shift+Tab');
+    await expect(actionLive(page)).toHaveText('Add scene after 2, action 1 of 2');
+    await expect(scope.locator('#glide-cell-1-1[aria-selected="true"]')).toBeAttached();
+
+    // Escape at active > 0 resets to primary and keeps the selection.
+    await page.keyboard.press('ArrowRight');
+    await expect(actionLive(page)).toHaveText('Remove scene 2, action 2 of 2');
+    await page.keyboard.press('Escape');
+    await expect(actionLive(page)).toHaveText('Add scene after 2, action 1 of 2');
+    await expect(scope.locator('#glide-cell-1-1[aria-selected="true"]')).toBeAttached();
+    await expect(page.getByTestId('glide-native-cells-rows')).toHaveText('60 scenes');
+
+    // Up/Down reset even when the grid cannot move (top row): active goes back
+    // to the primary action.
+    await clickCell(page, 0, 'sceneNumber');
+    await page.keyboard.press('ArrowLeft');
+    await expect(actionLive(page)).toHaveText('Add scene after 1, action 1 of 2');
+    await page.keyboard.press('ArrowRight');
+    await expect(actionLive(page)).toHaveText('Remove scene 1, action 2 of 2');
+    await page.keyboard.press('ArrowUp');
+    await expect(actionLive(page)).toHaveText('Add scene after 1, action 1 of 2');
+    await expect(scope.locator('#glide-cell-1-0[aria-selected="true"]')).toBeAttached();
+    await expect(canvas).toBeFocused();
+  });
+
+  test('split action cell under hoverMode none: blur resets to primary, then Enter activates it once', async ({ page }) => {
+    await page.goto('/#glide-native-cells');
+    await expect(page.getByTestId('glide-native-cells-demo')).toBeVisible();
+    const canvas = sheetCanvas(page, 'breakdown');
+    const hover = page.getByTestId('glide-native-cells-hover');
+    await hover.getByRole('button', { name: 'None', exact: true }).click();
+
+    await clickCell(page, 1, 'sceneNumber');
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('ArrowRight');
+    await expect(actionLive(page)).toHaveText('Remove scene 2, action 2 of 2');
+
+    // Moving focus off the grid (to the hover Seg) blurs it: active resets to 0.
+    await hover.getByRole('button', { name: 'None', exact: true }).click();
+    await expect(actionLive(page)).toHaveText('Add scene after 2, action 1 of 2');
+
+    await canvas.focus();
+    await expect(canvas).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('glide-native-cells-clicks')).toHaveText('clicks: 1');
+    await expect(page.getByTestId('glide-native-cells-rows')).toHaveText('61 scenes');
+    await expect(page.getByTestId('glide-native-cells-status')).toHaveText('scene inserted after row');
+    await expect(canvas).toBeFocused();
+  });
+
+  test('pointer click on a split segment syncs the active action; hover never changes it', async ({ page }) => {
+    await page.goto('/#glide-native-cells');
+    await page.getByTestId('glide-native-cells-zone').getByRole('button', { name: 'Single cells', exact: true }).click();
+    const card = page.getByTestId('glide-native-single-group');
+    await expect(card).toBeVisible();
+    await card.scrollIntoViewIfNeeded();
+    const canvas = page.locator('[data-glide-single-group] canvas').first();
+    const live = page.locator('[data-glide-single-group] [data-glide-action-live]');
+    const last = page.getByTestId('glide-native-single-group-last');
+    const clicks = page.getByTestId('glide-native-single-group-clicks');
+
+    const addPoint = await singleCellPoint(page, 'group', 0, 'value', 0, 2);
+    await page.mouse.click(addPoint.x, addPoint.y);
+    await expect(last).toHaveText('last: add');
+    await expect(clicks).toHaveText('clicks: 1');
+    await expect(live).toHaveText('Add, action 1 of 2');
+    await expect(canvas).toBeFocused();
+
+    // Hover over the other segment paints hover only; active stays on Add.
+    const removePoint = await singleCellPoint(page, 'group', 0, 'value', 1, 2);
+    await page.mouse.move(removePoint.x, removePoint.y);
+    await expect(live).toHaveText('Add, action 1 of 2');
+    await expect(clicks).toHaveText('clicks: 1');
+
+    // Clicking Remove activates it AND syncs the active index to 1.
+    await page.mouse.click(removePoint.x, removePoint.y);
+    await expect(last).toHaveText('last: remove');
+    await expect(clicks).toHaveText('clicks: 2');
+    await expect(live).toHaveText('Remove, action 2 of 2');
+    await expect(canvas).toBeFocused();
+
+    // Enter now activates the synced second action, once, keeping focus.
+    await page.keyboard.press('Enter');
+    await expect(last).toHaveText('last: remove');
+    await expect(clicks).toHaveText('clicks: 3');
+    await expect(live).toHaveText('Remove, action 2 of 2');
+    await expect(canvas).toBeFocused();
+  });
+
+  test('single-action glyph keeps Enter activation once under hoverMode none with no multi-action announcement', async ({ page }) => {
+    await page.goto('/#glide-native-cells');
+    await page.getByTestId('glide-native-cells-zone').getByRole('button', { name: 'Embedded', exact: true }).click();
+    const crew = page.getByTestId('glide-native-crew-card');
+    await expect(crew).toBeVisible();
+    await page.getByTestId('glide-native-cells-hover').getByRole('button', { name: 'None', exact: true }).click();
+    await crew.scrollIntoViewIfNeeded();
+    const canvas = sheetCanvas(page, 'crew');
+    const scope = page.locator('[data-glide-native-crew]');
+
+    await clickCell(page, 0, 'call', 10);
+    await expect(canvas).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    await expect(actionLive(page)).toHaveText('');
+    await expect.poll(async () => scope.locator('#glide-cell-4-0').getAttribute('aria-description'))
+      .toContain('Action: Remove JOHN DOE');
+
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('glide-native-cells-clicks')).toHaveText('clicks: 1');
+    await expect(page.getByTestId('glide-native-cells-rows')).toHaveText('2 crew');
+    await expect(page.getByTestId('glide-native-cells-status')).toHaveText('removed JOHN DOE');
+    await expect(actionLive(page)).toHaveText('');
+    await expect(canvas).toBeFocused();
   });
 });

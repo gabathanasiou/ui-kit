@@ -1,6 +1,6 @@
 "use client";
 import React from 'react';
-import { IS_COARSE, useCoarseScale, useCoarseSize, coarsePx } from './device';
+import { useMenuTokens } from './menuDensity';
 import { TabFace } from './TabFace';
 import { useKitTheme, buttonCloudOf, type KitAccent } from './ThemeScope';
 import { useCoarseItemTap } from './coarseItemTap';
@@ -69,8 +69,8 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
    *  control size, contents centered. Pair with `aria-label`/`title`. */
   iconOnly?: boolean;
   /** `minimal` = the STANDARD 30px control box (radius 6, compact padding) —
-   *  for search triggers and controls sitting beside a field. Form inputs
-   *  (`inputCls('md')`) are the taller 34px box. */
+   *  for search triggers and controls sitting beside a field. Both sizes use
+   *  the canonical coarse tokens, so `minimal` interpolates with the slider. */
   size?: 'default' | 'minimal';
   /** Bare icon at rest: the variant's box (fill / border / outline) is hidden
    *  until hover, keyboard focus or open. Pair with `collapse` for the full
@@ -152,11 +152,17 @@ export default function Button({
   const kit = useKitTheme();
   const theme = themeProp ?? kit?.mode ?? 'light';
   const cloud = cloudProp ?? buttonCloudOf(kit);
-  /* Proportional coarse scaling: base sizes interpolate by the global scale
-     (inline style — Tailwind can't JIT runtime classes). */
-  const subtleSize = useCoarseSize({ px: 10, py: 6, fs: 12 }, { px: 14, py: 9, fs: 14 });
-  const primarySize = useCoarseSize({ px: 12, py: 6, fs: 12 }, { px: 16, py: 9, fs: 14 });
-  const tabSize = useCoarseSize({ px: 12, py: 6, fs: 12 }, { px: 16, py: 10, fs: 14 });
+  /* Proportional coarse scaling: every box comes from the canonical coarse
+     tokens (inline styles — Tailwind can't JIT runtime classes). */
+  const tokens = useMenuTokens();
+  const { button: buttonTokens } = tokens;
+  const boxStyle = (s: { px: number; py: number; fs: number }): React.CSSProperties => ({
+    padding: `${s.py}px ${s.px}px`,
+    fontSize: s.fs,
+  });
+  const subtleSize = boxStyle(buttonTokens.subtle);
+  const primarySize = boxStyle(buttonTokens.primary);
+  const tabSize = boxStyle(buttonTokens.tab);
   const PAD = '';
   const PAD_PRIMARY = '';
   const BASE = `${revealOnHover ? 'ui-reveal ' : ''}ui-press ui-focus-fill inline-flex items-center font-semibold transition-colors cursor-pointer select-none whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed`;
@@ -254,14 +260,18 @@ export default function Button({
   const isOpen = (rest as { 'data-state'?: string })['data-state'] === 'open';
   const spec = VARIANTS[theme][variant as BaseVariant];
   const variantSize = variant === 'primary' || variant === 'solid' ? primarySize : variant.startsWith('tab') ? tabSize : subtleSize;
-  /* Exact text-input box: `inputCls` uses IS_COARSE (not the coarse scale), so
-     this intentionally follows the same switch (a 1px transparent border keeps
-     the box model identical). */
-  const minimalSize = IS_COARSE
-    ? { padding: '8px 12px', fontSize: '14px', lineHeight: '20px', border: '1px solid transparent' }
-    : { padding: '6px 8px', fontSize: '12px', lineHeight: '16px', border: '1px solid transparent' };
-  const gap = coarsePx(6, 8, useCoarseScale());
-  const iconDim = coarsePx(28, 40, useCoarseScale());
+  /* Minimal box: 30px desktop → full touch size, interpolated by the scale
+     (a 1px transparent border keeps the box model identical to bordered
+     variants). */
+  const minimal = buttonTokens.minimal;
+  const minimalSize: React.CSSProperties = {
+    padding: `${minimal.py}px ${minimal.px}px`,
+    fontSize: minimal.fs,
+    lineHeight: `${minimal.lineHeight}px`,
+    border: '1px solid transparent',
+  };
+  const gap = buttonTokens.gap;
+  const iconDim = buttonTokens.iconOnly;
   const tone: CloudTone | null = cloud === 'emerald' ? 'emerald' : cloud ? 'blue' : null;
   /* The primary CTA reads the IDENTITY accent (not the neutralised kit.accent),
      so a Drive/shared main action keeps the project colour inside a neutral

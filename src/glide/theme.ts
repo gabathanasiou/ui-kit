@@ -1,6 +1,16 @@
 import { useMemo } from 'react';
 import { getDefaultTheme, type Theme } from '@glideapps/glide-data-grid';
 import { useKitTheme } from '../ThemeScope';
+import { useCoarseTokens } from '../coarseTokens';
+import {
+  glideHeaderChrome,
+  glideHexIsDark,
+  readGlideAccent,
+  type GlideMode,
+} from './chrome';
+
+export { glideHexIsDark, readGlideAccent };
+export type { GlideAccent, GlideMode } from './chrome';
 
 /**
  * Glide's canvas theme, resolved from the kit.
@@ -11,10 +21,10 @@ import { useKitTheme } from '../ThemeScope';
  *
  * The neutral ladder is the kit's zinc palette in both modes; the accent comes
  * from `--ui-accent-*` so the Theme lab's blue/emerald choice reaches the grid's
- * selection + custom-cell buttons.
+ * selection + custom-cell buttons. The header palette comes from the shared
+ * `glideHeaderChrome` tokens so `GlideTableSection` bands and host adapters
+ * match the painted canvas header.
  */
-
-export type GlideMode = 'light' | 'dark';
 
 export interface GlideCellColors {
   /** Read-only text (role labels, ids). */
@@ -59,15 +69,10 @@ export function glideCellColors(mode: GlideMode = 'light'): GlideCellColors {
     };
 }
 
-/** The kit accent as a canvas colour. Canvas cannot read `var(--…)`, and the
- *  corner is resolved from the accent NAME (the same 600 hex each preset sets
- *  in tokens.css) so the grid follows the Theme lab without DOM probing. */
-export function readGlideAccent(accent: 'zinc' | 'blue' | 'emerald' = 'zinc'): string {
-  switch (accent) {
-    case 'blue': return '#2563eb';
-    case 'emerald': return '#059669';
-    default: return '#52525b';
-  }
+/** Glide's canvas theme plus the kit's responsive control-lane width. */
+export interface GlideTheme extends Theme {
+  /** Painted control lane default (px) — coarse-scaled for touch; desktop 24. */
+  glideControlLane?: number;
 }
 
 export interface GlideThemeOptions {
@@ -75,13 +80,15 @@ export interface GlideThemeOptions {
   mode?: GlideMode;
   /** Canvas accent (selection, primary custom cells). */
   accent?: string;
+  /** Responsive control-lane width (px); omit for the Glide default. */
+  controlLane?: number;
   /** Row/header heights derive from the font size; hosts tune the base paddings. */
-  overrides?: Partial<Theme>;
+  overrides?: Partial<GlideTheme>;
 }
 
 /** Builds the DataEditor `theme` for one mode + accent. */
-export function createGlideTheme(options: GlideThemeOptions = {}): Theme {
-  const { fontSize = 12, mode = 'light', accent = '#2563eb', overrides } = options;
+export function createGlideTheme(options: GlideThemeOptions = {}): GlideTheme {
+  const { fontSize = 12, mode = 'light', accent = '#2563eb', controlLane, overrides } = options;
   const base = getDefaultTheme();
   const light = mode === 'light';
   return {
@@ -93,15 +100,9 @@ export function createGlideTheme(options: GlideThemeOptions = {}): Theme {
     textMedium: light ? '#71717a' : '#a1a1aa',
     textLight: light ? '#a1a1aa' : '#71717a',
     textBubble: light ? '#18181b' : '#ffffff',
-    bgIconHeader: light ? '#ffffff' : '#27272a',
-    fgIconHeader: light ? '#52525b' : '#a1a1aa',
-    textHeader: light ? '#71717a' : '#a1a1aa',
-    textHeaderSelected: '#ffffff',
+    ...glideHeaderChrome(mode),
     bgCell: light ? '#ffffff' : '#18181b',
     bgCellMedium: light ? '#fafafa' : '#1c1c1f',
-    bgHeader: light ? '#ffffff' : '#27272a',
-    bgHeaderHasFocus: light ? '#e4e4e7' : '#3f3f46',
-    bgHeaderHovered: light ? '#f4f4f5' : '#3f3f46',
     bgBubble: light ? '#f4f4f5' : '#27272a',
     bgBubbleSelected: light ? '#dbeafe' : '#3f3f46',
     bgSearchResult: light ? '#fef08a' : '#713f12',
@@ -118,25 +119,31 @@ export function createGlideTheme(options: GlideThemeOptions = {}): Theme {
     lineHeight: 1.4,
     /* fork: role-aware focus reads this; editable focus stays the accent. */
     glideMutedFocusColor: light ? '#71717a' : '#a1a1aa',
+    ...(controlLane !== undefined ? { glideControlLane: controlLane } : null),
     ...overrides,
-  } as Theme;
+  } as GlideTheme;
 }
 
 /** The ambient kit mode + accent as a grid theme. Re-resolves when the Theme
- *  lab (or a project chrome) changes mode/accent. */
-export function useGlideTheme(fontSize = 12, overrides?: Partial<Theme>): {
-  theme: Theme;
+ *  lab (or a project chrome) changes mode/accent — or a host changes its
+ *  overrides. */
+export function useGlideTheme(fontSize = 12, overrides?: Partial<GlideTheme>): {
+  theme: GlideTheme;
   cellColors: GlideCellColors;
   mode: GlideMode;
 } {
   const kit = useKitTheme();
   const mode: GlideMode = kit?.mode ?? 'light';
+  /* Painted control lanes follow the canonical tap target (24px desktop;
+     coarse-interpolated on touch) without changing desktop cell pixels. */
+  const { menu } = useCoarseTokens();
+  const controlLane = menu.touchTarget;
   return useMemo(() => {
     const accent = readGlideAccent(kit?.accent ?? 'zinc');
     return {
-      theme: createGlideTheme({ fontSize, mode, accent, overrides }),
+      theme: createGlideTheme({ fontSize, mode, accent, controlLane, overrides }),
       cellColors: glideCellColors(mode),
       mode,
     };
-  }, [mode, kit?.accent, fontSize]);
+  }, [mode, kit?.accent, fontSize, controlLane, overrides]);
 }

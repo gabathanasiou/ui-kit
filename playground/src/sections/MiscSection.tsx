@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import {
-  LongPressMenuProvider, Tooltip, ContextMenu, ContextMenuItem, ContextMenuDivider, ContextMenuSub,
+  LongPressMenuProvider, Tooltip, ContextMenu, ContextMenuItem, ContextMenuDivider, ContextMenuSub, Button, FloatingChrome,
 } from '../../../src/index';
 import { DemoCard } from '../shell/chrome';
 
@@ -12,15 +12,16 @@ function LongPressDemo() {
   const [pick, setPick] = useState('—');
   return (
     <div className="row" data-testid="lp-demo">
-      <LongPressMenuProvider>
-        <div
+      <LongPressMenuProvider shouldStartLongPress={(target) => !!target.closest('[data-context-menu]')}>
+        <Button
+          variant="outline"
           data-context-menu
           data-testid="lp-target"
+          className="border-dashed"
           onContextMenu={(e) => { e.preventDefault(); setCtx({ x: e.clientX, y: e.clientY }); }}
-          style={{ border: '1px dashed #a1a1aa', padding: '14px 18px', borderRadius: 8, fontSize: 12, color: '#a1a1aa' }}
         >
-          Hold ~500ms on touch (or right-click on desktop)
-        </div>
+          Hold or right-click
+        </Button>
       </LongPressMenuProvider>
       <ContextMenu open={!!ctx} x={ctx?.x ?? 0} y={ctx?.y ?? 0} onClose={() => setCtx(null)}>
         <ContextMenuItem selected={pick === 'Rename'} onClick={() => { setPick('Rename'); setCtx(null); }}>Rename</ContextMenuItem>
@@ -61,13 +62,20 @@ function ContextMenuDemo() {
         <ContextMenuDivider />
         <ContextMenuItem variant="danger" onClick={() => { setPick('Delete'); setCtx(null); }}>Delete</ContextMenuItem>
       </ContextMenu>
-      <button data-testid="ctx-target" onClick={e => { const r = (e.target as HTMLElement).getBoundingClientRect(); setCtx({ x: r.left + r.width / 2, y: r.bottom + 4 }); }}>
+      <Button
+        variant="outline"
+        data-testid="ctx-target"
+        onClick={e => { const r = e.currentTarget.getBoundingClientRect(); setCtx({ x: r.left + r.width / 2, y: r.bottom + 4 }); }}
+      >
         Open context menu
-      </button>
-      <button data-testid="ctx-right-edge" className="pg-debug-trigger" style={{ position: 'fixed', right: 8, top: 122, zIndex: 50 }}
-        onClick={() => { setCtx({ x: window.innerWidth - 20, y: 140 }); }}>
-        Open ctx menu at right edge
-      </button>
+      </Button>
+      <Button
+        variant="outline"
+        data-testid="ctx-right-edge"
+        onClick={e => { const r = e.currentTarget.getBoundingClientRect(); setCtx({ x: window.innerWidth - 20, y: r.bottom + 4 }); }}
+      >
+        Open at right edge
+      </Button>
       <span className="label" style={{ marginLeft: 8 }}>pick: {pick}</span>
     </div>
   );
@@ -80,12 +88,13 @@ function LongContextMenuDemo() {
   const [ctx, setCtx] = useState<{ x: number; y: number } | null>(null);
   return (
     <div className="row" data-testid="ctx-long-demo">
-      <button
+      <Button
+        variant="outline"
         data-testid="ctx-long-target"
-        onClick={e => { const r = (e.target as HTMLElement).getBoundingClientRect(); setCtx({ x: r.left, y: r.bottom + 4 }); }}
+        onClick={e => { const r = e.currentTarget.getBoundingClientRect(); setCtx({ x: r.left, y: r.bottom + 4 }); }}
       >
         Long context menu (30 items)
-      </button>
+      </Button>
       <ContextMenu open={!!ctx} x={ctx?.x ?? 0} y={ctx?.y ?? 0} onClose={() => setCtx(null)}>
         {Array.from({ length: 30 }, (_, i) => (
           <ContextMenuItem key={i} onClick={() => setCtx(null)}>Item {i + 1}</ContextMenuItem>
@@ -95,28 +104,76 @@ function LongContextMenuDemo() {
   );
 }
 
+/** Floating editor chrome anchored over a rich-text-like block: the toolbar
+ *  portals to the window body (legacy) or the floating layer (next) and sits
+ *  above the block. */
+function FloatingChromeDemo() {
+  const [bold, setBold] = useState(false);
+  const [italic, setItalic] = useState(false);
+  return (
+    <div className="row" data-testid="chrome-demo">
+      <div
+        data-testid="chrome-block"
+        style={{
+          position: 'relative',
+          width: 320,
+          minHeight: 96,
+          padding: 12,
+          borderRadius: 8,
+          border: '1px solid var(--ui-border)',
+          background: 'var(--ui-card-band)',
+        }}
+      >
+        <div style={{ fontWeight: bold ? 700 : 400, fontStyle: italic ? 'italic' : 'normal' }} className="text-xs">
+          Block editor content
+        </div>
+        <FloatingChrome className="z-[10000] chrome-toolbar-demo">
+          <div role="toolbar" aria-label="Block formatting" data-testid="chrome-toolbar" className="flex items-center gap-1">
+            <Button data-testid="chrome-bold" variant="subtle" aria-pressed={bold} onClick={() => setBold(v => !v)}>Bold</Button>
+            <Button data-testid="chrome-italic" variant="subtle" aria-pressed={italic} onClick={() => setItalic(v => !v)}>Italic</Button>
+          </div>
+        </FloatingChrome>
+      </div>
+      <span className="label" data-testid="chrome-state">{`${bold ? 'bold' : 'plain'}/${italic ? 'italic' : 'plain'}`}</span>
+    </div>
+  );
+}
+
+/** Longer press window so the progress ring can be inspected before the
+ *  long-press completes; the default 500ms provider is covered by LongPressDemo. */
+function LongPressRingDemo() {
+  return (
+    <LongPressMenuProvider longPressMs={1200} shouldStartLongPress={(target) => !!target.closest('[data-context-menu]')}>
+      <Button variant="outline" data-context-menu data-testid="lp-ring-target" className="border-dashed">
+        Hold for the ring
+      </Button>
+    </LongPressMenuProvider>
+  );
+}
+
 export function MiscSection() {
   return (
     <>
-      <DemoCard
-        label="Context menu"
-        hint="Single highlight (pointer + keys), typeahead, nested subs and the right-edge clamp. The floating right-edge button is the viewport repro."
-      >
+      <DemoCard label="Context menu">
         <ContextMenuDemo />
         <LongContextMenuDemo />
       </DemoCard>
-      <DemoCard label="Long-press menu" hint="Touch: hold ~500ms. Pen/finger are treated the same; right-click works on desktop.">
+      <DemoCard label="Long-press menu">
         <LongPressDemo />
+        <LongPressRingDemo />
       </DemoCard>
-      <DemoCard label="Tooltip" hint="Dark in both themes. The bubble follows its trigger and flips near the viewport edge. Only one is visible at a time.">
+      <DemoCard label="Tooltip">
         <div className="row" data-testid="tooltip-pair">
           <Tooltip content="A tooltip">
-            <span style={{ border: '1px dashed #a1a1aa', padding: '4px 10px', borderRadius: 6 }}>Hover me</span>
+            <Button variant="outline">Hover me</Button>
           </Tooltip>
           <Tooltip content="Another tooltip">
-            <span style={{ border: '1px dashed #a1a1aa', padding: '4px 10px', borderRadius: 6 }}>Hover me too</span>
+            <Button variant="outline">Hover me too</Button>
           </Tooltip>
         </div>
+      </DemoCard>
+      <DemoCard label="Rich-text block chrome">
+        <FloatingChromeDemo />
       </DemoCard>
     </>
   );

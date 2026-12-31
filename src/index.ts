@@ -1,5 +1,5 @@
 "use client";
-export { default as DropdownMenu, ItemManagerDropdown, DropdownThemeContext, useDropdownTheme, getDropdownClasses, SubmenuContext, MenuHighlightContext, useMenuHighlight, MenuSearchContext, useMenuSearch, useItemSize } from './DropdownMenu';
+export { default as DropdownMenu, ItemManagerDropdown, DropdownThemeContext, useDropdownTheme, getDropdownClasses, SubmenuContext, MenuHighlightContext, useMenuHighlight, MenuSearchContext, useMenuSearch, useItemSize, useMenuGroupSize, useMenuHeaderSize, useAccordionItemIndent } from './DropdownMenu';
 export type { DropdownTheme, DropdownMenuProps, ItemManagerDropdownProps, ItemManagerItem, ItemManagerItemAction, ItemManagerFooterAction, ItemManagerCreateResult, MenuHighlightApi, MenuHighlightItem } from './DropdownMenu';
 export { default as DropdownItem } from './DropdownItem';
 export { default as DropdownSubmenu } from './DropdownSubmenu';
@@ -11,6 +11,12 @@ export type { ContextMenuProps } from './ContextMenu';
 export { DialogProvider, useDialog } from './Dialog';
 export { default as Modal, ModalFooter } from './Modal';
 export { useOverlayMorph, overlayMorphEnabled, nearestOverlayOrigin, playOverlayOpen, playOverlayClose, cloneOverlayClose, MORPH_MS, MORPH_EASE, MORPH_OPACITY_MS, ZOOM_FROM } from './overlayMorph';
+export {
+  OVERLAY_PROBE_SIZE, overlayOriginFromRect, overlaySpaceFromRect, localOverlayPoint, overlayViewportPoint,
+  readOverlayOrigin, readFixedOrigin, useOverlayOrigin, overlayLocalPoint, readOverlaySpace, useOverlaySpace,
+  clientRectsAreVisualRelative, localOverlayViewportBox,
+} from './overlayGeometry';
+export type { OverlayPoint, OverlayOrigin, OverlayOriginRect, OverlayScale, OverlaySpace, OverlayBox } from './overlayGeometry';
 export { useCoarseItemTap } from './coarseItemTap';
 export type { CoarseItemTap } from './coarseItemTap';
 export type { OverlayRect } from './overlayMorph';
@@ -55,6 +61,20 @@ export {
   useCoarseSize,
   coarsePx,
 } from './device';
+export {
+  TOUCH_EDITABLE_FONT,
+  resolveCoarseTokens,
+  useCoarseTokens,
+} from './coarseTokens';
+export type {
+  CoarseSize, CoarseLineSize, CoarseTokens, CoarseTokenOptions,
+} from './coarseTokens';
+export {
+  MenuDensityProvider,
+  useMenuDensity,
+  useMenuTokens,
+} from './menuDensity';
+export type { MenuDensity, MenuDensityProviderProps } from './menuDensity';
 export { PopoutWindowContext, usePopoutWindow, usePortalTarget, useCurrentDocument, useCurrentWindow } from './popout';
 export { default as FloatingChrome } from './FloatingChrome';
 export type { FloatingChromeProps, AnchorMode } from './FloatingChrome';
@@ -62,6 +82,7 @@ export { default as Tooltip } from './Tooltip';
 export type { TooltipPlacement } from './Tooltip';
 export {
   ToolButton, Seg, SectionHeader, ContentRow, ChromeHeader, StructureControls,
+  useToolbarChrome,
   TB_ROW_LABEL, TB_BTN, TB_BTN_ICON, TB_DANGER, TB_TOGGLE, TB_TOGGLE_ON, TB_TOGGLE_OFF,
   TB_INPUT, TB_NUM, TB_DIVIDER, TB_SEG, TB_PICKER,
 } from './EditorChrome';
@@ -398,6 +419,23 @@ export type {
 } from './glide/pendingDraftRows';
 export { GlideTableSection } from './glide/GlideTableSection';
 export type { GlideTableSectionProps, GlideTableSectionBand } from './glide/GlideTableSection';
+/* Painted cell-action keyboard focus (shared pure helpers + host hook; no
+   Glide runtime import — safe for host grids and Lemon's InlineGlideTable). */
+export {
+  glideCellActionLabels,
+  resolveGlideActionKey,
+  withGlideActionFocus,
+} from './glide/actionFocus';
+export type { GlideCellActionFocus, GlideActionKeyInput, GlideActionKeyEffect } from './glide/actionFocus';
+export { useGlideCellActionFocus } from './glide/useGlideCellActionFocus';
+export type {
+  GlideCellLocation,
+  GlideActionKeyEvent,
+  UseGlideCellActionFocusOptions,
+  GlideCellActionFocusController,
+} from './glide/useGlideCellActionFocus';
+export { glideHeaderChrome } from './glide/chrome';
+export type { GlideHeaderChrome } from './glide/chrome';
 export type { TableOutline } from '@glideapps/glide-data-grid';
 export {
   GLIDE_DEFAULT_ROW_HEIGHT,
@@ -407,3 +445,59 @@ export {
   glideVerticalMetrics,
 } from './glide/verticalMetrics';
 export type { GlideHeightMode, GlideVerticalMetrics, GlideVerticalMetricsInput } from './glide/verticalMetrics';
+
+/* Floating engine — layer-local positioning with measured probes. */
+export {
+  FloatingEngineProvider,
+  useFloatingEngineMode,
+  FLOATING_ENGINE_STORAGE_KEY,
+  getFloatingLayer,
+  useFloatingLayer,
+  visibleViewportClientRect,
+  measureFloatingSpace,
+  clientRectToLocal,
+  useFloatingSurface,
+  createLocalPlatform,
+  FloatingSurface,
+  ViewportFrame,
+  useViewportFrame,
+  KeyboardViewportPage,
+  useKeyboardViewport,
+  useKeyboardReveal,
+  measureKeyboardViewport,
+  revealElementInViewport,
+  isEditableElement,
+} from './floating';
+export type {
+  FloatingEngineMode,
+  FloatingEngineProviderProps,
+  LocalRect,
+  FloatingSpace,
+  VisualViewportLike,
+  VisibleViewportInput,
+  ClientRectLike,
+  FloatingAnchor,
+  FloatingSide,
+  FloatingSurfacePosition,
+  LocalPlatformOptions,
+  UseFloatingSurfaceOptions,
+  FloatingSurfaceProps,
+  ViewportFrameProps,
+  UseViewportFrameResult,
+  KeyboardViewportPageProps,
+  KeyboardViewport,
+  KeyboardViewportState,
+  KeyboardViewportSource,
+  UseKeyboardViewportOptions,
+  UseKeyboardRevealOptions,
+  KeyboardReveal,
+  RevealOptions,
+} from './floating';
+
+/* Glide overlay coordinator — shared floating-engine seam. */
+export { createGlideOverlayBridge, scrollPageToReveal } from './glide/overlayBridge';
+export type { GlideOverlayBridge, GlideOverlayPlacement, GlideClientRect } from './glide/overlayBridge';
+export { mountGlideEditorLayer } from './glide/editorLayer';
+export type { GlideEditorLayerMount, MountGlideEditorLayerOptions } from './glide/editorLayer';
+export { glideKeyboardBand, glideKeyboardRevealDelta, GLIDE_KEYBOARD_MARGIN_PX } from './glide/keyboardReveal';
+export type { GlideKeyboardBand } from './glide/keyboardReveal';

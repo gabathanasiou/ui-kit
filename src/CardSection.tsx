@@ -1,7 +1,8 @@
 "use client";
 import React from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
-import { useCoarseSize, useCoarseScale, coarsePx } from './device';
+import { useCoarseTokens } from './coarseTokens';
+import { useCoarseItemTap } from './coarseItemTap';
 
 /**
  * Collapsible section card for a modal/panel body — the "one card per item,
@@ -42,13 +43,13 @@ export interface CardSectionProps {
 }
 
 export function CardSection({ title, icon, count, tone = 'default', collapsed, onToggle, trailing, bodyClass, className = '', dataProps, children }: CardSectionProps) {
-  /* Proportional coarse scaling: header padding/font + chevron interpolate by
-     the global coarseScale (inline — Tailwind can't JIT runtime classes). */
-  const scale = useCoarseScale();
-  const headSize = useCoarseSize({ px: 12, py: 8, fs: 12 }, { px: 14, py: 12, fs: 14 });
-  const chev = coarsePx(14, 16, scale);
-  const chevronStyle = { width: chev, height: chev };
-  const countFs = coarsePx(10, 12, scale);
+  /* Proportional coarse scaling: header padding/font + chevron come from the
+     canonical coarse tokens (inline — Tailwind can't JIT runtime classes). */
+  const { cardSection } = useCoarseTokens();
+  const headSize = { padding: `${cardSection.headPy}px ${cardSection.headPx}px`, fontSize: cardSection.headFs };
+  const chevronStyle = { width: cardSection.chevron, height: cardSection.chevron };
+  const countFs = cardSection.countFs;
+  const toggleTap = useCoarseItemTap(() => {}, false);
   return (
     <div {...dataProps} className={`ui-card ${tone === 'danger' ? 'ui-card-danger' : ''} ${className}`}>
       {/* Transparent-ish hover (white/5) so it reads on ANY card color — the
@@ -58,6 +59,9 @@ export function CardSection({ title, icon, count, tone = 'default', collapsed, o
         <button
           type="button"
           onClick={onToggle}
+          onPointerDown={toggleTap.onPointerDown}
+          onPointerUp={toggleTap.onPointerUp}
+          onPointerCancel={toggleTap.onPointerCancel}
           className="flex items-center gap-2 flex-1 min-w-0 text-left cursor-pointer"
         >
           {collapsed ? <ChevronRight className="text-[color:var(--ui-card-header-muted)] shrink-0" style={chevronStyle} /> : <ChevronDown className="text-[color:var(--ui-card-header-muted)] shrink-0" style={chevronStyle} />}

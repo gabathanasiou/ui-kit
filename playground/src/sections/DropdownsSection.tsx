@@ -105,23 +105,20 @@ function LongMenuDemo() {
 
 function RightEdgeMenu() {
   /* The Schedule version-manager pattern: a fixed-width (w-80) menu whose
-     trigger sits at the viewport's right edge. The viewport clamp must use
+     trigger sits at the right edge of the card. The viewport clamp must use
      the CONTENT's width (320px), not the trigger's — a clamp against the
      trigger width leaves the menu cropped at the right edge. */
   const [open, setOpen] = useState(false);
   return (
-    <DropdownMenu open={open} onOpenChange={setOpen} width="w-80"
-      trigger={
-        <button data-testid="right-edge-trigger"
-          style={{ position: 'fixed', right: 8, top: 210, zIndex: 50, padding: '8px 14px', borderRadius: 8, border: '1px solid #71717a', background: '#18181b', color: '#fafafa', cursor: 'pointer' }}>
-          Edge w-80 menu
-        </button>
-      }
-    >
-      {['Edge A', 'Edge B', 'Edge C'].map(it => (
-        <DropdownItem key={it} onClick={() => setOpen(false)}>{it}</DropdownItem>
-      ))}
-    </DropdownMenu>
+    <div className="row" style={{ justifyContent: 'flex-end', margin: 0 }}>
+      <DropdownMenu open={open} onOpenChange={setOpen} width="w-80"
+        trigger={<Button variant="outline" data-testid="right-edge-trigger">Edge w-80 menu</Button>}
+      >
+        {['Edge A', 'Edge B', 'Edge C'].map(it => (
+          <DropdownItem key={it} onClick={() => setOpen(false)}>{it}</DropdownItem>
+        ))}
+      </DropdownMenu>
+    </div>
   );
 }
 
@@ -335,44 +332,42 @@ export function DropdownsSection() {
     <>
       <DemoCard
         label="Controlled — dark"
-        hint="Parent owns open; click the SAME trigger to dismiss (the buggy path)."
       >
         <CtrlMenu />
       </DemoCard>
-      <DemoCard label="Controlled — light" hint="The same surface with the light palette.">
+      <DemoCard label="Controlled — light">
         <CtrlMenu theme="light" label="Ctrl menu light" testId="ctrl-menu-light-trigger" />
       </DemoCard>
-      <DemoCard label="Theme palettes" hint="blue / emerald are the project-chrome menu themes.">
+      <DemoCard label="Theme palettes">
         <div className="row">
           <ThemeMenu theme="blue" label="Blue menu" />
           <ThemeMenu theme="emerald" label="Emerald menu" />
         </div>
       </DemoCard>
-      <DemoCard label="Initial highlight" hint="Opens with the current row pre-lit (the CategoryDropdown pattern).">
+      <DemoCard label="Initial highlight">
         <InitialHighlightMenu />
       </DemoCard>
-      <DemoCard label="Long + capped" hint="Wheel scroll, max-height clamp, and the flip decision below/above.">
+      <DemoCard label="Long + capped">
         <LongMenuDemo />
       </DemoCard>
-      <DemoCard label="Row options" hint="Icon, selected tint + tick, right action, disabled, danger.">
+      <DemoCard label="Row options">
         <MenuRowsDemo />
       </DemoCard>
       <DemoCard
         label="Multiple — draft + hero"
-        hint="Rows toggle and the panel stays open; the footer hero commits one draft. Escape, click-away or the trigger cancels. Sound Mixer is disabled; the capped menu disables unchecked rows at 3. Toggle Checkbox / Check icon to compare the row indicator."
       >
         <MultipleMenuDemo />
       </DemoCard>
-      <DemoCard label="Icon trigger — expands on hover" hint="A bare icon button grows into a labelled button on hover (and while the menu is open), then opens the menu on click.">
+      <DemoCard label="Icon trigger — expands on hover">
         <IconDropdownDemo />
       </DemoCard>
-      <DemoCard label="Submenus" hint="Nested subs coexist; each level owns its own highlight.">
+      <DemoCard label="Submenus">
         <SubmenuDemo />
       </DemoCard>
-      <DemoCard label="Item manager" hint="Rename / duplicate / delete inside the panel.">
+      <DemoCard label="Item manager">
         <ItemManagerDemo />
       </DemoCard>
-      <DemoCard label="Edge repro" hint="The right-edge trigger is fixed on screen — open the w-80 menu to check the clamp." className="pg-card--debug">
+      <DemoCard wide label="Edge repro" className="pg-card--debug">
         <RightEdgeMenu />
       </DemoCard>
     </>

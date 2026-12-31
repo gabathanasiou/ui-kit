@@ -94,7 +94,11 @@ export function isUsableFocusTarget(el: unknown): el is HTMLElement {
 
 function tryFocus(el: unknown, doc: Document): boolean {
   if (!isUsableFocusTarget(el)) return false;
-  try { el.focus(); } catch { return false; }
+  try {
+    el.focus({ preventScroll: true });
+  } catch {
+    try { el.focus(); } catch { return false; }
+  }
   return doc.activeElement === el;
 }
 
@@ -280,7 +284,12 @@ export function restoreModalFocus(
   const tracker = ensureModalInvokerTracking(doc);
   const activeRaw = isHtmlElementNode(doc.activeElement) ? doc.activeElement : null;
   const insideClosing = !!activeRaw && isElementNode(closingEl) && closingEl.contains(activeRaw);
-  const activeUsable = activeRaw && !insideClosing && isUsableFocusTarget(activeRaw) ? activeRaw : null;
+  /* A dialog surface itself (FocusScope's fallback when its content unmounted
+     — e.g. the surviving host modal in WebKit) is not a restored focus target:
+     prefer the captured opener/neighbours over leaving focus on the container. */
+  const activeIsDialogSurface = !!activeRaw && isElementNode(activeRaw)
+    && activeRaw.matches('[role="dialog"], [data-modal-stack]');
+  const activeUsable = activeRaw && !insideClosing && !activeIsDialogSurface && isUsableFocusTarget(activeRaw) ? activeRaw : null;
   if (activeUsable) {
     const last = tracker.lastRestore;
     const fromLaterClose = !!last && last.el === activeUsable && session.openSeq < last.openSeq;
@@ -325,9 +334,14 @@ export function restoreModalFocus(
     }
     let focused = false;
     try {
-      main.focus();
+      main.focus({ preventScroll: true });
       focused = doc.activeElement === main;
-    } catch { focused = false; }
+    } catch {
+      try {
+        main.focus();
+        focused = doc.activeElement === main;
+      } catch { focused = false; }
+    }
     if (focused) {
       if (markedFallback) {
         main.addEventListener('blur', () => {

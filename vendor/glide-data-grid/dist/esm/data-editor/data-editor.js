@@ -1,5 +1,7 @@
 /* eslint-disable sonarjs/no-duplicate-string */
 import * as React from "react";
+import { createGlideOverlayBridge } from "@gabriel/ui-kit/glide-overlay";
+import { flushSync } from "react-dom";
 import { assert, assertNever, maybe } from "../common/support.js";
 import clamp from "lodash/clamp.js";
 import uniq from "lodash/uniq.js";
@@ -30,7 +32,20 @@ import { useKeybindingsWithDefaults } from "./data-editor-keybindings.js";
 import { useRowGroupingInner } from "./row-grouping.js";
 import { useRowGrouping } from "./row-grouping-api.js";
 import { useInitialScrollOffset } from "./use-initial-scroll-offset.js";
-const DataGridOverlayEditor = React.lazy(async () => await import("../internal/data-grid-overlay-editor/data-grid-overlay-editor.js"));
+/* fork: eager overlay-editor preload — start the lazy chunk when the grid
+   module loads so the first double-tap can open the editor synchronously
+   inside the tap gesture (no Suspense delay that drops the iOS keyboard). */
+const overlayEditorModule = import("../internal/data-grid-overlay-editor/data-grid-overlay-editor.js");
+/* fork: once the preloaded chunk resolves, render the overlay editor component
+   directly (no React.lazy Suspense retry) so a tap can commit + focus the
+   editor synchronously inside the user gesture. Before it resolves, lazy stays
+   the fallback. The dynamic import keeps the chunk split/preloaded at boot. */
+let ResolvedDataGridOverlayEditor = null;
+const overlayEditorReady = overlayEditorModule.then((mod) => {
+    ResolvedDataGridOverlayEditor = mod.default;
+    return mod;
+});
+const DataGridOverlayEditor = React.lazy(async () => await overlayEditorReady);
 // There must be a better way
 let idCounter = 0;
 function getSpanStops(cells) {
@@ -59,6 +74,22 @@ function shiftSelection(input, offset) {
         columns: input.columns.offset(offset),
     };
 }
+/* fork: default overlay bridge portal resolution — a connected element in the
+   grid's own document is required; disconnected/cross-document portals keep
+   the legacy overlay placement. */
+function resolveDefaultOverlayPortal(portalElementRef, ownerElement) {
+    if (ownerElement === null || ownerElement === undefined || ownerElement.isConnected !== true)
+        return null;
+    const doc = ownerElement.ownerDocument;
+    if (doc === null || doc === undefined)
+        return null;
+    const portal = portalElementRef?.current ?? doc.getElementById("portal");
+    if (portal === null || portal === undefined || portal.nodeType !== 1)
+        return null;
+    if (portal.isConnected !== true || portal.ownerDocument !== doc)
+        return null;
+    return portal;
+}
 const loadingCell = {
     kind: GridCellKind.Loading,
     allowOverlay: false,
@@ -74,9 +105,11 @@ const DataEditorImpl = (p, forwardedRef) => {
     const searchInputRef = React.useRef(null);
     const canvasRef = React.useRef(null);
     const [mouseState, setMouseState] = React.useState();
+    /* fork: previous pointerup cell — fresh double-tap requires the SAME cell. */
+    const lastUpCellRef = React.useRef(undefined);
     const lastSent = React.useRef();
     const safeWindow = typeof window === "undefined" ? null : window;
-    const { imageEditorOverride, getRowThemeOverride: getRowThemeOverrideIn, markdownDivCreateNode, width, height, columns: columnsIn, rows: rowsIn, getCellContent, onCellClicked, onCellActivated, onFillPattern, onFinishedEditing, coercePasteValue, drawHeader: drawHeaderIn, drawCell: drawCellIn, editorBloom, onHeaderClicked, onColumnProposeMove, rangeSelectionColumnSpanning = true, spanRangeBehavior = "default", onGroupHeaderClicked, onCellContextMenu, className, onHeaderContextMenu, getCellsForSelection: getCellsForSelectionIn, getStickyRowAncestors, getStickyRowPush, getRowDetailHeight, onGroupHeaderContextMenu, onGroupHeaderRenamed, onCellEdited, onCellsEdited, onSearchResultsChanged: onSearchResultsChangedIn, searchResults, onSearchValueChange, searchValue, onKeyDown: onKeyDownIn, onKeyUp: onKeyUpIn, keybindings: keybindingsIn, editOnType = true, onRowAppended, onColumnAppended, onColumnMoved, validateCell: validateCellIn, highlightRegions: highlightRegionsIn, rangeSelect = "rect", columnSelect = "multi", rowSelect = "multi", rangeSelectionBlending = "exclusive", columnSelectionBlending = "exclusive", rowSelectionBlending = "exclusive", onDelete: onDeleteIn, onDragStart, onMouseMove, onPaste, copyHeaders = false, freezeColumns = 0, cellActivationBehavior = "second-click", rowSelectionMode = "auto", columnSelectionMode = "auto", onHeaderMenuClick, onHeaderIndicatorClick, getGroupDetails, rowGrouping, onSearchClose: onSearchCloseIn, onItemHovered, onSelectionCleared, showSearch: showSearchIn, onVisibleRegionChanged, gridSelection: gridSelectionOuter, onGridSelectionChange, minColumnWidth: minColumnWidthIn = 50, maxColumnWidth: maxColumnWidthIn = 500, maxColumnAutoWidth: maxColumnAutoWidthIn, provideEditor, trailingRowOptions, freezeTrailingRows = 0, allowedFillDirections = "orthogonal", scrollOffsetX, scrollOffsetY, verticalBorder, onDragOverCell, onDrop, onColumnResize: onColumnResizeIn, onColumnResizeEnd: onColumnResizeEndIn, onColumnResizeStart: onColumnResizeStartIn, customRenderers: additionalRenderers, fillHandle, experimental, fixedShadowX, fixedShadowY, headerIcons, imageWindowLoader, initialSize, isDraggable, onDragLeave, onRowMoved, overscrollX: overscrollXIn, overscrollY: overscrollYIn, preventDiagonalScrolling, rightElement, rightElementProps, trapFocus = false, smoothScrollX, smoothScrollY, scaleToRem = false, rowHeight: rowHeightIn = 34, headerHeight: headerHeightIn = 36, groupHeaderHeight: groupHeaderHeightIn = headerHeightIn, theme: themeIn, isOutsideClick, renderers, resizeIndicator, scrollToActiveCell = true, drawFocusRing: drawFocusRingIn = true, portalElementRef, tableOutline, } = p;
+    const { imageEditorOverride, getRowThemeOverride: getRowThemeOverrideIn, markdownDivCreateNode, width, height, columns: columnsIn, rows: rowsIn, getCellContent, onCellClicked, onCellActivated, onFillPattern, onFinishedEditing, coercePasteValue, drawHeader: drawHeaderIn, drawCell: drawCellIn, editorBloom, onHeaderClicked, onColumnProposeMove, rangeSelectionColumnSpanning = true, spanRangeBehavior = "default", onGroupHeaderClicked, onCellContextMenu, className, onHeaderContextMenu, getCellsForSelection: getCellsForSelectionIn, getStickyRowAncestors, getStickyRowPush, getRowDetailHeight, onGroupHeaderContextMenu, onGroupHeaderRenamed, onCellEdited, onCellsEdited, onSearchResultsChanged: onSearchResultsChangedIn, searchResults, onSearchValueChange, searchValue, onKeyDown: onKeyDownIn, onKeyUp: onKeyUpIn, keybindings: keybindingsIn, editOnType = true, onRowAppended, onColumnAppended, onColumnMoved, validateCell: validateCellIn, highlightRegions: highlightRegionsIn, rangeSelect = "rect", columnSelect = "multi", rowSelect = "multi", rangeSelectionBlending = "exclusive", columnSelectionBlending = "exclusive", rowSelectionBlending = "exclusive", onDelete: onDeleteIn, onDragStart, onMouseMove, onPaste, copyHeaders = false, freezeColumns = 0, cellActivationBehavior = "second-click", rowSelectionMode = "auto", columnSelectionMode = "auto", onHeaderMenuClick, onHeaderIndicatorClick, getGroupDetails, rowGrouping, onSearchClose: onSearchCloseIn, onItemHovered, onSelectionCleared, showSearch: showSearchIn, onVisibleRegionChanged, gridSelection: gridSelectionOuter, onGridSelectionChange, minColumnWidth: minColumnWidthIn = 50, maxColumnWidth: maxColumnWidthIn = 500, maxColumnAutoWidth: maxColumnAutoWidthIn, provideEditor, trailingRowOptions, freezeTrailingRows = 0, allowedFillDirections = "orthogonal", scrollOffsetX, scrollOffsetY, verticalBorder, onDragOverCell, onDrop, onColumnResize: onColumnResizeIn, onColumnResizeEnd: onColumnResizeEndIn, onColumnResizeStart: onColumnResizeStartIn, customRenderers: additionalRenderers, fillHandle, experimental, fixedShadowX, fixedShadowY, headerIcons, imageWindowLoader, initialSize, isDraggable, onDragLeave, onRowMoved, overscrollX: overscrollXIn, overscrollY: overscrollYIn, preventDiagonalScrolling, rightElement, rightElementProps, trapFocus = false, smoothScrollX, smoothScrollY, scaleToRem = false, rowHeight: rowHeightIn = 34, headerHeight: headerHeightIn = 36, groupHeaderHeight: groupHeaderHeightIn = headerHeightIn, theme: themeIn, isOutsideClick, renderers, resizeIndicator, scrollToActiveCell = true, drawFocusRing: drawFocusRingIn = true, portalElementRef, overlayBridge, tableOutline, } = p;
     const drawFocusRing = drawFocusRingIn === "no-editor" ? overlay === undefined : drawFocusRingIn;
     const rowMarkersObj = typeof p.rowMarkers === "string" ? undefined : p.rowMarkers;
     const rowMarkers = rowMarkersObj?.kind ?? p.rowMarkers ?? "none";
@@ -334,12 +367,20 @@ const DataEditorImpl = (p, forwardedRef) => {
         return stickyBand === undefined ? mergedTheme : { ...mergedTheme, glideStickyRows: stickyBand };
     }, [mergedTheme, stickyBand]);
     const gridRef = React.useRef(null);
+    const focusFrame = React.useRef(0);
     const focus = React.useCallback((immediate) => {
+        /* fork: one pending deferred canvas focus only; activation cancels it so
+           an editor opened inside the same gesture keeps focus. */
+        if (focusFrame.current) {
+            cancelAnimationFrame(focusFrame.current);
+            focusFrame.current = 0;
+        }
         if (immediate === true) {
             gridRef.current?.focus();
         }
         else {
-            window.requestAnimationFrame(() => {
+            focusFrame.current = window.requestAnimationFrame(() => {
+                focusFrame.current = 0;
                 gridRef.current?.focus();
             });
         }
@@ -773,10 +814,17 @@ const DataEditorImpl = (p, forwardedRef) => {
             theme: mergeAndRealizeTheme(mergedTheme, groupTheme, colTheme, rowTheme, val.content.themeOverride),
         });
     }, [getRowThemeOverride, mangledCols, mangledGetGroupDetails, mergedTheme]);
-    const reselect = React.useCallback((bounds, activation, initialValue) => {
-        if (gridSelection.current === undefined)
+    const reselect = React.useCallback((bounds, activation, initialValue, explicitCell) => {
+        const selectedCell = explicitCell ?? gridSelection.current?.cell;
+        if (selectedCell === undefined)
             return;
-        const [col, row] = gridSelection.current.cell;
+        /* Opening an overlay owns focus — cancel a deferred canvas focus that
+           a pointerdown selection may have queued for the next frame. */
+        if (focusFrame.current) {
+            cancelAnimationFrame(focusFrame.current);
+            focusFrame.current = 0;
+        }
+        const [col, row] = selectedCell;
         const c = getMangledCellContent([col, row]);
         if (c.kind !== GridCellKind.Boolean && c.allowOverlay) {
             let content = c;
@@ -1267,6 +1315,14 @@ const DataEditorImpl = (p, forwardedRef) => {
                         focus();
                     }
                 }
+                else {
+                    /* fork: clicking the already-selected cell re-focuses the grid (RM-464). */
+                    const active = canvasRef.current?.ownerDocument?.activeElement ?? document.activeElement;
+                    if (active == null ||
+                        (scrollRef.current?.contains(active) !== true && canvasRef.current?.contains(active) !== true)) {
+                        focus();
+                    }
+                }
             }
         }
         else if (args.kind === "header") {
@@ -1571,6 +1627,8 @@ const DataEditorImpl = (p, forwardedRef) => {
         void fillPattern(firstRowSelection, gridSelection);
     }, [fillPattern, gridSelection]);
     const onMouseUp = React.useCallback((args, isOutside) => {
+        const previousUpCell = lastUpCellRef.current;
+        lastUpCellRef.current = !isOutside && args.kind === "cell" ? [args.location[0], args.location[1]] : undefined;
         const mouse = mouseState;
         setMouseState(undefined);
         setFillHighlightRegion(undefined);
@@ -1638,20 +1696,31 @@ const DataEditorImpl = (p, forwardedRef) => {
                         ]);
                     }
                 }
-                if (isPrevented.current || gridSelection.current === undefined)
+                if (isPrevented.current)
                     return false;
+                const isMarkerCell = col === 0 && hasRowMarkers;
+                const isTrailingCell = col >= rowMarkerOffset && showTrailingBlankRow && row === rows;
+                const fieldCell = args.kind === "cell" && !isMarkerCell && !isTrailingCell;
                 let shouldActivate = false;
                 switch (c.activationBehaviorOverride ?? cellActivationBehavior) {
                     case "double-click":
                     case "second-click": {
-                        if (mouse?.previousSelection?.current?.cell === undefined)
-                            break;
-                        const [selectedCol, selectedRow] = gridSelection.current.cell;
-                        const [prevCol, prevRow] = mouse.previousSelection.current.cell;
-                        const isClickOnSelected = col === selectedCol && col === prevCol && row === selectedRow && row === prevRow;
+                        const [selectedCol, selectedRow] = gridSelection.current?.cell ?? [];
+                        const prev = mouse?.previousSelection?.current?.cell;
+                        const isClickOnSelected = prev !== undefined
+                            && col === selectedCol && col === prev[0] && row === selectedRow && row === prev[1];
+                        /* fork: double-tapping an unselected/other cell selects it and
+                           opens its editor — the first tap's controlled selection update
+                           can land after the second pointerdown, so activation cannot
+                           rely on stale selection snapshots. Only the same cell as the
+                           previous pointerup qualifies (a single tap on a different cell
+                           right after another tap must not open). */
+                        const sameCellAsPreviousUp = previousUpCell !== undefined
+                            && previousUpCell[0] === col && previousUpCell[1] === row;
+                        const isFreshDoubleTap = a.isDoubleClick === true && fieldCell && sameCellAsPreviousUp;
                         shouldActivate =
-                            isClickOnSelected &&
-                                (a.isDoubleClick === true || cellActivationBehavior === "second-click");
+                            isFreshDoubleTap ||
+                            (isClickOnSelected && (a.isDoubleClick === true || cellActivationBehavior === "second-click"));
                         break;
                     }
                     case "single-click": {
@@ -1668,8 +1737,23 @@ const DataEditorImpl = (p, forwardedRef) => {
                         pointerActivation: act,
                         pointerType: a.isTouch ? "touch" : "mouse",
                     };
-                    onCellActivated?.([col - rowMarkerOffset, row], activationEvent);
-                    reselect(a.bounds, activationEvent);
+                    const alreadySelected = gridSelection.current?.cell?.[0] === col
+                        && gridSelection.current?.cell?.[1] === row;
+                    if (!alreadySelected && fieldCell) {
+                        lastMouseSelectLocation.current = [col, row];
+                        intendedColRef.current = undefined;
+                        setCurrent({
+                            cell: [col, row],
+                            range: { x: col, y: row, width: 1, height: 1 },
+                        }, true, false, "click");
+                    }
+                    /* Commit selection + overlay synchronously inside the tap's
+                       pointerup so the editor focuses within the user gesture
+                       (iOS Safari only raises the keyboard for gesture focus). */
+                    flushSync(() => {
+                        onCellActivated?.([col - rowMarkerOffset, row], activationEvent);
+                        reselect(a.bounds, activationEvent, undefined, [col, row]);
+                    });
                     return true;
                 }
             }
@@ -1705,10 +1789,13 @@ const DataEditorImpl = (p, forwardedRef) => {
                 }
             }
             if (args.kind === "cell") {
-                // click that cell
-                if (!handleMaybeClick(args)) {
-                    handleSelect(args);
-                }
+                /* fork: touch selection first, then click/activation handlers —
+                   same order as mouse pointerdown-select/pointerup-click. A
+                   painted picker lane's onOpen now opens its overlay AFTER
+                   handleSelect's setOverlay(undefined), so a cold first touch
+                   tap on an unselected cell keeps the editor open. */
+                handleSelect(args);
+                handleMaybeClick(args);
             }
             else if (args.kind === groupHeaderKind) {
                 onGroupHeaderClicked?.(clickLocation, { ...args, preventDefault });
@@ -1779,6 +1866,7 @@ const DataEditorImpl = (p, forwardedRef) => {
         rows,
         hasRowMarkers,
         cellSelectableAt,
+        setCurrent,
     ]);
     const onMouseMoveImpl = React.useCallback((args) => {
         const a = {
@@ -2311,6 +2399,28 @@ const DataEditorImpl = (p, forwardedRef) => {
     const overlayID = React.useMemo(() => {
         return `gdg-overlay-${idCounter++}`;
     }, []);
+    /* fork: live overlay target resolver — re-reads the open cell's current
+       bounds so the overlay editor follows grid/page scroll and keyboard reveal
+       instead of keeping a stale open-time snapshot. */
+    const getOverlayTarget = React.useCallback((targetCell) => {
+        if (targetCell === undefined || gridRef.current === null || gridRef.current === undefined)
+            return undefined;
+        return gridRef.current.getBounds(targetCell[0], targetCell[1]);
+    }, []);
+    /* fork: default overlay bridge for raw DataEditor callers — hosts that do
+       not pass `overlayBridge` get the same coordinator from their valid portal
+       and the grid's own scroller ref (the bridge starts at the scroller's
+       parent, so the internal `.dvn-scroller` is never scrolled). One stable
+       bridge per editor/portal; an explicit overlayBridge always wins. */
+    const defaultOverlayPortal = overlayBridge !== undefined
+        ? null
+        : resolveDefaultOverlayPortal(portalElementRef, scrollRef.current);
+    const defaultOverlayBridge = React.useMemo(() => {
+        if (overlayBridge !== undefined || defaultOverlayPortal === null)
+            return null;
+        return createGlideOverlayBridge(defaultOverlayPortal, scrollRef);
+    }, [overlayBridge, defaultOverlayPortal, scrollRef, scrollRef.current]);
+    const effectiveOverlayBridge = overlayBridge !== undefined ? overlayBridge : defaultOverlayBridge;
     const deleteRange = React.useCallback((r) => {
         focus();
         const editList = [];
@@ -3196,7 +3306,14 @@ const DataEditorImpl = (p, forwardedRef) => {
             if (content == null || !content.allowOverlay) return;
             const bounds = gridRef.current?.getBounds(rawCol, row);
             if (bounds == null) return;
-            setOverlaySimple({
+            /* The chevron/arrow tap runs inside pointerup after touch selection
+               queued its deferred canvas focus; cancel it so the newly opened
+               editor keeps focus, and commit synchronously in the gesture. */
+            if (focusFrame.current) {
+                cancelAnimationFrame(focusFrame.current);
+                focusFrame.current = 0;
+            }
+            flushSync(() => setOverlaySimple({
                 target: bounds,
                 content,
                 initialValue: undefined,
@@ -3204,7 +3321,7 @@ const DataEditorImpl = (p, forwardedRef) => {
                 cell: [rawCol, row],
                 forceEditMode: true,
                 activation: { inputType: "keyboard", key: "Enter" },
-            });
+            }));
         },
         emit: async (e) => {
             switch (e) {
@@ -3365,7 +3482,7 @@ const DataEditorImpl = (p, forwardedRef) => {
             React.createElement(DataGridSearch, { fillHandle: fillHandle, drawFocusRing: drawFocusRing, experimental: experimental, fixedShadowX: fixedShadowX, fixedShadowY: fixedShadowY, getRowThemeOverride: getRowThemeOverride, headerIcons: headerIcons, imageWindowLoader: imageWindowLoader, initialSize: initialSize, isDraggable: isDraggable, onDragLeave: onDragLeave, onRowMoved: onRowMoved, overscrollX: overscrollX, overscrollY: overscrollY, preventDiagonalScrolling: preventDiagonalScrolling, rightElement: rightElement, rightElementProps: rightElementProps, smoothScrollX: smoothScrollX, smoothScrollY: smoothScrollY, className: className, enableGroups: enableGroups, onCanvasFocused: onCanvasFocused, onCanvasBlur: onFocusOut, canvasRef: canvasRef, onContextMenu: onContextMenu, theme: paintedTheme, cellXOffset: cellXOffset, cellYOffset: cellYOffset, accessibilityHeight: visibleRegion.height, onDragEnd: onDragEnd, columns: mangledCols, nonGrowWidth: nonGrowWidth, drawHeader: drawHeader, onColumnProposeMove: onColumnProposeMoveImpl, drawCell: drawCell, disabledRows: disabledRows, freezeColumns: mangledFreezeColumns, lockColumns: rowMarkerOffset, firstColAccessible: rowMarkerOffset === 0, getCellContent: getMangledCellContent, minColumnWidth: minColumnWidth, maxColumnWidth: maxColumnWidth, searchInputRef: searchInputRef, showSearch: showSearch, onSearchClose: onSearchClose, highlightRegions: highlightRegions, getCellsForSelection: getCellsForSelection, getGroupDetails: mangledGetGroupDetails, headerHeight: headerHeight, isFocused: isFocused, groupHeaderHeight: enableGroups ? groupHeaderHeight : 0, freezeTrailingRows: freezeTrailingRows + (showTrailingBlankRow && trailingRowOptions?.sticky === true ? 1 : 0), hasAppendRow: showTrailingBlankRow, onColumnResize: onColumnResize, onColumnResizeEnd: onColumnResizeEnd, onColumnResizeStart: onColumnResizeStart, onCellFocused: onCellFocused, onColumnMoved: onColumnMovedImpl, onDragStart: onDragStartImpl, onHeaderMenuClick: onHeaderMenuClickInner, onHeaderIndicatorClick: onHeaderIndicatorClickInner, onItemHovered: onItemHoveredImpl, isFilling: mouseState?.fillHandle === true, onMouseMove: onMouseMoveImpl, onKeyDown: onKeyDown, onKeyUp: onKeyUpIn, onMouseDown: onMouseDown, onMouseUp: onMouseUp, onDragOverCell: onDragOverCell, onDrop: onDrop, onSearchResultsChanged: onSearchResultsChanged, onVisibleRegionChanged: onVisibleRegionChangedImpl, clientSize: clientSize, rowHeight: rowHeight, getRowDetailHeight: safeRowDetailHeight, searchResults: searchResults, searchValue: searchValue, onSearchValueChange: onSearchValueChange, rows: mangledRows, scrollRef: scrollRef, selection: gridSelection, translateX: visibleRegion.tx, translateY: visibleRegion.ty, verticalBorder: mangledVerticalBorder, gridRef: gridRef, getCellRenderer: getCellRenderer, resizeIndicator: resizeIndicator }),
             renameGroupNode,
             overlay !== undefined && (React.createElement(React.Suspense, { fallback: null },
-                React.createElement(DataGridOverlayEditor, { ...overlay, validateCell: validateCell, bloom: editorBloom, id: overlayID, getCellRenderer: getCellRenderer, className: experimental?.isSubGrid === true ? "click-outside-ignore" : undefined, provideEditor: provideEditor, imageEditorOverride: imageEditorOverride, portalElementRef: portalElementRef, onFinishEditing: onFinishEditing, markdownDivCreateNode: markdownDivCreateNode, isOutsideClick: isOutsideClick, customEventTarget: experimental?.eventTarget }))))));
+                React.createElement(ResolvedDataGridOverlayEditor ?? DataGridOverlayEditor, { ...overlay, validateCell: validateCell, bloom: editorBloom, id: overlayID, getCellRenderer: getCellRenderer, className: experimental?.isSubGrid === true ? "click-outside-ignore" : undefined, provideEditor: provideEditor, imageEditorOverride: imageEditorOverride, portalElementRef: portalElementRef, overlayBridge: effectiveOverlayBridge, getOverlayTarget: getOverlayTarget, onFinishEditing: onFinishEditing, markdownDivCreateNode: markdownDivCreateNode, isOutsideClick: isOutsideClick, customEventTarget: experimental?.eventTarget }))))));
 };
 /**
  * The primary component of Glide Data Grid.

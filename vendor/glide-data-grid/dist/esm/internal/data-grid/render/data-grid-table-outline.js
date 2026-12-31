@@ -245,22 +245,18 @@ export function clampSurfaceOffset(rect, bounds, offsetX, offsetY) {
     return { dx, dy };
 }
 
-/* Damage-repaint fill bounds for one cell. On the first/last row and column the
-   fill reaches the full cell edge (no stale 1px strip between hover/focus fill
-   and the grid boundary or the framed surface); interior cells keep the 1px
-   top/left gridline inset. */
-export function damageCellFillRect(cellX, drawY, cellWidth, rh, row) {
-    const left = cellX <= 0.01 ? cellX : cellX + 1;
-    const top = row === 0 ? drawY : drawY + 1;
-    const right = cellX + cellWidth;
-    const bottom = drawY + rh;
+/* Damage-repaint fill bounds for one cell: the complete cell rectangle, edge to
+   edge. Damage repaints are real repaints of every pixel the cell owns — no
+   inset or stale border strip; the gridline pass follows the fills and restores
+   the top/left lines on top. */
+export function damageCellFillRect(cellX, drawY, cellWidth, rh, _row) {
     return {
-        left,
-        top,
-        right,
-        bottom,
-        width: Math.max(0, right - left),
-        height: Math.max(0, bottom - top),
+        left: cellX,
+        top: drawY,
+        right: cellX + cellWidth,
+        bottom: drawY + rh,
+        width: Math.max(0, cellWidth),
+        height: Math.max(0, rh),
     };
 }
 

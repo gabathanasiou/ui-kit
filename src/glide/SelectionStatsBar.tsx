@@ -133,8 +133,8 @@ export interface SelectionStatsBarProps {
 
 const BASE_BAR_CLASS =
   'inline-flex items-center gap-x-3 gap-y-1 rounded-[var(--ui-radius-btn)] '
-  + 'border border-zinc-200/80 bg-white/95 px-2.5 py-1 text-xs text-zinc-700 shadow-sm '
-  + 'dark:border-zinc-700 dark:bg-zinc-900/95 dark:text-zinc-200';
+  + 'border border-[color:var(--ui-border)] bg-[var(--ui-panel-bg)] px-2.5 py-1 '
+  + 'text-xs text-[color:var(--ui-text)] shadow-sm';
 
 /**
  * Default presentation for selection statistics. Consumes the already-computed
@@ -177,7 +177,7 @@ export function SelectionStatsBar({
         data-stats-status="pending"
         className={`${BASE_BAR_CLASS} ${className}`}
       >
-        <span className="text-[color:var(--ui-text-faint)]">{pendingLabel}</span>
+        <span className="text-[color:var(--ui-text-muted)]">{pendingLabel}</span>
       </div>
     );
   }
@@ -192,7 +192,7 @@ export function SelectionStatsBar({
         data-stats-status="error"
         className={`${BASE_BAR_CLASS} ${className}`}
       >
-        <span className="text-red-600 dark:text-red-400" role="alert">{message}</span>
+        <span className="text-[color:var(--ui-danger-text)]" role="alert">{message}</span>
       </div>
     );
   }
@@ -218,7 +218,7 @@ export function SelectionStatsBar({
         data-stats-status="empty"
         className={`${BASE_BAR_CLASS} ${className}`}
       >
-        <span className="text-[color:var(--ui-text-faint)]">{emptyLabel}</span>
+        <span className="text-[color:var(--ui-text-muted)]">{emptyLabel}</span>
       </div>
     );
   }
@@ -261,9 +261,9 @@ export function SelectionStatsBar({
               aria-label={view.ariaLabel}
               className={
                 stat.status === 'error'
-                  ? 'tabular-nums text-red-600 dark:text-red-400'
+                  ? 'tabular-nums text-[color:var(--ui-danger-text)]'
                   : stat.status === 'mixed'
-                    ? 'tabular-nums text-amber-700 dark:text-amber-400'
+                    ? 'tabular-nums text-[color:var(--ui-warning-text)]'
                     : 'tabular-nums text-[color:var(--ui-text)]'
               }
             >
@@ -277,7 +277,7 @@ export function SelectionStatsBar({
                 data-copy-stat={stat.id}
                 onMouseDown={event => event.preventDefault()}
                 onClick={() => handleCopy(stat, view)}
-                className="inline-flex items-center justify-center rounded text-[color:var(--ui-text-faint)] hover:text-[color:var(--ui-text)] hover:bg-black/5 dark:hover:bg-white/10"
+                className="inline-flex items-center justify-center rounded text-[color:var(--ui-text-muted)] hover:text-[color:var(--ui-text-strong)] hover:bg-[var(--ui-item-hover-bg)]"
                 style={{ width: boxSize, height: boxSize }}
               >
                 {copied

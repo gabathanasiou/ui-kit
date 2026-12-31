@@ -91,6 +91,42 @@ describe('built package entry identity (RM-465)', () => {
     await r.unmount();
   });
 
+  it('keeps the table section header band on the same canvas header theme', async () => {
+    const overrides = { bgHeader: '#101010' };
+    const r = render(
+      React.createElement(kit.ThemeScope, {
+        mode: 'light',
+        accent: 'emerald',
+        surface: 'accent',
+        children: React.createElement(sheet.GlideTableSection, {
+          testId: 'section',
+          themeOverrides: overrides,
+          header: { start: React.createElement('span', null, 'Head') },
+          children: React.createElement(sheet.GlideSheet, {
+            columns: [{ key: 'a', label: 'A', width: 120 }],
+            rows: [{ a: 'x' }],
+            getCellContent: () => sheet.textCell('x'),
+            onCommit: () => {},
+            editableKeys: new Set<string>(),
+            themeOverrides: overrides,
+          }),
+        }),
+      }),
+    );
+    await r.mount();
+    const section = r.container.querySelector('[data-testid="section"]') as HTMLElement;
+    const sheetEl = r.container.querySelector('[data-glide-sheet]') as HTMLElement;
+    const band = section.querySelector('[data-glide-table-section-band="header"]') as HTMLElement;
+    expect(section.style.getPropertyValue('--glide-header-bg')).toBe('#101010');
+    expect(sheetEl.style.getPropertyValue('--glide-header-bg')).toBe('#101010');
+    expect(band.className).toContain('bg-[var(--glide-header-bg)]');
+    // A dark header background on a light scope gets dark control tokens.
+    expect(band.getAttribute('data-mode')).toBe('dark');
+    expect(kit.glideHeaderChrome('light').bgHeader).toBe('#ffffff');
+    expect(kit.glideHeaderChrome('dark').bgHeader).toBe('#27272a');
+    await r.unmount();
+  });
+
   it('shares the root popout document context with glide-sheet', async () => {
     const popoutDocument = document.implementation.createHTMLDocument('popout');
     const popoutWindow = { document: popoutDocument } as unknown as Window;
@@ -111,6 +147,32 @@ describe('built package entry identity (RM-465)', () => {
     expect(document.querySelectorAll('[data-glide-overlay-layer]')).toHaveLength(0);
     await r.unmount();
     expect(popoutDocument.querySelectorAll('[data-glide-overlay-layer]')).toHaveLength(0);
+  });
+
+  it('exports the shared overlay geometry helpers from the root entry', () => {
+    expect(typeof kit.overlayOriginFromRect).toBe('function');
+    expect(typeof kit.overlaySpaceFromRect).toBe('function');
+    expect(typeof kit.localOverlayPoint).toBe('function');
+    expect(typeof kit.overlayViewportPoint).toBe('function');
+    expect(typeof kit.readOverlayOrigin).toBe('function');
+    expect(typeof kit.useOverlayOrigin).toBe('function');
+    expect(typeof kit.overlayLocalPoint).toBe('function');
+    expect(typeof kit.readOverlaySpace).toBe('function');
+    expect(typeof kit.useOverlaySpace).toBe('function');
+    expect(typeof kit.localOverlayViewportBox).toBe('function');
+    expect(typeof kit.readFixedOrigin).toBe('function');
+    expect(typeof kit.clientRectsAreVisualRelative).toBe('function');
+    expect(typeof kit.useFloatingSurface).toBe('function');
+    expect(typeof kit.createLocalPlatform).toBe('function');
+    expect(typeof kit.FloatingEngineProvider).toBe('function');
+    expect(typeof kit.getFloatingLayer).toBe('function');
+    expect(typeof kit.measureFloatingSpace).toBe('function');
+    expect(kit.overlayOriginFromRect({ left: 120, top: 70 }, 5, 3)).toEqual({ x: 125, y: 73 });
+    expect(kit.overlaySpaceFromRect({ left: 0, top: 0, width: 125, height: 125 })).toEqual({ origin: { x: 0, y: 0 }, scale: { x: 1.25, y: 1.25 } });
+    expect(kit.localOverlayPoint({ x: 563, y: 224 }, { x: 120, y: 70 })).toEqual({ x: 443, y: 154 });
+    expect(kit.localOverlayPoint({ x: 563, y: 224 }, { x: 120, y: 70 }, { x: 2, y: 2 })).toEqual({ x: 221.5, y: 77 });
+    expect(kit.overlayViewportPoint({ x: 221.5, y: 77 }, { x: 120, y: 70 }, { x: 2, y: 2 })).toEqual({ x: 563, y: 224 });
+    expect(kit.overlayLocalPoint({ x: 10, y: 20 }, null)).toEqual({ x: 10, y: 20 });
   });
 
   it('shares the root coarse-device state with glide-sheet', async () => {

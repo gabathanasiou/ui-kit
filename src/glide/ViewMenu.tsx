@@ -6,6 +6,7 @@ import DropdownMenu, { getDropdownClasses, useDropdownTheme, type DropdownTheme 
 import DropdownItem from '../DropdownItem';
 import DropdownSubmenu from '../DropdownSubmenu';
 import { useKitTheme } from '../ThemeScope';
+import { useMenuTokens } from '../menuDensity';
 import type { GlideColumnViewModel } from './columns';
 import { GlideColumnManagerDialog, resolveGlideCurrentView } from './ColumnManager';
 
@@ -55,6 +56,8 @@ export function GlideViewMenu({
   testId,
 }: GlideViewMenuProps) {
   const kit = useKitTheme();
+  const tokens = useMenuTokens();
+  const glyph = tokens.menu.icon.glyph;
   const resolvedTheme: DropdownTheme = theme ?? (kit?.mode === 'dark' ? 'dark' : 'light');
   const buttonTheme: 'light' | 'dark' = resolvedTheme === 'dark' ? 'dark' : 'light';
   const [open, setOpen] = useState(false);
@@ -71,7 +74,8 @@ export function GlideViewMenu({
   const hiddenBadge = hiddenCount > 0 ? (
     <span
       data-glide-hidden-count
-      className="ml-1 inline-flex min-w-4 items-center justify-center rounded-full bg-[var(--ui-item-active-bg)] px-1 text-[10px] font-semibold tabular-nums text-[color:var(--ui-text-strong)]"
+      style={{ fontSize: tokens.menu.group.fs }}
+      className="ml-1 inline-flex min-w-4 items-center justify-center rounded-full bg-[var(--ui-item-active-bg)] px-1 font-semibold tabular-nums text-[color:var(--ui-text-strong)]"
     >
       {hiddenCount}
     </span>
@@ -96,14 +100,14 @@ export function GlideViewMenu({
       variant="subtle"
       title={ariaLabel}
       aria-label={ariaLabel}
-      icon={<Eye className="w-3.5 h-3.5 shrink-0" />}
+      icon={<Eye width={glyph} height={glyph} className="shrink-0" />}
       collapse={hiddenCount === 0}
       revealOnHover={hiddenCount === 0}
       {...(presenceAnchor ? { 'data-presence-anchor': presenceAnchor } : {})}
     >
       View
       {hiddenBadge}
-      <ChevronDown className="w-3 h-3 shrink-0 text-[color:var(--ui-text-faint)]" />
+      <ChevronDown style={{ width: glyph - 2, height: glyph - 2 }} className="shrink-0 text-[color:var(--ui-text-faint)]" />
     </Button>
   ) : (
     <Button
@@ -112,12 +116,12 @@ export function GlideViewMenu({
       size="minimal"
       title={ariaLabel}
       aria-label={ariaLabel}
-      icon={<Eye className="w-3.5 h-3.5 shrink-0" />}
+      icon={<Eye width={glyph} height={glyph} className="shrink-0" />}
       {...(presenceAnchor ? { 'data-presence-anchor': presenceAnchor } : {})}
     >
       View
       {hiddenBadge}
-      <ChevronDown className="w-3 h-3 shrink-0 text-[color:var(--ui-text-faint)]" />
+      <ChevronDown style={{ width: glyph - 2, height: glyph - 2 }} className="shrink-0 text-[color:var(--ui-text-faint)]" />
     </Button>
   );
 
@@ -133,7 +137,7 @@ export function GlideViewMenu({
       >
         <DropdownItem
           onClick={focusTriggerBeforeManager}
-          icon={<Columns3 className="w-3.5 h-3.5 shrink-0" />}
+          icon={<Columns3 width={glyph} height={glyph} className="shrink-0" />}
           trailing={hiddenCount > 0 ? (
             <span data-glide-hidden-count className="text-[10px] tabular-nums text-[color:var(--ui-text-faint)]">
               {hiddenCount} hidden
@@ -145,13 +149,13 @@ export function GlideViewMenu({
         <DropdownItem
           onClick={() => { model.showAll(); setOpen(false); }}
           disabled={hiddenCount === 0 && resolved.layout.mode === 'all'}
-          icon={<Eye className="w-3.5 h-3.5 shrink-0" />}
+          icon={<Eye width={glyph} height={glyph} className="shrink-0" />}
         >
           Show all columns
         </DropdownItem>
         <DropdownItem
           onClick={() => { model.resetOrder(); if (canResetWidths) model.resetWidths(); setOpen(false); }}
-          icon={<RotateCcw className="w-3.5 h-3.5 shrink-0" />}
+          icon={<RotateCcw width={glyph} height={glyph} className="shrink-0" />}
         >
           {canResetWidths ? 'Reset order & widths' : 'Reset order'}
         </DropdownItem>
@@ -167,7 +171,7 @@ export function GlideViewMenu({
                 key={preset.id}
                 selected={active}
                 onClick={() => { model.applyPreset(preset.id); setOpen(false); }}
-                trailing={active ? <Check className="w-3.5 h-3.5 shrink-0" /> : undefined}
+                trailing={active ? <Check width={glyph} height={glyph} className="shrink-0" /> : undefined}
               >
                 {preset.name}
               </DropdownItem>

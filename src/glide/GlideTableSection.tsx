@@ -1,5 +1,13 @@
 import React, { useLayoutEffect, useRef } from 'react';
-import type { TableOutline } from '@glideapps/glide-data-grid';
+import type { TableOutline, Theme } from '@glideapps/glide-data-grid';
+import { useKitTheme } from '../ThemeScope';
+import {
+  glideChromeCssVars,
+  glideHexIsDark,
+  resolveGlideChrome,
+  type GlideChromeCssVars,
+  type GlideMode,
+} from './chrome';
 
 /**
  * GlideTableSection — the embedded card around a Glide sheet: an optional
@@ -26,6 +34,15 @@ import type { TableOutline } from '@glideapps/glide-data-grid';
  * `--glide-table-control-radius` custom property (alongside
  * `--glide-table-radius`, `--glide-table-stroke`, `--glide-table-outer-radius`
  * and `--glide-table-slot-inset`) for custom slotted controls if needed.
+ *
+ * Header band chrome: the band background and inherited text use the resolved
+ * Glide canvas header palette (`--glide-header-bg` / `--glide-header-fg` and
+ * the hover/focus/selected variants), resolved from the ambient ThemeScope
+ * mode + accent plus optional `themeOverrides` — the same inputs as the
+ * embedded `GlideSheet`. Pass the SAME `themeOverrides` object to this section
+ * and its sheet when overriding `bgHeader`/`textHeader`, and the band stays
+ * aligned. The band carries its matching mode/accent/surface token scope so
+ * controls stay readable even without a surrounding ThemeScope.
  */
 export interface GlideTableSectionBand {
   start?: React.ReactNode;
@@ -38,6 +55,10 @@ export interface GlideTableSectionProps {
   /** Omit to render no footer band. */
   footer?: GlideTableSectionBand;
   tableOutline?: TableOutline | null;
+  /** Canvas theme overrides for the section chrome — pass the same object as
+   *  the embedded `GlideSheet` so an overridden `bgHeader`/`textHeader` keeps
+   *  the header band aligned with the painted grid. */
+  themeOverrides?: Partial<Theme>;
   className?: string;
   testId?: string;
   children: React.ReactNode;
@@ -58,18 +79,35 @@ function actionableControls(root: HTMLElement | null): HTMLElement[] {
   });
 }
 
-type SectionVars = React.CSSProperties & Record<`--glide-table-${string}`, string>;
+type SectionVars = React.CSSProperties & GlideChromeCssVars & Record<`--glide-table-${string}`, string>;
 
 export const GlideTableSection: React.FC<GlideTableSectionProps> = ({
   header,
   footer,
   tableOutline,
+  themeOverrides,
   className = '',
   testId,
   children,
 }) => {
   const hasHeader = header?.start != null || header?.end != null;
   const hasFooter = footer?.start != null || footer?.end != null;
+  const kit = useKitTheme();
+  const mode: GlideMode = kit?.mode ?? 'light';
+  const chrome = resolveGlideChrome({ mode, accent: kit?.accent ?? 'zinc', overrides: themeOverrides });
+  const headerMode: GlideMode = (glideHexIsDark(chrome.header.bgHeader) ?? mode === 'dark') ? 'dark' : 'light';
+  /* Match the header band's own token scope to the header surface so controls
+     stay readable under an explicit bgHeader override or without a ThemeScope.
+     Copying the resolved axes (never a re-resolved surface) keeps custom
+     ThemeScope accent/surface states intact. */
+  const headerTokenAttrs: Record<string, string> = kit
+    ? {
+      'data-mode': headerMode,
+      'data-accent': kit.accent,
+      'data-surface': kit.surface,
+      'data-context': kit.context,
+    }
+    : { 'data-mode': headerMode };
 
   const frame = tableOutline === null
     ? null
@@ -86,6 +124,7 @@ export const GlideTableSection: React.FC<GlideTableSectionProps> = ({
   const controlRadius = Math.max(0, outerRadius - slotInset);
 
   const vars: SectionVars = {
+    ...glideChromeCssVars(chrome.header, chrome.accentColor),
     '--glide-table-radius': `${radius}px`,
     '--glide-table-stroke': `${stroke}px`,
     '--glide-table-outer-radius': `${outerRadius}px`,
@@ -125,7 +164,11 @@ export const GlideTableSection: React.FC<GlideTableSectionProps> = ({
       {...(testId ? { 'data-testid': testId } : {})}
     >
       {hasHeader && (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-[color:var(--ui-border)] bg-[var(--ui-card-bg)] px-1.5 py-1.5">
+        <div
+          {...headerTokenAttrs}
+          data-glide-table-section-band="header"
+          className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-[color:var(--ui-border)] bg-[var(--glide-header-bg)] px-1.5 py-1.5 text-[color:var(--glide-header-fg)]"
+        >
           {header?.start != null && <div className={BAND_CLASS}>{header.start}</div>}
           {header?.end != null && (
             <div className={`ml-auto justify-end ${BAND_CLASS}`}>{header.end}</div>
@@ -136,7 +179,10 @@ export const GlideTableSection: React.FC<GlideTableSectionProps> = ({
       {children}
 
       {hasFooter && (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-[color:var(--ui-border)] bg-[var(--ui-panel-bg)] px-1.5 py-1.5">
+        <div
+          data-glide-table-section-band="footer"
+          className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-[color:var(--ui-border)] bg-[var(--ui-panel-bg)] px-1.5 py-1.5"
+        >
           {footer?.start != null && (
             <div ref={footerStartRef} className={BAND_CLASS}>{footer.start}</div>
           )}

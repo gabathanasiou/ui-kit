@@ -1,8 +1,15 @@
 "use client";
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { IS_COARSE, isTouchLike } from './device';
 import { usePortalTarget, useCurrentDocument } from './popout';
+import { localOverlayPoint, useOverlaySpace } from './overlayGeometry';
+import {
+  clientRectToLocal,
+  getFloatingLayer,
+  measureFloatingSpace,
+  useFloatingEngineMode,
+} from './floating';
 
 const LONG_PRESS_MS = 500;
 const RING_DELAY_MS = 250;
@@ -37,9 +44,41 @@ function animateRing(ringEl: SVGElement, ms: number) {
   requestAnimationFrame(tick);
 }
 
-function LongPressIndicator({ x, y, ms }: { x: number; y: number; ms: number }) {
+function RingGraphic({ svgRef }: { svgRef: React.RefObject<SVGSVGElement | null> }) {
+  return (
+    <svg ref={svgRef} width={RING_SIZE} height={RING_SIZE} viewBox={`0 0 ${RING_SIZE} ${RING_SIZE}`}>
+      <circle
+        cx={RING_SIZE / 2}
+        cy={RING_SIZE / 2}
+        r={40}
+        fill="none"
+        stroke="rgba(0,0,0,0.45)"
+        strokeWidth={RING_STROKE + 2}
+        strokeLinecap="round"
+      />
+      <circle
+        cx={RING_SIZE / 2}
+        cy={RING_SIZE / 2}
+        r={40}
+        fill="none"
+        stroke="rgba(255,255,255,0.85)"
+        strokeWidth={RING_STROKE}
+        strokeLinecap="round"
+        style={{ transform: 'rotate(-90deg)', transformOrigin: 'center' }}
+      />
+    </svg>
+  );
+}
+
+function LegacyLongPressIndicator({ x, y, ms }: { x: number; y: number; ms: number }) {
   const svgRef = useRef<SVGSVGElement>(null);
   const portalTarget = usePortalTarget();
+  const overlaySpace = useOverlaySpace(portalTarget);
+  const localPoint = localOverlayPoint(
+    { x: x - RING_SIZE / 2, y: y - RING_SIZE / 2 },
+    overlaySpace.origin,
+    overlaySpace.scale,
+  );
   useEffect(() => {
     if (svgRef.current) animateRing(svgRef.current, ms);
   }, [ms]);
@@ -47,38 +86,64 @@ function LongPressIndicator({ x, y, ms }: { x: number; y: number; ms: number }) 
     <div
       style={{
         position: 'fixed',
-        left: x - RING_SIZE / 2,
-        top: y - RING_SIZE / 2,
+        left: localPoint.x,
+        top: localPoint.y,
         width: RING_SIZE,
         height: RING_SIZE,
         zIndex: 99999,
         pointerEvents: 'none',
       }}
     >
-      <svg ref={svgRef} width={RING_SIZE} height={RING_SIZE} viewBox={`0 0 ${RING_SIZE} ${RING_SIZE}`}>
-        <circle
-          cx={RING_SIZE / 2}
-          cy={RING_SIZE / 2}
-          r={40}
-          fill="none"
-          stroke="rgba(0,0,0,0.45)"
-          strokeWidth={RING_STROKE + 2}
-          strokeLinecap="round"
-        />
-        <circle
-          cx={RING_SIZE / 2}
-          cy={RING_SIZE / 2}
-          r={40}
-          fill="none"
-          stroke="rgba(255,255,255,0.85)"
-          strokeWidth={RING_STROKE}
-          strokeLinecap="round"
-          style={{ transform: 'rotate(-90deg)', transformOrigin: 'center' }}
-        />
-      </svg>
+      <RingGraphic svgRef={svgRef} />
     </div>,
     portalTarget ?? document.body,
   );
+}
+
+/** Next floating engine: the ring portals into the document's floating layer
+ *  and positions absolute in its measured local CSS space, centred on the
+ *  press point (the ring keeps its fixed local CSS size). */
+function NextLongPressIndicator({ x, y, ms }: { x: number; y: number; ms: number }) {
+  const svgRef = useRef<SVGSVGElement>(null);
+  const currentDocument = useCurrentDocument();
+  const layer = currentDocument ? getFloatingLayer(currentDocument) : null;
+  const [localPoint, setLocalPoint] = useState<{ x: number; y: number } | null>(null);
+  useLayoutEffect(() => {
+    if (!layer) return;
+    const space = measureFloatingSpace(layer);
+    const center = clientRectToLocal(
+      { left: x, top: y, width: 0, height: 0 },
+      space.origin,
+      space.scale,
+    );
+    setLocalPoint({ x: center.x - RING_SIZE / 2, y: center.y - RING_SIZE / 2 });
+  }, [layer, x, y]);
+  useEffect(() => {
+    if (svgRef.current) animateRing(svgRef.current, ms);
+  }, [ms]);
+  if (!layer) return null;
+  return createPortal(
+    <div
+      style={{
+        position: 'absolute',
+        left: localPoint?.x ?? 0,
+        top: localPoint?.y ?? 0,
+        width: RING_SIZE,
+        height: RING_SIZE,
+        zIndex: 99999,
+        pointerEvents: 'none',
+        visibility: localPoint ? 'visible' : 'hidden',
+      }}
+    >
+      <RingGraphic svgRef={svgRef} />
+    </div>,
+    layer,
+  );
+}
+
+function LongPressIndicator(props: { x: number; y: number; ms: number }) {
+  const mode = useFloatingEngineMode();
+  return mode === 'next' ? <NextLongPressIndicator {...props} /> : <LegacyLongPressIndicator {...props} />;
 }
 
 export function useLongPressOptOut() {

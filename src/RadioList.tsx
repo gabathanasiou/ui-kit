@@ -1,6 +1,6 @@
 "use client";
 import React, { useId } from 'react';
-import { useCoarseScale, coarsePx } from './device';
+import { useCoarseTokens } from './coarseTokens';
 
 /**
  * RadioList — single-select sibling of Checklist: the same bordered word-list
@@ -34,7 +34,8 @@ export interface RadioListProps {
   emptyHint?: string;
   /** Container height cap (px) — scrolls past it. */
   maxHeight?: number;
-  /** Tighter rows (px-2.5 py-1.5) for dense surfaces like the reports chrome. */
+  /** Tighter rows (px-2.5 py-1.5) for dense surfaces like the reports chrome.
+   *  Fine pointers only — coarse pointers keep the canonical coarse tokens. */
   compact?: boolean;
   disabled?: boolean;
   theme?: 'dark' | 'light' | 'blue';
@@ -55,9 +56,9 @@ export default function RadioList({
   theme,
   className = '',
 }: RadioListProps) {
-  const scale = useCoarseScale();
-  const itemPadX = compact ? 10 : coarsePx(12, 16, scale), itemPadY = compact ? 6 : coarsePx(8, 12, scale), itemFs = compact ? 12 : coarsePx(12, 14, scale);
-  const circleDim = compact ? 14 : coarsePx(16, 20, scale);
+  const { check } = useCoarseTokens({ compact });
+  const itemPadX = check.radioPadX, itemPadY = check.radioPadY, itemFs = check.radioFs;
+  const circleDim = check.radioCircle;
   const groupName = useId();
   const titleId = useId();
   const labelledBy = ariaLabelledBy ?? (title != null ? titleId : undefined);

@@ -217,7 +217,7 @@ type RecordEdit<T> = (record: T) => { label: string; open: () => Promise<RecordE
   (never red). Fine pointer reveals on the highlighted row; coarse pointers show
   persistent lanes for every eligible row visible in the scroller (scrolled-out
   rows get no lane; the action layer is clipped to the scroll viewport and
-  below stuck group headers, so it never covers pinned actions/footer/hint).
+  below stuck group headers, so it never covers pinned actions/footer).
   The button is a DOM sibling **outside** `role="listbox"` (listbox options have
   no interactive descendants), aligned over the slot; with a custom
   `renderItem` the slot is appended automatically after the custom content
@@ -225,8 +225,10 @@ type RecordEdit<T> = (record: T) => { label: string; open: () => Promise<RecordE
   highlighted record — while the edit-enabled panel is open the shortcut is
   consumed even on a row without an editor, so it never falls through to Enter;
   F2 moves focus to its action button; Enter/Space activates; Escape returns to
-  the field; Tab exits like the field. The panel shows
-  `Alt+Enter edit · F2 actions` when editing is available.
+  the field; Tab exits like the field. The active input exposes
+  `aria-keyshortcuts="Alt+Enter F2"` and each edit action button exposes
+  `aria-keyshortcuts="Alt+Enter"` while editing is available; no permanent
+  hint text is rendered in the panel.
 - **Suspension:** the kit notifies `onEditPendingChange(true)` synchronously
   before calling `open()`; PickerField holds its blur/close/commit paths and
   hides/inerts the panel while the editor is open. `open()` must resolve on

@@ -1,11 +1,14 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useCurrentDocument, usePortalTarget } from '../popout';
 import { useDropdownPosition, type DropdownPanelPos } from '../useDropdownPosition';
+import { useFloatingEngineMode, useFloatingSurface, getFloatingLayer } from '../floating';
 import { useOverlayMorph } from '../overlayMorph';
 import { useKitTheme } from '../ThemeScope';
+import { useMenuTokens } from '../menuDensity';
+import TouchButton from '../TouchButton';
 import {
   summarizeGlideAnnotations,
   type GlideAnnotationSeverity,
@@ -195,8 +198,15 @@ export function GlidePeekOverlay({
   const closeRef = useRef<HTMLButtonElement>(null);
   const currentDocument = useCurrentDocument();
   const popoutPortalTarget = usePortalTarget();
-  const portalHost = popoutPortalTarget ?? currentDocument?.body ?? null;
+  const engineMode = useFloatingEngineMode();
+  const floatingLayer = open && engineMode === 'next' && currentDocument ? getFloatingLayer(currentDocument) : null;
+  const portalHost = engineMode === 'next'
+    ? floatingLayer
+    : (popoutPortalTarget ?? currentDocument?.body ?? null);
   const theme = useKitTheme();
+  const tokens = useMenuTokens();
+  const closeBox = tokens.menu.actionButton.box;
+  const closeGlyph = tokens.menu.actionButton.glyph;
 
   const geometryKey = anchorRect
     ? `${anchorRect.left},${anchorRect.top},${anchorRect.width},${anchorRect.height}`
@@ -211,16 +221,44 @@ export function GlidePeekOverlay({
   useEffect(() => {
     if (!open) setPos(null);
   }, [open]);
+  const wasOpenRef = useRef(open);
+  useLayoutEffect(() => {
+    if (open && !wasOpenRef.current) setPos(prev => (prev ? null : prev));
+    wasOpenRef.current = open;
+  }, [open]);
 
+  /* Next engine: virtual anchor re-reads the viewport-space cell rect on
+     every update; geometryKey is the explicit refresh key (no proxy ref). */
+  const nextAnchor = useCallback(() => {
+    const r = rectRef.current;
+    return r ? { x: r.left, y: r.top, width: r.width, height: r.height } : null;
+  }, [rectRef]);
   useDropdownPosition({
     anchorRef,
     panelRef,
-    open,
+    open: open && engineMode === 'legacy',
     anchorRectRef: rectRef,
     gap: 6,
     maxHeight: 320,
     minHeight: 40,
     onPosition: setPos,
+  });
+  useFloatingSurface({
+    anchor: nextAnchor,
+    panelRef,
+    layer: floatingLayer,
+    open: open && anchorRect !== null && engineMode === 'next',
+    gap: 6,
+    maxHeight: 320,
+    minHeight: 40,
+    refreshKey: geometryKey,
+    onPosition: next => setPos({
+      top: next.top,
+      left: next.left,
+      maxH: next.maxH,
+      side: next.side === 'top' ? 'top' : 'bottom',
+      ready: next.ready,
+    }),
   });
 
   const morphRef = useOverlayMorph<HTMLDivElement>({
@@ -252,9 +290,9 @@ export function GlidePeekOverlay({
       role={resolvedRole}
       aria-label={label}
       style={{
-        position: 'fixed',
+        position: engineMode === 'next' ? 'absolute' : 'fixed',
         top: pos?.top ?? 0,
-        left: Math.max(8, pos?.left ?? 8),
+        left: pos?.left ?? 8,
         width: 'max-content',
         minWidth: Math.min(width, 320),
         maxWidth: 'min(360px, calc(100vw - 16px))',
@@ -271,18 +309,18 @@ export function GlidePeekOverlay({
       {interactive && (
         <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[color:var(--ui-border)] px-2.5 py-1.5">
           <span className="min-w-0 truncate text-[11px] font-semibold text-[color:var(--ui-text-strong)]">{label}</span>
-          <button
+          <TouchButton
             ref={closeRef}
-            type="button"
             aria-label="Close preview"
             data-glide-peek-close=""
             onClick={() => onClose?.()}
-            className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-[color:var(--ui-text-muted)] transition-colors hover:bg-[var(--ui-card-hover)] hover:text-[color:var(--ui-text-strong)] active:bg-[var(--ui-card-hover)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[color:var(--ui-accent-solid)]"
+            style={{ width: closeBox, height: closeBox }}
+            className="inline-flex shrink-0 items-center justify-center rounded text-[color:var(--ui-text-muted)] transition-colors hover:bg-[var(--ui-card-hover)] hover:text-[color:var(--ui-text-strong)] active:bg-[var(--ui-card-hover)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[color:var(--ui-accent-solid)]"
           >
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+            <svg width={closeGlyph} height={closeGlyph} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
               <path d="M6 6l12 12M18 6 6 18" />
             </svg>
-          </button>
+          </TouchButton>
         </div>
       )}
       <div className="scrollbar-custom min-h-0 flex-1 overflow-y-auto px-2.5 py-2">

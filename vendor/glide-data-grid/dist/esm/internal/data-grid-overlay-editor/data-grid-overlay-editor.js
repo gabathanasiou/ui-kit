@@ -7,13 +7,80 @@ import { DataGridOverlayEditorStyle } from "./data-grid-overlay-editor-style.js"
 import { useStayOnScreen } from "./use-stay-on-screen.js";
 import { localOverlayPosition, portalOverlayOrigin } from "./overlay-position.js";
 const DataGridOverlayEditor = p => {
-    const { target, content, onFinishEditing: onFinishEditingIn, forceEditMode, initialValue, imageEditorOverride, markdownDivCreateNode, highlight, className, theme, id, cell, bloom, portalElementRef, validateCell, getCellRenderer, provideEditor, isOutsideClick, customEventTarget, activation, } = p;
+    const { target, content, onFinishEditing: onFinishEditingIn, forceEditMode, initialValue, imageEditorOverride, markdownDivCreateNode, highlight, className, theme, id, cell, bloom, portalElementRef, overlayBridge, getOverlayTarget, validateCell, getCellRenderer, provideEditor, isOutsideClick, customEventTarget, activation, } = p;
     const portalElement = portalElementRef?.current ?? (typeof document === "undefined" ? null : document.getElementById("portal"));
-    /* fork: portal-local overlay geometry — the editor is absolute inside the
-       portal layer, so translate the viewport-relative cell target into the
-       portal's padding-box coordinates and follow containing-block shifts. */
+    /* fork: portal-local overlay geometry — floating-engine overlay coordinator
+       bridge: hosts that supply the shared floating-engine bridge delegate
+       placement + keyboard page reveal to the coordinator (one gap, live cell
+       follow, settle scroll, residual clamp). Portals without a bridge keep the
+       legacy padding-box origin placement below. */
+    const bridged = overlayBridge !== undefined && overlayBridge !== null;
+    const targetRef = React.useRef(target);
+    targetRef.current = target;
+    const cellRef = React.useRef(cell);
+    cellRef.current = cell;
+    const getLiveTarget = React.useCallback(() => {
+        const resolver = getOverlayTarget;
+        if (resolver !== undefined) {
+            try {
+                const live = resolver(cellRef.current);
+                if (live !== null && live !== undefined && live.width > 0 && live.height > 0)
+                    return live;
+            }
+            catch {
+                // Keep the snapshot target if the grid is mid-teardown.
+            }
+        }
+        return targetRef.current;
+    }, [getOverlayTarget]);
+    const [bridgeState, setBridgeState] = React.useState(null);
+    React.useLayoutEffect(() => {
+        if (!bridged)
+            return undefined;
+        let cancelled = false;
+        let raf;
+        const update = () => {
+            raf = undefined;
+            if (cancelled)
+                return;
+            /* The bridge is the sole coordinator: it follows the cell during a
+               keyboard burst, scrolls only the page by the minimal shortfall at
+               settle, remeasures the live cell before the residual clamp and
+               returns the final layer-local placement with ONE gap. */
+            const placement = overlayBridge.coordinate(getLiveTarget);
+            if (placement === null || placement === undefined)
+                return;
+            const live = placement.client;
+            const local = placement.local;
+            const next = { x: local.x, y: local.y, width: local.width, height: local.height, clientX: live.x, clientY: live.y, clientWidth: live.width, clientHeight: live.height };
+            setBridgeState(prev => (prev !== null
+                && Math.abs(prev.x - next.x) < 0.01
+                && Math.abs(prev.y - next.y) < 0.01
+                && Math.abs(prev.width - next.width) < 0.01
+                && Math.abs(prev.height - next.height) < 0.01
+                && Math.abs(prev.clientX - next.clientX) < 0.01
+                && Math.abs(prev.clientY - next.clientY) < 0.01
+                && Math.abs(prev.clientWidth - next.clientWidth) < 0.01
+                && Math.abs(prev.clientHeight - next.clientHeight) < 0.01) ? prev : next);
+        };
+        const schedule = () => {
+            if (cancelled || raf !== undefined)
+                return;
+            raf = requestAnimationFrame(update);
+        };
+        update();
+        const stop = overlayBridge.observe(schedule);
+        return () => {
+            cancelled = true;
+            if (raf !== undefined)
+                cancelAnimationFrame(raf);
+            stop();
+        };
+    }, [bridged, overlayBridge, getLiveTarget, cell === undefined ? -1 : cell[0], cell === undefined ? -1 : cell[1]]);
     const [portalOrigin, setPortalOrigin] = React.useState(() => portalOverlayOrigin(portalElement));
     React.useLayoutEffect(() => {
+        if (bridged)
+            return undefined;
         const update = () => {
             const next = portalOverlayOrigin(portalElement);
             setPortalOrigin(prev => prev?.x === next?.x && prev?.y === next?.y ? prev : next);
@@ -31,8 +98,14 @@ const DataGridOverlayEditor = p => {
             vv?.removeEventListener("scroll", update);
             vv?.removeEventListener("resize", update);
         };
-    }, [portalElement]);
-    const localTarget = localOverlayPosition(target, portalOrigin ?? { x: 0, y: 0 });
+    }, [portalElement, bridged]);
+    const usingBridge = bridged && bridgeState !== null;
+    const renderTarget = usingBridge
+        ? { x: bridgeState.clientX, y: bridgeState.clientY, width: bridgeState.clientWidth, height: bridgeState.clientHeight }
+        : target;
+    const localTarget = usingBridge
+        ? { x: bridgeState.x, y: bridgeState.y }
+        : localOverlayPosition(target, portalOrigin ?? { x: 0, y: 0 });
     const [tempValue, setTempValueRaw] = React.useState(forceEditMode ? content : undefined);
     const lastValueRef = React.useRef(tempValue ?? content);
     lastValueRef.current = tempValue ?? content;
@@ -122,18 +195,18 @@ const DataGridOverlayEditor = p => {
             styleOverride = editorProvider.styleOverride;
         }
         const CustomEditor = isObjectEditor ? editorProvider.editor : editorProvider;
-        editor = (React.createElement(CustomEditor, { portalElementRef: portalElementRef, isHighlighted: highlight, activation: activation, onChange: setTempValue, value: targetValue, initialValue: initialValue, onFinishedEditing: onEditorFinished, validatedSelection: isEditableGridCell(targetValue) ? targetValue.selectionRange : undefined, forceEditMode: forceEditMode, target: target, imageEditorOverride: imageEditorOverride, markdownDivCreateNode: markdownDivCreateNode, isValid: isValid, theme: theme }));
+        editor = (React.createElement(CustomEditor, { portalElementRef: portalElementRef, isHighlighted: highlight, activation: activation, onChange: setTempValue, value: targetValue, initialValue: initialValue, onFinishedEditing: onEditorFinished, validatedSelection: isEditableGridCell(targetValue) ? targetValue.selectionRange : undefined, forceEditMode: forceEditMode, target: renderTarget, imageEditorOverride: imageEditorOverride, markdownDivCreateNode: markdownDivCreateNode, isValid: isValid, theme: theme }));
     }
-    styleOverride = { ...styleOverride, ...stayOnScreenStyle };
+    styleOverride = { ...styleOverride, ...(usingBridge ? null : stayOnScreenStyle) };
     /* fork: exact vertical centring. The theme's line rhythm is known here, so
        the pad top that centres the text in the CELL (the box is bloom px
        taller) is computed per cell instead of a hardcoded 28px guess. */
     {
         const _fontPx = parseFloat(theme.editorFontSize) || 12;
         const _linePx = _fontPx * (typeof theme.lineHeight === "number" ? theme.lineHeight : 1.4);
-        const _padTop = Math.max(0, (target.height - _linePx) / 2);
+        const _padTop = Math.max(0, (renderTarget.height - _linePx) / 2);
         // The box IS the cell: same rect, same height.
-        styleOverride = { ...styleOverride, "--fork-editor-top": `${_padTop}px`, height: `${target.height}px` };
+        styleOverride = { ...styleOverride, "--fork-editor-top": `${_padTop}px`, height: `${renderTarget.height}px` };
     }
     // Consider imperatively creating and adding the element to the dom?
     if (portalElement === null) {
@@ -152,7 +225,7 @@ const DataGridOverlayEditor = p => {
     const bloomY = bloom?.[1] ?? 1;
     return createPortal(React.createElement(ThemeContext.Provider, { value: theme },
         React.createElement(ClickOutsideContainer, { style: makeCSSStyle(theme), className: className, onClickOutside: onClickOutside, isOutsideClick: isOutsideClick, customEventTarget: customEventTarget },
-            React.createElement(DataGridOverlayEditorStyle, { ref: ref, id: id, className: classWrap, style: styleOverride, as: useLabel === true ? "label" : undefined, /* fork: exactly the cell rect — no bloom offset; localTarget is relative to the portal containing block */ targetX: localTarget.x, targetY: localTarget.y, targetWidth: target.width, targetHeight: target.height },
+            React.createElement(DataGridOverlayEditorStyle, { ref: ref, id: id, "data-glide-overlay": "", className: classWrap, style: styleOverride, as: useLabel === true ? "label" : undefined, /* fork: exactly the cell rect — no bloom offset; localTarget is relative to the portal containing block or measured floating space */ targetX: localTarget.x, targetY: localTarget.y, targetWidth: renderTarget.width, targetHeight: renderTarget.height },
                 React.createElement("div", { className: "gdg-clip-region", onKeyDown: onKeyDown }, editor)))), portalElement);
 };
 export default DataGridOverlayEditor;

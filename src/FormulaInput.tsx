@@ -3,8 +3,9 @@
 import React, { useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { SearchMenuHandle } from './SearchMenu';
 import type { SearchMenuGroup, SearchMenuItem } from './searchMenuModel';
-import { inputCls } from './input';
-import { useIconButtonSize } from './device';
+import { inputCls, useInputSize } from './input';
+import { TOUCH_EDITABLE_FONT } from './coarseTokens';
+import { useMenuTokens } from './menuDensity';
 import { isImeConfirm } from './ime';
 import {
   formulaDecorationSegments,
@@ -26,6 +27,7 @@ import { FormulaPreviewContent, FormulaPreviewPopover } from './FormulaPreviewPo
 import { FormulaFieldCore } from './FormulaFieldCore';
 import { useFormulaWrapField } from './formulaWrapField';
 import { FormulaSuggestionMenu } from './FormulaSuggestionMenu';
+import { useKeyboardReveal } from './floating';
 
 export type {
   FormulaPreview,
@@ -117,7 +119,12 @@ export function FormulaInput({
   const onEditingDraftChangeRef = useRef(onEditingDraftChange);
   onEditingDraftChangeRef.current = onEditingDraftChange;
   const errorId = useId();
-  const icon = useIconButtonSize();
+  const tokens = useMenuTokens();
+  const icon = tokens.iconButton;
+  const inputSize = useInputSize('md');
+  const bareTextStyle: React.CSSProperties = bare && tokens.coarse
+    ? { fontSize: TOUCH_EDITABLE_FONT, lineHeight: '20px' }
+    : {};
   const {
     draft,
     setDraft,
@@ -151,6 +158,7 @@ export function FormulaInput({
   const setInputNode = useCallback((node: HTMLInputElement | HTMLTextAreaElement | null) => {
     inputRef.current = node;
   }, [inputRef]);
+  const { onFocus: revealOnFocus } = useKeyboardReveal(inputRef);
 
   useEffect(() => {
     if (!focused && !browserOpen) {
@@ -180,7 +188,7 @@ export function FormulaInput({
     if (autoFocus && !readOnly) {
       const el = inputRef.current;
       if (!el) return;
-      el.focus();
+      el.focus({ preventScroll: true });
       el.setSelectionRange(draft.length, draft.length);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -201,7 +209,7 @@ export function FormulaInput({
       requestAnimationFrame(() => {
         const el = inputRef.current;
         if (!el || !el.isConnected) return;
-        el.focus();
+        el.focus({ preventScroll: true });
         const at = Math.min(savedBrowserCaretRef.current, el.value.length);
         el.setSelectionRange(at, at);
         selectionRef.current = { start: at, end: at };
@@ -258,7 +266,7 @@ export function FormulaInput({
     requestAnimationFrame(() => {
       const input = inputRef.current;
       if (!input) return;
-      input.focus();
+      input.focus({ preventScroll: true });
       const at = Math.min(result.caret, input.value.length);
       input.setSelectionRange(at, at);
       emitSelection({ start: at, end: at }, result.next);
@@ -274,7 +282,7 @@ export function FormulaInput({
       requestAnimationFrame(() => {
         const el = inputRef.current;
         if (!el || !el.isConnected) return;
-        el.focus();
+        el.focus({ preventScroll: true });
         const at = Math.min(caretRef.current, el.value.length);
         el.setSelectionRange(at, at);
       });
@@ -558,7 +566,7 @@ export function FormulaInput({
   };
 
   const fieldChrome = bare
-    ? 'w-full min-w-0 border-0 bg-transparent p-0 font-sans text-xs leading-4 text-[color:var(--ui-input-text)] shadow-none outline-none'
+    ? 'ui-touch-editable w-full min-w-0 border-0 bg-transparent p-0 font-sans text-xs leading-4 text-[color:var(--ui-input-text)] shadow-none outline-none'
     : inputCls('md');
   const paddingStyle: React.CSSProperties = onOpenBrowser ? { paddingRight: `${icon.box + 8}px` } : {};
   const overlayTextStyle: React.CSSProperties = hasReferenceOverlay
@@ -568,12 +576,14 @@ export function FormulaInput({
     }
     : {};
   const fieldInlineStyle: React.CSSProperties = {
+    ...(bare ? bareTextStyle : inputSize),
     ...inputStyle,
     ...paddingStyle,
     ...overlayTextStyle,
     ...(useTextarea ? { resize: 'none', overflowWrap: 'anywhere', wordBreak: 'break-word' } : {}),
   };
   const mirrorBoxStyle: React.CSSProperties = {
+    ...(bare ? bareTextStyle : inputSize),
     ...inputStyle,
     ...paddingStyle,
     background: 'transparent',
@@ -644,6 +654,7 @@ export function FormulaInput({
             cancelRef.current = false;
             if (browserOpen !== true) browserOpenRef.current = false;
             syncCaret();
+            revealOnFocus();
           },
           onBlur: handleBlur,
         }}

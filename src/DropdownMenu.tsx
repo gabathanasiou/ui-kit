@@ -3,9 +3,16 @@ import React, { createContext, useContext, useCallback, useState, useRef, useEff
 import * as RadixDropdownMenu from '@radix-ui/react-dropdown-menu';
 import { Pencil, CopyPlus, Trash2, Plus, Check, X, RotateCcw, Search } from 'lucide-react';
 import { usePortalTarget, useCurrentDocument } from './popout';
-import { IS_COARSE, getCoarseScale, useCoarseScale, coarsePx } from './device';
+import { TOUCH_EDITABLE_FONT, resolveCoarseTokens, type CoarseTokens } from './coarseTokens';
+import { useMenuTokens } from './menuDensity';
+import TouchButton from './TouchButton';
 import { useOverlayMorph } from './overlayMorph';
 import { useDropdownPosition, DROPDOWN_MAX_HEIGHT } from './useDropdownPosition';
+import {
+  getFloatingLayer, useFloatingEngineMode, useFloatingSurface,
+  useKeyboardViewport, revealElementInViewport,
+  type FloatingSide, type LocalRect,
+} from './floating';
 import { useCoarseItemTap } from './coarseItemTap';
 import { registerOverlayClose } from './overlayRegistry';
 import { useKitTheme, menuAttributesOf } from './ThemeScope';
@@ -31,51 +38,60 @@ export const DropdownThemeAttrsContext = createContext<Record<string, string>>({
 export const useDropdownThemeAttrs = () => useContext(DropdownThemeAttrsContext);
 
 /** Shared row sizing for menu items AND item-manager rows (padding + font +
- *  line-height, coarse-scaled) — ONE knob to resize every dropdown row
- *  globally. Consumers spread it as an inline style. */
+ *  line-height) from the canonical menu tokens — ONE source for every dropdown
+ *  row; MenuDensityProvider compact shrinks it on fine pointers. Consumers
+ *  spread it as an inline style. */
 export function useItemSize() {
-  const scale = useCoarseScale();
+  const { menu } = useMenuTokens();
   return {
-    padding: `${coarsePx(8, 12, scale)}px ${coarsePx(12, 16, scale)}px`,
-    fontSize: `${coarsePx(12, 14, scale)}px`,
-    lineHeight: `${coarsePx(18, 22, scale)}px`,
+    padding: `${menu.row.py}px ${menu.row.px}px`,
+    fontSize: `${menu.row.fs}px`,
+    lineHeight: `${menu.row.lineHeight}px`,
   };
 }
 
 /** Accordion category items sit one small step right of their category
- *  opener — absolute left padding (row padding + the indent step), coarse-
- *  scaled. Spread after `useItemSize()` so the hover highlight stays full
- *  width and only the row content moves. */
+ *  opener — absolute left padding (row padding + the indent step), from the
+ *  canonical tokens. Spread after `useItemSize()` so the hover highlight stays
+ *  full width and only the row content moves. */
 export function useAccordionItemIndent() {
-  const scale = useCoarseScale();
+  const { menu } = useMenuTokens();
   return {
-    paddingLeft: `${coarsePx(12, 16, scale) + coarsePx(10, 14, scale)}px`,
+    paddingLeft: `${menu.row.px + menu.indent}px`,
   };
 }
 
-/** Group-header sizing for grouped menus — same coarse knob as the rows, one
- *  step smaller and tighter so the category reads as a label, not a row. */
+/** Group-header sizing for grouped menus — canonical token family, one step
+ *  smaller and tighter than a row so the category reads as a label. */
 export function useMenuGroupSize() {
-  const scale = useCoarseScale();
+  const { menu } = useMenuTokens();
   return {
-    padding: `${coarsePx(6, 9, scale)}px ${coarsePx(12, 16, scale)}px ${coarsePx(2, 3, scale)}px`,
-    fontSize: `${coarsePx(10, 11, scale)}px`,
-    lineHeight: `${coarsePx(14, 16, scale)}px`,
+    padding: `${menu.group.pyTop}px ${menu.group.px}px ${menu.group.pyBottom}px`,
+    fontSize: `${menu.group.fs}px`,
+    lineHeight: `${menu.group.lineHeight}px`,
   };
 }
 
-// ── Single source of truth for all dropdown styling ──
-// Colors/interactions come from tokens.css (.ui-*) via [data-theme]; only
-// layout/size utilities are inlined. Coarse sizing is gated on the global
-// coarseScale knob (getCoarseScale() > 0) read AT CALL TIME — callers render
-// through useCoarse() so a scale change re-renders and re-derives these.
+/** Item-manager / menu section header sizing (its own canonical token recipe). */
+export function useMenuHeaderSize() {
+  const { menu } = useMenuTokens();
+  return {
+    padding: `${menu.header.pyTop}px ${menu.header.px}px ${menu.header.pyBottom}px`,
+    fontSize: `${menu.header.fs}px`,
+    lineHeight: `${menu.header.lineHeight}px`,
+  };
+}
 
-const ITEM_PAD = (coarse: boolean) => (coarse ? 'px-4 py-3 text-sm' : 'px-3 py-2 text-xs');
-const HEADER_PAD = (coarse: boolean) => (coarse ? 'px-3 pt-3 pb-2' : 'px-3 pt-2 pb-1');
-const HEADER_TEXT = (coarse: boolean) => (coarse ? 'text-xs' : 'text-[10px]');
+// ── Single source of truth for dropdown COLOUR/STRUCTURE classes ──
+// Colors/interactions come from tokens.css (.ui-*) via [data-theme]. Sizing
+// lives in ONE place per family: the canonical menu tokens (`useMenuTokens` via
+// useItemSize / useMenuGroupSize / useMenuHeaderSize / useMenuTokens) for kit
+// components, and the semantic `.ui-dd-*` classes in tokens.css for these
+// backwards-compatible class keys (used by external callers / custom panels).
+// Both resolve the same canonical values, and the CSS classes are coarse-
+// friendly via `@media (pointer: coarse)` without duplicated recipes.
 
-export function getDropdownClasses(theme?: DropdownTheme) {
-  const coarse = IS_COARSE && getCoarseScale() > 0;
+export function getDropdownClasses(_theme?: DropdownTheme) {
   return {
     // Item text & hover
     itemDefault: 'ui-item',
@@ -90,17 +106,15 @@ export function getDropdownClasses(theme?: DropdownTheme) {
     // Separator
     separator: 'ui-sep my-1',
 
-    // Header
-    headerPad: HEADER_PAD(coarse),
-    headerText: `${HEADER_PAD(coarse)} font-semibold uppercase tracking-wider ${HEADER_TEXT(coarse)} ui-label`,
+    // Header (legacy keys — kept for unchanged consumers)
+    headerPad: 'ui-dd-header-pad',
+    headerText: 'ui-dd-header-text ui-label font-semibold uppercase tracking-wider',
 
     // Item padding
-    itemPad: ITEM_PAD(coarse),
+    itemPad: 'ui-dd-item-pad',
 
     // Input
-    input: coarse
-      ? 'px-3 py-2 text-sm ui-input'
-      : 'px-1.5 py-0.5 text-xs ui-input',
+    input: 'ui-dd-input ui-input',
 
     // Item manager row
     rowHoverBg: 'ui-row',
@@ -120,9 +134,9 @@ export function getDropdownClasses(theme?: DropdownTheme) {
     editConfirm: 'ui-icon-btn ui-icon-btn-confirm',
     editCancel: 'ui-icon-btn ui-icon-btn-cancel',
 
-    // Sizes (item-manager specific)
-    btnSize: coarse ? 'w-8 h-8' : 'w-6 h-6',
-    btnIcon: 'w-3.5 h-3.5',
+    // Sizes (item-manager specific — legacy keys)
+    btnSize: 'ui-dd-btn',
+    btnIcon: 'ui-dd-btn-icon',
   };
 }
 
@@ -507,6 +521,28 @@ export function useMenuWheel(active: boolean, handlerRef: React.MutableRefObject
   }
 }
 
+/**
+ * Bring a keyboard-highlighted row into view inside its own menu scroller,
+ * clipped by the measured visible (keyboard-aware) viewport. The shared
+ * scroller reveal owns sticky-header occlusion + scroll margins; the
+ * clipped-band pass keeps the row above an on-screen keyboard and works at
+ * pinch zoom (where the scroller helper pauses automatic reveals).
+ */
+export function revealMenuRowInViewport(
+  row: HTMLElement | null | undefined,
+  scroller: HTMLElement | null | undefined,
+  viewport: LocalRect,
+): void {
+  if (!row || !scroller) return;
+  revealRowInScroller(row, 'nearest', scroller);
+  if (viewport.width <= 0 || viewport.height <= 0) return;
+  const box = scroller.getBoundingClientRect();
+  const top = Math.max(box.top + scroller.clientTop, viewport.y);
+  const bottom = Math.min(box.top + scroller.clientTop + scroller.clientHeight, viewport.y + viewport.height);
+  if (bottom <= top) return;
+  revealElementInViewport(row, { x: viewport.x, y: top, width: viewport.width, height: bottom - top });
+}
+
 /** Visible overflow affordance for a scrolling menu: a soft fade + chevron
  *  pinned to the top/bottom edge of the ACTUAL scroller (the root content, or
  *  `[data-menu-items]` below a pinned search box). Pointer-transparent. */
@@ -605,16 +641,20 @@ export default function DropdownMenu({
   const [keyboardOpenedSub, setKeyboardOpenedSub] = useState<string | null>(null);
   const portalTarget = usePortalTarget();
   const currentDocument = useCurrentDocument();
-  useMenuPointerGuard(currentDocument);
-  const triggerRef = useRef<HTMLElement | null>(null);
-  const contentElRef = useRef<HTMLDivElement | null>(null);
-  const openRef = useRef(open);
-  openRef.current = open;
+  const floatingMode = useFloatingEngineMode();
+  const nextFloating = floatingMode === 'next';
   /* Radix unmounts the content the moment its `open` prop flips false — the
      close morph needs the content to stay mounted while it plays, so Radix
      keeps `open` until the morph finishes (the modal owns its dismissal the
      same way), then `persisted` drops and the content unmounts. */
   const [persisted, setPersisted] = useState(open);
+  const floatingLayer = (open || persisted) && nextFloating && currentDocument ? getFloatingLayer(currentDocument) : null;
+  const portalContainer = nextFloating ? (floatingLayer ?? undefined) : (portalTarget ?? undefined);
+  useMenuPointerGuard(currentDocument);
+  const triggerRef = useRef<HTMLElement | null>(null);
+  const contentElRef = useRef<HTMLDivElement | null>(null);
+  const openRef = useRef(open);
+  openRef.current = open;
 
   /* Searchable state: the query narrows the registered highlight items to the
      visible set (the arrows/typeahead/highlight all operate on it). Two modes:
@@ -640,12 +680,12 @@ export default function DropdownMenu({
   const filterQuery = externalSearch && query === valueOnOpenRef.current ? '' : query;
   const menuId = useId();
   const searchInputRef = useRef<HTMLInputElement>(null);
-  /* Subscribe to the global coarse knob so a LIVE scale change re-derives the
-     search box's item-sized padding/font (same recipe as DropdownItem). */
-  const coarseScale = useCoarseScale();
+  /* Canonical menu tokens (reactive to the global coarse knob and
+     MenuDensityProvider): the search box keeps the row's padding/font. */
+  const tokens = useMenuTokens();
   const searchBoxStyle = {
-    padding: `${coarsePx(8, 12, coarseScale)}px ${coarsePx(12, 16, coarseScale)}px`,
-    fontSize: `${coarsePx(12, 14, coarseScale)}px`,
+    padding: `${tokens.menu.row.py}px ${tokens.menu.row.px}px`,
+    fontSize: `${tokens.menu.row.fs}px`,
   };
   /* The items scroller's scrollbar reserves layout width on the RIGHT (the
      kit's always-visible thin scrollbar) — so the rows are narrower than the
@@ -832,7 +872,7 @@ export default function DropdownMenu({
      flips above when there is no room and is height-clamped to the chosen
      side; hidden until the engine reports `ready`. Submenus keep the Radix
      popper side-placement. */
-  const [pos, setPos] = useState({ top: 0, left: 0, maxH: DROPDOWN_MAX_HEIGHT, side: 'bottom' as 'top' | 'bottom', ready: false });
+  const [pos, setPos] = useState<{ top: number; left: number; maxH: number; side: FloatingSide; ready: boolean }>({ top: 0, left: 0, maxH: DROPDOWN_MAX_HEIGHT, side: 'bottom', ready: false });
   const [triggerWidth, setTriggerWidth] = useState(0);
   /* The portal content mounts in a LATER commit than the `open` flip. Gated on
      contentReady: the panel stays visibility-hidden until the engine has
@@ -844,10 +884,34 @@ export default function DropdownMenu({
   useDropdownPosition({
     anchorRef: triggerRef,
     panelRef: contentElRef,
-    open: open && contentReady,
+    open: open && contentReady && floatingMode === 'legacy',
     maxHeight: maxMenuHeight,
     onPosition: setPos,
   });
+  useFloatingSurface({
+    anchor: triggerRef,
+    panelRef: contentElRef,
+    layer: floatingLayer,
+    open: open && contentReady && floatingMode === 'next',
+    maxHeight: maxMenuHeight,
+    placement: 'bottom-start',
+    gap: 4,
+    padding: 8,
+    onPosition: setPos,
+  });
+  /* The measured visible viewport (keyboard-aware, layer-local aware): keeps
+     the keyboard highlight inside the list after the panel shrinks/flips. */
+  const keyboardViewport = useKeyboardViewport({ enabled: open });
+  /* A focused editable (the trigger-as-search field, an inline rename, …)
+     must not end up behind the on-screen keyboard; scroll only its own
+     scroller (never the page). */
+  useEffect(() => {
+    if (!open) return;
+    const active = currentDocument?.activeElement;
+    if (!active || typeof (active as HTMLElement).closest !== 'function') return;
+    if (!(active as HTMLElement).closest('input, textarea, [contenteditable]')) return;
+    keyboardViewport.revealElement(active);
+  }, [open, keyboardViewport, currentDocument]);
   /* Track whether the active scroller has content above/below — drives the
      sticky fade+chevron cue at the clipped edge (overlay scrollbars on macOS
      often stay invisible, so overflow needs an explicit affordance). */
@@ -895,13 +959,14 @@ export default function DropdownMenu({
       if (searchable) {
         /* INTERNAL box: focus it. EXTERNAL/trigger-as-search: the trigger FIELD
            is the search box — Radix's content autofocus must not steal the
-           keyboard from it, or the user cannot type. */
-        (searchInputRef.current ?? triggerRef.current)?.focus();
+           keyboard from it, or the user cannot type. Never let the native
+           focus scroll/pan the page (or Safari's visual viewport) first. */
+        (searchInputRef.current ?? triggerRef.current)?.focus({ preventScroll: true });
         return;
       }
       const el = contentElRef.current;
       if (el && el.ownerDocument.activeElement !== el && !el.contains(el.ownerDocument.activeElement)) {
-        el.focus();
+        el.focus({ preventScroll: true });
       }
     }
   }, [pos.ready, open, searchable]);
@@ -922,16 +987,29 @@ export default function DropdownMenu({
 
   /* Arrows/typeahead can light a row that is scrolled out of view — keep the
      highlighted row visible. POINTER-driven highlights never scroll: the row
-     under the cursor would move while the user aims at it. */
+     under the cursor would move while the user aims at it. Re-reveal when the
+     keyboard-aware viewport settles or the list shrinks after a panel resize
+     (keyboard/zoom) so the lit row never ends up clipped below the list. */
   useLayoutEffect(() => {
-    if (!open || highlight.highlightedIndex < 0 || highlight.pointerDriven) return;
-    const row = contentElRef.current?.querySelector<HTMLElement>(`[data-ei="${highlight.highlightedIndex}"]`);
+    if (!open || !contentReady) return;
+    const root = contentElRef.current;
+    if (!root) return;
     /* No explicit scroller: in INTERNAL-search mode the content is
        `overflow-hidden` and the rows scroll in `[data-menu-items]`; passing the
        content made every keyboard reveal a no-op (the highlighted row walked
        below the fold). The helper finds the row's real scroll parent. */
-    revealRowInScroller(row, 'nearest');
-  }, [open, highlight.highlightedIndex, highlight.pointerDriven]);
+    const scroller = scrollable ? root.querySelector<HTMLElement>('[data-menu-items]') ?? root : root;
+    const revealCurrent = () => {
+      if (highlight.highlightedIndex < 0 || highlight.pointerDriven) return;
+      const row = root.querySelector<HTMLElement>(`[data-ei="${highlight.highlightedIndex}"]`);
+      revealMenuRowInViewport(row, scroller, keyboardViewport.viewport);
+    };
+    revealCurrent();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(revealCurrent);
+    ro.observe(scroller);
+    return () => ro.disconnect();
+  }, [open, contentReady, scrollable, highlight.highlightedIndex, highlight.pointerDriven, keyboardViewport.viewport, pos]);
 
   const handleOpenChange = useCallback((o: boolean) => {
     // While the close morph plays (open already false, Radix still mounted)
@@ -990,7 +1068,7 @@ export default function DropdownMenu({
     const trigger = triggerRef.current;
     if (!trigger) return;
     restoringFocusRef.current = true;
-    trigger.focus();
+    trigger.focus({ preventScroll: true });
     /* The focus event can reach React after this call returns — hold the
        flag for the rest of the tick. */
     setTimeout(() => { restoringFocusRef.current = false; }, 0);
@@ -1142,7 +1220,7 @@ export default function DropdownMenu({
       <RadixDropdownMenu.Trigger asChild>
         {triggerNode}
       </RadixDropdownMenu.Trigger>
-      <RadixDropdownMenu.Portal container={portalTarget ?? undefined}>
+      <RadixDropdownMenu.Portal container={portalContainer}>
         <DropdownThemeContext.Provider value={theme}>
         <DropdownThemeAttrsContext.Provider value={menu.attrs}>
           <SubmenuContext.Provider value={{ chain: subChain, setChain: setSubChain, morph, keyboardOpened: keyboardOpenedSub, setKeyboardOpened: setKeyboardOpenedSub }}>
@@ -1167,7 +1245,7 @@ export default function DropdownMenu({
                   className={`${contentClasses} ${width || ''} ${contentClassName || ''}`}
                   style={{
                     touchAction: 'manipulation',
-                    position: 'fixed',
+                    position: nextFloating ? 'absolute' : 'fixed',
                     left: pos.left,
                     top: pos.top,
                     /* No width class: the menu sizes to its CONTENT (text must
@@ -1215,18 +1293,31 @@ export default function DropdownMenu({
                     e.stopPropagation();
                     restoreFocusToTrigger();
                   } : undefined}
-                  /* The trigger FIELD is outside the popup — but it is the
-                     combobox's own text box, not "the page". Radix dismisses
-                     on any focus outside the content, so reopening a picker
-                     (our open effect focuses the field) closed itself again a
-                     tick later. Focus landing back in the field is part of
-                     the control, never a dismissal. */
-                  onFocusOutside={externalSearch ? e => {
-                    const target = e.target as Node | null;
-                    if (target && (target === triggerRef.current || triggerRef.current?.contains(target))) {
+                  /* The trigger is outside the popup — but it is part of the
+                     control, not "the page". Radix dismisses on ANY focus
+                     outside the content: reopening quickly after a close let
+                     the previous tap's trailing focus land on the trigger (or
+                     on the dialog around it / a nested menu card) and
+                     self-close the just-opened menu. Focus landing on the
+                     trigger (or an ancestor containing it), a menu surface or
+                     a Radix popper wrapper is never an outside dismissal.
+                     Trigger-as-search fields keep their focus hand-back. */
+                  onFocusOutside={e => {
+                    const raw = e.target as Node | null;
+                    const target = raw instanceof Element ? raw : raw?.parentElement ?? null;
+                    const trigger = triggerRef.current;
+                    if (target && trigger && (
+                      target === trigger || trigger.contains(target) || target.contains(trigger)
+                    )) {
+                      e.preventDefault();
+                      return;
+                    }
+                    if (target?.closest(
+                      '[role="menu"], [data-radix-menu-content], [data-radix-popper-content-wrapper]',
+                    )) {
                       e.preventDefault();
                     }
-                  } : undefined}
+                  }}
                   /* Trigger-as-search: after a selection/close the keyboard
                      belongs back in the field, not on the body. */
                   onCloseAutoFocus={externalSearch ? e => {
@@ -1250,8 +1341,7 @@ export default function DropdownMenu({
                           className="flex-1 min-w-0 bg-transparent outline-none text-current placeholder:text-current placeholder:opacity-50 cursor-text ui-touch-editable"
                         />
                         {query ? (
-                          <button
-                            type="button"
+                          <TouchButton
                             tabIndex={-1}
                             aria-label="Clear search"
                             className="shrink-0 ui-icon-btn rounded flex items-center justify-center p-1 -m-1"
@@ -1259,7 +1349,7 @@ export default function DropdownMenu({
                             onClick={() => { setQuery(''); searchInputRef.current?.focus(); }}
                           >
                             <X className="w-3.5 h-3.5" />
-                          </button>
+                          </TouchButton>
                         ) : (
                           <span className="w-3.5 h-3.5 shrink-0" />
                         )}
@@ -1432,6 +1522,44 @@ function ManagerNameItem({
   );
 }
 
+/** Radix menu row with the shared coarse tap contract (pointerup activation
+ *  once; the synthetic click only lets Radix close; ghost clicks ignored).
+ *  Item-manager action rows own their chip styling and close path. */
+type ManagerActionItemProps = Omit<
+  React.ComponentProps<typeof RadixDropdownMenu.Item>,
+  'onSelect' | 'onClick' | 'onPointerDown' | 'onPointerUp' | 'onPointerCancel' | 'disabled' | 'children'
+> & {
+  onActivate: () => void;
+  disabled?: boolean;
+  children?: React.ReactNode;
+};
+
+function ManagerActionItem({ onActivate, disabled, className, style, children, ...rest }: ManagerActionItemProps) {
+  const tap = useCoarseItemTap(onActivate, !!disabled);
+  return (
+    <RadixDropdownMenu.Item
+      {...rest}
+      disabled={disabled}
+      style={style}
+      className={className}
+      onSelect={e => {
+        e.preventDefault();
+        if (tap.takeGhost()) return;
+        if (tap.suppressSelect()) return;
+        if (disabled) return;
+        onActivate();
+      }}
+      onClick={tap.onClick}
+      onPointerDown={tap.onPointerDown}
+      onPointerUp={tap.onPointerUp}
+      onPointerCancel={tap.onPointerCancel}
+      onTouchStart={() => {}}
+    >
+      {children}
+    </RadixDropdownMenu.Item>
+  );
+}
+
 export function ItemManagerDropdown({
   open,
   onClose,
@@ -1462,7 +1590,11 @@ export function ItemManagerDropdown({
   footerActions,
 }: ItemManagerDropdownProps) {
   const d = getDropdownClasses(theme);
+  const tokens = useMenuTokens();
   const itemSize = useItemSize();
+  const headerSize = useMenuHeaderSize();
+  const actionButton = tokens.menu.actionButton;
+  const actionButtonStyle: React.CSSProperties = { width: actionButton.box, height: actionButton.box };
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editValue, setEditValue] = useState('');
   const [renameError, setRenameError] = useState<string | null>(null);
@@ -1481,6 +1613,20 @@ export function ItemManagerDropdown({
   const setListNode = useCallback((node: HTMLDivElement | null) => {
     listRef.current = node;
     setListEl(node);
+  }, []);
+  /* Inline rename lives inside the scrolling item list: keyboard/zoom
+     resizes and panel flips move the row out of the visible band, so reveal
+     it through the shared keyboard-aware floating viewport. */
+  const keyboardViewport = useKeyboardViewport({ enabled: editingId !== null });
+  const keyboardViewportRef = useRef(keyboardViewport.viewport);
+  /* Keep the last measured geometry when edit mode ends so focus restoration
+     still reveals the row above a keyboard that is still open. */
+  if (keyboardViewport.viewport.width > 0 && keyboardViewport.viewport.height > 0) {
+    keyboardViewportRef.current = keyboardViewport.viewport;
+  }
+  const editedRowIdRef = useRef<string | null>(null);
+  const revealEditingRow = useCallback(() => {
+    revealMenuRowInViewport(inputRef.current, listRef.current, keyboardViewportRef.current);
   }, []);
 
   // A manager list opens with its ACTIVE item already in view — the shared
@@ -1562,6 +1708,30 @@ export function ItemManagerDropdown({
     return () => doc?.removeEventListener('keydown', onKey, { capture: true });
   }, [open, editingId, listEl]);
 
+  /* Focus synchronously inside the tap/click's layout commit (iOS raises the
+     keyboard inside a user gesture), without the native focus scroll/pan. */
+  useLayoutEffect(() => {
+    if (!editingId) return;
+    editedRowIdRef.current = editingId;
+    const el = inputRef.current;
+    if (!el) return;
+    el.focus({ preventScroll: true });
+    el.select();
+    revealEditingRow();
+  }, [editingId, revealEditingRow]);
+
+  /* The panel resizes/repositions on keyboard + zoom changes; keep the
+     inline editor row inside the list's visible band above the keyboard. */
+  useLayoutEffect(() => {
+    if (!editingId) return undefined;
+    revealEditingRow();
+    const list = listRef.current;
+    if (!list || typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(() => revealEditingRow());
+    ro.observe(list);
+    return () => ro.disconnect();
+  }, [editingId, listEl, keyboardViewport.viewport, revealEditingRow]);
+
   useEffect(() => {
     if (!editingId) return;
     const item = items.find(i => i.id === editingId);
@@ -1569,8 +1739,9 @@ export function ItemManagerDropdown({
     const raf = requestAnimationFrame(() => {
       const el = inputRef.current;
       if (!el) return;
-      el.focus();
+      el.focus({ preventScroll: true });
       el.select();
+      revealEditingRow();
     });
     /* Focus guard: Radix restores focus to the menu content after an item
        select, and webkit's focus lands ~250ms late, so in the CREATE flow the
@@ -1586,16 +1757,36 @@ export function ItemManagerDropdown({
         return;
       }
       if (el.ownerDocument.activeElement !== el) {
-        el.focus();
+        el.focus({ preventScroll: true });
         /* Re-assert the select-all too — webkit drops the selection when the
            focus is stolen and restored, leaving the caret stranded. */
         el.select();
+        revealEditingRow();
       }
     }, 50);
     return () => {
       cancelAnimationFrame(raf);
       clearInterval(guard);
     };
+  }, [editingId, revealEditingRow]);
+
+  /* Commit/cancel unmounts the inline input; return focus to the edited row
+     (or the menu itself when a cancelled draft row disappeared) instead of
+     dropping it on <body>, and keep that row visible in the list. */
+  useEffect(() => {
+    if (editingId) return;
+    const targetId = editedRowIdRef.current;
+    if (!targetId) return;
+    editedRowIdRef.current = null;
+    const list = listRef.current;
+    const menu = list?.closest<HTMLElement>('[role="menu"]');
+    if (!menu || !list) return;
+    const row = Array.from(list.querySelectorAll<HTMLElement>('[data-im-row]'))
+      .find(el => el.getAttribute('data-im-row') === targetId) ?? null;
+    const target = row?.querySelector<HTMLElement>('[role="menuitem"]') ?? menu;
+    if (!target.isConnected) return;
+    target.focus({ preventScroll: true });
+    if (row) revealMenuRowInViewport(row, list, keyboardViewportRef.current);
   }, [editingId]);
 
   useEffect(() => {
@@ -1671,39 +1862,39 @@ export function ItemManagerDropdown({
       <div className="flex-1 min-w-0 flex items-center">
         <input
           ref={inputRef}
-          autoFocus
           value={editValue}
           aria-label={isDraft ? `Name new ${createLabel}` : `Rename ${itemName}`}
+          onFocus={revealEditingRow}
           onChange={e => { setEditValue(e.target.value); if (renameError) setRenameError(null); }}
           onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); if (isImeConfirm(e)) return; commitRename(); } if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancelRename(); } }}
           className="w-full outline-none bg-transparent placeholder:text-current placeholder:opacity-50 ui-touch-editable"
-          style={isDraft
-            ? {
-                ...itemSize,
-                lineHeight: IS_COARSE && getCoarseScale() > 0 ? '20px' : '16px',
-                ...(IS_COARSE ? { fontSize: 'max(16px, 1rem)' } : {}),
-              }
-            : IS_COARSE ? { ...itemSize, fontSize: 'max(16px, 1rem)' } : itemSize}
+          style={{
+            ...itemSize,
+            ...(isDraft && !tokens.coarse ? { lineHeight: '16px' } : null),
+            ...(tokens.coarse
+              ? { fontSize: TOUCH_EDITABLE_FONT, lineHeight: `${Math.max(20, tokens.menu.row.lineHeight)}px` }
+              : null),
+          }}
         />
       </div>
-      <RadixDropdownMenu.Item
+      <ManagerActionItem
         aria-label={isDraft ? `Create ${createLabel}` : `Confirm rename ${itemName}`}
         title={isDraft ? `Create ${createLabel}` : `Confirm rename ${itemName}`}
-        className={`shrink-0 ${d.btnSize} rounded flex items-center justify-center outline-none cursor-pointer ${d.editConfirm}`}
-        onSelect={e => { e.preventDefault(); commitRename(); }}
-        onTouchStart={() => {}}
+        className={`shrink-0 rounded flex items-center justify-center outline-none cursor-pointer ${d.editConfirm}`}
+        style={actionButtonStyle}
+        onActivate={() => commitRename()}
       >
-        <Check className={d.btnIcon} aria-hidden />
-      </RadixDropdownMenu.Item>
-      <RadixDropdownMenu.Item
+        <Check width={actionButton.glyph} height={actionButton.glyph} aria-hidden />
+      </ManagerActionItem>
+      <ManagerActionItem
         aria-label={isDraft ? `Cancel new ${createLabel}` : `Cancel rename ${itemName}`}
         title={isDraft ? `Cancel new ${createLabel}` : `Cancel rename ${itemName}`}
-        className={`shrink-0 ${d.btnSize} rounded flex items-center justify-center outline-none cursor-pointer mr-1 ${d.editCancel}`}
-        onSelect={e => { e.preventDefault(); cancelRename(); }}
-        onTouchStart={() => {}}
+        className={`shrink-0 rounded flex items-center justify-center outline-none cursor-pointer mr-1 ${d.editCancel}`}
+        style={actionButtonStyle}
+        onActivate={() => cancelRename()}
       >
-        <X className={d.btnIcon} aria-hidden />
-      </RadixDropdownMenu.Item>
+        <X width={actionButton.glyph} height={actionButton.glyph} aria-hidden />
+      </ManagerActionItem>
     </>
   );
   const editErrorBlock = renameError ? (
@@ -1733,7 +1924,7 @@ export function ItemManagerDropdown({
         const target = e.target as HTMLElement | null;
         if (editingId && target && target.closest('input, textarea, [contenteditable]')) e.preventDefault();
       }}>
-      <div className={`shrink-0 ${d.headerText}`}>
+      <div style={headerSize} className="shrink-0 font-semibold uppercase tracking-wider ui-label">
         {header}
       </div>
       <div ref={setListNode} data-im-list onPointerEnter={reveal.engage} onPointerDown={reveal.engage} className="flex-1 min-h-0 overflow-y-auto scrollbar-custom flex flex-col">
@@ -1765,59 +1956,57 @@ export function ItemManagerDropdown({
                     return (
                       <span key={action.id} className="shrink-0 inline-flex">
                         <Tooltip content={action.tooltip ?? action.label}>
-                          <RadixDropdownMenu.Item
+                          <ManagerActionItem
                             aria-label={action.label}
                             data-im-action={action.id}
-                            className={`shrink-0 ${d.btnSize} rounded flex items-center justify-center outline-none cursor-pointer ${isActive ? d.btnActive : d.btnBase}${lastOnBuiltin ? ' mr-1' : ''}${disabled ? ` ${d.btnDisabled}` : ''}`}
-                            onSelect={e => {
-                              e.preventDefault();
-                              if (disabled) return;
+                            style={actionButtonStyle}
+                            className={`shrink-0 rounded flex items-center justify-center outline-none cursor-pointer ${isActive ? d.btnActive : d.btnBase}${lastOnBuiltin ? ' mr-1' : ''}${disabled ? ` ${d.btnDisabled}` : ''}`}
+                            onActivate={() => {
                               action.onSelect(item);
                               if (action.closeOnSelect !== false) closeForAction();
                             }}
-                            onTouchStart={() => {}}
                             disabled={disabled}
                           >
                             {action.icon}
-                          </RadixDropdownMenu.Item>
+                          </ManagerActionItem>
                         </Tooltip>
                       </span>
                     );
                   })}
                   {!builtin && (
                     <>
-                      <RadixDropdownMenu.Item
+                      <ManagerActionItem
                         aria-label={`Rename ${itemName}`}
                         title={`Rename ${itemName}`}
-                        className={`shrink-0 ${d.btnSize} rounded flex items-center justify-center outline-none cursor-pointer ${isActive ? d.btnActive : d.btnBase}`}
-                        onSelect={e => { e.preventDefault(); startRename(item.id, item.name); }}
-                        onTouchStart={() => {}}
+                        style={actionButtonStyle}
+                        className={`shrink-0 rounded flex items-center justify-center outline-none cursor-pointer ${isActive ? d.btnActive : d.btnBase}`}
+                        onActivate={() => startRename(item.id, item.name)}
                         disabled={readOnly}
                       >
-                        <Pencil className={d.btnIcon} aria-hidden />
-                      </RadixDropdownMenu.Item>
+                        <Pencil width={actionButton.glyph} height={actionButton.glyph} aria-hidden />
+                      </ManagerActionItem>
                       {onDuplicate && (
-                        <RadixDropdownMenu.Item
+                        <ManagerActionItem
                           aria-label={`Duplicate ${itemName}`}
                           title={`Duplicate ${itemName}`}
-                          className={`shrink-0 ${d.btnSize} rounded flex items-center justify-center outline-none cursor-pointer ${isActive ? d.btnActive : d.btnBase}`}
-                          onSelect={e => { e.preventDefault(); const newId = onDuplicate(item.id); if (newId) startRename(newId, `${item.name} Copy`); }}
-                          onTouchStart={() => {}}
+                          style={actionButtonStyle}
+                          className={`shrink-0 rounded flex items-center justify-center outline-none cursor-pointer ${isActive ? d.btnActive : d.btnBase}`}
+                          onActivate={() => { const newId = onDuplicate(item.id); if (newId) startRename(newId, `${item.name} Copy`); }}
                           disabled={readOnly}
                         >
-                          <CopyPlus className={d.btnIcon} aria-hidden />
-                        </RadixDropdownMenu.Item>
+                          <CopyPlus width={actionButton.glyph} height={actionButton.glyph} aria-hidden />
+                        </ManagerActionItem>
                       )}
-                      <RadixDropdownMenu.Item
+                      <ManagerActionItem
                         aria-label={`Delete ${itemName}`}
                         title={`Delete ${itemName}`}
-                        className={`shrink-0 ${d.btnSize} rounded flex items-center justify-center outline-none cursor-pointer mr-1 ${items.length <= minItems ? d.btnDisabled : isActive ? d.btnDangerActive : d.btnDanger}`}
-                        onSelect={e => { e.preventDefault(); onDelete(item.id); }}
-                        onTouchStart={() => {}}
+                        style={actionButtonStyle}
+                        className={`shrink-0 rounded flex items-center justify-center outline-none cursor-pointer mr-1 ${items.length <= minItems ? d.btnDisabled : isActive ? d.btnDangerActive : d.btnDanger}`}
+                        onActivate={() => onDelete(item.id)}
                         disabled={readOnly || items.length <= minItems}
                       >
-                        <Trash2 className={d.btnIcon} aria-hidden />
-                      </RadixDropdownMenu.Item>
+                        <Trash2 width={actionButton.glyph} height={actionButton.glyph} aria-hidden />
+                      </ManagerActionItem>
                     </>
                   )}
                 </>
@@ -1832,15 +2021,15 @@ export function ItemManagerDropdown({
         {onReset && (
           <>
             <RadixDropdownMenu.Separator className={d.separator} />
-            <RadixDropdownMenu.Item
-              className={`w-full text-left ${d.itemPad} rounded flex items-center gap-2 transition-colors outline-none cursor-pointer select-none ${d.itemDefault} ui-row`}
-              onSelect={e => { e.preventDefault(); onReset(); }}
-              onTouchStart={() => {}}
+            <ManagerActionItem
+              style={itemSize}
+              className={`w-full text-left rounded flex items-center gap-2 transition-colors outline-none cursor-pointer select-none ${d.itemDefault} ui-row`}
+              onActivate={onReset}
               disabled={readOnly}
             >
-              <RotateCcw className={`${d.btnIcon} ${d.icon}`} />
+              <RotateCcw width={actionButton.glyph} height={actionButton.glyph} className={d.icon} />
               Reset to Default
-            </RadixDropdownMenu.Item>
+            </ManagerActionItem>
           </>
         )}
         {(onCreate || onImport || onExport || onTrash || (draftEditing && !onCreate)) && (
@@ -1863,49 +2052,49 @@ export function ItemManagerDropdown({
               {editErrorBlock}
             </>
           ) : (
-            <RadixDropdownMenu.Item
-              className={`w-full text-left ${d.itemPad} rounded flex items-center gap-2 transition-colors outline-none cursor-pointer select-none ${d.itemDefault} ui-row`}
-              onSelect={e => { e.preventDefault(); beginCreate(); }}
-              onTouchStart={() => {}}
+            <ManagerActionItem
+              style={itemSize}
+              className={`w-full text-left rounded flex items-center gap-2 transition-colors outline-none cursor-pointer select-none ${d.itemDefault} ui-row`}
+              onActivate={beginCreate}
               disabled={readOnly}
             >
-              <Plus className={`${d.btnIcon} ${d.icon}`} />
+              <Plus width={actionButton.glyph} height={actionButton.glyph} className={d.icon} />
               New {createLabel}
-            </RadixDropdownMenu.Item>
+            </ManagerActionItem>
           )
         )}
         {onImport && (
-          <RadixDropdownMenu.Item
-            className={`w-full text-left ${d.itemPad} rounded flex items-center gap-2 transition-colors outline-none cursor-pointer select-none ${d.itemDefault} ui-row`}
-            onSelect={e => { e.preventDefault(); onImport(); }}
-            onTouchStart={() => {}}
+          <ManagerActionItem
+            style={itemSize}
+            className={`w-full text-left rounded flex items-center gap-2 transition-colors outline-none cursor-pointer select-none ${d.itemDefault} ui-row`}
+            onActivate={onImport}
             disabled={readOnly}
           >
-            <svg className={`${d.btnIcon} ${d.icon}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" /></svg>
+            <svg width={actionButton.glyph} height={actionButton.glyph} className={d.icon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" /></svg>
             Import
-          </RadixDropdownMenu.Item>
+          </ManagerActionItem>
         )}
         {onExport && (
-          <RadixDropdownMenu.Item
-            className={`w-full text-left ${d.itemPad} rounded flex items-center gap-2 transition-colors outline-none cursor-pointer select-none ${d.itemDefault} ui-row`}
-            onSelect={e => { e.preventDefault(); onExport(); }}
-            onTouchStart={() => {}}
+          <ManagerActionItem
+            style={itemSize}
+            className={`w-full text-left rounded flex items-center gap-2 transition-colors outline-none cursor-pointer select-none ${d.itemDefault} ui-row`}
+            onActivate={onExport}
             disabled={readOnly}
           >
-            <svg className={`${d.btnIcon} ${d.icon}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="17 8 12 3 7 8" /><line x1="12" y1="3" x2="12" y2="15" /></svg>
+            <svg width={actionButton.glyph} height={actionButton.glyph} className={d.icon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="17 8 12 3 7 8" /><line x1="12" y1="3" x2="12" y2="15" /></svg>
             Export
-          </RadixDropdownMenu.Item>
+          </ManagerActionItem>
         )}
         {onTrash && (
-          <RadixDropdownMenu.Item
-            className={`w-full text-left ${d.itemPad} rounded flex items-center gap-2 transition-colors outline-none cursor-pointer select-none ${d.itemDefault} ui-row`}
-            onSelect={e => { e.preventDefault(); onTrash(); }}
-            onTouchStart={() => {}}
+          <ManagerActionItem
+            style={itemSize}
+            className={`w-full text-left rounded flex items-center gap-2 transition-colors outline-none cursor-pointer select-none ${d.itemDefault} ui-row`}
+            onActivate={onTrash}
             disabled={readOnly}
           >
-            <Trash2 className={`${d.btnIcon} ${d.icon}`} />
+            <Trash2 width={actionButton.glyph} height={actionButton.glyph} className={d.icon} />
             Trash
-          </RadixDropdownMenu.Item>
+          </ManagerActionItem>
         )}
         {footerActions && footerActions.length > 0 && (
           <>
@@ -1913,22 +2102,20 @@ export function ItemManagerDropdown({
             {footerActions.map(action => {
               const disabled = readOnly || !!action.disabled;
               return (
-                <RadixDropdownMenu.Item
+                <ManagerActionItem
                   key={action.id}
                   data-im-footer-action={action.id}
-                  className={`w-full text-left ${d.itemPad} rounded flex items-center gap-2 transition-colors outline-none cursor-pointer select-none ${action.danger ? d.itemDanger : d.itemDefault} ui-row`}
-                  onSelect={e => {
-                    e.preventDefault();
-                    if (disabled) return;
+                  style={itemSize}
+                  className={`w-full text-left rounded flex items-center gap-2 transition-colors outline-none cursor-pointer select-none ${action.danger ? d.itemDanger : d.itemDefault} ui-row`}
+                  onActivate={() => {
                     action.onSelect();
                     if (action.closeOnSelect !== false) closeForAction();
                   }}
-                  onTouchStart={() => {}}
                   disabled={disabled}
                 >
                   {action.icon}
                   {action.label}
-                </RadixDropdownMenu.Item>
+                </ManagerActionItem>
               );
             })}
           </>

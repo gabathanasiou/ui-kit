@@ -1,9 +1,11 @@
 "use client";
 import { useLayoutEffect, useRef, type RefObject } from 'react';
-import { computePosition, offset, flip, shift, size } from '@floating-ui/react-dom';
+import { computePosition, offset, flip, shift, size, platform as domPlatform, type Platform } from '@floating-ui/react-dom';
 import { useCurrentWindow } from './popout';
 import { observeFrame, readFrame } from './frameMetrics';
 import type { Frame } from './frameMetrics';
+import { setPanelMaxHeightPreservingScroll } from './floating/scroll';
+import { observeAnchorMovement } from './floating/observe';
 
 /**
  * THE dropdown/panel positioner — one engine for every floating menu surface
@@ -89,6 +91,7 @@ export function useDropdownPosition({
   currentWindowRef.current = currentWindow;
   const onPositionRef = useRef(onPosition);
   onPositionRef.current = onPosition;
+  const syncObservedRef = useRef<(() => void) | null>(null);
 
   useLayoutEffect(() => {
     if (!open) return;
@@ -106,6 +109,8 @@ export function useDropdownPosition({
       const anchor = anchorRef.current;
       const panel = panelRef.current;
       if (!win || !anchor || !panel || !panel.isConnected) return;
+      // Never mix client rects from another window/document.
+      if (panel.ownerDocument !== win.document || anchor.ownerDocument !== win.document) return;
       const content = contentRef?.current ?? panel;
       /* One shared frame (frameMetrics): visual viewport offset/size in
          layout coords, safe-area rails intersected instead of double-added,
@@ -127,9 +132,19 @@ export function useDropdownPosition({
       const chrome = Math.max(0, panel.offsetHeight - content.offsetHeight);
       const natural = Math.max(floor, Math.ceil(content.scrollHeight + chrome));
       const needed = Math.min(natural, cap);
-      panel.style.maxHeight = `${needed}px`;
 
       let finalH = needed;
+      let useNaturalHeight = true;
+      // Report the measured natural height to flip/size without ever expanding
+      // the live panel (no maxHeight pre-write => no scroll clamp to the top).
+      const platform: Platform = {
+        ...domPlatform,
+        getElementRects: async (args) => {
+          const rects = await domPlatform.getElementRects(args);
+          if (!useNaturalHeight) return rects;
+          return { ...rects, floating: { ...rects.floating, height: needed } };
+        },
+      };
       const override = anchorRectRef?.current;
       const reference = override
         ? {
@@ -149,6 +164,7 @@ export function useDropdownPosition({
       computePosition(reference, panel, {
         strategy: 'fixed',
         placement: 'bottom-start',
+        platform,
         middleware: [
           offset(gap),
           // Flip vertically only. Horizontal overflow should move the panel
@@ -159,13 +175,14 @@ export function useDropdownPosition({
             boundary,
             padding,
             apply({ availableHeight }) {
+              useNaturalHeight = false;
               finalH = Math.max(floor, Math.floor(Math.min(cap, availableHeight)));
-              panel.style.maxHeight = `${finalH}px`;
+              setPanelMaxHeightPreservingScroll(panel, finalH);
             },
           }),
         ],
       }).then(({ x, y, placement }) => {
-        if (cancelled) return;
+        if (cancelled || panelRef.current !== panel) return;
         // A hidden/detached anchor (a field inside an unmounted or
         // zero-layout container) makes floating-ui return NaN. Keep the last
         // good position instead of writing `left: NaN`.
@@ -203,24 +220,65 @@ export function useDropdownPosition({
     };
     const stopFrame = win ? observeFrame(win, onViewportChange) : () => {};
     doc?.addEventListener('scroll', onScroll, { capture: true, passive: true });
+    const anchorMovement = win
+      ? observeAnchorMovement(win, () => {
+          const anchor = anchorRef.current;
+          const currentDoc = currentWindowRef.current?.document;
+          return anchor && currentDoc && anchor.ownerDocument === currentDoc ? anchor : null;
+        }, schedule)
+      : null;
     let ro: ResizeObserver | null = null;
-    if (typeof ResizeObserver !== 'undefined') {
-      ro = new ResizeObserver(() => schedule());
-      /* The ANCHOR too: a morphing trigger (a collapsing `Button`, the
-         SearchMenu width morph) grows/moves as the menu opens — its open state
-         reveals the label. Measuring only the panel left the menu anchored to
-         the pre-reveal box (wrong x on a right-aligned toolbar). The observer
-         re-runs computePosition on every layout frame of the reveal. */
-      if (anchorRef.current) ro.observe(anchorRef.current);
-      if (panelRef.current) ro.observe(panelRef.current);
-      if (contentRef?.current) ro.observe(contentRef.current);
-    }
+    let observed = new Set<Element>();
+    const syncObserved = () => {
+      let changed = anchorMovement?.sync() ?? false;
+      if (!ro) return changed;
+      const currentDoc = currentWindowRef.current?.document;
+      if (!currentDoc) return changed;
+      const next = new Set<Element>();
+      const anchor = anchorRef.current;
+      if (anchor && anchor.ownerDocument === currentDoc) next.add(anchor);
+      const panel = panelRef.current;
+      if (panel && panel.ownerDocument === currentDoc) next.add(panel);
+      const content = contentRef?.current;
+      if (content && content.ownerDocument === currentDoc) next.add(content);
+      for (const element of observed) {
+        if (!next.has(element)) {
+          ro.unobserve(element);
+          changed = true;
+        }
+      }
+      for (const element of next) {
+        if (!observed.has(element)) {
+          ro.observe(element);
+          changed = true;
+        }
+      }
+      observed = next;
+      return changed;
+    };
+    if (typeof ResizeObserver !== 'undefined') ro = new ResizeObserver(() => schedule());
+    /* The ANCHOR too: a morphing trigger (a collapsing `Button`, the
+       SearchMenu width morph) grows/moves as the menu opens — its open state
+       reveals the label. Measuring only the panel left the menu anchored to
+       the pre-reveal box (wrong x on a right-aligned toolbar). Swapped/late
+       refs are re-observed after every commit without rebuilding listeners. */
+    syncObservedRef.current = () => {
+      if (syncObserved()) schedule();
+    };
+    syncObserved();
     return () => {
       cancelled = true;
       if (raf) cancelAnimationFrame(raf);
       stopFrame();
       doc?.removeEventListener('scroll', onScroll, { capture: true });
+      anchorMovement?.stop();
       ro?.disconnect();
+      observed = new Set();
+      if (syncObservedRef.current) syncObservedRef.current = null;
     };
   }, [open, anchorRef, panelRef, contentRef, anchorRectRef, gap, padding, maxHeight, minHeight]);
+
+  useLayoutEffect(() => {
+    syncObservedRef.current?.();
+  });
 }

@@ -2,9 +2,17 @@
 import React, { useState, useRef, useEffect, useId } from 'react';
 import { createPortal } from 'react-dom';
 import { arrow, autoUpdate, computePosition, flip, offset, shift } from '@floating-ui/react-dom';
-import { usePortalTarget } from './popout';
+import { usePortalTarget, useCurrentDocument } from './popout';
 import { useKitTheme } from './ThemeScope';
 import { useCoarseScale, coarsePx } from './device';
+import {
+  clientRectToLocal,
+  createLocalPlatform,
+  getFloatingLayer,
+  measureFloatingSpace,
+  useFloatingEngineMode,
+} from './floating';
+import { observeFloatingViewport } from './floating/observe';
 
 /** Grace before hiding: short enough that the bubble clears as soon as the
  *  pointer leaves, long enough that crossing an adjacent control does not
@@ -62,9 +70,13 @@ export const Tooltip: React.FC<{ content: string; children: React.ReactNode; pla
   const padX = coarsePx(10, 12, scale), padY = coarsePx(6, 6, scale), fs = coarsePx(10, 12, scale);
   const tipStyle = { padding: `${padY}px ${padX}px`, fontSize: fs };
   const portalTarget = usePortalTarget();
+  const currentDocument = useCurrentDocument();
+  const floatingMode = useFloatingEngineMode();
+  const nextFloating = floatingMode === 'next';
+  const [show, setShow] = useState(false);
+  const floatingLayer = show && nextFloating && currentDocument ? getFloatingLayer(currentDocument) : null;
   const kit = useKitTheme();
   const tipId = useId();
-  const [show, setShow] = useState(false);
   const [pos, setPos] = useState<{ x: number; y: number; arrowX?: number; arrowY?: number; side: TooltipPlacement } | null>(null);
   /* Render the bubble only after hydration: it stays MOUNTED (hidden) so the
    * trigger's aria-describedby always resolves, but a portal cannot render
@@ -121,6 +133,7 @@ export const Tooltip: React.FC<{ content: string; children: React.ReactNode; pla
   }, [hideNow]);
 
   useEffect(() => {
+    if (nextFloating) return;
     const anchor = ref.current, bubble = bubbleRef.current, pointer = arrowRef.current;
     if (!show || !anchor || !bubble || !pointer) return;
     let revision = 0;
@@ -141,7 +154,104 @@ export const Tooltip: React.FC<{ content: string; children: React.ReactNode; pla
       });
     });
     return () => { revision++; stop(); };
-  }, [show, mounted, portalTarget, placement]);
+  }, [show, mounted, portalTarget, placement, nextFloating]);
+
+  /* Next floating engine: the bubble lives in the document's floating layer and
+     positions absolute in the layer's measured local CSS space. All Floating UI
+     rets — reference, bubble size, clipping viewport, arrow — are local, so
+     zoom/pan/layer transforms cancel through the measurement. */
+  useEffect(() => {
+    if (!nextFloating) return;
+    const anchor = ref.current, bubble = bubbleRef.current, pointer = arrowRef.current;
+    if (!show || !anchor || !bubble || !pointer) return;
+    const doc = anchor.ownerDocument;
+    const win = doc.defaultView;
+    if (!win) return;
+    const layer = getFloatingLayer(doc);
+    if (!layer || !layer.isConnected) return;
+
+    let cancelled = false;
+    let raf = 0;
+    let run = 0;
+    const requestFrame = (cb: FrameRequestCallback): number => {
+      if (typeof win.requestAnimationFrame === 'function') return win.requestAnimationFrame(cb);
+      return win.setTimeout(() => cb(Date.now()), 16);
+    };
+    const cancelFrame = (id: number) => {
+      if (typeof win.cancelAnimationFrame === 'function') win.cancelAnimationFrame(id);
+      else win.clearTimeout(id);
+    };
+
+    const update = () => {
+      if (cancelled || !bubble.isConnected) return;
+      const space = measureFloatingSpace(layer);
+      const anchorRect = anchor.getBoundingClientRect();
+      const referenceLocal = clientRectToLocal(
+        { left: anchorRect.left, top: anchorRect.top, width: anchorRect.width, height: anchorRect.height },
+        space.origin,
+        space.scale,
+      );
+      if (![referenceLocal.x, referenceLocal.y, referenceLocal.width, referenceLocal.height].every(Number.isFinite)) return;
+      const reference = {
+        getBoundingClientRect: () => ({
+          x: referenceLocal.x,
+          y: referenceLocal.y,
+          left: referenceLocal.x,
+          top: referenceLocal.y,
+          right: referenceLocal.x + referenceLocal.width,
+          bottom: referenceLocal.y + referenceLocal.height,
+          width: referenceLocal.width,
+          height: referenceLocal.height,
+        }),
+        contextElement: anchor,
+      };
+      const platform = createLocalPlatform(space, referenceLocal);
+      const token = ++run;
+      void computePosition(reference, bubble, {
+        strategy: 'absolute', placement, platform,
+        middleware: [
+          offset(8),
+          flip({ padding: 8, fallbackPlacements: [OPPOSITE[placement]] }),
+          shift({ padding: 8 }),
+          arrow({ element: pointer, padding: 4 }),
+        ],
+      }).then(({ x, y, placement: resolved, middlewareData }) => {
+        if (cancelled || token !== run) return;
+        if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+        const side = resolved.split('-')[0] as TooltipPlacement;
+        setPos({ x, y, side, arrowX: middlewareData.arrow?.x, arrowY: middlewareData.arrow?.y });
+      }).catch(() => {
+        // A detached bubble/anchor mid-flight keeps the last good position.
+      });
+    };
+
+    const schedule = () => {
+      if (cancelled || raf) return;
+      raf = requestFrame(() => {
+        raf = 0;
+        if (!cancelled) update();
+      });
+    };
+
+    update();
+    const stopViewport = observeFloatingViewport(win, doc, { onChange: schedule });
+    const ResizeObserverCtor =
+      (win as unknown as { ResizeObserver?: typeof ResizeObserver }).ResizeObserver
+      ?? (typeof ResizeObserver !== 'undefined' ? ResizeObserver : undefined);
+    let ro: ResizeObserver | null = null;
+    if (ResizeObserverCtor) {
+      ro = new ResizeObserverCtor(schedule);
+      ro.observe(anchor);
+      ro.observe(bubble);
+    }
+    return () => {
+      cancelled = true;
+      run += 1;
+      if (raf) cancelFrame(raf);
+      stopViewport();
+      ro?.disconnect();
+    };
+  }, [show, mounted, placement, nextFloating]);
 
   const arrowStyle: React.CSSProperties = !pos ? {} : pos.side === 'top'
     ? { top: '100%', left: pos.arrowX, borderTopColor: 'var(--ui-tooltip-bg)' }
@@ -179,6 +289,33 @@ export const Tooltip: React.FC<{ content: string; children: React.ReactNode; pla
     ? React.cloneElement(children as React.ReactElement<Record<string, unknown>>, { ...labelProps, ...describedBy })
     : children;
 
+  const bubble = (
+    <div
+      ref={bubbleRef}
+      id={tipId}
+      role="tooltip"
+      hidden={!show}
+      data-mode="dark"
+      data-accent={kit?.accent}
+      className={`ui-tooltip ${nextFloating ? 'absolute' : 'fixed'} rounded shadow-xl leading-relaxed border border-[color:var(--ui-tooltip-border)] bg-[var(--ui-tooltip-bg)] text-[color:var(--ui-tooltip-text)] pointer-events-none`}
+      style={nextFloating
+        ? {
+            ...tipStyle, left: pos?.x ?? 0, top: pos?.y ?? 0, visibility: pos ? 'visible' : 'hidden',
+            width: 'max-content', maxWidth: 'min(20rem, 100vw - 16px)', whiteSpace: 'normal', overflowWrap: 'anywhere',
+            zIndex: 99999, position: 'absolute' as const,
+          }
+        : {
+            ...tipStyle, left: pos?.x ?? 0, top: pos?.y ?? 0, visibility: pos ? 'visible' : 'hidden',
+            width: 'max-content', maxWidth: 'min(20rem, 100vw - 16px)', whiteSpace: 'normal', overflowWrap: 'anywhere', zIndex: 99999,
+          }}
+    >
+      {content.split('\n• ').map((line, i) => (
+        <div key={i} className={i > 0 ? 'mt-0.5 pt-0.5 border-t border-[color:var(--ui-tooltip-sep)]' : ''}>{line}</div>
+      ))}
+      <div ref={arrowRef} className="absolute border-4 border-transparent" style={arrowStyle} />
+    </div>
+  );
+
   return (
     <div
       ref={ref}
@@ -209,23 +346,10 @@ export const Tooltip: React.FC<{ content: string; children: React.ReactNode; pla
     >
       {trigger}
       {mounted && createPortal(
-        <div
-          ref={bubbleRef}
-          id={tipId}
-          role="tooltip"
-          hidden={!show}
-          data-mode="dark"
-          data-accent={kit?.accent}
-          className="ui-tooltip fixed rounded shadow-xl leading-relaxed border border-[color:var(--ui-tooltip-border)] bg-[var(--ui-tooltip-bg)] text-[color:var(--ui-tooltip-text)] pointer-events-none"
-          style={{ ...tipStyle, left: pos?.x ?? 0, top: pos?.y ?? 0, visibility: pos ? 'visible' : 'hidden',
-            width: 'max-content', maxWidth: 'min(20rem, 100vw - 16px)', whiteSpace: 'normal', overflowWrap: 'anywhere', zIndex: 99999 }}
-        >
-          {content.split('\n• ').map((line, i) => (
-            <div key={i} className={i > 0 ? 'mt-0.5 pt-0.5 border-t border-[color:var(--ui-tooltip-sep)]' : ''}>{line}</div>
-          ))}
-          <div ref={arrowRef} className="absolute border-4 border-transparent" style={arrowStyle} />
-        </div>,
-        portalTarget ?? document.body
+        bubble,
+        nextFloating
+          ? (floatingLayer ?? portalTarget ?? document.body)
+          : (portalTarget ?? document.body),
       )}
     </div>
   );

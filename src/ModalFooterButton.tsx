@@ -1,6 +1,8 @@
 "use client";
 import React from 'react';
-import { useCoarseSize } from './device';
+import { IS_COARSE } from './device';
+import { useMenuTokens } from './menuDensity';
+import { useCoarseItemTap } from './coarseItemTap';
 
 /**
  * Modal footer button — the canonical "one hero, rest ghost" recipe so
@@ -52,14 +54,37 @@ export default function ModalFooterButton({
   tone = 'zinc',
   className = '',
   type = 'button',
+  disabled,
+  onClick,
+  onPointerDown,
+  onPointerUp,
+  onPointerCancel,
   ...rest
 }: ModalFooterButtonProps) {
-  const size = useCoarseSize({ px: 24, py: 8, fs: 12 }, { px: 28, py: 10, fs: 14 });
+  const { modalFooter } = useMenuTokens();
+  const size = { padding: `${modalFooter.py}px ${modalFooter.px}px`, fontSize: modalFooter.fs };
+  /* Touch footers act on the tap itself (coarseItemTap.ts) — iOS may drop the
+     synthesised click when a modal starts closing under the finger. */
+  const coarseTap = useCoarseItemTap(() => {}, !!disabled);
   return (
     <button
       type={type}
       style={size}
+      disabled={disabled}
       className={`${BASE} ${variant === 'hero' ? HERO_TONES[tone] : VARIANTS[variant]} ${className}`}
+      onPointerDown={(e) => {
+        /* Footer actions commonly close their modal on pointerup. Cancel the
+           touch pointerdown default so the browser suppresses compatibility
+           mouse events (mousedown/mouseup/click) for this gesture; otherwise
+           a later mousedown lands on the page under the removed dialog and
+           blurs focus that the closing surface just restored. */
+        if (IS_COARSE && !disabled && e.pointerType === 'touch' && e.cancelable) e.preventDefault();
+        coarseTap.onPointerDown(e);
+        onPointerDown?.(e);
+      }}
+      onPointerUp={(e) => { coarseTap.onPointerUp(e); onPointerUp?.(e); }}
+      onPointerCancel={(e) => { coarseTap.onPointerCancel(); onPointerCancel?.(e); }}
+      onClick={(e) => onClick?.(e)}
       {...rest}
     />
   );

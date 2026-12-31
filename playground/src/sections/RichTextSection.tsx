@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Button, RichTextEditor, FormatToolbar, RICH_TEXT_STATE_IDLE } from '../../../src/index';
+import { Button, RichTextEditor, FormatToolbar, RICH_TEXT_STATE_IDLE, inputCls } from '../../../src/index';
 import type { RichTextEditorHandle, RichTextState } from '../../../src/index';
 import { filterRTTokens, resolveRTToken, rtAttributeItems, rtPrint, rtTokensRelated } from '../richTextDemo';
 import { DemoCard } from '../shell/chrome';
@@ -21,7 +21,6 @@ function RTSizeInput({ active, onCommit }: { active: RichTextState; onCommit: (s
     <input
       type="number"
       aria-label="Font size"
-      title="Font size (pt)"
       placeholder={active.fontSizeMixed ? 'Mixed' : ''}
       value={display}
       onFocus={() => { focused.current = true; setDraft(parsed); }}
@@ -31,7 +30,7 @@ function RTSizeInput({ active, onCommit }: { active: RichTextState; onCommit: (s
         onCommit(Number.isNaN(n) ? '' : `${n}pt`);
       }}
       onBlur={() => { focused.current = false; setDraft(null); }}
-      className="h-7 w-14 rounded border border-zinc-700 bg-zinc-800 px-2 text-center text-[10px] text-zinc-300 outline-none focus:border-zinc-500"
+      className={`w-14 text-center ${inputCls('sm')}`}
     />
   );
 }
@@ -43,19 +42,6 @@ function RichTextDemo() {
   const [lastClick, setLastClick] = useState('—');
   return (
     <div data-testid="rt-demo">
-      <p className="label">
-        TipTap editor: type <b>@</b> for the token autocomplete, select text and hit the
-        toolbar, click a chip to select it (the stored value below stays byte-compatible
-        plain <code>{'{{key}}'}</code> text). <b>Contextual formatting</b>: the font
-        family / size controls and the clear-formatting button act on the SELECTION
-        (a run), not the whole editor — select text, change Georgia/14pt, then check
-        the stored HTML below. <b>Staged tokens</b>: pick a reference
-        (“Bob”) then type <b>.</b> right after its chip for that item's attributes —
-        the attribute lands as its OWN bubble next to the reference, so either
-        side can be deleted on its own (delete “Phone”, type <b>.</b> again, pick
-        “Email”). In a report the adjacent pair prints as the attribute's value
-        (the reference is its anchor).
-      </p>
       <div className="row">
         <FormatToolbar
           editorRef={editorRef}
@@ -89,7 +75,7 @@ function RichTextDemo() {
           linked style: {active.textStyleMixed ? 'Mixed' : active.textStyle || '—'}
         </span>
       </div>
-      <div className="rounded-lg border border-zinc-800 bg-zinc-950/60 p-4" data-testid="rt-editor">
+      <div className="rounded-lg border border-[color:var(--ui-border)] bg-[var(--ui-card-band)] p-4" data-testid="rt-editor">
         <RichTextEditor
           ref={editorRef}
           value={value}
@@ -130,12 +116,6 @@ function RichTextCompoundDemo() {
   const [status, setStatus] = useState('idle');
   return (
     <div data-testid="rt-compound">
-      <p className="label">
-        Compound references: <b>Bob</b> + <b>Phone</b> paint as one pill and
-        cross with one arrow; the unrelated pair (Bob + Mary) and the
-        space-separated pair stay separate. Select a part and press Enter (or
-        tap it again) to activate; Backspace peels one atom; undo restores.
-      </p>
       <div className="row">
         <Button data-testid="rt-compound-cancel" variant="subtle" onClick={() => editorRef.current?.cancelTokenActivation()}>
           Cancel activation
@@ -150,7 +130,7 @@ function RichTextCompoundDemo() {
           Replace active with email
         </Button>
       </div>
-      <div className="rounded-lg border border-zinc-800 bg-zinc-950/60 p-4" data-testid="rt-compound-editor">
+      <div className="rounded-lg border border-[color:var(--ui-border)] bg-[var(--ui-card-band)] p-4" data-testid="rt-compound-editor">
         <RichTextEditor
           ref={editorRef}
           value={value}
@@ -189,13 +169,7 @@ function RichTextSpaceDemo() {
   const [value, setValue] = useState(SPACE_START);
   return (
     <div data-testid="rt-space">
-      <p className="label">
-        No space <b>A[token]B</b> vs leading <b>A [token]B</b>, trailing
-        <b> A[token] B</b> and both <b>A [token] B</b>. Place the caret at a
-        token edge: only real space characters get a faint low underline — never
-        the linked-attribute dot, padding, stored HTML or print.
-      </p>
-      <div className="rounded-lg border border-zinc-800 bg-zinc-950/60 p-4" data-testid="rt-space-editor">
+      <div className="rounded-lg border border-[color:var(--ui-border)] bg-[var(--ui-card-band)] p-4" data-testid="rt-space-editor">
         <RichTextEditor
           value={value}
           onChange={setValue}
@@ -218,25 +192,13 @@ function RichTextSpaceDemo() {
 export function RichTextSection() {
   return (
     <>
-      <DemoCard
-        wide
-        label="Editor + toolbar"
-        hint="Type @ for fields, pick a reference then type “.” for its attributes, and use the font/size/clear controls on a selection. The stored HTML and the demo print output update live below."
-      >
+      <DemoCard wide label="Editor + toolbar">
         <RichTextDemo />
       </DemoCard>
-      <DemoCard
-        wide
-        label="Compound tokens (RM-480)"
-        hint="Linked reference + attribute pills navigate as one; unrelated and spaced chips stay separate; editor commands activate, cancel and replace a part."
-      >
+      <DemoCard wide label="Compound tokens">
         <RichTextCompoundDemo />
       </DemoCard>
-      <DemoCard
-        wide
-        label="Boundary spaces (RM-481)"
-        hint="Caret at a token edge marks the actual adjacent space character with a faint editing-only underline; stored HTML, print and copy stay unchanged."
-      >
+      <DemoCard wide label="Boundary spaces">
         <RichTextSpaceDemo />
       </DemoCard>
     </>

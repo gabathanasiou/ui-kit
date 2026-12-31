@@ -18,14 +18,6 @@
   }
 }
 
-/* The app's recipe: kit menus portal to document.body at z-[200] — beneath
-   the modal overlay (z-9999) — so any dropdown opened inside a Modal would
-   be unclickable. Raise to the in-modal menu layer (app index.css does the
-   same; the kit's DropdownMenu also offers `contentClassName`). */
-.ui-menu {
-  z-index: 10001 !important;
-}
-
 /* ── Playground chrome ──────────────────────────────────────────────────────
    Everything reads the kit's tokens, so the Theme lab recolours the WHOLE
    page (mode + accent). Cards paint their own token surface, which also keeps
@@ -69,7 +61,7 @@ body {
   gap: 12px;
   min-height: 52px;
   padding: 7px 16px;
-  background: var(--ui-accent-header-bg);
+  background: var(--ui-app-header-bg);
   color: #fff;
   border-bottom: 1px solid rgba(0, 0, 0, 0.28);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 6px 18px rgba(0, 0, 0, 0.18);
@@ -93,12 +85,12 @@ body {
   white-space: nowrap;
 }
 
-.pg-topbar-tools { display: flex; align-items: center; gap: 10px; }
+.pg-topbar-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; min-width: 0; max-width: 100%; }
 
 .pg-mobile-jump { display: none; }
 
 /* The coarse-scale knob sits on the (always dark) header. */
-.pg-coarse { display: flex; align-items: center; gap: 6px; color: rgba(255, 255, 255, 0.72); font-size: 10.5px; }
+.pg-coarse { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; min-width: 0; max-width: 100%; color: rgba(255, 255, 255, 0.72); font-size: 10.5px; }
 .pg-coarse-label { font-size: 9.5px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; opacity: 0.75; }
 .pg-coarse-seg { display: inline-flex; gap: 2px; padding: 2px; border-radius: 7px; background: rgba(255, 255, 255, 0.12); }
 .pg-coarse-btn {
@@ -312,10 +304,13 @@ body {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
   gap: 12px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .pg-card {
   min-width: 0;
+  max-width: 100%;
   padding: 12px;
   border: 1px solid var(--ui-card-border);
   border-radius: 10px;
@@ -338,13 +333,14 @@ body {
   font-size: 11.5px;
   line-height: 1.45;
   color: var(--ui-text-muted);
+  overflow-wrap: anywhere;
 }
-.pg-card-body { min-width: 0; }
+.pg-card-body { min-width: 0; max-width: 100%; overflow-x: auto; }
 
 /* ── Full-page demos (an app tab, not a card) ────────────────────────────── */
 .pg-page {
-  position: fixed;
-  inset: 0;
+  position: relative;
+  height: 100%;
   z-index: 1;
   display: flex;
   flex-direction: column;
@@ -415,10 +411,11 @@ body {
 /* ── Demo primitives (the old index.html .row/.label recipe) ─────────────── */
 
 .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 6px 0; }
-.label { width: 100%; font-size: 10.5px; line-height: 1.45; color: var(--ui-text-muted); }
+.label { width: 100%; font-size: 10.5px; line-height: 1.45; color: var(--ui-text-muted); overflow-wrap: anywhere; }
 .pg-stack { display: flex; flex-direction: column; gap: 8px; }
 
 .pg-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pg-scroll-x { min-width: 0; max-width: 100%; overflow-x: auto; }
 .pg-control-label {
   margin-left: 6px;
   font-size: 9.5px;
@@ -435,21 +432,6 @@ body {
 .pg-surface-light .label { color: #71717a; }
 .pg-surface-dark { background: #18181b; color: #e4e4e7; border: 1px solid #3f3f46; border-radius: 8px; padding: 8px; }
 .pg-surface-dark .label { color: #a1a1aa; }
-
-/* Fixed repro triggers (panel / context-menu edge) live in a right-hand rail;
-   they must stay on screen for the specs, so they are styled as debug pills. */
-.pg-debug-trigger {
-  padding: 6px 10px;
-  border-radius: 7px;
-  border: 1px solid var(--ui-border-strong);
-  background: var(--ui-panel-bg);
-  color: var(--ui-text);
-  font-size: 11px;
-  font-weight: 600;
-  cursor: pointer;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.22);
-}
-.pg-debug-trigger:hover { background: var(--ui-item-hover-bg); color: var(--ui-text-strong); }
 
 .pg-footer {
   display: flex;
@@ -475,9 +457,24 @@ body {
 }
 
 @media (max-width: 620px) {
+  .pg-topbar { padding: 7px 10px; }
   .pg-coarse-range { width: 64px; }
   .pg-hero-title { font-size: 21px; }
   .pg-section { padding: 14px; }
+  .pg-grid { grid-template-columns: minmax(0, 1fr); }
+  .pg-size-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "label expected" "control control" "value value";
+    gap: 2px 10px;
+  }
+  .pg-size-label { grid-area: label; }
+  .pg-size-expected { grid-area: expected; text-align: right; }
+  .pg-size-control { grid-area: control; flex-wrap: wrap; }
+  .pg-size-value { grid-area: value; }
+}
+
+@media (max-width: 480px) {
+  .pg-line-row { grid-template-columns: minmax(0, 1fr); gap: 4px; }
 }
 
 /* ── Sizing audit rows (SizingSection) ───────────────────────────────────── */

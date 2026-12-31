@@ -16,7 +16,7 @@ release. MIT licensed; copyright typeguard, Inc. (see `LICENSE`).
 - **What is here:** the published build — `dist/esm` (readable ESM; TypeScript
   output, unminified), `dist/dts` (types) and `dist/index.css`, plus our local
   patches. Upstream sources are **not** copied here; they live in the fork above.
-- **Manifest:** `FORK-MANIFEST.json` — exact file hashes (196 files), pinned
+- **Manifest:** `FORK-MANIFEST.json` — exact file hashes (197 files), pinned
   version/integrity and the machine-checked patch list (markers + files).
 
 ## How it is wired
@@ -435,11 +435,112 @@ Vendored edits are part of our code review. Do not add `.map` files.
    last, complete fill-handle clamping and edge-safe two-cycle bounce
    reflection. `data-grid-render.js` clips/repaints the framed surface in a
    single pass (header damage repaints the full column cell, so the leading
-   header edge never keeps a stale 1px gutter), `computeCanBlit` invalidates on
-   DPR/backing-store changes, and `data-grid.js` tracks browser zoom and clears
-   stale hover paint on scroll.
-   Markers: `/* fork: framed surface`, `/* fork: framed surface / full-bleed header fills`,
+   header edge never keeps a stale 1px gutter), `data-grid-render.cells.js`
+   routes damage fills through the shared `damageCellFillRect` helper,
+   `computeCanBlit` invalidates on DPR/backing-store changes, and `data-grid.js`
+   tracks browser zoom and clears stale hover paint on scroll. Inactive grids
+   skip pointer geometry unless clearing a previous hover or tracking a drag.
+   Same-cell pointer samples share the native damage queue.
+   `glideHoverMode: "none"` suppresses the tween while retaining control hit
+   testing. Markers: `/* fork: framed surface`,
+   `/* fork: framed surface / full-bleed header fills`,
    `/* fork: native opt-in table outline`,
    `/* fork: keep the complete fill handle inside the visible content`,
    `/* fork: scrolling moves a different cell under a stationary pointer`,
    `data-glide-outline`. Files and exact markers: `FORK-MANIFEST.json` patch 17.
+
+18. **Portal-local overlay editor geometry** —
+    `dist/esm/internal/data-grid-overlay-editor/overlay-position.js` (new) and
+    `data-grid-overlay-editor.js`. The overlay editor is `position: absolute`
+    inside a `position: fixed` portal layer (the kit's
+    `data-glide-overlay-layer`, Lemon's `#portal`), so its `left`/`top` are
+    measured from that layer's padding box, not the viewport. Cell targets
+    from `getBoundingClientRect()` are viewport coordinates; subtracting the
+    portal's actual border-box origin plus its client border (padding-box
+    origin) converts them to local coordinates. Zero-origin and static
+    portals keep the original coordinates. The editor follows
+    portal/containing-block shifts on `visualViewport` scroll/resize and window
+    resize while open. Markers:
+    `/* fork: portal-local overlay geometry`. Files and exact markers:
+    `FORK-MANIFEST.json` patch 18.
+
+19. **Cell repaint and focus behavior (RM-550)** — `drawCells` reports the
+    rectangles it repainted through `damageRects`; `damageCellFillRect` fills
+    the complete cell rectangle, and the damage pass uses the grid's own line
+    renderer (`drawGridLines`), span exclusions and vertical-border callback
+    before drawing focus rings. Incremental single-buffer blits keep the
+    existing framed-surface pixels instead of clearing the canvas they are
+    about to blit from. Backing-store invalidation runs before blit validity is
+    computed, so a rebuilt backing store never blits from cleared pixels; a
+    numeric resized-column blit is disabled for double-buffer layouts (whose
+    alternate target would have an empty left side) and falls back to a full
+    redraw.
+    Full-lane actions — including controls that omit `lane` (defaulted to
+    `full`) — receive keyboard focus highlighting even under
+    `glideHoverMode: "none"`. `lastUpdated` uses a cubic eased fade
+    (`flashDuration` in ms, default 640, clamped to 200–1050). The `#shadow-y`
+    scrolling shadow begins below the visible pinned band (`shadowTop`).
+    Clicking the currently selected cell re-focuses the grid after using
+    another control. Markers:
+    `/* fork: full-cell damage restores gridlines`,
+    `/* fork: reset the framed surface only when the target buffer is not`,
+    `/* fork: blit validity depends on the backing-store checks above`,
+    `const canBlit = doubleBuffer && typeof rawCanBlit === "number" ? false : rawCanBlit;`,
+    `(cell.data?.lane ?? "full") === "full"`,
+    `/* fork: sticky ancestor band carries the scroll shadow`,
+    `/* fork: clicking the already-selected cell re-focuses the grid`,
+    `/* fork: eased change-flash fade`, `cell.flashDuration`, `focusedAction`,
+    `damageRects.push`, `readonly flashDuration?: number`. Files and exact
+    markers: `FORK-MANIFEST.json` patch 19.
+
+20. **Keyboard-safe overlay editor (shared floating-engine coordinator)** —
+    `DataEditor.overlayBridge` is the host's
+    `createGlideOverlayBridge(layer, hostRef)` (active editor + host scoped).
+    The vendor overlay editor delegates ALL placement to the bridge's
+    `coordinate(readTarget)` and subscribes only through `bridge.observe`; the
+    editor never clamps on its own. The bridge follows the cell while the
+    visual viewport burst is unsettled, waits for the quiet settle, scrolls
+    ONLY the page/document scroll container (nearest scrollable page container
+    inside a locked modal boundary, else the document scroller — never the
+    grid's `.dvn-scroller`) by the minimal upward shortfall, remeasures the
+    live cell synchronously, then applies the residual above-keyboard clamp in
+    the same update with ONE gap (12px). No reverse/top correction during the
+    keyboard session; same-geometry trailing events are ignored (no caret-flash
+    re-trigger). The wrapper carries `data-glide-overlay` as a stable test
+    hook (never a rect bus). `DataEditor` passes a live `getOverlayTarget`
+    resolver so the open editor follows the cell's current bounds. Raw
+    `DataEditor` callers that omit `overlayBridge` get a default bridge from
+    the pure `@gabriel/ui-kit/glide-overlay` entry: `data-editor.js` resolves
+    the portal and creates `createGlideOverlayBridge(portal, scrollRef)` once
+    per editor (stable identity) only when the portal is a connected element
+    in the grid's own document, then passes the internal scroller ref as the
+    owner host so `scrollPageToReveal` starts at its parent and never scrolls
+    the grid's `.dvn-scroller`. A body portal with the grid inside a modal
+    boundary still refuses to scroll the page behind the dialog. An explicit
+    `overlayBridge` prop always wins; invalid/disconnected/cross-document
+    portals and explicit `null` keep patch 18's legacy padding-box placement.
+    Files and exact markers: `FORK-MANIFEST.json` patch 20.
+
+21. **Touch double-tap / chevron activation + gesture-synchronous editor focus** —
+    `data-editor.js` starts the lazy overlay-editor chunk when the grid module
+    loads (eager preload); once the chunk resolves the overlay editor renders
+    directly (no `React.lazy` Suspense retry) so activation can commit inside
+    the pointerup gesture. On touch, cell selection runs BEFORE the click /
+    activation handlers (same order as mouse pointerdown-select /
+    pointerup-click), so a cold first tap on a painted picker chevron keeps the
+    overlay opened by its `onOpen`. Overlay activation uses `flushSync` and
+    cancels the pending deferred canvas focus first, so the editor focuses
+    inside the gesture and the selection's deferred canvas focus cannot steal
+    it. A double-tap on the SAME cell as the previous pointerup selects that
+    cell and activates it even when the first tap's controlled `gridSelection`
+    update has not committed before the second pointerdown (a single tap on a
+    different cell right after another tap never opens), and `reselect` accepts
+    the explicit cell so the overlay opens on the tapped cell rather than a
+    stale selection. `growing-entry.js` strips `autoFocus` from the DOM input
+    (no unguarded React commitHostMount focus), focuses in `useLayoutEffect`
+    with `{ preventScroll: true }` only when `autoFocus !== false`, not
+    disabled/readonly and not already active. Markers:
+    `/* fork: eager overlay-editor preload`,
+    `/* fork: double-tapping an unselected/other cell selects it and`,
+    `/* fork: focus synchronously in the commit + preventScroll`. Files and
+    exact markers: `FORK-MANIFEST.json` patch 21.

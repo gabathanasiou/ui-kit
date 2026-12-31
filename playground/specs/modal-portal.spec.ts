@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { setFloatingEngineMode, installVisualViewportMock, setVisualViewport, burstVisualViewport, type SyntheticViewport } from './helpers';
 
 /** True when a computed CSS colour has no meaningful chroma (zinc/none). */
 function isNeutral(c: string): boolean {
@@ -121,21 +122,28 @@ test('stacked modals: closing the top one reveals the lower one', async ({ page 
   await expect(pageOpener).toBeFocused();
 });
 
+test.describe('modal close hand-off (motion)', () => {
+test.use({ contextOptions: { reducedMotion: 'no-preference' } });
+
 test('modal close: named hit target restores focus after every dismissal', async ({ page }) => {
+  test.setTimeout(60_000);
   await page.goto('/');
   const opener = page.getByTestId('modal-open');
   const dialog = page.getByRole('dialog');
   const coarse = await page.evaluate(() => matchMedia('(pointer: coarse)').matches);
+  const settled = () => expect.poll(() => dialog.evaluate(el => getComputedStyle(el).transform)).toBe('none');
   const openModal = async () => {
     if (coarse) await opener.tap();
     else await opener.click();
     await expect(dialog).toBeVisible();
+    await settled();
   };
 
   // Keyboard open: named Close target, enlarged beyond the glyph, edges hit.
   await opener.focus();
   await page.keyboard.press('Enter');
   await expect(dialog).toBeVisible();
+  await settled();
   const close = dialog.getByRole('button', { name: 'Close' });
   await expect(close).toBeVisible();
   await expect(close).toHaveAccessibleName('Close');
@@ -184,6 +192,156 @@ test('modal close: named hit target restores focus after every dismissal', async
   await page.mouse.click(5, 5);
   await expect(dialog).toHaveCount(0);
   await expect(opener).toBeFocused();
+
+  /* Close hand-off (both engines): the standalone close plays a zoom-out
+     clone + the same dim (existing closing CSS fade), holds the root scroll
+     lock for the clone's lifetime, cleans up, and a rapid reopen during the
+     fade leaves exactly one dim; stacked children never hand off a dim. */
+  const dimAlpha = (bg: string) => {
+    const m = bg.match(/rgba?\(([^)]+)\)/);
+    if (!m) return 0;
+    const parts = m[1].split(',').map(Number);
+    return parts.length === 4 ? parts[3] : 1;
+  };
+  for (const mode of ['legacy', 'next'] as const) {
+    await page.goto('/');
+    if (mode === 'next') await setFloatingEngineMode(page, 'next');
+    await page.getByTestId('fit-modal-open').scrollIntoViewIfNeeded();
+    await page.evaluate(() => window.scrollBy(0, 48));
+    const scrollBefore = await page.evaluate(() => window.scrollY);
+    expect(scrollBefore).toBeGreaterThan(100);
+    await page.getByTestId('fit-modal-open').click();
+    const fitDialog = page.getByRole('dialog');
+    await expect(fitDialog).toBeVisible();
+    await expect.poll(() => fitDialog.evaluate(el => getComputedStyle(el).transform)).toBe('none');
+    const liveBody = await fitDialog.getByTestId('modal-body').evaluate(el => {
+      el.scrollTop = el.scrollHeight;
+      return { top: el.scrollTop, max: el.scrollHeight - el.clientHeight };
+    });
+    expect(liveBody.max).toBeGreaterThan(0);
+    expect(liveBody.top).toBeGreaterThan(0);
+    const liveBodyTop = liveBody.top;
+
+    const closeTrace = await page.evaluate(async (delayMs) => {
+      const t0 = performance.now();
+      const frames: Array<{
+        t: number;
+        dims: Array<{ closing: boolean; bg: string; pe: string; aria: string | null }>;
+        clone: { pe: string; inert: boolean; ids: number; bodyTop: number | null } | null;
+        y: number;
+        overflow: string;
+      }> = [];
+      (document.querySelector('[data-modal-close]') as HTMLElement | null)?.click();
+      const sample = () => {
+        const clone = document.querySelector('.ui-modal[aria-hidden="true"]:not([data-modal-stack])') as HTMLElement | null;
+        const body = clone?.querySelector('[data-testid="modal-body"]') as HTMLElement | null;
+        frames.push({
+          t: Math.round(performance.now() - t0),
+          dims: Array.from(document.querySelectorAll('.ui-modal-overlay')).map(el => {
+            const cs = getComputedStyle(el);
+            return {
+              closing: el.classList.contains('ui-modal-overlay-closing'),
+              bg: cs.backgroundColor,
+              pe: cs.pointerEvents,
+              aria: el.getAttribute('aria-hidden'),
+            };
+          }),
+          clone: clone ? {
+            pe: getComputedStyle(clone).pointerEvents,
+            inert: clone.hasAttribute('inert'),
+            ids: clone.querySelectorAll('[id]').length,
+            bodyTop: body ? body.scrollTop : null,
+          } : null,
+          y: window.scrollY,
+          overflow: document.documentElement.style.overflow,
+        });
+      };
+      sample();
+      while (performance.now() - t0 < delayMs) {
+        await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+        sample();
+      }
+      return frames;
+    }, 460);
+
+    const cloneFrames = closeTrace.filter(f => f.clone);
+    expect(cloneFrames.length).toBeGreaterThan(1);
+    const firstClone = cloneFrames[0].clone!;
+    expect(firstClone.pe).toBe('none');
+    expect(firstClone.inert).toBe(true);
+    expect(firstClone.ids).toBe(0);
+    expect(firstClone.bodyTop).not.toBeNull();
+    expect(Math.abs(firstClone.bodyTop! - liveBodyTop)).toBeLessThanOrEqual(1);
+    expect(cloneFrames.every(f => f.overflow === 'hidden' && f.y === scrollBefore)).toBe(true);
+    expect(cloneFrames[cloneFrames.length - 1].t - cloneFrames[0].t).toBeLessThanOrEqual(400);
+
+    const closingDims = closeTrace.flatMap(f => f.dims.filter(d => d.closing));
+    expect(closingDims.length).toBeGreaterThan(1);
+    expect(closingDims.every(d => d.pe === 'none' && d.aria === 'true')).toBe(true);
+    const alphas = closingDims.map(d => dimAlpha(d.bg));
+    expect(Math.max(...alphas)).toBeGreaterThan(0.12);
+    expect(alphas.some(a => a > 0.005 && a < 0.18)).toBe(true);
+    expect(alphas[alphas.length - 1]).toBeLessThan(0.05);
+
+    const endFrame = closeTrace[closeTrace.length - 1];
+    expect(endFrame.clone).toBeNull();
+    expect(endFrame.dims).toHaveLength(0);
+    expect(endFrame.overflow).toBe('');
+    expect(endFrame.y).toBe(scrollBefore);
+    await expect(page.getByTestId('fit-modal-open')).toBeFocused();
+
+    /* Rapid reopen during the close fade: the reopened dialog takes over the
+       dim (no closing copy left) and the page lock/scroll stay intact. */
+    await page.getByTestId('fit-modal-open').click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await expect.poll(() => page.getByRole('dialog').evaluate(el => getComputedStyle(el).transform)).toBe('none');
+    await page.evaluate(async () => {
+      (document.querySelector('[data-modal-close]') as HTMLElement | null)?.click();
+      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+      (document.querySelector('[data-testid="fit-modal-open"]') as HTMLElement | null)?.click();
+    });
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await expect.poll(() => page.locator('.ui-modal-overlay-closing').count()).toBe(0);
+    await expect(page.locator('.ui-modal-overlay')).toHaveCount(1);
+    await expect(page.locator('.ui-modal-overlay')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0.2)');
+    await expect.poll(() => page.locator('.ui-modal[aria-hidden="true"]:not([data-modal-stack])').count()).toBe(0);
+    expect(await page.evaluate(() => document.documentElement.style.overflow)).toBe('hidden');
+    expect(await page.evaluate(() => window.scrollY)).toBe(scrollBefore);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 5000 });
+    await expect(page.locator('.ui-modal-overlay')).toHaveCount(0);
+    await expect(page.locator('.ui-modal[aria-hidden="true"]:not([data-modal-stack])')).toHaveCount(0);
+    await expect.poll(() => page.evaluate(() => document.documentElement.style.overflow)).toBe('');
+    expect(await page.evaluate(() => window.scrollY)).toBe(scrollBefore);
+
+    /* Stacked: a child close keeps the survivor's dim (no hand-off copy);
+       the host close does hand off the fading dim + clone. */
+    await page.goto('/');
+    if (mode === 'next') await setFloatingEngineMode(page, 'next');
+    await page.getByTestId('stacked-open').click();
+    await expect(page.locator('[data-modal-stack]')).toHaveCount(1);
+    await page.getByRole('button', { name: 'Open Modal 2' }).click();
+    await expect(page.locator('[data-modal-stack]')).toHaveCount(2);
+    await expect.poll(() => page.locator('[data-modal-stack]').last().evaluate(el => getComputedStyle(el).transform)).toBe('none');
+    await page.keyboard.press('Escape');
+    const childClose = await page.evaluate(() => ({
+      stacks: document.querySelectorAll('[data-modal-stack]').length,
+      closingDims: document.querySelectorAll('.ui-modal-overlay-closing').length,
+      clones: document.querySelectorAll('.ui-modal[aria-hidden="true"]:not([data-modal-stack])').length,
+      overlays: document.querySelectorAll('.ui-modal-overlay').length,
+    }));
+    expect(childClose).toEqual({ stacks: 1, closingDims: 0, clones: 0, overlays: 1 });
+    await page.keyboard.press('Escape');
+    const hostClose = await page.evaluate(() => ({
+      stacks: document.querySelectorAll('[data-modal-stack]').length,
+      closingDims: document.querySelectorAll('.ui-modal-overlay-closing').length,
+      clones: document.querySelectorAll('.ui-modal[aria-hidden="true"]:not([data-modal-stack])').length,
+    }));
+    expect(hostClose).toEqual({ stacks: 0, closingDims: 1, clones: 1 });
+    await expect(page.locator('.ui-modal-overlay')).toHaveCount(0);
+    await expect(page.locator('.ui-modal[aria-hidden="true"]:not([data-modal-stack])')).toHaveCount(0);
+  }
+});
 });
 
 test('modal Close stays clear of Reset with a usable target', async ({ page }) => {
@@ -249,22 +407,30 @@ test('modal focus falls back when the opener is removed or hidden during activat
 });
 
 test('dropdown inside a modal dismisses with a trigger click and reopens', async ({ page }) => {
-  await page.goto('/');
-  await page.getByTestId('menu-modal-open').click();
-  const modal = page.getByRole('dialog');
-  await expect(modal).toBeVisible();
+  for (const mode of ['legacy', 'next'] as const) {
+    await page.goto('/');
+    if (mode === 'next') await setFloatingEngineMode(page, 'next');
+    await page.getByTestId('menu-modal-open').click();
+    const modal = page.getByRole('dialog');
+    await expect(modal).toBeVisible();
 
-  const t = page.getByTestId('inmodal-menu-trigger');
-  const menu = page.locator('[role="menu"]');
-  await t.click();
-  await expect(menu).toBeVisible();
-  // dismiss via the trigger click (the buggy path)
-  await t.click();
-  await expect(menu).toHaveCount(0, { timeout: 5000 });
-  await expect(modal).toBeVisible();
-  // reopen
-  await t.click();
-  await expect(menu).toBeVisible();
+    const t = page.getByTestId('inmodal-menu-trigger');
+    const menu = page.locator('[role="menu"]');
+    await t.click();
+    await expect(menu).toBeVisible();
+    // dismiss via the trigger click (the buggy path)
+    await t.click();
+    await expect(menu).toHaveCount(0, { timeout: 5000 });
+    await expect(modal).toBeVisible();
+    // reopen
+    await t.click();
+    await expect(menu).toBeVisible();
+    // the in-modal menu is hit-testable above the modal (next mode portals
+    // into the shared floating layer) and picking a row closes the menu only
+    await page.getByRole('menuitem', { name: 'Hold' }).click();
+    await expect(menu).toHaveCount(0, { timeout: 5000 });
+    await expect(modal).toBeVisible();
+  }
 });
 
 /* Theme lab (roadmap 302): the modal shell carries the two axes and the
@@ -378,4 +544,209 @@ test('theme lab: light mode renders a light shell', async ({ page }) => {
   await dialog.getByRole('button', { name: 'Save day' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByTestId('theme-lab-open')).toBeFocused();
+});
+
+/* Keyboard-aware menu/picker viewport: a synthetic visual-viewport burst
+   (iPad keyboard 900→400 + pan on desktop; coarse iPad height shrink) must
+   re-open/clamp/flip a portaled dropdown or picker inside a modal above the
+   visible keyboard, keep its list scrollable, reveal the focused/highlighted
+   option, and never scroll the page. Both floating engines are exercised. */
+test('synthetic keyboard bursts keep modal dropdown and picker panels above the keyboard', async ({ page }) => {
+  test.setTimeout(60_000);
+  const isIpad = test.info().project.name === 'ipad';
+  const vp = page.viewportSize() ?? { width: 1000, height: 900 };
+  const full: SyntheticViewport = { width: vp.width, height: vp.height, offsetTop: 0, offsetLeft: 0, scale: 1 };
+  const keyboard: SyntheticViewport = isIpad
+    ? { width: vp.width, height: 620, offsetTop: 0, offsetLeft: 0, scale: 1 }
+    : { width: 1000, height: 400, offsetTop: 150, offsetLeft: 0, scale: 1 };
+  const visibleTop = keyboard.offsetTop ?? 0;
+  const visibleBottom = visibleTop + keyboard.height;
+
+  const panelAboveKeyboard = async (panel: import('@playwright/test').Locator) => {
+    await expect.poll(async () => {
+      const box = await panel.boundingBox();
+      if (!box) return Number.POSITIVE_INFINITY;
+      return box.y < visibleTop - 1 || box.y + box.height > visibleBottom + 1 ? Math.max(visibleTop - box.y, box.y + box.height - visibleBottom) : 0;
+    }).toBeLessThanOrEqual(1);
+  };
+
+  const litInside = async (row: import('@playwright/test').Locator, scroller: import('@playwright/test').Locator) => {
+    await expect.poll(async () => {
+      const r = await row.boundingBox();
+      const s = await scroller.boundingBox();
+      if (!r || !s) return false;
+      return r.y >= s.y - 1 && r.y + r.height <= Math.min(s.y + s.height, visibleBottom) + 1;
+    }).toBe(true);
+  };
+
+  for (const mode of ['legacy', 'next'] as const) {
+    await page.goto('/');
+    await setFloatingEngineMode(page, mode);
+    await installVisualViewportMock(page);
+    await setVisualViewport(page, full);
+
+    /* 1. Picker opened from an input inside a modal AFTER the keyboard is up. */
+    await page.getByTestId('kb-picker-modal-open').scrollIntoViewIfNeeded();
+    await page.getByTestId('kb-picker-modal-open').click();
+    let dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    const pickerScroll = await page.evaluate(() => window.scrollY);
+    await burstVisualViewport(page, full, keyboard);
+    const input = dialog.getByTestId('inmodal-picker').locator('input');
+    if (await page.locator('[data-search-panel]:visible').count() === 0) await input.click();
+    const pickerPanel = page.locator('[data-search-panel]:visible');
+    await expect(pickerPanel).toBeVisible();
+    const pickerScroller = pickerPanel.locator('[data-search-scroller]');
+    await panelAboveKeyboard(pickerPanel);
+    await expect(input).toBeFocused();
+    expect(await pickerPanel.evaluate(el => parseFloat(getComputedStyle(el).maxHeight) || 0)).toBeLessThanOrEqual(240 + 1);
+    expect(await pickerScroller.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
+    for (let i = 0; i < 15; i++) await page.keyboard.press('ArrowDown');
+    const pickerLit = pickerScroller.locator('.ui-item-highlighted');
+    await expect(pickerLit).toHaveCount(1);
+    await litInside(pickerLit, pickerScroller);
+    const inputBox = (await input.boundingBox())!;
+    expect(inputBox.y + inputBox.height).toBeLessThanOrEqual(visibleBottom + 1);
+    expect(await page.evaluate(() => window.scrollY)).toBe(pickerScroll);
+    await page.keyboard.press('Escape');
+    await expect(pickerPanel).toHaveCount(0, { timeout: 5000 });
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0, { timeout: 5000 });
+
+    /* 2. Long DropdownMenu inside a modal opened AFTER the keyboard is up. */
+    await setVisualViewport(page, full);
+    await page.getByTestId('menu-modal-open').scrollIntoViewIfNeeded();
+    await page.getByTestId('menu-modal-open').click();
+    dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    const menuScroll = await page.evaluate(() => window.scrollY);
+    await burstVisualViewport(page, full, keyboard);
+    await dialog.getByTestId('inmodal-long-trigger').click();
+    const menu = page.locator('[role="menu"]:visible');
+    await expect(menu).toBeVisible();
+    await panelAboveKeyboard(menu);
+    expect(await menu.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
+    expect(await menu.evaluate(el => parseFloat(getComputedStyle(el).maxHeight) || 0)).toBeLessThanOrEqual(keyboard.height + 1);
+    for (let i = 0; i < 20; i++) await page.keyboard.press('ArrowDown');
+    const menuLit = menu.locator('.ui-item-highlighted');
+    await expect(menuLit).toHaveCount(1);
+    await expect(menuLit).toContainText('Item 20');
+    await litInside(menuLit, menu);
+    expect(await page.evaluate(() => window.scrollY)).toBe(menuScroll);
+    await page.keyboard.press('Escape');
+    await expect(menu).toHaveCount(0, { timeout: 5000 });
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0, { timeout: 5000 });
+
+    /* 3. Keyboard opens WHILE a long DropdownMenu is open and scrolled down. */
+    await setVisualViewport(page, full);
+    await page.getByTestId('menu-modal-open').scrollIntoViewIfNeeded();
+    await page.getByTestId('menu-modal-open').click();
+    dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    const scrollWhileOpen = await page.evaluate(() => window.scrollY);
+    await dialog.getByTestId('inmodal-long-trigger').click();
+    const openMenu = page.locator('[role="menu"]:visible');
+    await expect(openMenu).toBeVisible();
+    for (let i = 0; i < 20; i++) await page.keyboard.press('ArrowDown');
+    await burstVisualViewport(page, full, keyboard);
+    await panelAboveKeyboard(openMenu);
+    const openLit = openMenu.locator('.ui-item-highlighted');
+    await expect(openLit).toContainText('Item 20');
+    await litInside(openLit, openMenu);
+    expect(await page.evaluate(() => window.scrollY)).toBe(scrollWhileOpen);
+    await page.keyboard.press('Escape');
+    await expect(openMenu).toHaveCount(0, { timeout: 5000 });
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0, { timeout: 5000 });
+
+    /* 4. Keyboard opens WHILE a picker is open from an input in a modal. */
+    await setVisualViewport(page, full);
+    await page.getByTestId('kb-picker-modal-open').scrollIntoViewIfNeeded();
+    await page.getByTestId('kb-picker-modal-open').click();
+    dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    const scrollPickerOpen = await page.evaluate(() => window.scrollY);
+    const openInput = dialog.getByTestId('inmodal-picker').locator('input');
+    if (await page.locator('[data-search-panel]:visible').count() === 0) await openInput.click();
+    const openPicker = page.locator('[data-search-panel]:visible');
+    await expect(openPicker).toBeVisible();
+    const openPickerScroller = openPicker.locator('[data-search-scroller]');
+    for (let i = 0; i < 15; i++) await page.keyboard.press('ArrowDown');
+    await burstVisualViewport(page, full, keyboard);
+    await panelAboveKeyboard(openPicker);
+    await expect(openPickerScroller.locator('.ui-item-highlighted')).toHaveCount(1);
+    await litInside(openPickerScroller.locator('.ui-item-highlighted'), openPickerScroller);
+    const openInputBox = (await openInput.boundingBox())!;
+    expect(openInputBox.y + openInputBox.height).toBeLessThanOrEqual(visibleBottom + 1);
+    expect(await openInput.evaluate(el => document.activeElement === el)).toBe(true);
+    expect(await page.evaluate(() => window.scrollY)).toBe(scrollPickerOpen);
+    await page.keyboard.press('Escape');
+    await expect(openPicker).toHaveCount(0, { timeout: 5000 });
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0, { timeout: 5000 });
+
+    /* 5. The modal's OWN frame follows the measured visible viewport:
+       natural height centres in the visible area, an oversized modal fills
+       it (body scrolls), and the root scroller stays locked with the exact
+       page scroll restored once the dialog closes. */
+    await setVisualViewport(page, full);
+    await page.getByTestId('kb-modal-open').scrollIntoViewIfNeeded();
+    const modalScroll = await page.evaluate(() => window.scrollY);
+    expect(modalScroll).toBeGreaterThan(100);
+    await page.getByTestId('kb-modal-open').click();
+    dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    await expect.poll(() => dialog.evaluate(el => getComputedStyle(el).transform)).toBe('none');
+    const baseBox = (await dialog.boundingBox())!;
+    expect(Math.abs(baseBox.x + baseBox.width / 2 - full.width / 2)).toBeLessThanOrEqual(1.5);
+    expect(await page.evaluate(() => document.documentElement.style.overflow)).toBe('hidden');
+    expect(await page.evaluate(() => document.body.style.position)).toBe('');
+    await dialog.getByTestId('kb-input').click();
+    await burstVisualViewport(page, full, keyboard);
+    const expectedFrame = () => {
+      const expW = Math.min(baseBox.width, keyboard.width - 16);
+      const expH = Math.min(baseBox.height, keyboard.height - 16);
+      return { x: (keyboard.width - expW) / 2, y: visibleTop + (keyboard.height - expH) / 2, w: expW, h: expH };
+    };
+    const modalInVisible = async () => {
+      const box = await dialog.boundingBox();
+      if (!box) return false;
+      const exp = expectedFrame();
+      return Math.abs(box.x - exp.x) <= 1.5 && Math.abs(box.y - exp.y) <= 1.5
+        && Math.abs(box.width - exp.w) <= 1.5 && Math.abs(box.height - exp.h) <= 1.5;
+    };
+    await expect.poll(modalInVisible).toBe(true);
+    const shrunkBox = (await dialog.boundingBox())!;
+    expect(shrunkBox.y).toBeGreaterThanOrEqual(visibleTop + 7);
+    expect(shrunkBox.y + shrunkBox.height).toBeLessThanOrEqual(visibleBottom - 7);
+    const headerBox = (await dialog.getByTestId('modal-header').boundingBox())!;
+    expect(headerBox.y + headerBox.height).toBeLessThanOrEqual(visibleBottom);
+    const kbField = await dialog.getByTestId('kb-input').boundingBox();
+    expect(kbField).not.toBeNull();
+    expect(kbField!.y + kbField!.height).toBeLessThanOrEqual(visibleBottom);
+    if (baseBox.height > keyboard.height - 16) {
+      expect(await dialog.getByTestId('modal-body').evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
+    }
+    expect(await page.evaluate(() => window.scrollY)).toBe(modalScroll);
+    /* Dismiss the keyboard by tapping the TITLE (native flow) and repeat:
+       a title tap is not a drag, so every cycle recenters in the visible
+       area and returns to the exact base frame (no drift). */
+    for (const nextField of ['kb-textarea', 'kb-input']) {
+      await dialog.getByRole('heading', { name: 'Keyboard test' }).click();
+      await burstVisualViewport(page, keyboard, full);
+      await expect.poll(async () => {
+        const box = await dialog.boundingBox();
+        return !!box && Math.abs(box.y - baseBox.y) <= 1 && Math.abs(box.height - baseBox.height) <= 1;
+      }).toBe(true);
+      await dialog.getByTestId(nextField).click();
+      await burstVisualViewport(page, full, keyboard);
+      await expect.poll(modalInVisible).toBe(true);
+    }
+    expect(await page.evaluate(() => window.scrollY)).toBe(modalScroll);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0, { timeout: 5000 });
+    await expect.poll(() => page.evaluate(() => document.documentElement.style.overflow)).toBe('');
+    expect(await page.evaluate(() => window.scrollY)).toBe(modalScroll);
+  }
 });

@@ -1,6 +1,7 @@
 "use client";
 import React from 'react';
 import { GripVertical } from 'lucide-react';
+import { useCoarseTokens } from './coarseTokens';
 
 /**
  * Shared reorder grip button — the CallTimes stage-list grip recipe extracted
@@ -35,6 +36,8 @@ export function DragGrip({
   ref,
   ...rest
 }: DragGripProps) {
+  const { dragGrip } = useCoarseTokens();
+  const iconStyle = { width: dragGrip.icon, height: dragGrip.icon };
   return (
     <button
       {...rest}
@@ -45,14 +48,14 @@ export function DragGrip({
       aria-keyshortcuts={disabled ? undefined : 'ArrowUp ArrowDown'}
       title={title}
       data-drag-grip=""
-      style={{ touchAction: 'none', ...style }}
-      className={`flex shrink-0 mx-auto p-1 rounded text-[color:var(--ui-text-faint)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--ui-accent-focus)] ${
+      style={{ touchAction: 'none', padding: dragGrip.pad, ...style }}
+      className={`flex shrink-0 mx-auto rounded text-[color:var(--ui-text-faint)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--ui-accent-focus)] ${
         disabled
           ? 'cursor-not-allowed opacity-40'
           : 'cursor-grab active:cursor-grabbing hover:text-[color:var(--ui-text-strong)] hover:bg-[var(--ui-card-hover)]'
       } ${className}`}
     >
-      <GripVertical className="w-3.5 h-3.5" aria-hidden />
+      <GripVertical className="w-3.5 h-3.5" style={iconStyle} aria-hidden />
     </button>
   );
 }

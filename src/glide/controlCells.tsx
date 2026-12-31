@@ -9,6 +9,7 @@ import {
 } from '@glideapps/glide-data-grid';
 import { drawIcon, isDark } from './paint';
 import type { GlideCellRole } from './roles';
+import type { GlideCellActionFocus } from './actionFocus';
 import {
   ACTION_LANE,
   ACTION_LANE_GAP,
@@ -18,6 +19,7 @@ import {
   actionFieldLaneGeometry,
   isActionFieldLaneHit,
   isControlHit,
+  resolveControlLane,
   type ActionFieldPlacement,
   type ControlLane,
 } from './controlGeometry';
@@ -109,6 +111,9 @@ export interface KitGlyphCellData extends KitGlyphButton {
   lane?: ControlLane;
   /** Roadmap 463: opt-in inert cell (disables the painted control). */
   selectable?: boolean;
+  /** Host-stamped keyboard focus state (transient render data; see
+   *  `withGlideActionFocus`). */
+  actionFocus?: GlideCellActionFocus;
 }
 
 export type KitGlyphCell = CustomCell<KitGlyphCellData>;
@@ -127,11 +132,15 @@ export function kitGlyphCell(data: Omit<KitGlyphCellData, 'kind'>): KitGlyphCell
 
 export interface KitGlyphGroupCellData {
   kind: 'kit-glyph-group';
-  /** Left-to-right buttons; the FIRST is the primary (Enter/Space fires it). */
+  /** Left-to-right buttons; the FIRST is the primary (Enter/Space fires the
+   *  active one — primary until Left/Right moves focus inside the cell). */
   buttons: KitGlyphButton[];
   lane?: ControlLane;
   /** Roadmap 463: opt-in inert cell (disables every painted button). */
   selectable?: boolean;
+  /** Host-stamped keyboard focus state (transient render data; see
+   *  `withGlideActionFocus`). */
+  actionFocus?: GlideCellActionFocus;
 }
 
 export type KitGlyphGroupCell = CustomCell<KitGlyphGroupCellData>;
@@ -254,6 +263,23 @@ export function wrapActionFieldActivation<T extends KitActionFieldCell>(cell: T,
   } as T;
 }
 
+/** Wrap every glyph-group button so the host can sync its active action (and
+ *  select its cell) BEFORE the segment's own `onActivate` runs. The pointer
+ *  click still activates exactly once; hover never calls it. */
+export function wrapGlyphGroupActivation<T extends KitGlyphGroupCell>(
+  cell: T,
+  beforeActivate: (index: number, button: KitGlyphButton) => void,
+): T {
+  const buttons = cell.data.buttons.map((button, index) => ({
+    ...button,
+    onActivate: () => {
+      beforeActivate(index, button);
+      button.onActivate?.();
+    },
+  }));
+  return { ...cell, data: { ...cell.data, buttons } } as T;
+}
+
 /** The edited text of an action-field cell (for grid-host commit extraction). */
 export function actionFieldCellText(cell: unknown): string | undefined {
   return isKitActionFieldCell(cell) ? cell.data.value : undefined;
@@ -354,28 +380,33 @@ function toneHoverBg(tone: KitGlyphTone | undefined, theme: Theme, dark: boolean
   return dark ? 'rgba(255,255,255,0.10)' : 'rgba(0,0,0,0.055)';
 }
 
-/* One pixel in from the cell edge: the grid's damage repaint clips the outer
- * pixel (and the border line), so a fill painted over it would never clear —
- * the "stuck red rectangle border". */
-const FILL_INSET = 1;
-
-/** Fill the target rectangle. Full-lane controls paint the whole cell; inset
- *  controls stop at the cell's own 1px border line. */
-function paintFill(ctx: CanvasRenderingContext2D, rect: Rect, color: string, alpha = 1, inset = FILL_INSET): void {
-  const width = rect.width - inset * 2;
-  const height = rect.height - inset * 2;
-  if (width <= 0 || height <= 0) return;
+/** Fill the target rectangle edge to edge. The grid's damage repaint restores
+ *  the full painted cell and redraws its gridlines on top, so control fills
+ *  need no inset and leave nothing behind when the pointer leaves. */
+function paintFill(ctx: CanvasRenderingContext2D, rect: Rect, color: string, alpha = 1): void {
+  if (rect.width <= 0 || rect.height <= 0) return;
   ctx.save();
   ctx.globalAlpha = alpha;
   ctx.fillStyle = color;
-  ctx.fillRect(rect.x + inset, rect.y + inset, width, height);
+  ctx.fillRect(rect.x, rect.y, rect.width, rect.height);
   ctx.restore();
 }
 
 /** A short neutral flash over the pressed rectangle. */
-function paintPress(ctx: CanvasRenderingContext2D, rect: Rect, dark: boolean, amount: number, inset = FILL_INSET): void {
+function paintPress(ctx: CanvasRenderingContext2D, rect: Rect, dark: boolean, amount: number): void {
   if (amount <= 0) return;
-  paintFill(ctx, rect, dark ? '#ffffff' : '#000000', (dark ? 0.16 : 0.10) * amount, inset);
+  paintFill(ctx, rect, dark ? '#ffffff' : '#000000', (dark ? 0.16 : 0.10) * amount);
+}
+
+/** Resolve a control cell's focus state: the host-stamped state wins when
+ *  present (even `focused: false`); un-stamped hosts (direct renderer use)
+ *  keep the legacy `args.highlighted` fallback. */
+function cellFocusState(
+  data: { actionFocus?: GlideCellActionFocus },
+  highlighted: boolean | undefined,
+): { focused: boolean; activeIndex: number } {
+  if (data.actionFocus) return { focused: data.actionFocus.focused, activeIndex: data.actionFocus.activeIndex };
+  return { focused: !!highlighted, activeIndex: 0 };
 }
 
 function glyphColor(tone: KitGlyphTone | undefined, theme: Theme, dark: boolean, hovered: boolean): string {
@@ -414,9 +445,10 @@ const kitPickerRenderer: CustomRenderer<KitPickerCell> = {
     const { ctx, rect, theme, hoverX } = args;
     const data = cell.data;
     const dark = isDark(theme);
-    const lane = controlRect(rect, CONTROL_LANE);
+    const laneSpec = resolveControlLane(undefined, CONTROL_LANE, theme);
+    const lane = controlRect(rect, laneSpec);
     const bodyWidth = Math.max(0, rect.width - lane.width);
-    const inLane = hoverX !== undefined && isControlHit(hoverX, rect.width, CONTROL_LANE);
+    const inLane = hoverX !== undefined && isControlHit(hoverX, rect.width, laneSpec);
     const hoverActive = (theme as { glideHoverMode?: string }).glideHoverMode !== 'none';
     const hoverLit = inLane && hoverActive;
     const flash = pressAmount(args.row, data.label, args.frameTime, args.requestAnimationFrame);
@@ -456,8 +488,8 @@ const kitPickerRenderer: CustomRenderer<KitPickerCell> = {
 
     if (hoverX !== undefined) args.overrideCursor?.(inLane ? 'pointer' : 'default');
   },
-  onClick: ({ cell, posX, bounds, preventDefault, location }) => {
-    if (!isControlHit(posX, bounds.width, CONTROL_LANE)) return undefined;
+  onClick: ({ cell, posX, bounds, preventDefault, location, theme }) => {
+    if (!isControlHit(posX, bounds.width, resolveControlLane(undefined, CONTROL_LANE, theme))) return undefined;
     PRESSED.set(pressKey(location[1], cell.data.label), performance.now());
     cell.data.onOpen?.();
     // The lane owns this click: never let it also activate the editor.
@@ -475,18 +507,22 @@ const kitGlyphRenderer: CustomRenderer<KitGlyphCell> = {
     const { ctx, rect, theme, hoverX } = args;
     const data = cell.data;
     const dark = isDark(theme);
-    const laneSpec = data.lane ?? 'full';
+    const laneSpec = resolveControlLane(data.lane ?? 'full', GLYPH_LANE, theme);
     const lane = controlRect(rect, laneSpec);
     const inLane = hoverX !== undefined && isControlHit(hoverX, rect.width, laneSpec);
     const hoverActive = (theme as { glideHoverMode?: string }).glideHoverMode !== 'none';
-    // Action controls have no persistent selection fill; only a real hover
-    // (when enabled) or the short press flash lights them.
-    const lit = (inLane && hoverActive) || (args.highlighted && hoverActive);
+    // Action controls have no persistent selection ring; hover (when enabled),
+    // keyboard focus (stamped by the host / args.highlighted fallback) or the
+    // short press flash lights them with the SAME tone wash as pointer hover
+    // (plus the grid's existing cell focus outline) — no custom inner ring,
+    // and focus stays visible under hoverMode none.
+    const focus = cellFocusState(data, args.highlighted);
+    const hovered = inLane && hoverActive;
+    const lit = hovered || focus.focused;
     const flash = pressAmount(args.row, data.label, args.frameTime, args.requestAnimationFrame);
-    const fillInset = laneSpec === 'full' ? 0 : FILL_INSET;
 
-    if (lit) paintFill(ctx, lane, data.hoverBg ?? toneHoverBg(data.tone, theme, dark), 1, fillInset);
-    paintPress(ctx, lane, dark, flash, fillInset);
+    if (lit) paintFill(ctx, lane, data.hoverBg ?? toneHoverBg(data.tone, theme, dark));
+    paintPress(ctx, lane, dark, flash);
 
     const iconSize = Math.max(12, Math.min(16, rect.height - 12));
     drawIcon(
@@ -504,8 +540,8 @@ const kitGlyphRenderer: CustomRenderer<KitGlyphCell> = {
     // Action controls get pressed feedback, never a persistent data rectangle.
     preventDefault();
   },
-  onClick: ({ cell, posX, bounds, preventDefault, location }) => {
-    const laneSpec = cell.data.lane ?? 'full';
+  onClick: ({ cell, posX, bounds, preventDefault, location, theme }) => {
+    const laneSpec = resolveControlLane(cell.data.lane ?? 'full', GLYPH_LANE, theme);
     if (!isControlHit(posX, bounds.width, laneSpec)) return undefined;
     PRESSED.set(pressKey(location[1], cell.data.label), performance.now());
     cell.data.onActivate?.();
@@ -561,7 +597,7 @@ const kitActionFieldRenderer: CustomRenderer<KitActionFieldCell> = {
     const data = cell.data;
     const dark = isDark(theme);
     const action = data.action;
-    const laneSpec = data.lane ?? ACTION_LANE;
+    const laneSpec = resolveControlLane(data.lane ?? ACTION_LANE, ACTION_LANE, theme);
     const placement = data.actionPlacement ?? 'trailing';
     const padding = theme.cellHorizontalPadding ?? 8;
     const painted = data.displayValue !== undefined ? data.displayValue : data.value;
@@ -612,7 +648,10 @@ const kitActionFieldRenderer: CustomRenderer<KitActionFieldCell> = {
 
     if (!action) return;
 
-    const lit = (inLane && hoverActive) || (args.highlighted && hoverActive);
+    // Data-bearing action lanes keep their pre-existing hover/selection wash
+    // only — no host-stamped per-action focus paint (action-only glyphs own
+    // the keyboard focus wash).
+    const lit = (inLane && hoverActive) || args.highlighted;
     if (lit) paintFill(ctx, lane, action.hoverBg ?? toneHoverBg(action.tone, theme, dark));
     paintPress(ctx, lane, dark, flash);
 
@@ -643,7 +682,7 @@ const kitActionFieldRenderer: CustomRenderer<KitActionFieldCell> = {
     const data = cell.data;
     const action = data.action;
     if (!action) return undefined;
-    const laneSpec = data.lane ?? ACTION_LANE;
+    const laneSpec = resolveControlLane(data.lane ?? ACTION_LANE, ACTION_LANE, theme);
     const placement = data.actionPlacement ?? 'trailing';
     const hit = placement === 'after-text'
       ? isActionFieldLaneHit(posX, bounds.width, laneSpec, placement, measureActionFieldText(theme, actionFieldText(data)), {
@@ -671,20 +710,28 @@ const kitGlyphGroupRenderer: CustomRenderer<KitGlyphGroupCell> = {
     const { ctx, rect, theme, hoverX } = args;
     const data = cell.data;
     const dark = isDark(theme);
-    const laneSpec = data.lane ?? 'full';
+    const laneSpec = resolveControlLane(data.lane ?? 'full', GLYPH_LANE, theme);
     const lane = controlRect(rect, laneSpec);
     const count = Math.max(1, data.buttons.length);
     const hoverActive = (theme as { glideHoverMode?: string }).glideHoverMode !== 'none';
-    const fillInset = laneSpec === 'full' ? 0 : FILL_INSET;
     // `hoverX` is CELL-LOCAL; the lane is canvas-absolute. Compare in cell space.
     const hovered = segmentIndex(laneStart(rect.width, laneSpec), lane.width, count, hoverX);
+    const focus = cellFocusState(data, args.highlighted);
+    const focusIndex = focus.focused
+      ? Math.min(count - 1, Math.max(0, Math.floor(focus.activeIndex) || 0))
+      : -1;
 
     data.buttons.forEach((button, index) => {
       const segment = segmentRect(lane, count, index);
       const flash = pressAmount(args.row, button.label, args.frameTime, args.requestAnimationFrame);
-      const lit = hoverActive && (index === hovered || (args.highlighted && index === 0));
-      if (lit) paintFill(ctx, segment, button.hoverBg ?? toneHoverBg(button.tone, theme, dark), 1, fillInset);
-      paintPress(ctx, segment, dark, flash, fillInset);
+      const hoveredSegment = hoverActive && index === hovered;
+      const focusedSegment = index === focusIndex;
+      const lit = focusedSegment || hoveredSegment;
+      // Keyboard focus on the active segment uses the same tone/hoverBg wash
+      // as pointer hover (the grid's cell outline supplies focus framing; no
+      // custom inner ring).
+      if (lit) paintFill(ctx, segment, button.hoverBg ?? toneHoverBg(button.tone, theme, dark));
+      paintPress(ctx, segment, dark, flash);
       const iconSize = Math.max(10, Math.min(16, Math.min(segment.width - 8, rect.height - 12)));
       if (iconSize <= 0) return;
       drawIcon(
@@ -702,9 +749,9 @@ const kitGlyphGroupRenderer: CustomRenderer<KitGlyphGroupCell> = {
   onSelect: ({ preventDefault }) => {
     preventDefault();
   },
-  onClick: ({ cell, posX, bounds, preventDefault, location }) => {
+  onClick: ({ cell, posX, bounds, preventDefault, location, theme }) => {
     const data = cell.data;
-    const laneSpec = data.lane ?? 'full';
+    const laneSpec = resolveControlLane(data.lane ?? 'full', GLYPH_LANE, theme);
     if (!isControlHit(posX, bounds.width, laneSpec)) return undefined;
     const startX = laneStart(bounds.width, laneSpec);
     const laneWidth = bounds.width - startX;

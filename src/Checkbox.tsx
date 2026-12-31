@@ -1,6 +1,6 @@
 "use client";
 import React from 'react';
-import { useCoarseScale, coarsePx } from './device';
+import { useCoarseTokens } from './coarseTokens';
 
 /**
  * Themeable checkbox: a visually-hidden native input (a11y, focus, form
@@ -14,8 +14,8 @@ import { useCoarseScale, coarsePx } from './device';
  *    existing card rows).
  *
  * Tones (checked indicator color): `accent` (blue, default) | `danger` (red).
- * Sizes adapt for touch (IS_COARSE); hover styles live behind the any-hover
- * gate in tokens.css.
+ * Sizes adapt through the canonical coarse tokens (`useCoarseTokens`); hover
+ * styles live behind the any-hover gate in tokens.css.
  */
 
 /** The shared checkbox indicator — the danger-confirm pill style: a rounded
@@ -65,12 +65,12 @@ export interface CheckboxProps {
 export default function Checkbox({ checked, onChange, disabled = false, label, id, className = '', labelClassName = '', theme, variant = 'pill', tone = 'accent', block = false }: CheckboxProps) {
   const pill = variant !== 'plain';
   /* Proportional coarse scaling (inline — Tailwind can't JIT runtime classes). */
-  const scale = useCoarseScale();
-  const boxDim = coarsePx(16, 20, scale);
-  const markDim = coarsePx(12, 14, scale);
-  const labelFs = coarsePx(12, 14, scale);
-  const pillPadX = coarsePx(12, 16, scale), pillPadY = coarsePx(10, 12, scale);
-  const gap = coarsePx(8, 10, scale);
+  const { check } = useCoarseTokens();
+  const boxDim = check.checkboxBox;
+  const markDim = check.mark;
+  const labelFs = check.labelFs;
+  const pillPadX = check.pillPadX, pillPadY = check.pillPadY;
+  const gap = check.gap;
   const pillPad = pill ? `ui-checkbox-pill rounded-lg` : '';
   return (
     <label

@@ -2,9 +2,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Eye, Lock, Pin, PinOff, RotateCcw, Search, X } from 'lucide-react';
 import Button from '../Button';
+import TouchButton from '../TouchButton';
 import Checkbox from '../Checkbox';
 import DragGrip from '../DragGrip';
-import { inputCls } from '../input';
+import { inputCls, useInputSize } from '../input';
 import { useVerticalDragReorder } from '../useVerticalDragReorder';
 import {
   glideColumnReorderTargetIndex,
@@ -46,6 +47,7 @@ export function GlideColumnOrderPanel({
   onQueryChange,
 }: GlideColumnOrderPanelProps) {
   const { resolved, moveColumn, reorderColumn } = model;
+  const inputSm = useInputSize('sm');
   const searchRef = useRef<HTMLInputElement>(null);
   const lockedSet = useMemo(() => new Set(resolved.lockedKeys), [resolved.lockedKeys]);
   const frozenSet = useMemo(() => new Set(resolved.frozenKeys), [resolved.frozenKeys]);
@@ -153,19 +155,19 @@ export function GlideColumnOrderPanel({
             onChange={e => onQueryChange(e.target.value)}
             placeholder="Search columns, groups…"
             aria-label="Search columns"
+            style={{ ...inputSm, paddingLeft: 32, paddingRight: 32 }}
             className={`w-full pl-8 pr-8 ${inputCls('sm')}`}
             data-glide-column-search
           />
           {query && (
-            <button
-              type="button"
+            <TouchButton
               aria-label="Clear column search"
               title="Clear search"
               onClick={() => { onQueryChange(''); searchRef.current?.focus(); }}
               className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-[color:var(--ui-text-faint)] hover:text-[color:var(--ui-text-strong)] cursor-pointer"
             >
               <X className="w-3.5 h-3.5" aria-hidden />
-            </button>
+            </TouchButton>
           )}
         </div>
         <div className="flex flex-wrap items-center gap-1" data-glide-reset-actions>

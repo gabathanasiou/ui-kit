@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useDropdownPosition, type DropdownPanelPos } from './useDropdownPosition';
+import { useFloatingEngineMode, useFloatingSurface, getFloatingLayer } from './floating';
 import { useOverlayMorph } from './overlayMorph';
 import { useCurrentDocument, usePortalTarget } from './popout';
 import { useKitTheme } from './ThemeScope';
@@ -67,7 +68,11 @@ export function FormulaPreviewPopover({ open, anchorRef, preview, errorId, error
   const panelRef = useRef<HTMLDivElement>(null);
   const currentDocument = useCurrentDocument();
   const popoutPortalTarget = usePortalTarget();
-  const portalHost = popoutPortalTarget ?? currentDocument?.body ?? null;
+  const engineMode = useFloatingEngineMode();
+  const floatingLayer = open && engineMode === 'next' && currentDocument ? getFloatingLayer(currentDocument) : null;
+  const portalHost = engineMode === 'next'
+    ? floatingLayer
+    : (popoutPortalTarget ?? currentDocument?.body ?? null);
   const theme = useKitTheme();
 
   useEffect(() => {
@@ -77,10 +82,25 @@ export function FormulaPreviewPopover({ open, anchorRef, preview, errorId, error
   useDropdownPosition({
     anchorRef,
     panelRef,
-    open,
+    open: open && engineMode === 'legacy',
     maxHeight: 220,
     gap: 10,
     onPosition: setPos,
+  });
+  useFloatingSurface({
+    anchor: anchorRef,
+    panelRef,
+    layer: floatingLayer,
+    open: open && preview !== null && engineMode === 'next',
+    maxHeight: 220,
+    gap: 10,
+    onPosition: next => setPos({
+      top: next.top,
+      left: next.left,
+      maxH: next.maxH,
+      side: next.side === 'top' ? 'top' : 'bottom',
+      ready: next.ready,
+    }),
   });
   const morphRef = useOverlayMorph<HTMLDivElement>({
     visible: open,
@@ -104,9 +124,9 @@ export function FormulaPreviewPopover({ open, anchorRef, preview, errorId, error
       data-surface={preview.error ? theme?.surface : undefined}
       data-context={theme?.context}
       style={{
-        position: 'fixed',
+        position: engineMode === 'next' ? 'absolute' : 'fixed',
         top: pos?.top ?? 0,
-        left: Math.max(8, pos?.left ?? 8),
+        left: pos?.left ?? 8,
         width: 'max-content',
         maxWidth: 'min(320px, calc(100vw - 16px))',
         maxHeight: pos?.maxH ?? 220,

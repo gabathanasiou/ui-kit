@@ -1,4 +1,5 @@
 import { test, expect, Page } from '@playwright/test';
+import { enterFloatingEngine, type FloatingEngineTestMode } from './floatingEngineHelpers';
 
 /* Staged rich-text tokens (the app's roadmap 121 picker):
    - `@` lists stage-1 items (fields + references); picking a reference inserts
@@ -322,29 +323,46 @@ test('real boundary spaces get an editing-only underline distinct from the relat
 });
 
 test('the token popup scrolls to keep the keyboard highlight in view', async ({ page }) => {
-  await page.goto('/');
-  await editor(page).click();
-  await page.keyboard.type('@');
-  const popup = page.locator('[data-token-popup]');
-  await expect(popup).toBeVisible();
-  await expect(options(page)).toHaveCount(9);
-  // Taller than its max height: it MUST scroll, and starts at the top.
-  await expect.poll(() => popup.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
-  await expect.poll(() => popup.evaluate(el => el.scrollTop)).toBe(0);
+  for (const mode of ['legacy', 'next'] as const satisfies FloatingEngineTestMode[]) {
+    await enterFloatingEngine(page, mode, '/');
+    await editor(page).click();
+    await page.keyboard.type('@');
+    const popup = page.locator('[data-token-popup]');
+    await expect(popup).toBeVisible();
+    await expect(options(page)).toHaveCount(9);
+    // Taller than its max height: it MUST scroll, and starts at the top.
+    await expect.poll(() => popup.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
+    await expect.poll(() => popup.evaluate(el => el.scrollTop)).toBe(0);
+    if (mode === 'next') {
+      expect(await popup.evaluate(el => !!el.closest('[data-floating-layer]'))).toBe(true);
+    }
 
-  // The reveal used to target the row WRAPPER (never a scroller), so ArrowDown
-  // walked the highlight below the fold and the list never moved.
-  for (let i = 0; i < 8; i++) await page.keyboard.press('ArrowDown');
-  await expect.poll(() => popup.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
-  expect(await popup.evaluate(el => {
-    const row = el.querySelector('.ui-item-highlighted');
-    if (!row) return false;
-    const r = row.getBoundingClientRect();
-    const box = el.getBoundingClientRect();
-    return r.top >= box.top - 1 && r.bottom <= box.bottom + 1;
-  })).toBe(true);
+    // The reveal used to target the row WRAPPER (never a scroller), so ArrowDown
+    // walked the highlight below the fold and the list never moved.
+    for (let i = 0; i < 8; i++) await page.keyboard.press('ArrowDown');
+    await expect.poll(() => popup.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+    expect(await popup.evaluate(el => {
+      const row = el.querySelector('.ui-item-highlighted');
+      if (!row) return false;
+      const r = row.getBoundingClientRect();
+      const box = el.getBoundingClientRect();
+      return r.top >= box.top - 1 && r.bottom <= box.bottom + 1;
+    })).toBe(true);
 
-  // …and back up to the first row.
-  for (let i = 0; i < 8; i++) await page.keyboard.press('ArrowUp');
-  await expect.poll(() => popup.evaluate(el => el.scrollTop)).toBeLessThan(30);
+    if (mode === 'next') {
+      // A query update re-renders the stable portal in place; it must not
+      // detach the panel or reset the list's keyboard scroll position.
+      const before = await popup.evaluate(el => el.scrollTop);
+      await page.keyboard.type('e');
+      await expect(options(page).first()).toBeVisible();
+      await page.keyboard.press('Backspace');
+      await expect(options(page)).toHaveCount(9);
+      expect(await popup.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+      expect(before).toBeGreaterThan(0);
+    }
+
+    // …and back up to the first row.
+    for (let i = 0; i < 8; i++) await page.keyboard.press('ArrowUp');
+    await expect.poll(() => popup.evaluate(el => el.scrollTop)).toBeLessThan(30);
+  }
 });

@@ -2,7 +2,8 @@ import React from 'react';
 import { Check, Minus } from 'lucide-react';
 import { CheckMark } from './Checkbox';
 import Button from './Button';
-import { useCoarseScale, coarsePx } from './device';
+import { useCoarseTokens } from './coarseTokens';
+import { useMenuTokens } from './menuDensity';
 
 /** The check affordance of a multi-select row / group header. Purely visual —
  *  the surface owns the control around it (a menu row, a group select-all
@@ -31,8 +32,8 @@ export function SelectionCheck({
   size,
   className = '',
 }: SelectionCheckProps) {
-  const scale = useCoarseScale();
-  const dim = size ?? coarsePx(14, 18, scale);
+  const { check } = useCoarseTokens();
+  const dim = size ?? check.selectionCheck;
   if (indicator === 'check') {
     return (
       <span
@@ -95,10 +96,10 @@ export function SelectionFooter({
   theme,
   className = '',
 }: SelectionFooterProps) {
-  const scale = useCoarseScale();
-  const padX = coarsePx(10, 14, scale);
-  const padY = coarsePx(6, 9, scale);
-  const text = coarsePx(11, 13, scale);
+  const { check } = useMenuTokens();
+  const padX = check.selectionFooterPadX;
+  const padY = check.selectionFooterPadY;
+  const text = check.selectionFooterFs;
   const buttonTheme = theme === 'light' ? 'light' : 'dark';
   /** Explicit blue/emerald palettes tint their primary button; light/dark
    *  inherit the ambient accent (which the menu already carries). */

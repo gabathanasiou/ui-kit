@@ -1,23 +1,35 @@
 "use client";
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import * as RadixDropdownMenu from '@radix-ui/react-dropdown-menu';
-import { useCoarseScale, coarsePx } from './device';
-import { useCurrentWindow } from './popout';
+import { useMenuTokens } from './menuDensity';
+import { useCurrentWindow, usePortalTarget, useCurrentDocument } from './popout';
 import { useOverlayMorph } from './overlayMorph';
+import { localOverlayPoint, localOverlayViewportBox, readOverlaySpace, useOverlaySpace } from './overlayGeometry';
+import {
+  clientRectToLocal,
+  getFloatingLayer,
+  measureFloatingSpace,
+  useFloatingEngineMode,
+} from './floating';
+import { observeFloatingViewport } from './floating/observe';
 import { registerOverlayClose } from './overlayRegistry';
 import DropdownSubmenu from './DropdownSubmenu';
 import { useKitTheme, menuAttributesOf } from './ThemeScope';
 import { revealRowInScroller } from './revealInScroller';
-import { useGhostClick } from './coarseItemTap';
+import { useCoarseItemTap } from './coarseItemTap';
 import { readFrame } from './frameMetrics';
 import {
   DropdownThemeContext, DropdownThemeAttrsContext, SubmenuContext, MenuHighlightContext, useMenuHighlight,
-  useMenuHighlightState, useMenuKeys, useMenuKeyLock, useMenuWheel, menuItemLabel,
+  useMenuHighlightState, useMenuKeys, useMenuKeyLock, useMenuWheel, menuItemLabel, useItemSize,
 } from './DropdownMenu';
 import type { DropdownTheme, MenuHighlightItem } from './DropdownMenu';
 import { isGenuineMenuPointerMove, guardRadixClippedHoverFocus, useMenuPointerGuard } from './menuInputGuard';
 
 const MARGIN = 8;
+/* Inert document for the legacy overlay-space hook while the next engine is
+   active: `readOverlaySpace` bails without probing when the doc has no body.
+   Keeps the hook order stable without measuring the old helper in next mode. */
+const DISABLED_OVERLAY_DOCUMENT = { body: null } as unknown as Document;
 
 export interface ContextMenuProps {
   open: boolean;
@@ -62,14 +74,24 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({ open, x, y, onClose, c
       ? menuAttributesOf(undefined, kit)
       : { theme: 'light' as const, attrs: { 'data-theme': 'light' as const } };
   const { theme } = resolved;
-  const scale = useCoarseScale();
-  const CTX_TEXT_FS = coarsePx(12, 14, scale);
+  const tokens = useMenuTokens();
+  const CTX_TEXT_FS = tokens.menu.row.fs;
   const contentElRef = useRef<HTMLDivElement | null>(null);
   const currentWindow = useCurrentWindow();
+  const portalTarget = usePortalTarget();
+  const currentDocument = useCurrentDocument();
+  const floatingMode = useFloatingEngineMode();
+  const nextFloating = floatingMode === 'next';
+  const floatingLayer = open && nextFloating && currentDocument ? getFloatingLayer(currentDocument) : null;
   /* The Radix portal content mounts in a LATER commit than the open flip —
      the viewport clamp must wait for it (a stale clamp leaves the menu
      cropped at the viewport edge). */
   const [contentReady, setContentReady] = useState(false);
+  const [panelHost, setPanelHost] = useState<HTMLElement | null>(null);
+  const overlaySpace = useOverlaySpace(
+    nextFloating ? null : panelHost,
+    nextFloating ? DISABLED_OVERLAY_DOCUMENT : (currentWindow?.document ?? null),
+  );
   const [subChain, setSubChain] = useState<string[]>([]);
   const [keyboardOpenedSub, setKeyboardOpenedSub] = useState<string | null>(null);
   const highlight = useMenuHighlightState();
@@ -141,6 +163,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({ open, x, y, onClose, c
       lockDocRef.current = null;
     }
     contentElRef.current = node;
+    setPanelHost(node?.parentElement ?? null);
     setContentReady(!!node);
     setContentRef(node);
   }, [setContentRef]);
@@ -148,30 +171,158 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({ open, x, y, onClose, c
   /* Position at the press point, clamped to the viewport (or container),
      never under a safe-area rail. */
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+  const [nextPos, setNextPos] = useState<{ left: number; top: number } | null>(null);
   useLayoutEffect(() => {
+    if (nextFloating) return;
     if (!open || !contentReady || !contentElRef.current) return;
     /* offsetWidth/offsetHeight are the UNTRANSFORMED layout dims — the open
        morph scales the box (0.94), and clamping with the scaled rect would
        leave the menu overflowing once it settles at full size. */
     const el = contentElRef.current;
-    const w = el.offsetWidth;
-    const h = el.offsetHeight;
     const win = currentWindow ?? null;
+    const doc = win?.document ?? el.ownerDocument;
+    const host = el.parentElement ?? doc.body;
+    const space = readOverlaySpace(host, doc);
     const frame = win ? readFrame(win) : { usable: { x: 0, y: 0, width: 0, height: 0 } };
-    const usable = frame.usable;
+    /* Boundary in the same client-rect space as the press point + container
+       rect (WebKit pinch zoom reports visual-viewport-relative rects); sizes
+       and margins are local CSS px, scaled into client px for the compare. */
+    const localBoundary = localOverlayViewportBox(space, frame.usable, doc, win);
+    const sx = space.scale.x || 1;
+    const sy = space.scale.y || 1;
+    const boundary = {
+      left: space.origin.x + localBoundary.x * sx,
+      top: space.origin.y + localBoundary.y * sy,
+      right: space.origin.x + (localBoundary.x + localBoundary.width) * sx,
+      bottom: space.origin.y + (localBoundary.y + localBoundary.height) * sy,
+    };
+    const w = el.offsetWidth * sx;
+    const h = el.offsetHeight * sy;
+    const marginX = MARGIN * sx;
+    const marginY = MARGIN * sy;
     const containerRect = containerRef?.current?.getBoundingClientRect();
-    const vw = containerRect ? Math.min(containerRect.right, usable.x + usable.width) : usable.x + usable.width;
-    const vh = containerRect ? Math.min(containerRect.bottom, usable.y + usable.height) : usable.y + usable.height;
-    const minLeft = containerRect ? Math.max(containerRect.left, usable.x) : usable.x;
-    const minTop = containerRect ? Math.max(containerRect.top, usable.y) : usable.y;
-    let top = Math.max(minTop + MARGIN, pressRef.current.top);
-    let left = Math.max(minLeft + MARGIN, pressRef.current.left);
-    if (left + w > vw) left = Math.max(minLeft + MARGIN, vw - w - MARGIN);
-    if (top + h > vh) top = Math.max(minTop + MARGIN, vh - h - MARGIN);
+    const vw = containerRect ? Math.min(containerRect.right, boundary.right) : boundary.right;
+    const vh = containerRect ? Math.min(containerRect.bottom, boundary.bottom) : boundary.bottom;
+    const minLeft = containerRect ? Math.max(containerRect.left, boundary.left) : boundary.left;
+    const minTop = containerRect ? Math.max(containerRect.top, boundary.top) : boundary.top;
+    let top = Math.max(minTop + marginY, pressRef.current.top);
+    let left = Math.max(minLeft + marginX, pressRef.current.left);
+    if (left + w > vw) left = Math.max(minLeft + marginX, vw - w - marginX);
+    if (top + h > vh) top = Math.max(minTop + marginY, vh - h - marginY);
     setPos({ left, top });
-  }, [open, contentReady, x, y, containerRef]);
+  }, [open, contentReady, x, y, containerRef, currentWindow, nextFloating]);
+
+  /* Clear the next-mode placement with the menu so a reopen never paints the
+     previous press point's local position before the clamp re-runs. */
+  useEffect(() => {
+    if (!nextFloating || open) return;
+    setNextPos(prev => (prev === null ? prev : null));
+  }, [nextFloating, open]);
+
+  /* Next floating engine: the menu portals into the document's floating layer
+     and positions absolute in its measured local CSS space. The press point is
+     converted to a layer-local virtual anchor, and the same press-point
+     clamping (viewport boundary ∩ containerRef, 8px margin) runs in local px. */
+  useLayoutEffect(() => {
+    if (!nextFloating) return;
+    if (!open || !contentReady || !contentElRef.current) return;
+    const el = contentElRef.current;
+    const doc = currentWindow?.document ?? el.ownerDocument;
+    const win = doc.defaultView;
+    const layer = getFloatingLayer(doc);
+    if (!win || !layer || !layer.isConnected) return;
+
+    let cancelled = false;
+    let raf = 0;
+    const requestFrame = (cb: FrameRequestCallback): number => {
+      if (typeof win.requestAnimationFrame === 'function') return win.requestAnimationFrame(cb);
+      return win.setTimeout(() => cb(Date.now()), 16);
+    };
+    const cancelFrame = (id: number) => {
+      if (typeof win.cancelAnimationFrame === 'function') win.cancelAnimationFrame(id);
+      else win.clearTimeout(id);
+    };
+
+    const update = () => {
+      if (cancelled || !el.isConnected) return;
+      const space = measureFloatingSpace(layer);
+      const boundary = space.viewport;
+      const pressLocal = clientRectToLocal(
+        { left: pressRef.current.left, top: pressRef.current.top, width: 0, height: 0 },
+        space.origin,
+        space.scale,
+      );
+      if (![pressLocal.x, pressLocal.y, boundary.x, boundary.y, boundary.width, boundary.height].every(Number.isFinite)) return;
+      const containerRect = containerRef?.current?.getBoundingClientRect();
+      const containerLocal = containerRect
+        ? clientRectToLocal(
+            { left: containerRect.left, top: containerRect.top, width: containerRect.width, height: containerRect.height },
+            space.origin,
+            space.scale,
+          )
+        : null;
+      const minLeft = containerLocal ? Math.max(containerLocal.x, boundary.x) : boundary.x;
+      const minTop = containerLocal ? Math.max(containerLocal.y, boundary.y) : boundary.y;
+      const vw = containerLocal
+        ? Math.min(containerLocal.x + containerLocal.width, boundary.x + boundary.width)
+        : boundary.x + boundary.width;
+      const vh = containerLocal
+        ? Math.min(containerLocal.y + containerLocal.height, boundary.y + boundary.height)
+        : boundary.y + boundary.height;
+      const w = el.offsetWidth;
+      const h = el.offsetHeight;
+      let top = Math.max(minTop + MARGIN, pressLocal.y);
+      let left = Math.max(minLeft + MARGIN, pressLocal.x);
+      if (left + w > vw) left = Math.max(minLeft + MARGIN, vw - w - MARGIN);
+      if (top + h > vh) top = Math.max(minTop + MARGIN, vh - h - MARGIN);
+      setNextPos(prev => (prev && prev.left === left && prev.top === top ? prev : { left, top }));
+    };
+
+    const schedule = () => {
+      if (cancelled || raf) return;
+      raf = requestFrame(() => {
+        raf = 0;
+        if (!cancelled) update();
+      });
+    };
+
+    update();
+    /* Static on page scroll (legacy behaviour): only zoom/pan/resize re-clamp. */
+    const stopViewport = observeFloatingViewport(win, doc, {
+      onChange: schedule,
+      ignoreScrollTarget: () => true,
+    });
+    return () => {
+      cancelled = true;
+      if (raf) cancelFrame(raf);
+      stopViewport();
+    };
+  }, [open, contentReady, x, y, containerRef, currentWindow, nextFloating]);
 
   if (!open) return null;
+
+  const viewportPoint = pos ?? pressRef.current;
+  const localPoint = nextFloating
+    ? { x: nextPos?.left ?? 0, y: nextPos?.top ?? 0 }
+    : localOverlayPoint(
+        { x: viewportPoint.left, y: viewportPoint.top },
+        overlaySpace.origin,
+        overlaySpace.scale,
+      );
+  const contentStyle: React.CSSProperties = nextFloating
+    ? {
+        fontSize: CTX_TEXT_FS,
+        left: localPoint.x,
+        top: localPoint.y,
+        touchAction: 'manipulation',
+        visibility: nextPos ? 'visible' : 'hidden',
+      }
+    : {
+        fontSize: CTX_TEXT_FS,
+        left: localPoint.x,
+        top: localPoint.y,
+        touchAction: 'manipulation',
+      };
 
   /* The hidden full-viewport trigger gives the Radix root its context (the
      app controls `open`; the trigger's toggle also acts as the outside
@@ -181,7 +332,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({ open, x, y, onClose, c
       <RadixDropdownMenu.Trigger asChild>
         <span style={{ position: 'fixed', inset: 0 }} aria-hidden="true" />
       </RadixDropdownMenu.Trigger>
-      <RadixDropdownMenu.Portal>
+      <RadixDropdownMenu.Portal container={nextFloating ? (floatingLayer ?? undefined) : (portalTarget ?? undefined)}>
         <DropdownThemeContext.Provider value={theme}>
         <DropdownThemeAttrsContext.Provider value={resolved.attrs}>
         <SubmenuContext.Provider value={{ chain: subChain, setChain: setSubChain, morph, keyboardOpened: keyboardOpenedSub, setKeyboardOpened: setKeyboardOpenedSub }}>
@@ -197,13 +348,8 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({ open, x, y, onClose, c
               aria-label={label}
               aria-labelledby={undefined}
               data-ui-fixed
-              className="fixed ui-menu rounded-lg shadow-xl p-1 z-[9999] min-w-[180px] max-h-[85vh] overflow-y-auto scrollbar-custom"
-              style={{
-                fontSize: CTX_TEXT_FS,
-                left: pos?.left ?? pressRef.current.left,
-                top: pos?.top ?? pressRef.current.top,
-                touchAction: 'manipulation',
-              }}
+              className={`${nextFloating ? 'absolute' : 'fixed'} ui-menu rounded-lg shadow-xl p-1 z-[9999] min-w-[180px] max-h-[85vh] overflow-y-auto scrollbar-custom`}
+              style={contentStyle}
               onPointerLeave={highlight.pointerLeave}
             >
               {children}
@@ -228,15 +374,15 @@ export const ContextMenuItem: React.FC<{
   trailing?: React.ReactNode;
   children: React.ReactNode;
 }> = ({ onClick, variant = 'default', icon, disabled = false, selected = false, trailing, children }) => {
-  const scale = useCoarseScale();
-  const CTX_ITEM_STYLE = { padding: `${coarsePx(8, 12, scale)}px ${coarsePx(12, 16, scale)}px`, fontSize: coarsePx(12, 14, scale) };
+  const itemSize = useItemSize();
   const api = useMenuHighlight();
   const apiRef = useRef(api);
   apiRef.current = api;
   const selfRef = useRef<MenuHighlightItem | null>(null);
-  /* Ghost-click guard (roadmap 338): a late click from the tap that opened a
-     nested card must not run the row it happened to land on. */
-  const ghost = useGhostClick();
+  /* Coarse tap contract (roadmap 337/338): pointerup activates once, the
+     synthetic click lets Radix close, and a late click from the tap that
+     opened a nested card is ignored. */
+  const tap = useCoarseItemTap(() => { if (!disabled) onClick(); }, disabled);
 
   useEffect(() => {
     const self: MenuHighlightItem = { label: menuItemLabel(children), activate: () => { if (!disabled) onClick(); } };
@@ -252,10 +398,17 @@ export const ContextMenuItem: React.FC<{
     <RadixDropdownMenu.Item
       data-ei={myIndex >= 0 ? myIndex : undefined}
       onClick={(e) => {
+        tap.onClick(e);
         if (disabled) return;
-        if (ghost.takeGhost()) { e.preventDefault(); return; }
+        if (tap.takeGhost()) { e.preventDefault(); return; }
+        /* A coarse pointerup already ran the action and synthesised this
+           click so Radix closes; never run the action twice. */
+        if (tap.suppressSelect()) return;
         onClick();
       }}
+      onPointerDown={tap.onPointerDown}
+      onPointerUp={tap.onPointerUp}
+      onPointerCancel={tap.onPointerCancel}
       onPointerMove={e => {
         if (!disabled && api && myIndex >= 0 && isGenuineMenuPointerMove(e.nativeEvent)) {
           api.setHighlighted(myIndex, 'pointer');
@@ -263,7 +416,7 @@ export const ContextMenuItem: React.FC<{
       }}
       onTouchStart={() => {}}
       disabled={disabled}
-      style={CTX_ITEM_STYLE} className={`w-full text-left flex items-center gap-2 rounded cursor-pointer ${
+      style={itemSize} className={`w-full text-left flex items-center gap-2 rounded cursor-pointer ${
         disabled ? 'opacity-40 cursor-default' :
         variant === 'danger' ? 'ui-item ui-item-danger' : 'ui-item'
       } ${selected ? 'ui-item-selected' : ''} ${highlighted ? 'ui-item-highlighted' : ''}`}

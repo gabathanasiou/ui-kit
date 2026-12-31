@@ -1,10 +1,12 @@
 "use client";
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
-import { coarsePx, useCoarseScale } from './device';
+import { useCoarseTokens } from './coarseTokens';
+import { useCoarseItemTap } from './coarseItemTap';
 import { useInputSize } from './input';
 import { isImeConfirm } from './ime';
 import { clampNumber, scrubbedValue, steppedValue } from './numberInputMath';
+import { useKeyboardReveal } from './floating';
 
 /**
  * The ONE numeric box — the `<input type="number">` recipe every toolbar,
@@ -58,6 +60,28 @@ export interface NumberInputProps {
 /** Mouse travel before a press becomes a scrub instead of a click-to-type. */
 const SCRUB_START_PX = 3;
 
+/** Stepper button with the shared coarse tap contract (pointerup activation);
+ *  keeps the mouse-down focus guard that keeps the input focused on desktop. */
+function StepperButton({
+  disabled, className, children, onPointerDown, onPointerUp, onPointerCancel, ...rest
+}: React.ButtonHTMLAttributes<HTMLButtonElement>) {
+  const tap = useCoarseItemTap(() => {}, !!disabled);
+  return (
+    <button
+      {...rest}
+      type="button"
+      tabIndex={-1}
+      disabled={disabled}
+      className={className}
+      onPointerDown={e => { tap.onPointerDown(e); onPointerDown?.(e); }}
+      onPointerUp={e => { tap.onPointerUp(e); onPointerUp?.(e); }}
+      onPointerCancel={e => { tap.onPointerCancel(); onPointerCancel?.(e); }}
+    >
+      {children}
+    </button>
+  );
+}
+
 export default function NumberInput({
   value,
   min,
@@ -79,9 +103,10 @@ export default function NumberInput({
   const scrubCleanupRef = useRef<(() => void) | null>(null);
   const wrapRef = useRef<HTMLSpanElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const scale = useCoarseScale();
+  const { numberInput: ni } = useCoarseTokens();
   const inputSize = useInputSize();
   const boxed = className === undefined;
+  const { onFocus: revealOnFocus } = useKeyboardReveal(inputRef);
 
   useEffect(() => () => scrubCleanupRef.current?.(), []);
 
@@ -158,8 +183,8 @@ export default function NumberInput({
     onClick: () => stepBy(dir),
   });
 
-  const stepperW = boxed ? coarsePx(22, 30, scale) : coarsePx(16, 22, scale);
-  const chevron = boxed ? coarsePx(14, 18, scale) : coarsePx(11, 15, scale);
+  const stepperW = boxed ? ni.stepperW : ni.bareStepperW;
+  const chevron = boxed ? ni.chevron : ni.bareChevron;
   /* WCAG 2.5.8 minimum: the chip and box keep their exact geometry — a
      transparent ::after grows each button's HIT area sideways to 24px and
      outward (↑ up, ↓ down) by enough to reach 24 tall. The button is inset by
@@ -167,7 +192,7 @@ export default function NumberInput({
      away from each other means the two targets never overlap; the visible
      chip and the hover fill stay the same size. */
   const stepHitX = Math.max(0, Math.ceil((24 - (stepperW - 2)) / 2));
-  const stepOverhang = Math.round(coarsePx(11, 5, scale));
+  const stepOverhang = ni.stepOverhang;
 
   return (
     <span
@@ -186,11 +211,11 @@ export default function NumberInput({
         disabled={disabled}
         className={className ?? 'ui-input w-20'}
         style={{
-          ...(boxed ? { ...inputSize, minHeight: coarsePx(28, 36, scale) } : {}),
+          ...(boxed ? { ...inputSize, minHeight: ni.minHeight } : {}),
           paddingRight: stepperW + 2,
           cursor: disabled || readOnly ? undefined : focused ? 'text' : 'ns-resize',
         }}
-        onFocus={() => { focusedRef.current = true; setFocused(true); }}
+        onFocus={() => { focusedRef.current = true; setFocused(true); revealOnFocus(); }}
         onChange={e => {
           const raw = e.target.value;
           setDraft(raw);
@@ -230,12 +255,12 @@ export default function NumberInput({
           '--ui-number-step-overhang': `${stepOverhang}px`,
         } as React.CSSProperties}
       >
-        <button {...stepper(1)} className="ui-number-step">
+        <StepperButton {...stepper(1)} className="ui-number-step">
           <ChevronUp style={{ width: chevron, height: chevron }} />
-        </button>
-        <button {...stepper(-1)} className="ui-number-step">
+        </StepperButton>
+        <StepperButton {...stepper(-1)} className="ui-number-step">
           <ChevronDown style={{ width: chevron, height: chevron }} />
-        </button>
+        </StepperButton>
       </span>
     </span>
   );

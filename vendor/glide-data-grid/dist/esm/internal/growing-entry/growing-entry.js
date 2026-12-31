@@ -4,21 +4,27 @@ import { assert } from "../../common/support.js";
 let globalInputID = 0;
 /** @category Renderers */
 export const GrowingEntry = (props) => {
-    const { placeholder, value, onKeyDown, highlight, altNewline, validatedSelection, ...rest } = props;
+    const { autoFocus, placeholder, value, onKeyDown, highlight, altNewline, validatedSelection, ...rest } = props;
     const { onChange, className } = rest;
     const inputRef = React.useRef(null);
     const useText = value ?? "";
     assert(onChange !== undefined, "GrowingEntry must be a controlled input area");
     // 10 million id's aught to be enough for anybody
     const [inputID] = React.useState(() => "input-box-" + (globalInputID = (globalInputID + 1) % 10_000_000));
-    React.useEffect(() => {
+    /* fork: autoFocus is owned here, not forwarded to the DOM input (React's
+       commitHostMount focus ignores preventScroll and ran before this effect).
+       Focus synchronously in the commit with preventScroll, honoring the
+       disabled/readonly/autoFocus contract, and skip when already active. */
+    React.useLayoutEffect(() => {
         const ta = inputRef.current;
         if (ta === null)
             return;
-        if (ta.disabled)
+        if (ta.disabled || ta.readOnly || autoFocus === false)
+            return;
+        if (ta.ownerDocument.activeElement === ta)
             return;
         const length = useText.toString().length;
-        ta.focus();
+        ta.focus({ preventScroll: true });
         ta.setSelectionRange(highlight ? 0 : length, length);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);

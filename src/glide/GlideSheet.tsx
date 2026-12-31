@@ -17,9 +17,12 @@ import DataEditor, {
 import { DataEditorWithDomCells } from '@glideapps/glide-data-grid';
 import { ClipboardPaste, Copy, Eye, Scissors, Trash2 } from 'lucide-react';
 import { ContextMenu, ContextMenuDivider, ContextMenuItem } from '../ContextMenu';
-import { useCurrentDocument, usePortalTarget } from '../popout';
+import { MenuDensityProvider } from '../menuDensity';
+import { localOverlayPoint, useOverlayOrigin } from '../overlayGeometry';
+import { useCurrentDocument } from '../popout';
 import { useKitTheme } from '../ThemeScope';
 import { glideCellColors } from './theme';
+import { glideChromeCssVars, glideHexIsDark } from './chrome';
 import { getLastPointerType, IS_TOUCH_CAPABLE } from '../device';
 import {
   drawGlideAnnotationLane,
@@ -30,6 +33,8 @@ import {
 } from './annotations';
 import { glideFocusQuietFill, isGlideFocusQuietRow, resolveGlideFocusRow } from './focus';
 import { GlideAnnotationSummaryView, GlidePeekOverlay } from './GlideInteractions';
+import { createGlideOverlayBridge } from './overlayBridge';
+import { mountGlideEditorLayer } from './editorLayer';
 import { useGlideTheme } from './theme';
 import { actionGlyphCell, buildCopyText, buildCutPlan } from './cells';
 import { withGlideRoleSurface } from './cellTint';
@@ -44,6 +49,8 @@ import {
 } from './gridModel';
 import { createGlideCellEditor, useGlideEscapeCancel, type GlideColumnEditor, type GlideEditorOptions } from './editors';
 import { KIT_GLIDE_RENDERERS } from './customCells';
+import { glideCellActionLabels, withGlideActionFocus, type GlideCellActionFocus } from './actionFocus';
+import { useGlideCellActionFocus } from './useGlideCellActionFocus';
 import {
   actionFieldCellText,
   controlCellRenderers,
@@ -54,6 +61,8 @@ import {
   isKitPickerCell,
   pressControlCell,
   wrapActionFieldActivation,
+  wrapGlyphGroupActivation,
+  type KitGlyphButton,
 } from './controlCells';
 import type { GlideRange, GlideSheetColumn, GlideSheetEdit } from './types';
 import {
@@ -338,19 +347,20 @@ const VISUALLY_HIDDEN: React.CSSProperties = {
  *  `themeOverrides` without a matching kit ThemeScope, e.g. the published
  *  `glide-sheet` entry inside Lemon's dark Element Breakdown). */
 function canvasThemeIsDark(theme: Theme): boolean {
-  const bg = String(theme.bgCell ?? '').trim();
-  const match = /^#([0-9a-f]{6})$/i.exec(bg);
-  if (match) {
-    const value = Number.parseInt(match[1], 16);
-    const luminance = (0.2126 * ((value >> 16) & 255) + 0.7152 * ((value >> 8) & 255) + 0.0722 * (value & 255)) / 255;
-    return luminance < 0.45;
-  }
-  return theme.textDark === '#ffffff';
+  return glideHexIsDark(theme.bgCell) ?? theme.textDark === '#ffffff';
 }
 const EMPTY_SELECTION: GridSelection = {
   columns: CompactSelection.empty(),
   rows: CompactSelection.empty(),
 };
+const EMPTY_ACTION_LABELS: readonly string[] = Object.freeze([]);
+
+/** True when a focus target is the grid canvas or its hidden ARIA mirror
+ *  (GridCell `td`s rendered inside the canvas fallback content). */
+function isGridFocusNode(node: EventTarget | null): boolean {
+  if (!(node instanceof Element)) return false;
+  return node.matches('canvas') || !!node.closest('canvas');
+}
 
 /** Local selection memory per logical grid: switching a page's tabs unmounts
  *  the grid and would otherwise lose where you were. Ephemeral, per window. */
@@ -621,43 +631,34 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
     return () => clearTimeout(id);
   }, [rows, COLUMNS, getRowThemeOverride]);
 
-  /* Glide REQUIRES a portal element for its overlay editor and positions it in
-     viewport coordinates. A 0×0 fixed layer at the origin is the recipe; inside
-     a kit Modal it must also sit above the dialog and keep its focus scope from
-     stealing keystrokes back out of the editor. */
-  const portalTarget = usePortalTarget();
+  /* Glide REQUIRES a portal element for its overlay editor. The shared helper
+     mounts a measured 0×0 fixed layer inside an owning dialog (same Radix
+     focus scope + stacking context as the grid — no z-index/focus hacks), and
+     keeps the ordinary fixed body layer outside a dialog. */
   const currentDocument = useCurrentDocument();
   const wrapperRef = useRef<HTMLDivElement>(null);
   const gridPortalRef = useRef<HTMLElement | null>(null);
+  const [overlayLayer, setOverlayLayer] = useState<HTMLElement | null>(null);
   useEffect(() => {
     const doc = currentDocument ?? (typeof document !== 'undefined' ? document : null);
-    if (!doc) return;
-    const inModal = !!wrapperRef.current?.closest('[role="dialog"]');
-    const layer = doc.createElement('div');
-    layer.setAttribute('data-glide-overlay-layer', '');
-    layer.style.cssText = inModal
-      ? 'position:fixed;left:0;top:0;z-index:10001;pointer-events:auto;width:0;height:0'
-      : 'position:fixed;left:0;top:0;z-index:9999;width:0;height:0';
-    const swallow = (e: FocusEvent) => e.stopPropagation();
-    let onDocFocusOut: ((e: FocusEvent) => void) | null = null;
-    if (inModal) {
-      layer.addEventListener('focusin', swallow);
-      layer.addEventListener('focusout', swallow);
-      onDocFocusOut = (e: FocusEvent) => {
-        const related = e.relatedTarget as Node | null;
-        if (related && layer.contains(related)) e.stopPropagation();
-      };
-      doc.addEventListener('focusout', onDocFocusOut, true);
-    }
-    doc.body.appendChild(layer);
-    gridPortalRef.current = layer;
-    void portalTarget;
-    return () => {
-      if (onDocFocusOut) doc.removeEventListener('focusout', onDocFocusOut, true);
-      layer.remove();
+    const mounted = mountGlideEditorLayer({ host: wrapperRef.current, doc });
+    if (!mounted) {
       gridPortalRef.current = null;
+      setOverlayLayer(null);
+      return undefined;
+    }
+    gridPortalRef.current = mounted.layer;
+    setOverlayLayer(mounted.layer);
+    return () => {
+      if (gridPortalRef.current === mounted.layer) gridPortalRef.current = null;
+      setOverlayLayer(prev => (prev === mounted.layer ? null : prev));
+      mounted.dispose();
     };
-  }, [portalTarget, currentDocument]);
+  }, [currentDocument]);
+  const overlayBridge = useMemo(
+    () => (overlayLayer ? createGlideOverlayBridge(overlayLayer, wrapperRef) : null),
+    [overlayLayer],
+  );
 
   const editorOptsRef = useRef<GlideEditorOptions | null>(null);
   editorOptsRef.current = {
@@ -682,7 +683,6 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
   }, [selectionKey]);
   const gridSelectionRef = useRef(gridSelection);
   gridSelectionRef.current = gridSelection;
-
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; row: number; col: number } | null>(null);
   const hoveredCellRef = useRef<{ col: number; row: number } | null>(null);
 
@@ -801,6 +801,54 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
   selectedColKeyRef.current = selectedColKey;
   const selectedRowRef = useRef<number | null>(selectedRow);
   selectedRowRef.current = selectedRow;
+
+  /* ── Painted cell-action keyboard focus (shared hook, RM-539) ─────────────
+     Multi-action cells move between actions with Left/Right (boundaries
+     release to the grid), activate the active action on Enter/Space, reset on
+     Up/Down, selection change, blur and data change. Single-action cells keep
+     ordinary grid navigation + Glide's existing activation. */
+  const actionCellRaw = useMemo(() => {
+    if (!selectionCell) return null;
+    const colDef = COLUMNS[selectionCell[0]];
+    const rowObj = rows[selectionCell[1]];
+    if (!colDef || !rowObj) return null;
+    return getCellContent(colDef, rowObj, selectionCell[1]);
+  }, [selectionCell, COLUMNS, rows, getCellContent]);
+  const actionLabels = useMemo<readonly string[]>(() => {
+    if (!actionCellRaw || readOnly || !isGlideCellSelectable(actionCellRaw as { selectable?: boolean } | null)) {
+      return EMPTY_ACTION_LABELS;
+    }
+    return glideCellActionLabels(actionCellRaw);
+  }, [actionCellRaw, readOnly]);
+  const actionResetKey = useMemo(
+    () => ({ rows, columns, gridWidth }),
+    [rows, columns, gridWidth],
+  );
+  const [gridFocused, setGridFocused] = useState(false);
+  const activateControlButton = useCallback((cell: Item, button: KitGlyphButton | undefined): boolean => {
+    if (!button) return false;
+    pressControlCell(cell, button.label);
+    button.onActivate?.();
+    gridRef.current?.updateCells([{ cell }]);
+    return true;
+  }, []);
+  const actionFocus = useGlideCellActionFocus({
+    cell: selectionCell ?? null,
+    actions: actionLabels,
+    resetKey: actionResetKey,
+    onActivate: (index, _label, key) => {
+      if (!selectionCell || !actionCellRaw || !isKitGlyphGroupCell(actionCellRaw)) return;
+      const button = actionCellRaw.data.buttons[index];
+      if (!button) return;
+      activateControlButton(selectionCell, button);
+      onCellActivated?.(selectionCell, { inputType: 'keyboard', key });
+    },
+  });
+  const activeActionIndex = actionFocus.activeIndex;
+  const activeActionIndexRef = useRef(activeActionIndex);
+  activeActionIndexRef.current = activeActionIndex;
+  const syncActionPointer = actionFocus.syncFromPointer;
+
   const resolvedFocusRow = resolveGlideFocusRow(focusRow, selectedRow);
   const resolvedFocusRowRef = useRef<number | null>(resolvedFocusRow);
   resolvedFocusRowRef.current = resolvedFocusRow;
@@ -938,10 +986,12 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
       columns: CompactSelection.empty(),
       rows: CompactSelection.empty(),
     };
+    // Focus before publishing selection: an unfocused grid's focus handler
+    // would otherwise queue [0,0] after ours and steal the requested cell.
+    gridRef.current?.focus();
     gridSelectionRef.current = next;
     setGridSelection(next);
     if (selectionKey) SELECTION_CACHE.set(selectionKey, next);
-    gridRef.current?.focus();
     gridRef.current?.scrollTo(col, row, 'vertical');
   }, [COLUMNS, selectionKey]);
 
@@ -1139,22 +1189,44 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
     };
     // Painted control cells keep their own faces; the picker is an editable
     // data face, glyphs are action controls (no selection wash), badges quiet.
+    const cellSpan = (cell as { span?: readonly [number, number] }).span;
+    const selectedHere = !!selectionCell
+      && selectionCell[1] === row
+      && (selectionCell[0] === col
+        || (cellSpan !== undefined && selectionCell[0] >= cellSpan[0] && selectionCell[0] <= cellSpan[1]));
+    const actionFocusState: GlideCellActionFocus | null = selectedHere
+      ? { activeIndex: activeActionIndex, focused: gridFocused }
+      : null;
     if (cell.kind === GridCellKind.Custom) {
       if (isKitPickerCell(cell)) {
         return applyRowTheme(role === 'editable' && !hasOwnBg ? withBg(editableBg) : cell);
       }
       if (isKitGlyphCell(cell) || isKitGlyphGroupCell(cell)) {
-        return applyRowTheme(hovered && role === 'action' && !hasOwnBg ? withBg(cellColors.readonlyHoverBg) : cell);
+        let control: GridCell = cell;
+        if (isKitGlyphGroupCell(control)) {
+          // Pointer clicks on a split segment activate that segment AND sync
+          // the active index (selecting the cell so the active focus wash follows).
+          control = wrapGlyphGroupActivation(control, index => {
+            syncActionPointer(index, [col, row]);
+            const current = gridSelectionRef.current?.current?.cell;
+            if (!current || current[0] !== col || current[1] !== row) selectCell(row, colDef.key);
+          });
+        }
+        // Action-only glyphs paint their own tone wash on hover/focus; no
+        // extra hover-only whole-cell surface (other roles keep theirs).
+        return withGlideActionFocus(applyRowTheme(control), actionFocusState);
       }
       if (isKitActionFieldCell(cell)) {
         // Select this cell (the span's first column for a merged heading)
         // before the action opens (details modals, etc.).
         const key = COLUMNS[cell.span ? cell.span[0] : col]?.key ?? colDef.key;
         const selected = wrapActionFieldActivation(cell, () => selectCell(row, key));
-        if (role === 'editable') return applyRowTheme(hasOwnBg ? selected : withBgOn(selected, editableBg));
-        if (role === 'calculated') return applyRowTheme(hasOwnBg ? selected : withBgOn(selected, calculatedBg));
-        if (role === 'read-only' && hovered) return applyRowTheme(hasOwnBg ? selected : withBgOn(selected, cellColors.readonlyHoverBg));
-        return applyRowTheme(selected);
+        let out: GridCell;
+        if (role === 'editable') out = applyRowTheme(hasOwnBg ? selected : withBgOn(selected, editableBg));
+        else if (role === 'calculated') out = applyRowTheme(hasOwnBg ? selected : withBgOn(selected, calculatedBg));
+        else if (role === 'read-only' && hovered) out = applyRowTheme(hasOwnBg ? selected : withBgOn(selected, cellColors.readonlyHoverBg));
+        else out = applyRowTheme(selected);
+        return withGlideActionFocus(out, actionFocusState);
       }
       // Other custom cells (field face, badge) paint their own surface.
       return applyRowTheme(cell);
@@ -1163,7 +1235,45 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
     if (role === 'calculated') return applyRowTheme(hasOwnBg ? cell : withBg(calculatedBg));
     if (role === 'read-only' && hovered) return applyRowTheme(hasOwnBg ? cell : withBg(cellColors.readonlyHoverBg));
     return applyRowTheme(cell);
-  }, [COLUMNS, getCellContent, cellColors, editableKeys, effectiveHoverMode, selectCell, getRowThemeOverride, mode]);
+  }, [COLUMNS, getCellContent, cellColors, editableKeys, effectiveHoverMode, selectCell, getRowThemeOverride, mode, selectionCell, activeActionIndex, gridFocused, syncActionPointer]);
+
+  /** Focus/active-action paint lives in the cell data returned by `getCell`;
+   *  damage the selected cell (and the previous one, spans expanded) whenever
+   *  selection, active action or grid focus changes so the ring follows. */
+  const actionDamageCellsRef = useRef<Item[]>([]);
+  useEffect(() => {
+    const grid = gridRef.current;
+    if (!grid) return;
+    const expand = (col: number, row: number): Item[] => {
+      const cells: Item[] = [];
+      const addLocal = (c: number, r: number) => {
+        if (c < 0 || r < 0 || cells.some(item => item[0] === c && item[1] === r)) return;
+        cells.push([c, r] as Item);
+      };
+      addLocal(col, row);
+      const colDef = COLUMNSRef.current[col];
+      const rowObj = rowsRef.current[row];
+      const raw = colDef && rowObj
+        ? getCellContentRef.current(colDef, rowObj, row) as { span?: readonly [number, number] } | null
+        : null;
+      const span = raw?.span;
+      if (span && span[1] > span[0]) for (let c = span[0]; c <= span[1]; c++) addLocal(c, row);
+      return cells;
+    };
+    const current = selectionCell ? expand(selectionCell[0], selectionCell[1]) : [];
+    const damage: Item[] = [];
+    const seen = new Set<string>();
+    const add = (item: Item) => {
+      const key = `${item[0]}:${item[1]}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      damage.push(item);
+    };
+    for (const item of actionDamageCellsRef.current) add(item);
+    for (const item of current) add(item);
+    actionDamageCellsRef.current = current;
+    if (damage.length > 0) grid.updateCells(damage.map(cell => ({ cell })));
+  }, [selectionCell ? selectionCell[0] : -1, selectionCell ? selectionCell[1] : -1, activeActionIndex, gridFocused]);
 
   /** Shared canvas layer: focus-mode quiet wash (background only, before
    *  content), annotation lane on text cells clipped clear of the marker,
@@ -1322,7 +1432,9 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
 
   /** Glide's activation hook: Enter/Space, double-click and type-to-edit.
    *  A painted glyph fires its action exactly once here and the canvas keeps
-   *  focus (a group cell fires its FIRST button); a picker needs nothing
+   *  focus (a group cell fires its ACTIVE button — primary unless Left/Right
+   *  moved focus inside the cell; multi-action Enter/Space is normally
+   *  consumed earlier by the action key handler); a picker needs nothing
    *  (Glide's own reselect opens its overlay editor, the ONE `select` editor). */
   const handleCellActivated = useCallback((cell: Item, event: CellActivatedEventArgs) => {
     setHoverAnnotation(null);
@@ -1332,17 +1444,21 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
     const r = rowsRef.current[row];
     const raw = colDef && r ? getCellContent(colDef, r, row) : null;
     if (!isGlideCellSelectable(raw as { selectable?: boolean } | null)) return;
+    const currentCell = gridSelectionRef.current?.current?.cell;
+    const isCurrent = !!currentCell && currentCell[0] === col && currentCell[1] === row;
+    const groupButtons = raw && isKitGlyphGroupCell(raw) ? raw.data.buttons : null;
     const button = raw && !readOnlyRef.current
-      ? isKitGlyphGroupCell(raw)
-        ? raw.data.buttons[0]
+      ? groupButtons
+        ? groupButtons[Math.min(
+          Math.max(isCurrent ? activeActionIndexRef.current : 0, 0),
+          Math.max(0, groupButtons.length - 1),
+        )]
         : isKitGlyphCell(raw)
           ? raw.data
           : undefined
       : undefined;
     if (button) {
-      pressControlCell(cell, button.label);
-      button.onActivate?.();
-      gridRef.current?.updateCells([{ cell }]);
+      activateControlButton(cell, button);
       onCellActivated?.(cell, event);
       return;
     }
@@ -1357,9 +1473,7 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
       // details).
       if (role !== 'editable' && raw.data.action) {
         const selected = wrapActionFieldActivation(raw, () => selectCell(row, colDef.key));
-        pressControlCell(cell, raw.data.action.label);
-        selected.data.action?.onActivate?.();
-        gridRef.current?.updateCells([{ cell }]);
+        activateControlButton(cell, selected.data.action);
         onCellActivated?.(cell, event);
         return;
       }
@@ -1367,7 +1481,7 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
     // Only cells that can open an editor arm the Escape-cancel guard.
     escapeCancel.onCellActivated();
     onCellActivated?.(cell, event);
-  }, [COLUMNS, getCellContent, onCellActivated, escapeCancel, editableKeys, selectCell, closePeek]);
+  }, [COLUMNS, getCellContent, onCellActivated, escapeCancel, editableKeys, selectCell, closePeek, activateControlButton]);
 
   /** Applies a set of planned edits as ONE commit. Writes are gated by the
    *  same shared role rules as paint: only editable cells accept paste/fill/
@@ -1561,6 +1675,7 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
   const viewportWin = currentDocument?.defaultView ?? (typeof window !== 'undefined' ? window : null);
   const viewportWidth = viewportWin?.innerWidth ?? 1024;
   const viewportHeight = viewportWin?.innerHeight ?? 768;
+  const touchTriggerOrigin = useOverlayOrigin(null, currentDocument);
   const touchTriggerLeft = touchPeekBounds
     ? Math.min(Math.max(8, touchPeekBounds.x + touchPeekBounds.width - 78), Math.max(8, viewportWidth - 86))
     : 0;
@@ -1570,8 +1685,13 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
       ? touchTriggerBelow
       : Math.max(8, touchPeekBounds.y - 36))
     : 0;
+  const touchTriggerPoint = localOverlayPoint(
+    { x: touchTriggerLeft, y: touchTriggerTop },
+    touchTriggerOrigin,
+  );
 
   return (
+    <MenuDensityProvider density="compact">
     <div
       ref={wrapperRef}
       className={`relative ${className}`}
@@ -1587,14 +1707,28 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
       style={{
         ...(fills ? { display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 } : null),
         '--glide-dom-hover-bg': cellColors.readonlyHoverBg,
-        '--glide-dom-accent': theme.accentColor,
-        // The header face, for real DOM header controls (they cover the canvas).
-        '--glide-header-bg': theme.bgHeader,
-        '--glide-header-fg': theme.textHeader,
-        '--glide-header-fg-selected': theme.textHeaderSelected,
-        '--glide-header-hover-bg': theme.bgHeaderHovered,
-        '--glide-header-focus-bg': theme.bgHeaderHasFocus,
+        // Shared canvas chrome tokens: the header face + accent for DOM chrome
+        // (header bands, real DOM header controls that cover the canvas).
+        ...glideChromeCssVars(theme, theme.accentColor),
       } as React.CSSProperties}
+      onClickCapture={e => {
+        /* Glide focuses its canvas on the next animation frame; on WebKit a
+         * click followed immediately by an arrow key can deliver that key to
+         * the body first. Focus the canvas synchronously for grid-surface
+         * clicks only (never DOM controls/inputs inside the sheet), so the
+         * first key of the action-focus model lands on the grid. */
+        const target = e.target as Element | null;
+        if (!target || typeof target.closest !== 'function') return;
+        if (!target.closest('[data-testid="data-grid-canvas"], .dvn-scroller')) return;
+        if (target.closest('input, textarea, select, button, a, [contenteditable="true"], [contenteditable=""], [role="button"], [data-glide-dom-cell]')) return;
+        const active = target.ownerDocument.activeElement as HTMLElement | null;
+        if (active && typeof active.matches === 'function'
+          && active.matches('input, textarea, select, [contenteditable="true"], [contenteditable=""]')) return;
+        gridRef.current?.focus();
+      }}
+      onFocus={e => {
+        if (isGridFocusNode(e.target)) setGridFocused(true);
+      }}
       onBlur={e => {
         const next = e.relatedTarget as Node | null;
         const inside = !!next && (
@@ -1602,6 +1736,14 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
           || gridPortalRef.current?.contains(next)
           || peekPanelRef.current?.contains(next)
         );
+        // Blur out of THIS grid canvas (including the overlay editor or any
+        // other control, or another sheet's canvas) resets the active painted
+        // action and focus paint.
+        const nextInGrid = isGridFocusNode(next) && !!wrapperRef.current?.contains(next);
+        if (!nextInGrid) {
+          setGridFocused(false);
+          actionFocus.reset();
+        }
         if (peekStateRef.current && !inside) closePeek({ restoreFocus: false });
         if (!inside) setHoverAnnotation(prev => (prev ? null : prev));
         if (!deselectOnBlur) return;
@@ -1635,6 +1777,19 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
           const inField = target?.closest?.('input, textarea, select, [contenteditable="true"], [contenteditable=""], [role="menu"], [role="listbox"]');
           const selection = gridSelectionRef.current?.current?.cell;
           if (!inField && selection && onCellKeyDown(selection, e.key, e)) {
+            e.preventDefault();
+            e.stopPropagation();
+            return;
+          }
+        }
+        // Painted cell actions: Left/Right move between actions inside a
+        // focused multi-action cell (releasing at the boundaries), Up/Down
+        // reset and stay grid navigation, Enter/Space activate the active
+        // action, Escape resets only when active > 0. Tab is never touched.
+        {
+          const target = e.target as HTMLElement | null;
+          const inControl = target?.closest?.('input, textarea, select, button, a, [contenteditable="true"], [contenteditable=""], [role="menu"], [role="dialog"], [role="listbox"], [role="option"], [data-glide-dom-cell]');
+          if (!inControl && actionLabels.length > 1 && actionFocus.handleKeyDown(e)) {
             e.preventDefault();
             e.stopPropagation();
             return;
@@ -1770,6 +1925,7 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
             cellActivationBehavior="double-click"
             fillHandle={fillHandle && !readOnly}
             portalElementRef={gridPortalRef as React.RefObject<HTMLElement>}
+            overlayBridge={overlayBridge ?? undefined}
             minColumnWidth={1}
             maxColumnWidth={10000}
             overscrollY={overscrollY}
@@ -1793,6 +1949,10 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
           : ''}
       </div>
 
+      <div aria-live="polite" aria-atomic="true" data-glide-action-live="" style={VISUALLY_HIDDEN}>
+        {actionFocus.announcement}
+      </div>
+
       {showTouchPeek && touchPeekBounds && (
         <button
           type="button"
@@ -1800,8 +1960,8 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
           aria-label={touchPeekLabel}
           style={{
             position: 'fixed',
-            left: touchTriggerLeft,
-            top: touchTriggerTop,
+            left: touchTriggerPoint.x,
+            top: touchTriggerPoint.y,
             zIndex: 9998,
           }}
           className="inline-flex items-center gap-1 rounded-md border border-[color:var(--ui-border-strong)] bg-[var(--ui-panel-bg)] px-2 py-1 text-[11px] font-semibold text-[color:var(--ui-text-strong)] shadow-lg transition-colors hover:bg-[var(--ui-card-hover)] active:bg-[var(--ui-card-hover)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[color:var(--ui-accent-solid)]"
@@ -1891,6 +2051,7 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
         </ContextMenuItem>
       </ContextMenu>
     </div>
+    </MenuDensityProvider>
   );
 };
 

@@ -1,17 +1,21 @@
 import React, { useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown, Info, Plus, Search, X } from 'lucide-react';
-import { getDropdownClasses, useAccordionItemIndent, useItemSize, useMenuGroupSize, type DropdownTheme } from './DropdownMenu';
+import { getDropdownClasses, useAccordionItemIndent, useItemSize, useMenuGroupSize, revealMenuRowInViewport, type DropdownTheme } from './DropdownMenu';
 import { useDropdownPosition } from './useDropdownPosition';
+import { useFloatingEngineMode, useFloatingSurface, useKeyboardViewport, getFloatingLayer } from './floating';
 import { useCurrentDocument, usePortalTarget } from './popout';
 import { useOverlayMorph, MORPH_MS } from './overlayMorph';
-import { inputCls } from './input';
+import { inputCls, useInputSize } from './input';
 import Button from './Button';
 import MorphFieldShell, {
   canRestoreCollapsedTriggerFocus,
   focusCollapsedTrigger,
+  useMorphWidth,
 } from './MorphFieldShell';
-import { IS_COARSE, coarsePx, useCoarseScale, useIconButtonSize } from './device';
+import { IS_COARSE } from './device';
+import { useMenuTokens } from './menuDensity';
+import TouchButton from './TouchButton';
 import { useCoarseItemTap } from './coarseItemTap';
 import { canEditRecordItem, resolveRecordEdit, type RecordEdit, type RecordEditAction } from './recordEdit';
 import { revealRowInScroller, useRevealRowOnOpen } from './revealInScroller';
@@ -399,15 +403,32 @@ export function SearchMenu({
   const anchorRectTimerRef = useRef(0);
   const currentDocument = useCurrentDocument();
   useMenuPointerGuard(currentDocument);
+  /* Measured visible viewport (keyboard/zoom aware): keeps the field and the
+     lit row inside the panel after the keyboard shrinks or moves it. */
+  const keyboardViewport = useKeyboardViewport({ enabled: open });
+  const keyboardViewportRef = useRef(keyboardViewport.viewport);
+  keyboardViewportRef.current = keyboardViewport.viewport;
   const popoutPortalTarget = usePortalTarget();
+  const floatingEngine = useFloatingEngineMode();
+  const [persisted, setPersisted] = useState(false);
+  const floatingLayer = (open || persisted) && floatingEngine === 'next' && currentDocument
+    ? getFloatingLayer(currentDocument)
+    : null;
+  const floatingEngineRef = useRef(floatingEngine);
+  floatingEngineRef.current = floatingEngine;
+  const openStateRef = useRef(open);
+  const wasOpenRef = useRef(open);
+  openStateRef.current = open;
   const d = getDropdownClasses(theme);
+  const tokens = useMenuTokens();
   const itemSize = useItemSize();
   const accordionIndent = useAccordionItemIndent();
   const groupSize = useMenuGroupSize();
-  const iconBtn = useIconButtonSize();
-  const coarseScale = useCoarseScale();
-  const editLaneBox = IS_COARSE ? Math.max(32, coarsePx(32, 44, coarseScale)) : 20;
-  const editLaneIcon = IS_COARSE ? Math.max(16, coarsePx(16, 20, coarseScale)) : 14;
+  const inputSize = useInputSize('sm');
+  const expandedWidthPx = useMorphWidth(expandedWidth);
+  const iconBtn = tokens.iconButton;
+  const editLaneBox = tokens.menu.editLane.box;
+  const editLaneIcon = tokens.menu.editLane.glyph;
   const fieldActionCount = (fieldActions?.length || 0) + (query ? 1 : 0);
   const fieldRightPad = 8 + fieldActionCount * (iconBtn.box + 2);
 
@@ -416,14 +437,72 @@ export function SearchMenu({
   // An inline editor can mount already open. Measure its final menu width
   // before positioning so the first visible frame is already clamped.
   const needsInlineWidth = hideTrigger && panelWidth == null;
+  const surfaceOpen = open && (!needsInlineWidth || anchorWidth > 0);
+  /** Resolve the rect used for placement: the width-morph override while it
+   *  runs, else the live trigger. Inside a Glide cell editor the field root is
+   *  inset by the editor padding, so anchor the panel to the cell box and let
+   *  shift clamp it when there is no room at the right edge. */
+  const measureAnchorRect = useCallback((): { left: number; top: number; width: number; height: number } | null => {
+    const override = pendingAnchorRectRef.current;
+    if (override) return override;
+    const el = anchorRef?.current ?? rootRef.current;
+    if (!el || !el.isConnected) return null;
+    const cell = el.closest?.<HTMLElement>('[data-glide-overlay]');
+    const target = cell && cell.isConnected ? cell : el;
+    const r = target.getBoundingClientRect();
+    return { left: r.left, top: r.top, width: r.width, height: r.height };
+  }, [anchorRef]);
+  /* Next engine: virtual anchor — the pending rect while the width morph
+     runs, else the measured cell/trigger rect, in client coordinates. The
+     positioner watches the anchor element and its ancestor chain for movement
+     (style/class/resize) via its shared anchor observer. */
+  const nextAnchor = useCallback(() => {
+    const r = measureAnchorRect();
+    return r ? { x: r.left, y: r.top, width: r.width, height: r.height } : null;
+  }, [measureAnchorRect]);
+  /* Legacy engine override: pending morph rect, or the Glide cell box when
+     the field root is padded inside the cell; otherwise it uses its anchor
+     element rect directly. */
+  const legacyAnchorRectRef = useMemo<React.RefObject<{ left: number; top: number; width: number; height: number } | null>>(() => ({
+    get current() {
+      const pending = pendingAnchorRectRef.current;
+      if (pending) return pending;
+      const el = anchorRef?.current ?? rootRef.current;
+      if (!el || !el.isConnected) return null;
+      const cell = el.closest?.<HTMLElement>('[data-glide-overlay]');
+      if (!cell || !cell.isConnected) return null;
+      const r = cell.getBoundingClientRect();
+      return { left: r.left, top: r.top, width: r.width, height: r.height };
+    },
+  }), [anchorRef]);
+  /* useFloatingSurface ignores virtual-anchor identity; bump refreshKey when
+     the pending rect arrives or clears while open so it repositions against
+     the same panel node without a proxy ref. */
+  const [anchorRectTick, setAnchorRectTick] = useState(0);
   useDropdownPosition({
     anchorRef: anchorRef ?? rootRef,
     panelRef,
-    open: open && (!needsInlineWidth || anchorWidth > 0),
+    open: surfaceOpen && floatingEngine === 'legacy',
     maxHeight: maxMenuHeight,
-    anchorRectRef: pendingAnchorRectRef,
+    anchorRectRef: legacyAnchorRectRef,
     onPosition: next => setPos({ top: next.top, left: next.left, maxH: next.maxH, ready: next.ready }),
   });
+  useFloatingSurface({
+    anchor: nextAnchor,
+    anchorElement: anchorRef ?? rootRef,
+    panelRef,
+    layer: floatingLayer,
+    open: surfaceOpen && floatingEngine === 'next',
+    maxHeight: maxMenuHeight,
+    refreshKey: anchorRectTick,
+    onPosition: next => setPos({ top: next.top, left: next.left, maxH: next.maxH, ready: next.ready }),
+  });
+  useLayoutEffect(() => {
+    if (open && !wasOpenRef.current) {
+      setPos(prev => (prev.ready ? { ...prev, ready: false } : prev));
+    }
+    wasOpenRef.current = open;
+  }, [open]);
   useLayoutEffect(() => {
     const anchorEl = anchorRef?.current ?? rootRef.current;
     if (!open || !anchorEl) return;
@@ -435,7 +514,6 @@ export function SearchMenu({
      killed it before the first frame, so SearchMenu closed with a snap while
      DropdownMenu faded — and the unmount-driven clone path can't help either,
      because `visible` is already false at detach. */
-  const [persisted, setPersisted] = useState(false);
   useEffect(() => {
     if (open) setPersisted(true);
   }, [open]);
@@ -450,7 +528,10 @@ export function SearchMenu({
     },
     ref: panelRef,
     cloneOnUnmount: true,
-    onClosed: () => setPersisted(false),
+    onClosed: () => {
+      setPersisted(false);
+      setPos(prev => (prev.ready ? { ...prev, ready: false } : prev));
+    },
   });
 
   /* Visual sticky-header shadow state follows the scroller (wheel/touch
@@ -642,7 +723,7 @@ export function SearchMenu({
     const scroller = panel.querySelector<HTMLElement>('[data-search-scroller]');
     const scrollerRect = scroller?.getBoundingClientRect() ?? panelRect;
     // Clip the action layer to the scroll viewport and below any stuck group
-    // header, so coarse lanes never paint over the pinned actions/footer/hint
+    // header, so coarse lanes never paint over the pinned actions/footer
     // or over a sticky category header.
     let clipTop = scrollerRect.top;
     for (const header of panel.querySelectorAll<HTMLElement>('[data-sticky-header]')) {
@@ -905,7 +986,7 @@ export function SearchMenu({
     // move the keyboard into the field. Re-running the open path would reset
     // the highlight to the current value under the user's pointer.
     if (open) {
-      inputRef.current?.focus();
+      inputRef.current?.focus({ preventScroll: true });
       return;
     }
     resetSelectionRef.current();
@@ -920,15 +1001,18 @@ export function SearchMenu({
         const prevTransition = el.style.transition;
         const prevWidth = el.style.width;
         el.style.transition = 'none';
-        el.style.width = `${expandedWidth}px`;
+        el.style.width = `${expandedWidthPx}px`;
         const r = el.getBoundingClientRect();
         pendingAnchorRectRef.current = { left: r.left, top: r.top, width: r.width, height: r.height };
+        if (floatingEngineRef.current === 'next') setAnchorRectTick(v => v + 1);
         el.style.width = prevWidth;
         void el.offsetWidth;
         el.style.transition = prevTransition;
         window.clearTimeout(anchorRectTimerRef.current);
         anchorRectTimerRef.current = window.setTimeout(() => {
+          if (pendingAnchorRectRef.current === null) return;
           pendingAnchorRectRef.current = null;
+          if (floatingEngineRef.current === 'next' && openStateRef.current) setAnchorRectTick(v => v + 1);
         }, MORPH_MS + 80);
       }
     }
@@ -942,7 +1026,7 @@ export function SearchMenu({
       ? rows.findIndex(row => row.kind === 'item' && row.hit.item.id === selectedId)
       : -1;
     setHighlighted(current >= 0 ? leadingOffset + current : highlightOnOpen ? leadingOffset : -1);
-  }, [open, mode, expanded, expandedWidth, leadingOffset, rows, selectedId, highlightOnOpen]);
+  }, [open, mode, expanded, expandedWidthPx, leadingOffset, rows, selectedId, highlightOnOpen]);
 
   useEffect(() => () => {
     window.clearTimeout(anchorRectTimerRef.current);
@@ -1307,9 +1391,8 @@ export function SearchMenu({
   const fieldActionButtons = (onClear: () => void) => (
     <span className="absolute right-1 top-1/2 -translate-y-1/2 flex items-center gap-0.5">
       {fieldActions?.map(action => (
-        <button
+        <TouchButton
           key={action.key}
-          type="button"
           aria-label={action.label}
           title={action.label}
           tabIndex={expanded ? 0 : -1}
@@ -1328,11 +1411,10 @@ export function SearchMenu({
           >
             {action.icon}
           </span>
-        </button>
+        </TouchButton>
       ))}
       {query && (
-        <button
-          type="button"
+        <TouchButton
           aria-label="Clear search"
           tabIndex={expanded ? 0 : -1}
           /* `mousedown`, not `pointerdown`: WebKit suppresses the click when
@@ -1345,7 +1427,7 @@ export function SearchMenu({
           className="ui-icon-btn flex items-center justify-center rounded"
         >
           <X size={iconBtn.icon} />
-        </button>
+        </TouchButton>
       )}
     </span>
   );
@@ -1379,11 +1461,11 @@ export function SearchMenu({
         aria-autocomplete="list"
         aria-keyshortcuts={editRecord ? 'Alt+Enter F2' : undefined}
         onChange={e => onChange(e.target.value)}
-        onFocus={() => { if (openOnFocus) openPanel(); }}
+        onFocus={e => { if (openOnFocus) openPanel(); keyboardViewport.revealElement(e.currentTarget); }}
         onClick={() => { if (openOnFocus) openPanel(); }}
         onKeyDown={onKeyDown}
         placeholder={placeholder}
-        style={{ paddingRight: fieldRightPad }}
+        style={{ ...inputSize, paddingLeft: fieldIcon ? 32 : undefined, paddingRight: fieldRightPad }}
         className={`${inputCls('sm')} w-full ${fieldIcon ? 'pl-8' : ''}`}
       />
       {fieldActionButtons(() => { setQuery(''); if (!open) openPanel(); })}
@@ -1406,12 +1488,12 @@ export function SearchMenu({
         aria-autocomplete="list"
         aria-keyshortcuts={editRecord ? 'Alt+Enter F2' : undefined}
         onChange={e => onChange(e.target.value)}
-        onFocus={() => { if (openOnFocus && expanded) openPanel(); }}
+        onFocus={e => { if (openOnFocus && expanded) openPanel(); keyboardViewport.revealElement(e.currentTarget); }}
         onClick={() => { if (openOnFocus && expanded) openPanel(); }}
         onKeyDown={onKeyDown}
         placeholder={placeholder}
         tabIndex={expanded ? 0 : -1}
-        style={{ paddingRight: fieldRightPad }}
+        style={{ ...inputSize, paddingLeft: fieldIcon ? 32 : undefined, paddingRight: fieldRightPad }}
         className={`${inputCls('sm')} h-full w-full ${fieldIcon ? 'pl-8' : ''}`}
       />
       {fieldActionButtons(() => { setQuery(''); if (!open && expanded) openPanel(); })}
@@ -1419,16 +1501,44 @@ export function SearchMenu({
   );
 
   /** Arrow keys walk the rows; keep the highlighted one in view (inside the
-   *  panel's own scroller — never the page/modal). */
+   *  panel's own scroller — never the page/modal). Re-reveal when the measured
+   *  keyboard/zoom viewport or the list height changes so a keyboard-open
+   *  resize never clips the lit row below the fold. */
   useEffect(() => {
-    if (!open || pointerDrivenRef.current) return;
+    if (!open || pointerDrivenRef.current || highlighted <= 0) return;
     const panel = panelRef.current;
-    revealRowInScroller(
+    revealMenuRowInViewport(
       panel?.querySelector<HTMLElement>(`[data-search-row="${highlighted}"]`),
-      'nearest',
       panel?.querySelector<HTMLElement>('[data-search-scroller]') ?? null,
+      keyboardViewport.viewport,
     );
-  }, [open, highlighted]);
+  }, [open, highlighted, keyboardViewport.viewport, pos]);
+  useLayoutEffect(() => {
+    if (!open) return undefined;
+    const panel = panelRef.current;
+    const scroller = panel?.querySelector<HTMLElement>('[data-search-scroller]');
+    if (!scroller || typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(() => {
+      if (pointerDrivenRef.current || highlightedRef.current <= 0) return;
+      const currentPanel = panelRef.current;
+      revealMenuRowInViewport(
+        currentPanel?.querySelector<HTMLElement>(`[data-search-row="${highlightedRef.current}"]`),
+        currentPanel?.querySelector<HTMLElement>('[data-search-scroller]') ?? null,
+        keyboardViewportRef.current,
+      );
+    });
+    ro.observe(scroller);
+    return () => ro.disconnect();
+  }, [open]);
+  /* Keep a focused SearchMenu/Picker field above the keyboard inside its own
+     scroller (e.g. the modal body) without scrolling the page. */
+  useEffect(() => {
+    if (!open) return;
+    const el = inputRef.current;
+    if (!el) return;
+    const active = el.ownerDocument.activeElement;
+    if (active && (active === el || el.contains(active))) keyboardViewport.revealElement(el);
+  }, [open, keyboardViewport]);
 
   /** Current-value anchor: a picker that holds a value opens ON it, already
    *  scrolled, before it becomes interactive (the shared reveal contract — see
@@ -1516,9 +1626,8 @@ export function SearchMenu({
       />
     ) : undefined;
     return (
-      <button
+      <TouchButton
         key={`item:${row.hit.item.id}`}
-        type="button"
         role="option"
         id={`${menuId}-opt-${rowIndex}`}
         aria-selected={checked}
@@ -1551,10 +1660,10 @@ export function SearchMenu({
             {(row.hit.detail || row.hit.item.detail) && (
               <span className="shrink-0 max-w-[55%] truncate text-[10px] text-zinc-400">{row.hit.detail || row.hit.item.detail}</span>
             )}
-            {singleSelected && <Check className="ui-icon w-3.5 h-3.5 shrink-0" aria-hidden />}
+            {singleSelected && <Check width={tokens.menu.icon.glyph} height={tokens.menu.icon.glyph} className="ui-icon shrink-0" aria-hidden />}
           </>
         )}
-      </button>
+      </TouchButton>
     );
   };
 
@@ -1581,8 +1690,7 @@ export function SearchMenu({
       ? groupItems.length
       : groupItems.reduce((n, item) => n + (selection.isSelected(item.id) ? 1 : 0), 0);
     const selectAllControl = multipleActive && (
-      <button
-        type="button"
+      <TouchButton
         tabIndex={-1}
         aria-label={`Select all ${row.group.label}`}
         onMouseDown={e => e.preventDefault()}
@@ -1599,7 +1707,7 @@ export function SearchMenu({
           disabled={!groupToken && groupSelectable.length === 0}
           indicator={multiple?.indicator}
         />
-      </button>
+      </TouchButton>
     );
     const count = multipleActive
       ? (
@@ -1648,8 +1756,7 @@ export function SearchMenu({
           className={`w-full rounded flex items-center gap-1 outline-none select-none font-medium ${d.itemDefault} ${active ? 'ui-item-highlighted' : ''}`}
         >
           {selectAllControl}
-          <button
-            type="button"
+          <TouchButton
             tabIndex={-1}
             onMouseDown={e => e.preventDefault()}
             onClick={e => { e.stopPropagation(); activate(row); }}
@@ -1657,13 +1764,12 @@ export function SearchMenu({
           >
             {row.group.icon && <span className={`${d.icon} shrink-0`}>{row.group.icon}</span>}
             <span className="truncate">{row.group.label}</span>
-          </button>
+          </TouchButton>
           {/* The rest of the row is the EXPAND target (the label is the tick). */}
           <span className="min-w-0 flex-1" />
           {count}
           {showChevron && (
-            <button
-              type="button"
+            <TouchButton
               tabIndex={-1}
               aria-label={`${groupExpanded ? 'Collapse' : 'Expand'} ${row.group.label}`}
               aria-expanded={groupExpanded}
@@ -1676,7 +1782,7 @@ export function SearchMenu({
                 size={iconBtn.icon}
                 className={`transition-transform duration-200 ${groupExpanded ? 'rotate-180' : ''}`}
               />
-            </button>
+            </TouchButton>
           )}
         </div>
       </div>
@@ -1691,9 +1797,8 @@ export function SearchMenu({
         ? footerActions
         : emptyActions;
     return (
-      <button
+      <TouchButton
         key={`${row.source || 'empty'}:${row.actionIndex}`}
-        type="button"
         role="option"
         id={`${menuId}-opt-${rowIndex}`}
         aria-selected={false}
@@ -1706,9 +1811,9 @@ export function SearchMenu({
         style={itemSize}
         className={`w-full text-left rounded flex items-center gap-2 outline-none cursor-pointer select-none ${d.itemDefault} ${active ? 'ui-item-highlighted' : ''}`}
       >
-        <span className={`${d.icon} shrink-0`}>{actions?.[row.actionIndex]?.icon || <Plus className="w-3.5 h-3.5" />}</span>
+        <span className={`${d.icon} shrink-0`}>{actions?.[row.actionIndex]?.icon || <Plus width={tokens.menu.icon.glyph} height={tokens.menu.icon.glyph} />}</span>
         <span className="flex-1 truncate">{row.label}</span>
-      </button>
+      </TouchButton>
     );
   };
 
@@ -1747,7 +1852,10 @@ export function SearchMenu({
   }
 
   const editLanesReady = editRecord && !editingId && editEligibleRows.length > 0;
-  const panel = (open || persisted) ? createPortal(
+  const portalHost = floatingEngine === 'next'
+    ? floatingLayer
+    : (portalTargetProp ?? popoutPortalTarget ?? currentDocument?.body ?? document.body);
+  const panel = (open || persisted) && portalHost ? createPortal(
     <div
       ref={setPanelRef}
       id={`${menuId}-panel`}
@@ -1778,10 +1886,10 @@ export function SearchMenu({
          without it every pick closed the editor. */
       className="click-outside-ignore ui-menu rounded-lg shadow-xl z-[200] p-1 flex flex-col select-none min-w-0 overflow-hidden pointer-events-auto"
       style={{
-        position: 'fixed',
+        position: floatingEngine === 'next' ? 'absolute' : 'fixed',
         left: pos.left,
         top: pos.top,
-        width: panelWidth ?? (mode === 'expandable' ? expandedWidth : anchorWidth || undefined),
+        width: panelWidth ?? (mode === 'expandable' ? expandedWidthPx : anchorWidth || undefined),
         minWidth: panelMinWidth,
         maxHeight: pos.maxH,
         visibility: pos.ready && !editingId ? 'visible' : 'hidden',
@@ -1868,14 +1976,6 @@ export function SearchMenu({
       </div>
       {editLanesReady && (
         <div
-          data-search-edit-hint
-          className="shrink-0 border-t border-[color:var(--ui-border)] px-2 pt-1 pb-0.5 text-[10px] text-[color:var(--ui-text-muted)]"
-        >
-          Alt+Enter edit · F2 actions
-        </div>
-      )}
-      {editLanesReady && (
-        <div
           ref={editLayerRef}
           data-search-edit-layer
           className="pointer-events-none absolute inset-0 z-10"
@@ -1906,7 +2006,7 @@ export function SearchMenu({
         </div>
       )}
     </div>,
-    portalTargetProp ?? popoutPortalTarget ?? currentDocument?.body ?? document.body,
+    portalHost,
   ) : null;
 
   if (hideTrigger) {

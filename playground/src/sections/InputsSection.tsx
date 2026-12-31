@@ -38,7 +38,7 @@ function SelectionDemos() {
         <Checkbox block checked onChange={() => {}} label="Block (full width)" />
       </div>
       <div className="row" data-testid="checklist-trailing">
-        <div className="label">Checklist — trailing checks + per-row dataProps</div>
+        <div className="label">Checklist — trailing checks</div>
         <Checklist
           checkPosition="trailing"
           items={[
@@ -57,7 +57,7 @@ function DatePickerDemo() {
   const [dates, setDates] = useState<string[]>([]);
   return (
     <div className="row">
-      <div className="label">DatePicker (multi) — click the month/year header to jump.</div>
+      <div className="label">DatePicker (multi)</div>
       <DatePicker selected={dates} onChange={setDates} />
     </div>
   );
@@ -69,7 +69,7 @@ function NumberInputDemo() {
   return (
     <>
       <div className="row" data-testid="number-input-demo">
-        <div className="label">NumberInput — dark (default box)</div>
+        <div className="label">NumberInput — dark</div>
         <div className="rounded-lg p-3" style={{ background: '#18181b' }}>
           <NumberInput
             value={n}
@@ -89,7 +89,7 @@ function NumberInputDemo() {
         <NumberInput value={mixed} min={6} max={96} fallback={10} onCommit={setMixed} ariaLabel="Mixed number" placeholder="Mixed" theme="light" />
       </div>
       <div className="row" data-testid="number-input-toolbar">
-        <div className="label">NumberInput — consumer classes (dark toolbar)</div>
+        <div className="label">NumberInput — toolbar</div>
         <div className="flex items-center gap-1.5 rounded-lg px-3 py-2" style={{ background: '#18181b' }}>
           <NumberInput value={n} min={0} max={24} fallback={8} onCommit={setN} ariaLabel="Toolbar number" className="ui-input w-14 h-7 text-center text-[11px] text-zinc-300" />
           <NumberInput value={24} min={0} max={24} fallback={8} onCommit={() => {}} ariaLabel="Toolbar number at max" className="ui-input w-14 h-7 text-center text-[11px] text-zinc-300" />
@@ -120,8 +120,8 @@ function SegTrackDemos() {
   return (
     <>
       <div className="row" data-testid="seg-track-dark">
-        <div className="label">Seg variant=&quot;track&quot; — dark modal (sliding pill)</div>
-        <div className="rounded-lg p-3" style={{ background: '#18181b' }}>
+        <div className="label">Seg — dark</div>
+        <div className="pg-scroll-x rounded-lg p-3" style={{ background: '#18181b' }}>
           <Seg
             variant="track"
             theme="dark"
@@ -139,7 +139,7 @@ function SegTrackDemos() {
         </div>
       </div>
       <div className="row" data-testid="seg-tablist">
-        <div className="label">Seg tablist semantics (role=tablist/tab + aria-selected)</div>
+        <div className="label">Seg tablist</div>
         <div className="rounded-lg p-3" style={{ background: '#18181b' }}>
           <Seg
             variant="track"
@@ -156,7 +156,7 @@ function SegTrackDemos() {
         </div>
       </div>
       <div className="row pg-surface-light" data-testid="seg-track-light">
-        <div className="label">Seg variant=&quot;track&quot; — light toolbar</div>
+        <div className="label">Seg — light</div>
         <Seg
           variant="track"
           theme="light"
@@ -171,7 +171,7 @@ function SegTrackDemos() {
         <Button theme="light" variant="subtle" active={view === 'events'} data-testid="seg-light-toggle">Toggle mirror</Button>
       </div>
       <div className="row pg-surface-light" data-testid="seg-icon-collapse">
-        <div className="label">Seg variant=&quot;track&quot; — icon collapse (label reveals on hover; the selected segment stays open)</div>
+        <div className="label">Seg — icon collapse</div>
         <Seg
           variant="track"
           theme="light"
@@ -187,7 +187,7 @@ function SegTrackDemos() {
         />
       </div>
       <div className="row pg-surface-light" data-testid="seg-icon-swap">
-        <div className="label">Seg variant=&quot;track&quot; — icon swap (icon at rest; TEXT ONLY on hover/selected)</div>
+        <div className="label">Seg — icon swap</div>
         <Seg
           variant="track"
           theme="light"
@@ -204,7 +204,7 @@ function SegTrackDemos() {
         />
       </div>
       <div className="row pg-surface-light" data-testid="seg-track-blue">
-        <div className="label">Seg variant=&quot;track&quot; — blue project chrome (Drive)</div>
+        <div className="label">Seg — blue</div>
         <Seg
           variant="track"
           theme="blue"
@@ -219,7 +219,7 @@ function SegTrackDemos() {
         <Button variant="primary" cloud data-testid="seg-blue-primary">Blue primary</Button>
       </div>
       <div className="row pg-surface-light" data-testid="seg-track-emerald">
-        <div className="label">Seg variant=&quot;track&quot; — emerald project chrome (shared)</div>
+        <div className="label">Seg — emerald</div>
         <Seg
           variant="track"
           theme="emerald"
@@ -244,7 +244,7 @@ function SegVariants() {
   return (
     <>
       <div className="row" data-testid="seg-chrome">
-        <div className="label">Seg variant=&quot;chrome&quot; — joined editor cells (Reports Designer)</div>
+        <div className="label">Seg — chrome</div>
         <Seg
           value={chromeTab}
           options={[{ v: 'day', l: 'Day' }, { v: 'week', l: 'Week' }, { v: 'month', l: 'Month' }]}
@@ -262,7 +262,7 @@ function SegVariants() {
         />
       </div>
       <div className="row" data-testid="seg-icons">
-        <div className="label">icon-only segments (ariaLabel carries the name)</div>
+        <div className="label">Icon-only</div>
         <Seg
           variant="track"
           value={iconTab}
@@ -283,7 +283,7 @@ function FloatingToggleDemo() {
   const [floatOn, setFloatOn] = useState(false);
   return (
     <div className="row" data-testid="floating-toggle-demo">
-      <div className="label">FloatingToggle — idle / lit (shown inline)</div>
+      <div className="label">FloatingToggle</div>
       <FloatingToggle
         active={floatOn}
         aria-pressed={floatOn}
@@ -303,39 +303,41 @@ function FloatingToggleDemo() {
 function TextFieldDemos() {
   const [value, setValue] = useState('Stage 5 — Riverside');
   const size = useInputSize();
+  const sizeSm = useInputSize('sm');
   return (
     <div className="pg-stack" data-testid="text-input-demo" style={{ maxWidth: 520 }}>
       <div>
-        <span className="label">Text input — md (modal bodies, class recipe)</span>
+        <span className="label">Text input — md</span>
         <input
           className={`w-full ${inputCls()}`}
+          style={size}
           value={value}
           onChange={e => setValue(e.target.value)}
           placeholder="Type here…"
         />
       </div>
       <div>
-        <span className="label">Text input — proportional (useInputSize, scales with the coarse slider)</span>
+        <span className="label">Text input — proportional</span>
         <input style={size} className="w-full ui-input" defaultValue="Stage 5 — Riverside" />
       </div>
       <div>
-        <span className="label">Text input — sm (compact chrome)</span>
-        <input className={`w-full ${inputCls('sm')}`} defaultValue="Camera notes" />
+        <span className="label">Text input — sm</span>
+        <input className={`w-full ${inputCls('sm')}`} style={sizeSm} defaultValue="Camera notes" />
       </div>
       <div>
-        <span className="label">Level with a Button — md input + outline minimal button</span>
+        <span className="label">Input + button</span>
         <div className="row" style={{ margin: 0 }}>
-          <input className={`${inputCls()} flex-1`} placeholder="Sits level with the button…" />
+          <input className={`${inputCls()} flex-1`} style={size} placeholder="Sits level with the button…" />
           <Button variant="outline" size="minimal">Browse</Button>
         </div>
       </div>
       <div>
-        <span className="label">Borderless — `ui-input-ghost`: edge + fill appear on hover/focus</span>
-        <input className={`w-full ${inputCls()} ui-input-ghost`} defaultValue="Reads as text until touched" />
+        <span className="label">Borderless</span>
+        <input className={`w-full ${inputCls()} ui-input-ghost`} style={size} defaultValue="Reads as text until touched" />
       </div>
       <div>
         <span className="label">Disabled</span>
-        <input className={`w-full ${inputCls()}`} value="Locked" disabled readOnly />
+        <input className={`w-full ${inputCls()}`} style={size} value="Locked" disabled readOnly />
       </div>
     </div>
   );
@@ -344,28 +346,28 @@ function TextFieldDemos() {
 export function InputsSection() {
   return (
     <>
-      <DemoCard label="Text input" hint="The .ui-input recipe: md / proportional / sm, level with a Button, disabled.">
+      <DemoCard label="Text input">
         <TextFieldDemos />
       </DemoCard>
-      <DemoCard label="Selection controls" hint="Checkbox (pill / plain / danger / disabled / block), checklist (leading + trailing), radio list.">
+      <DemoCard label="Selection controls">
         <SelectionDemos />
       </DemoCard>
-      <DemoCard label="Date picker" hint="Multi-select with chips; the month/year header opens a grid for a two-click jump.">
+      <DemoCard label="Date picker">
         <DatePickerDemo />
       </DemoCard>
-      <DemoCard label="Number box" hint="Typed draft, live clamp, Enter/blur, Escape; steppers, arrows and drag-scrub.">
+      <DemoCard label="Number box">
         <NumberInputDemo />
       </DemoCard>
-      <DemoCard label="Number options" hint="step, disabled, read-only and the empty/mixed placeholder.">
+      <DemoCard label="Number options">
         <NumberInputOptions />
       </DemoCard>
-      <DemoCard wide label="Seg — track" hint="The sliding-pill control: dark modal, tablist semantics, light toolbar, blue + emerald project chrome.">
+      <DemoCard wide label="Seg — track">
         <SegTrackDemos />
       </DemoCard>
-      <DemoCard label="Seg — chrome & dense" hint="Joined editor cells, dense toolbar height, icon-only segments.">
+      <DemoCard label="Seg — chrome & dense">
         <SegVariants />
       </DemoCard>
-      <DemoCard label="Floating toggle" hint="The device-mode toggle: idle / lit / warn frames.">
+      <DemoCard label="Floating toggle">
         <FloatingToggleDemo />
       </DemoCard>
     </>

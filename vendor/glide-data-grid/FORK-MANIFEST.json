@@ -588,7 +588,8 @@
         "dist/esm/internal/data-grid/render/data-grid.render.rings.js",
         "dist/esm/internal/data-grid/render/data-grid-table-outline.js",
         "dist/index.css",
-        "dist/esm/dom-cells/index.js"
+        "dist/esm/dom-cells/index.js",
+        "dist/esm/internal/data-grid/render/data-grid-render.cells.js"
       ],
       "markers": [
         {
@@ -620,7 +621,7 @@
           "file": "dist/esm/data-editor/data-editor.js",
           "contains": [
             "glideTableOutline: tableOutline",
-            "portalElementRef, tableOutline, } = p;",
+            "portalElementRef, overlayBridge, tableOutline, } = p;",
             "data-glide-outline"
           ]
         },
@@ -634,6 +635,7 @@
           "file": "dist/esm/internal/data-grid/data-grid.js",
           "contains": [
             "/* fork: track the effective backing-store scale",
+            "/* fork: inactive grids skip layout geometry.",
             "/* fork: scrolling moves a different cell under a stationary pointer",
             "/* fork: transparent canvas for opt-in rounded tableOutline shapes. */",
             "data-glide-outline-margin",
@@ -678,14 +680,210 @@
           "contains": [
             "/* fork: native table outline — the bordered grid canvas carries a real"
           ]
+        },
+        {
+          "file": "dist/esm/internal/data-grid/render/data-grid-render.cells.js",
+          "contains": [
+            "import { damageCellFillRect } from \"./data-grid-table-outline.js\"",
+            "const damageFill = damageCellFillRect(cellX, drawY, cellWidth, rh, row);"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 18,
+      "title": "Portal-local overlay editor geometry: viewport target to portal containing-block coordinates",
+      "files": [
+        "dist/esm/internal/data-grid-overlay-editor/data-grid-overlay-editor.js",
+        "dist/esm/internal/data-grid-overlay-editor/overlay-position.js"
+      ],
+      "markers": [
+        {
+          "file": "dist/esm/internal/data-grid-overlay-editor/data-grid-overlay-editor.js",
+          "contains": [
+            "/* fork: portal-local overlay geometry",
+            "portalOverlayOrigin(portalElement)",
+            "localOverlayPosition(target, portalOrigin",
+            "targetX: localTarget.x"
+          ]
+        },
+        {
+          "file": "dist/esm/internal/data-grid-overlay-editor/overlay-position.js",
+          "contains": [
+            "/* fork: portal-local overlay geometry",
+            "export function localOverlayPosition",
+            "export function portalOverlayOrigin"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 19,
+      "title": "Full-cell damage, single-buffer framed surface and blit validity, focused actions, eased change flash, pinned shadow and selected-cell refocus (RM-550)",
+      "files": [
+        "dist/dts/internal/data-grid/data-grid-types.d.ts",
+        "dist/dts/internal/data-grid/render/data-grid-lib.d.ts",
+        "dist/dts/internal/data-grid/render/data-grid-render.cells.d.ts",
+        "dist/esm/data-editor/data-editor.js",
+        "dist/esm/internal/data-grid/data-grid.js",
+        "dist/esm/internal/data-grid/render/data-grid-lib.js",
+        "dist/esm/internal/data-grid/render/data-grid-render.js",
+        "dist/esm/internal/data-grid/render/data-grid-render.cells.js",
+        "dist/esm/internal/data-grid/render/data-grid-table-outline.js"
+      ],
+      "markers": [
+        {
+          "file": "dist/esm/internal/data-grid/render/data-grid-render.js",
+          "contains": [
+            "/* fork: full-cell damage restores gridlines",
+            "/* fork: reset the framed surface only when the target buffer is not",
+            "if (canBlit === false || doubleBuffer) {",
+            "/* fork: blit validity depends on the backing-store checks above.",
+            "const rawCanBlit = !backingStoreInvalid && renderStrategy !== \"direct\" && computeCanBlit(arg, lastArg);",
+            "const canBlit = doubleBuffer && typeof rawCanBlit === \"number\" ? false : rawCanBlit;"
+          ]
+        },
+        {
+          "file": "dist/esm/internal/data-grid/render/data-grid-render.cells.js",
+          "contains": [
+            "cell.flashDuration",
+            "focusedAction",
+            "damageRects.push",
+            "// The control renderers treat an omitted lane as full; mirror that default here.",
+            "const actionFull = glideRole === \"action\" && (cell.data?.lane ?? \"full\") === \"full\";"
+          ]
+        },
+        {
+          "file": "dist/dts/internal/data-grid/data-grid-types.d.ts",
+          "contains": [
+            "readonly flashDuration?: number"
+          ]
+        },
+        {
+          "file": "dist/dts/internal/data-grid/render/data-grid-lib.d.ts",
+          "contains": [
+            "lastPrep: PrepResult | undefined, isLastCol: boolean, isLastRow: boolean, flashDuration?: number): boolean;"
+          ]
+        },
+        {
+          "file": "dist/dts/internal/data-grid/render/data-grid-render.cells.d.ts",
+          "contains": [
+            "getRowDetailHeight?: (row: number) => number, damageRects?: Rectangle[]): Rectangle[] | undefined;"
+          ]
+        },
+        {
+          "file": "dist/esm/internal/data-grid/render/data-grid-lib.js",
+          "contains": [
+            "/* fork: eased change-flash fade */",
+            "const fade = 1 - t * t * (3 - 2 * t);"
+          ]
+        },
+        {
+          "file": "dist/esm/internal/data-grid/data-grid.js",
+          "contains": [
+            "/* fork: sticky ancestor band carries the scroll shadow below the lowest still-visible pinned row",
+            "const shadowTop = stickyBandBottom;",
+            "id: \"shadow-y\"",
+            "top: shadowTop"
+          ]
+        },
+        {
+          "file": "dist/esm/data-editor/data-editor.js",
+          "contains": [
+            "/* fork: clicking the already-selected cell re-focuses the grid",
+            "const active = canvasRef.current?.ownerDocument?.activeElement ?? document.activeElement;",
+            "scrollRef.current?.contains(active) !== true && canvasRef.current?.contains(active) !== true"
+          ]
+        },
+        {
+          "file": "dist/esm/internal/data-grid/render/data-grid-table-outline.js",
+          "contains": [
+            "export function damageCellFillRect(cellX, drawY, cellWidth, rh, _row) {",
+            "Damage-repaint fill bounds for one cell: the complete cell rectangle"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 20,
+      "title": "Keyboard-safe overlay editor: shared floating-engine coordinator bridge (follow cell, settle page scroll, residual clamp) + default bridge for raw DataEditor callers",
+      "files": [
+        "dist/esm/internal/data-grid-overlay-editor/data-grid-overlay-editor.js",
+        "dist/esm/internal/data-grid-overlay-editor/overlay-position.js",
+        "dist/esm/data-editor/data-editor.js",
+        "dist/dts/data-editor/data-editor.d.ts"
+      ],
+      "markers": [
+        {
+          "file": "dist/esm/internal/data-grid-overlay-editor/data-grid-overlay-editor.js",
+          "contains": [
+            "/* fork: portal-local overlay geometry — floating-engine overlay coordinator",
+            "overlayBridge.coordinate(getLiveTarget)",
+            "\"data-glide-overlay\": \"\""
+          ]
+        },
+        {
+          "file": "dist/esm/data-editor/data-editor.js",
+          "contains": [
+            "import { createGlideOverlayBridge } from \"@gabriel/ui-kit/glide-overlay\";",
+            "/* fork: default overlay bridge portal resolution",
+            "/* fork: default overlay bridge for raw DataEditor callers",
+            "/* fork: live overlay target resolver",
+            "overlayBridge: effectiveOverlayBridge, getOverlayTarget: getOverlayTarget"
+          ]
+        },
+        {
+          "file": "dist/dts/data-editor/data-editor.d.ts",
+          "contains": [
+            "readonly overlayBridge?: GlideOverlayBridge",
+            "export interface GlideOverlayBridge"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 21,
+      "title": "Touch double-tap activation on unselected/other cells + eager overlay-editor preload + synchronous preventScroll editor focus",
+      "files": [
+        "dist/esm/data-editor/data-editor.js",
+        "dist/esm/internal/growing-entry/growing-entry.js"
+      ],
+      "markers": [
+        {
+          "file": "dist/esm/data-editor/data-editor.js",
+          "contains": [
+            "/* fork: eager overlay-editor preload",
+            "const overlayEditorModule = import(\"../internal/data-grid-overlay-editor/data-grid-overlay-editor.js\");",
+            "/* fork: double-tapping an unselected/other cell selects it and",
+            "reselect(a.bounds, activationEvent, undefined, [col, row]);",
+            "one pending deferred canvas focus only; activation cancels it",
+            "const lastUpCellRef = React.useRef(undefined);",
+            "const sameCellAsPreviousUp = previousUpCell !== undefined",
+            "/* fork: touch selection first, then click/activation handlers",
+            "handleSelect(args);\n                handleMaybeClick(args);",
+            "import { flushSync } from \"react-dom\";",
+            "flushSync(() => setOverlaySimple({",
+            "const overlayEditorReady = overlayEditorModule.then((mod) => {",
+            "ResolvedDataGridOverlayEditor ?? DataGridOverlayEditor",
+            "cancel it so the newly opened"
+          ]
+        },
+        {
+          "file": "dist/esm/internal/growing-entry/growing-entry.js",
+          "contains": [
+            "/* fork: autoFocus is owned here, not forwarded to the DOM input",
+            "if (ta.disabled || ta.readOnly || autoFocus === false)",
+            "if (ta.ownerDocument.activeElement === ta)",
+            "ta.focus({ preventScroll: true });"
+          ]
         }
       ]
     }
   ],
-  "fileCount": 196,
+  "fileCount": 197,
   "files": {
     "LICENSE": "2b170413ac49c921a3aa773706367d11d149ddd6b9d536ce460f2860da0d7636",
-    "README.md": "d329686c4101b07aab855a2b22485109276e02b2df6792b56bdd7bdb37be87ae",
+    "README.md": "73dad2b5a034490f0e0f848f3dd317deaa76ece35593b98e75595f74acd1cb67",
     "UPSTREAM-README.md": "9c63cf5ae2242ddb8c3e91d982db0335dcbe46a3f827a08cfe8702273f65befb",
     "dist/dts/cells/boolean-cell.d.ts": "458fa164dfbe0df4709718e10d784e1a6a9f7472a64902f8c92ea34aba46738e",
     "dist/dts/cells/bubble-cell.d.ts": "e49b8fe26eb88fb5973f886ca78733aabae6571e4561e790d38f716db907751b",
@@ -715,7 +913,7 @@
     "dist/dts/data-editor/copy-paste.d.ts": "c59e31d6498f06a2a3dce91ea745d1e858ddecb2b9da02aca1b683300d18e178",
     "dist/dts/data-editor/data-editor-fns.d.ts": "c59d2ed60c77d790b2102aa24c420e1cd3b878768cf3f931671ba781a3ea203b",
     "dist/dts/data-editor/data-editor-keybindings.d.ts": "19078435b130d395053ce7829b0f276c445c1fd2c9dc22009b32529b563771b7",
-    "dist/dts/data-editor/data-editor.d.ts": "93bf4fdcd1fb4b7a7bf0d436b9c5bebf90bc72eeb05eb45696b64956018efe3c",
+    "dist/dts/data-editor/data-editor.d.ts": "29935a75d83fcd654e04e5eaedacb078c5e0f5296e994b027a09a60443da2d4a",
     "dist/dts/data-editor/group-rename.d.ts": "5bd85d9d04a765728298d044153798a93569d1f68fd457a2f953c123b2b3685e",
     "dist/dts/data-editor/row-grouping-api.d.ts": "523537b309cc8257f984ce816b8bfe22aa12582b5ce4c70f9990155afe928f5b",
     "dist/dts/data-editor/row-grouping.d.ts": "1d9737facca6b008b9d5d22d6374a234ec68a792193334b17298d297a15e3c9c",
@@ -750,13 +948,13 @@
     "dist/dts/internal/data-grid/cell-set.d.ts": "c5c923a6dc8b160ddd3a523d234e22486e0f56169972bef5e888669d67eefcc3",
     "dist/dts/internal/data-grid/color-parser.d.ts": "b271642c64190e1fc0caaa3c172e44cd8a03c22144cad7d693f891e466ef0ef3",
     "dist/dts/internal/data-grid/data-grid-sprites.d.ts": "c2fe128a85b4547249aa2abe438797adb3f8202dd468c39aa228a969591d7630",
-    "dist/dts/internal/data-grid/data-grid-types.d.ts": "340a780504a148c5af0e2b3fef2f3144b1ddf54e06112b9d34deddffb1f9a5d1",
+    "dist/dts/internal/data-grid/data-grid-types.d.ts": "50d4db2c843afd11a2f7d666c22b0d1ef5f73395fe50b176658a1dc11bbd2de1",
     "dist/dts/internal/data-grid/data-grid.d.ts": "3b6124c4cb4bcda00149ded9a4b198b00257c13ea19f22011c01d9cb6904b540",
     "dist/dts/internal/data-grid/event-args.d.ts": "44ba307d48e5310864429ea6501580802f1abba7bbb4ca1b4ea6d5e9a5e52d48",
     "dist/dts/internal/data-grid/image-window-loader-interface.d.ts": "6ae370311f1dd50f17c8446c841a60875a1a71c8b1c4605fe28421dbf028b6ff",
-    "dist/dts/internal/data-grid/render/data-grid-lib.d.ts": "ba590956b9eade55e963c3f1fc20acf6476dc23ad938288c7a3554ecc64d37ec",
+    "dist/dts/internal/data-grid/render/data-grid-lib.d.ts": "82a17ba0dee650deca7e4d47142e2b6f979e2fe5e1826a92be72f4a95cc27d3f",
     "dist/dts/internal/data-grid/render/data-grid-render.blit.d.ts": "992e033b9fee471fc95ae7d18d7ffa6685b80da47376483d4d3d5b11a446a7a1",
-    "dist/dts/internal/data-grid/render/data-grid-render.cells.d.ts": "7d4d32078133e2fd8d26c4a4ea9f3bf3785ad8d6fbf350d483da2cd822add22d",
+    "dist/dts/internal/data-grid/render/data-grid-render.cells.d.ts": "15e20c9dc79b4c81ba9aeba201d2dc9b4c79835cb8920c0a3d11bcf38fec7230",
     "dist/dts/internal/data-grid/render/data-grid-render.d.ts": "5f2eaec644d05966a44aa3920144fbfea2f56accfe22b052106706e956ba2500",
     "dist/dts/internal/data-grid/render/data-grid-render.header.d.ts": "0696646121de259b00a76a13921fcf325e0b55459c2463eaccd922bc7f49fcab",
     "dist/dts/internal/data-grid/render/data-grid-render.lines.d.ts": "29d057291ec053e08c8b56272e7e8dd684e3b74fa4fc8ce011be31dc37084b50",
@@ -804,7 +1002,7 @@
     "dist/esm/data-editor/copy-paste.js": "8d0afeec3f7134ad3a4c2bb157aee8e6b56097ced4f4f415fab904d5589b3ed9",
     "dist/esm/data-editor/data-editor-fns.js": "740cdcbf30173bfa05ec7d4754d4f9851cb240aaca47f5378d013ab6b91295f1",
     "dist/esm/data-editor/data-editor-keybindings.js": "65b21b615756075a5d19e3b326395b532fcbf817b8cf06b33dccfdc7c1daefec",
-    "dist/esm/data-editor/data-editor.js": "24c57496d196a75115fbd7100ce789a2734bb7173dc7752f3c03a326b47c8c84",
+    "dist/esm/data-editor/data-editor.js": "59730318924a603f746eab97719ee0f4f253bf2056cb544dea18ef3d226bca62",
     "dist/esm/data-editor/group-rename.css": "4ae757c9b996ccb4b45bce87700b360004161fe7bd0b5a74fd37f910ff34f621",
     "dist/esm/data-editor/group-rename.js": "a9e977ec7fc074a9e936bd1f998596c25f08e7357a74c84488f7296262993f3c",
     "dist/esm/data-editor/row-grouping-api.js": "7ee8346cb0bd117bb2f98602a5f60c167366aed973f248b31fec2748673e1742",
@@ -823,7 +1021,8 @@
     "dist/esm/internal/data-grid-dnd/data-grid-dnd.js": "c0d2a0dd035e288b8364a6af678fa5d76ce4245febbe43e69896a294f5980ed0",
     "dist/esm/internal/data-grid-overlay-editor/data-grid-overlay-editor-style.css": "b3b2d97a83e67788a8390f037dc9e7e5fedd8814d1c067dd234f82828ed65e65",
     "dist/esm/internal/data-grid-overlay-editor/data-grid-overlay-editor-style.js": "ce1ddaed38f700400a3dafdfd7e3b57faf994e046969e8c01d4f67d45a59ec45",
-    "dist/esm/internal/data-grid-overlay-editor/data-grid-overlay-editor.js": "57cd2b008dbc356b94185675ddbf257eda2ab3de578ca829c15aefdf90d5d781",
+    "dist/esm/internal/data-grid-overlay-editor/data-grid-overlay-editor.js": "f4887d975f33cb562b1b3b189b9e0be2275e207738d6969d0ffcc3ba6c7f1027",
+    "dist/esm/internal/data-grid-overlay-editor/overlay-position.js": "41fac924f8ccc27875cf64c04d8201e53dc9603a4973dface66b7af9ae2acb22",
     "dist/esm/internal/data-grid-overlay-editor/private/bubbles-overlay-editor-style.css": "ada03003ba6dfc034196cbd2c1e930c9617fe6812bdc5e85cd5c36bc6a07a038",
     "dist/esm/internal/data-grid-overlay-editor/private/bubbles-overlay-editor-style.js": "45be5173f5591ce921c03880ba79089cacaa7f755759402d8ae02d18d327221d",
     "dist/esm/internal/data-grid-overlay-editor/private/bubbles-overlay-editor.js": "8ea8597ca949a87ce35f3781c77b5d3ae0ceec61677fd38c1d7fbab89778ebe3",
@@ -841,7 +1040,7 @@
     "dist/esm/internal/data-grid-overlay-editor/private/uri-overlay-editor-style.css": "31f8c4f628cfc87488d4f05c6e06cc825c8a549fcd86fa4a849b34e212febecf",
     "dist/esm/internal/data-grid-overlay-editor/private/uri-overlay-editor-style.js": "015ed1400a8e961b9dbe9bb378d6d84198c43c2a4a42ded3406baf7478941cc8",
     "dist/esm/internal/data-grid-overlay-editor/private/uri-overlay-editor.js": "b611527578482ee8481afbc88493e6c9285744891f565bb393ceb3fa2fd88e03",
-    "dist/esm/internal/data-grid-overlay-editor/use-stay-on-screen.js": "52738bc76583ecadbf164603786ee86eb7de19887702165fdffcd1b1c4f364b9",
+    "dist/esm/internal/data-grid-overlay-editor/use-stay-on-screen.js": "3e5e4322d3d299ceb70a49eda42e5bc90534e6a47362e0460be77fe799be96ae",
     "dist/esm/internal/data-grid-search/data-grid-search-style.css": "77d3598bb47a17631f819ea922f1b9523e2a1d17e7e05ddf162a18dba9135026",
     "dist/esm/internal/data-grid-search/data-grid-search-style.js": "f27f6f0400bc92623552ef1ea69c5be58f84ff730ec28d8eb9ed8f59bf47d98c",
     "dist/esm/internal/data-grid-search/data-grid-search.js": "d1fcd88a9bacc51dfd0a05e938150db77f0f245a0c5d0fbc7d59509536712776",
@@ -850,17 +1049,17 @@
     "dist/esm/internal/data-grid/color-parser.js": "17de3af724fd54fe95a11b2b20ce0487e85ec4d91e9866ca86854df9badd0c1e",
     "dist/esm/internal/data-grid/data-grid-sprites.js": "3694fe2124572f50849e1b1fbf77c5a8cc9796936a2c01280352ece3f006d815",
     "dist/esm/internal/data-grid/data-grid-types.js": "fa8eeebac5571116960a5a9d805ae01b0652f046f7283820e881826d2085f2e2",
-    "dist/esm/internal/data-grid/data-grid.js": "28f74036ec94b42d7baa39e349c7d9edcf4420728f98074d32e1a6d7b81097f7",
+    "dist/esm/internal/data-grid/data-grid.js": "7793072afc3d1879ec525be88cd7f2c1cb049b13fe10db45e7d7e3b97c0bfd88",
     "dist/esm/internal/data-grid/event-args.js": "95f30c89bc7dc7d6758014af8d6769d6e2db5b868b82f1ee27cd7a130aa22a1e",
     "dist/esm/internal/data-grid/image-window-loader-interface.js": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
-    "dist/esm/internal/data-grid/render/data-grid-lib.js": "ca92640abe3949196f87cf4103328bcc79a164520e1eb9fcb685be6648b3e95c",
+    "dist/esm/internal/data-grid/render/data-grid-lib.js": "974107e6e282e0869d50c918cc78d8a198316521250ac9c56efa93a6234cf359",
     "dist/esm/internal/data-grid/render/data-grid-render.blit.js": "0f6fcea40ece333a85ee9532d67b54d9e72a499284b99cc7cc89c80e956be210",
-    "dist/esm/internal/data-grid/render/data-grid-render.cells.js": "19b519037d79290a21f5a2b50b5b5807dd1608ebd693876f6324d17064390837",
+    "dist/esm/internal/data-grid/render/data-grid-render.cells.js": "6129df19d1e449443b96098a9b360740a81fb7a16e8fba2544a4fe851887fd82",
     "dist/esm/internal/data-grid/render/data-grid-render.header.js": "b6185897494b0e0c27242b09b60dea22841fd6dbe8f680e5a6ba2d56118b0980",
-    "dist/esm/internal/data-grid/render/data-grid-render.js": "a93780c93daacffcc92ee482927f894f9896116393bb41c194efc4fab34d8b43",
+    "dist/esm/internal/data-grid/render/data-grid-render.js": "849bf741de527715de1d80fea42cbe2bd8e0e17bf8b57ea0a6da100da9bf2e8d",
     "dist/esm/internal/data-grid/render/data-grid-render.lines.js": "2721dc5c4194345361d5b714bd9d0251b9d1f542ef2e9135ff38c19e10e1af1f",
     "dist/esm/internal/data-grid/render/data-grid-render.walk.js": "0c916184d6a4feff1e70283eb324d28e5670b20a7879ce3eda63cf0ee9fb24b7",
-    "dist/esm/internal/data-grid/render/data-grid-table-outline.js": "99c172f1d0e0f69d91ef6d89f82da9b0bafad14b0041ad04387f06a0b209f00f",
+    "dist/esm/internal/data-grid/render/data-grid-table-outline.js": "9ceabdd05b57a0d3c256e70583475454d8c25631d554f62b1b82daa715890bb1",
     "dist/esm/internal/data-grid/render/data-grid.render.rings.js": "aea336d70a2317a327ec313128de62c2345e4356b8c2eb8df4c6b8591accd619",
     "dist/esm/internal/data-grid/render/draw-checkbox.js": "af7f3cc5b9cdd8100ba73d4552e0c4fd672ff4b049cb796311efe2fafcea9b5b",
     "dist/esm/internal/data-grid/render/draw-edit-hover-indicator.js": "6e8c89138310e3651bc07b7bb077bfe33da8287465c7048f5ef15f0c9f916b6c",
@@ -870,7 +1069,7 @@
     "dist/esm/internal/data-grid/use-selection-behavior.js": "dd4a71d4c95b9f889d71cf965fe92fa977ba460931a6ace7c3ec88bab3b26f00",
     "dist/esm/internal/growing-entry/growing-entry-style.css": "59dd9f262cd5a9b6749165d2e231a81ae59303c18f2743910f34142e98ec809f",
     "dist/esm/internal/growing-entry/growing-entry-style.js": "53d43c54f000772c8e45260cbaa7f295e1d39f74b583cb2922703a26791788c9",
-    "dist/esm/internal/growing-entry/growing-entry.js": "2743627592dc4a9d8f81d822095ba76726e87e0e1a8b115650a8d927973560c9",
+    "dist/esm/internal/growing-entry/growing-entry.js": "96b0dbea22e196970523a3737a9bc6e9ff933bb76e1c36d1110b097e9fa8e37d",
     "dist/esm/internal/markdown-div/markdown-div.js": "12aba4edb9325564b3397162745eab830cdb6ca2b211d4bfb0678d44d3d42418",
     "dist/esm/internal/markdown-div/private/markdown-container.css": "355097d432bbd99ee0e5e34a412ffec25ba8cddfa3cdd598363a90af941a2d60",
     "dist/esm/internal/markdown-div/private/markdown-container.js": "ae08a7a3f3cb4fda8ce2824d70d78fa51b5e6f62de483a4d805b503cf54df3b8",

@@ -2,13 +2,43 @@ import React, { useRef, useState, useCallback, useEffect, useLayoutEffect } from
 import * as RadixDialog from '@radix-ui/react-dialog';
 import { X, RotateCcw } from 'lucide-react';
 import { IS_COARSE, useCoarseScale, coarsePx } from './device';
-import { usePortalTarget, useCurrentWindow } from './popout';
+import { usePortalTarget, useCurrentWindow, useCurrentDocument } from './popout';
 import { useKitTheme, resolveKitTheme, ResolvedThemeProvider } from './ThemeScope';
 import { MORPH_MS, MORPH_EASE, rectMap, playRectMorph } from './overlayMorph';
-import { captureModalFocus, restoreModalFocus, isHtmlElementNode, type ModalFocusSession } from './modalFocus';
+import { captureModalFocus, restoreModalFocus, isHtmlElementNode, isUsableFocusTarget, type ModalFocusSession } from './modalFocus';
 import { observeFrame, readFrame } from './frameMetrics';
+import { useFloatingEngineMode } from './floating/engine';
+import { getFloatingLayer } from './floating/layer';
+import type { LocalRect } from './floating/space';
+import {
+  useModalFloating,
+  retainModalLayerStacking,
+  playLayerRectMorph,
+  localRectInLayer,
+  layerLocalRect,
+  measureFixedLocalViewport,
+  centeredModalPosition,
+  clampedModalPosition,
+  isZoomScale,
+  shouldRecenterOnModalViewportChange,
+  lockDocumentScroll,
+  localRectToModalFrame,
+  untransformModalBox,
+  keyboardModalFrame,
+  baseModalFrame,
+  interpolateModalFrame,
+  sameModalFrame,
+  KEYBOARD_FRAME_TWEEN_MS,
+  type ModalFrame,
+  type ModalKeyboardBase,
+} from './ModalFloating';
+import { clientRectToLocal } from './floating/space';
 
 const MAX_EDGE = 8;
+/* Keyboard viewport settle read schedule and reveal geometry constants. */
+const VIEWPORT_SETTLE_READS_MS = [120, 350, 650] as const;
+const KEYBOARD_SHRINK_THRESHOLD = 40;
+const REVEAL_MARGIN = 8;
 
 /* Modal stack + transitions:
    - STACKED (a modal spawns another, e.g. Day Events → Rule Editor): the
@@ -35,6 +65,11 @@ const MAX_EDGE = 8;
    prefers-reduced-motion skips all of it. */
 const STACK_SELECTOR = '[data-modal-stack]';
 const ZOOM_FROM = 0.94;
+/* Backdrop taps dismiss; a finger that travels further is a swipe/scroll. */
+const BACKDROP_TAP_SLOP = 14;
+/* Header drags start only after real finger/pointer movement: a tap on the
+   title (to dismiss the keyboard) must never mark the modal as dragged. */
+const HEADER_DRAG_SLOP = 4;
 
 function ModalCloseButton({
   iconSize, boxSize, marginY, marginRight,
@@ -61,6 +96,17 @@ function reduceMotion(): boolean {
   return typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
+function isEditableElementTarget(target: EventTarget | null): target is HTMLElement {
+  const el = target as (HTMLElement & { nodeType?: number; closest?: (s: string) => Element | null }) | null;
+  if (!el || el.nodeType !== 1 || typeof el.closest !== 'function') return false;
+  return !!el.closest(
+    'textarea, [contenteditable="true"], [contenteditable=""], '
+    + 'input:not([type="button"]):not([type="checkbox"]):not([type="radio"]):not([type="submit"])'
+    + ':not([type="reset"]):not([type="file"]):not([type="image"]):not([type="range"])'
+    + ':not([type="color"]):not([type="hidden"])',
+  );
+}
+
 /** The visible viewport box. On iPad the software keyboard + Safari chrome
  *  live in the VISUAL viewport: `window.innerHeight` is the full layout
  *  viewport, so a modal centred against it lands under the keyboard / off
@@ -77,18 +123,27 @@ function viewportBox(win: Window | null): { top: number; height: number; bottom:
    the SAME routine the nested dropdown replace morph uses. */
 
 /** Standalone-open zoom: grow the content box from ZOOM_FROM to full. */
-function zoomIn(token: { current: number }, el: HTMLElement, onDone: () => void) {
+function zoomIn(token: { current: number }, el: HTMLElement, onDone: () => void, winOverride?: Window | null) {
   const my = ++token.current;
+  const win = winOverride ?? (typeof window !== 'undefined' ? window : null);
+  const requestFrame = (cb: FrameRequestCallback): number => {
+    if (win && typeof win.requestAnimationFrame === 'function') return win.requestAnimationFrame(cb);
+    return requestAnimationFrame(cb);
+  };
+  const setTimer = (cb: () => void, ms: number) => {
+    if (win && typeof win.setTimeout === 'function') win.setTimeout(cb, ms);
+    else window.setTimeout(cb, ms);
+  };
   el.style.transition = 'none';
   el.style.transformOrigin = 'center';
   el.style.transform = `scale(${ZOOM_FROM})`;
   void el.getBoundingClientRect();
-  requestAnimationFrame(() => {
-    requestAnimationFrame(() => {
+  requestFrame(() => {
+    requestFrame(() => {
       if (token.current !== my) return;
       el.style.transition = `transform ${MORPH_MS}ms ${MORPH_EASE}`;
       el.style.transform = 'none';
-      window.setTimeout(() => {
+      setTimer(() => {
         if (token.current !== my) return;
         el.style.transition = '';
         el.style.transform = '';
@@ -105,20 +160,38 @@ function zoomIn(token: { current: number }, el: HTMLElement, onDone: () => void)
  *  `opacity` there paints one last full-opacity frame if the caller's unmount
  *  render is deferred (the classic close-flash). The box is pinned invisible,
  *  onClose unmounts it, and the styles are only restored once it is detached. */
-function zoomOut(token: { current: number }, el: HTMLElement, onDone: () => void) {
+function zoomOut(
+  token: { current: number },
+  el: HTMLElement,
+  onDone: () => void,
+  measureRect?: (el: HTMLElement) => LocalRect | null,
+  winOverride?: Window | null,
+) {
   const my = ++token.current;
-  const r = el.getBoundingClientRect();
+  const win = winOverride ?? (typeof window !== 'undefined' ? window : null);
+  const requestFrame = (cb: FrameRequestCallback): number => {
+    if (win && typeof win.requestAnimationFrame === 'function') return win.requestAnimationFrame(cb);
+    return requestAnimationFrame(cb);
+  };
+  const setTimer = (cb: () => void, ms: number) => {
+    if (win && typeof win.setTimeout === 'function') win.setTimeout(cb, ms);
+    else window.setTimeout(cb, ms);
+  };
+  const local = measureRect ? measureRect(el) : null;
+  const r = local
+    ? { left: local.x, top: local.y, width: local.width, height: local.height }
+    : el.getBoundingClientRect();
   const inset = 1 - ZOOM_FROM;
   const t = { left: r.left + r.width * inset / 2, top: r.top + r.height * inset / 2, width: r.width * ZOOM_FROM, height: r.height * ZOOM_FROM };
   el.style.transition = `transform ${MORPH_MS}ms ${MORPH_EASE}, opacity 170ms ease`;
   el.style.transformOrigin = '0 0';
   el.style.transform = rectMap(r, t);
   el.style.opacity = '0';
-  window.setTimeout(() => {
+  setTimer(() => {
     if (token.current !== my) return;
     el.style.visibility = 'hidden';
     onDone();
-    requestAnimationFrame(() => {
+    requestFrame(() => {
       if (token.current !== my || el.isConnected) return;
       el.style.transition = '';
       el.style.transform = '';
@@ -148,6 +221,17 @@ function stackChildren(el: HTMLElement): HTMLElement[] {
     .filter((n): n is HTMLElement => isHtmlElementNode(n) && n !== el && n.matches(STACK_SELECTOR) && (n.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_PRECEDING) !== 0)
     .filter(n => n.getAttribute('data-state') === 'open');
 }
+
+/* Close hand-off dim: the live Radix overlay unmounts with the modal at close
+   start, so the clone's zoom-out carries a non-interactive copy of the same
+   overlay through the existing `.ui-modal-overlay-closing` CSS fade. One per
+   document — a new hand-off or a reopened modal clears the previous one so two
+   dims never stack. */
+interface ClosingDim {
+  el: HTMLElement;
+  cancel: () => void;
+}
+const closingDims = new WeakMap<Document, ClosingDim>();
 
 export interface ModalProps {
   open: boolean;
@@ -225,6 +309,29 @@ export default function Modal({
   const theme = resolved.mode;
   const surface = resolved.surface;
   const accent = resolved.accent;
+  const floatingEngine = useFloatingEngineMode();
+  const nextFloating = floatingEngine === 'next';
+  const currentDocument = useCurrentDocument();
+  const floating = useModalFloating(nextFloating, open, currentDocument);
+  const nextViewport = floating.viewport;
+  /* Next engine: remembered unfocused viewport held while a keyboard session
+     owns the modal, so stale/shrunk visualViewport values cannot leak into
+     base CSS once the keyboard closes. */
+  const [nextKbViewport, setNextKbViewport] = useState<LocalRect | null>(null);
+  /* JS-tweened keyboard frame (local px). Null = normal modal sizing. */
+  const [kbFrame, setKbFrame] = useState<ModalFrame | null>(null);
+  const nextViewportLayout = nextKbViewport ?? nextViewport;
+  const nextPinKey = nextFloating
+    ? `${nextViewportLayout.x}|${nextViewportLayout.y}|${nextViewportLayout.width}|${nextViewportLayout.height}`
+    : '';
+  const nextFloatingRef = useRef(nextFloating);
+  nextFloatingRef.current = nextFloating;
+  const floatingMeasureRef = useRef(floating.measure);
+  floatingMeasureRef.current = floating.measure;
+  const floatingLocalRectRef = useRef(floating.localRect);
+  floatingLocalRectRef.current = floating.localRect;
+  const floatingLayerRef = useRef<HTMLElement | null>(floating.layer);
+  if (floating.layer) floatingLayerRef.current = floating.layer;
   const contentRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const footerRef = useRef<HTMLDivElement>(null);
@@ -246,7 +353,6 @@ export default function Modal({
   const flatCloseMarginRight = -(closeHit - flatCloseDim) / 2;
   const resetFs = coarsePx(10, 12, scale), resetDim = coarsePx(12, 14, scale);
   const resetPx = coarsePx(8, 10, scale), resetPy = coarsePx(4, 6, scale);
-  const footerPadX = coarsePx(20, 24, scale), footerPadY = coarsePx(8, 12, scale);
   const HEADER_STYLE = { padding: `${headPadY}px ${headPadX}px` };
   const HEADER_TITLE_STYLE = { fontSize: headFs };
   const FLAT_HEADER_STYLE = { padding: `${flatTopY}px ${flatPadX}px 16px ${flatPadX}px` };
@@ -275,7 +381,9 @@ export default function Modal({
   const restoreTargetRef = useRef<ModalFocusSession | null>(null);
   const wasOpenRef = useRef(false);
   const [dragPos, setDragPos] = useState<{ left: number; top: number } | null>(null);
-  const dragRef = useRef<{ startX: number; startY: number; posX: number; posY: number } | null>(null);
+  const dragPosRef = useRef<{ left: number; top: number } | null>(dragPos);
+  dragPosRef.current = dragPos;
+  const dragRef = useRef<{ startX: number; startY: number; posX: number; posY: number; active?: boolean; scaleX?: number; scaleY?: number } | null>(null);
   /* True once the user drags the modal — content-driven size changes then
      keep the top edge fixed instead of re-centering. Reset on close. */
   const draggedRef = useRef(false);
@@ -289,31 +397,124 @@ export default function Modal({
   const kbActiveRef = useRef(false);
   const kbClearTimerRef = useRef<number>(0);
   const lastLayoutRef = useRef({ w: 0, h: 0 });
+  /* Next engine: visualViewport.scale tracking. A pinch zoom shrinks
+     visualViewport.height just like a keyboard, so it must not latch the
+     keyboard freeze — zoom transitions always re-centre the visible frame. */
+  const lastVisualScaleRef = useRef(1);
+  const lastSettledScaleRef = useRef(1);
+  const prevSettledViewportRef = useRef<LocalRect | null>(null);
+  const clearNextKbRef = useRef<() => void>(() => {});
+  const nextKbViewportRef = useRef<LocalRect | null>(nextKbViewport);
+  nextKbViewportRef.current = nextKbViewport;
+  const kbFrameRef = useRef<ModalFrame | null>(kbFrame);
+  kbFrameRef.current = kbFrame;
+  const kbRevealTargetRef = useRef<HTMLElement | null>(null);
   const initRef = useRef(false);
   const [morphing, setMorphing] = useState(false);
-  /* Mirrored keyboard state (render needs it for the maxHeight clamp below;
-     kbActiveRef is the imperative copy read outside renders). */
-  const [kbOpen, setKbOpen] = useState(false);
   const animToken = useRef(0);
   const closingRef = useRef(false);
-  /* Mirrored state for the overlay: the dim fades out the moment the close
-     morph STARTS (Radix's data-state only flips "closed" after the caller
-     unmounts — too late for a fade). */
+  /* Mirrored closing state drives pointer-events on the overlay/content
+     while a close handoff is in flight. */
   const [closing, setClosing] = useState(false);
   const morphRef = useRef(morph);
   morphRef.current = morph;
   /* Set when doClose already animated the close (X/Esc/outside/touch) — the
      unmount clone must not double-play. */
   const exitedRef = useRef(false);
+  /* Cancel handle for the close hand-off clone + dim spawned by doClose. */
+  const closeHandoffCancelRef = useRef<(() => void) | null>(null);
+  /* Latest overlay box/positioning so the close hand-off dim matches the live
+     overlay in both engines (Next: layer-local viewport; legacy: fixed). */
+  const overlayStyleRef = useRef<React.CSSProperties>({ touchAction: 'manipulation' });
+  /* Backdrop touch gesture: remember where the finger landed so only a TAP
+     (not a swipe) dismisses; a swipe also vetoes Radix's deferred outside
+     click for the same gesture. */
+  const backdropTouchRef = useRef<{ x: number; y: number } | null>(null);
+  const backdropSwipedRef = useRef(false);
   /* Imperative mirror of `morphing` for the ResizeObserver callback (refs are
      read outside React renders). */
   const anyAnimRef = useRef(false);
+  /* Entrance focus timing: Radix early autofocus is suppressed while the
+     scale transform sits on the dialog; endAnim focuses the intended target
+     with preventScroll once the transform is cleared. An editable field that
+     takes focus during the entrance finishes the entrance immediately so the
+     focused caret never sits on a scaled ancestor. */
+  const openFocusPendingRef = useRef(false);
+  const focusOpenTarget = () => {
+    const content = contentRef.current;
+    if (!content || !content.isConnected) return;
+    const autofocus = content.querySelector<HTMLElement>('[autofocus]');
+    const editable = content.querySelector<HTMLElement>(
+      'textarea:not(:disabled), [contenteditable="true"]:not([contenteditable="false"]), '
+      + 'input:not([type="button"]):not([type="checkbox"]):not([type="radio"]):not([type="submit"])'
+      + ':not([type="reset"]):not([type="file"]):not([type="image"]):not([type="range"])'
+      + ':not([type="color"]):not([type="hidden"]):not(:disabled)',
+    );
+    const focusable = content.querySelector<HTMLElement>(
+      'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), '
+      + 'textarea:not(:disabled), [tabindex]:not([tabindex="-1"]), [contenteditable="true"]',
+    );
+    const target = [autofocus, editable, focusable].find((el): el is HTMLElement => !!el && el.isConnected && isUsableFocusTarget(el));
+    try {
+      (target ?? content).focus({ preventScroll: true });
+    } catch {
+      try { (target ?? content).focus(); } catch { /* detached in the meantime */ }
+    }
+  };
   const beginAnim = () => { anyAnimRef.current = true; setMorphing(true); };
-  const endAnim = () => { anyAnimRef.current = false; setMorphing(false); };
+  const endAnim = () => {
+    anyAnimRef.current = false;
+    setMorphing(false);
+    if (openFocusPendingRef.current) {
+      openFocusPendingRef.current = false;
+      const doc = contentRef.current?.ownerDocument;
+      const active = doc?.activeElement as HTMLElement | null;
+      const content = contentRef.current;
+      const alreadyOwned = !!active && (
+        (active !== content && !!content?.contains(active))
+        || !!active.closest?.('[role="menu"], [data-radix-popper-content-wrapper]')
+      );
+      if (!alreadyOwned) focusOpenTarget();
+    }
+  };
 
   useEffect(() => {
-    if (!open) { setDragPos(null); initRef.current = false; draggedRef.current = false; setKbOpen(false); }
+    if (!open) {
+      setDragPos(null); initRef.current = false; draggedRef.current = false;
+      openFocusPendingRef.current = false;
+      kbRevealTargetRef.current = null;
+      setKbFrame(null);
+      anyAnimRef.current = false;
+      setMorphing(false);
+      closingRef.current = false;
+      setClosing(false);
+      if (nextFloatingRef.current) {
+        nextKbViewportRef.current = null;
+        setNextKbViewport(null);
+      }
+    } else {
+      exitedRef.current = false;
+      closingRef.current = false;
+      setClosing(false);
+    }
   }, [open]);
+
+  /* Save the document scroll before the modal stack opens and restore the
+     exact position once the last modal closes (all focus calls use
+     preventScroll, so nothing legitimately changes document scroll). */
+  useLayoutEffect(() => {
+    if (!open) return undefined;
+    const doc = currentDocument ?? currentWindowRef.current?.document ?? null;
+    if (!doc) return undefined;
+    return lockDocumentScroll(doc);
+  }, [open, currentDocument]);
+
+  /* Next engine: keep body-portaled menus/tooltips above the modal layer
+     while the modal is open (restores the layer's high z-index on close). */
+  useEffect(() => {
+    if (!nextFloating || !open || !floating.layer) return undefined;
+    return retainModalLayerStacking(floating.layer);
+  }, [nextFloating, open, floating.layer]);
 
   /* Capture the invoker before Radix's FocusScope moves focus into the
      dialog. Runs for conditional mounts (`<Modal open>` mounted on click) and
@@ -349,6 +550,43 @@ export default function Modal({
 
   useLayoutEffect(() => {
     if (!open || initRef.current || !contentReady || !contentRef.current) return;
+    if (nextFloating) {
+      /* Next engine: centre inside the measured visible viewport in the
+         floating layer's local CSS px (probe-based, so CSS zoom and
+         pinch/pan panes cancel through geometry). */
+      const el = contentRef.current;
+      const space = floatingMeasureRef.current();
+      if (!space || space.viewport.width <= 0 || space.viewport.height <= 0) return;
+      const local = floatingLocalRectRef.current(el);
+      if (!local) return;
+      initRef.current = true;
+      const vp = space.viewport;
+      const left = Math.max(vp.x + MAX_EDGE, Math.min(vp.x + (vp.width - local.width) / 2, vp.x + vp.width - local.width - MAX_EDGE));
+      const top = Math.max(vp.y + MAX_EDGE, Math.min(vp.y + (vp.height - local.height) / 2, vp.y + vp.height - local.height - MAX_EDGE));
+      /* Commit the position on the node before the enter-morph effect in the
+         same commit measures it; React then owns it through dragPos. */
+      el.style.left = `${left}px`;
+      el.style.top = `${top}px`;
+      setDragPos({ left, top });
+      return;
+    }
+    /* Legacy mode stays byte-for-byte its old geometry at 100%, but if the
+       modal opens while already pinch-zoomed, centre it in the measured fixed
+       containing block so the zoom-out/pan transitions start from the right
+       local position. */
+    if (isZoomScale(currentDocument?.defaultView?.visualViewport?.scale ?? 1)) {
+      const el = contentRef.current;
+      const fixed = measureFixedLocalViewport(el.ownerDocument);
+      if (fixed) {
+        initRef.current = true;
+        const local = layerLocalRect(el, fixed);
+        const pos = centeredModalPosition(fixed.viewport, local, MAX_EDGE);
+        el.style.left = `${pos.left}px`;
+        el.style.top = `${pos.top}px`;
+        setDragPos(pos);
+        return;
+      }
+    }
     initRef.current = true;
     /* Pin the CENTERED position as an explicit left/top (the drag/RO math
        works on plain pixels, so the centering translate classes are dropped
@@ -366,7 +604,46 @@ export default function Modal({
       left: Math.max(MAX_EDGE, Math.min((vw - r.width) / 2, vw - r.width - MAX_EDGE)),
       top: Math.max(vb.top + MAX_EDGE, Math.min(vb.top + (vb.height - r.height) / 2, vb.bottom - r.height - MAX_EDGE)),
     });
-  }, [open, contentReady]);
+  }, [open, contentReady, nextPinKey]);
+
+  /* Next engine: when the measured visible viewport settles after a pinch
+     zoom (including the trailing visualViewport settle frame), re-centre the
+     un-dragged modal onto the final local frame. The rAF vv handler above can
+     run on an intermediate frame; this layout effect reacts to the settled
+     viewport state so zoom-out can never leave the modal at the zoomed
+     position. Non-zoom viewport changes keep the existing keyboard/resize
+     rules. */
+  useLayoutEffect(() => {
+    if (!nextFloating) return;
+    const scaleNow = currentDocument?.defaultView?.visualViewport?.scale ?? 1;
+    if (!open || !contentReady || !initRef.current || !nextEffectiveViewport) {
+      prevSettledViewportRef.current = null;
+      lastSettledScaleRef.current = scaleNow;
+      return;
+    }
+    const vp = nextEffectiveViewport;
+    const prevVp = prevSettledViewportRef.current;
+    const prevScale = lastSettledScaleRef.current;
+    prevSettledViewportRef.current = { x: vp.x, y: vp.y, width: vp.width, height: vp.height };
+    lastSettledScaleRef.current = scaleNow;
+    if (!prevVp) return;
+    if (!shouldRecenterOnModalViewportChange(prevVp, vp, prevScale, scaleNow)) return;
+    if (closingRef.current || dragRef.current || !contentRef.current) return;
+    const local = floatingLocalRectRef.current(contentRef.current);
+    if (!local) return;
+    if (draggedRef.current) {
+      const clamped = clampedModalPosition(vp, local, local.x, local.y, MAX_EDGE);
+      if (Math.abs(clamped.left - local.x) > 0.5 || Math.abs(clamped.top - local.y) > 0.5) {
+        setDragPos(clamped);
+      }
+      return;
+    }
+    if (kbActiveRef.current && Math.abs(scaleNow - prevScale) <= 0.001) return;
+    const centered = centeredModalPosition(vp, local, MAX_EDGE);
+    if (Math.abs(centered.left - local.x) > 0.5 || Math.abs(centered.top - local.y) > 0.5) {
+      setDragPos(centered);
+    }
+  }, [nextFloating, open, contentReady, nextPinKey]);
 
   /* Enter animation: stacked modals grow out of the box beneath them; the
      first modal of a stack (or any standalone modal) zooms in from 94%.
@@ -374,21 +651,127 @@ export default function Modal({
      classes (measured rects are box-accurate regardless). */
   useLayoutEffect(() => {
     if (!open || !contentReady || !morph || reduceMotion() || !contentRef.current) return;
+    if (nextFloating && dragPos === null) return;
     const el = contentRef.current;
     const parents = stackParents(el);
     const parent = parents[parents.length - 1];
+    /* Both engines: Radix autofocus is deferred until endAnim clears the
+       transform; an editable field focused before then finishes the entrance
+       immediately without making the dialog inert (taps must still reach its
+       buttons). */
+    openFocusPendingRef.current = true;
     beginAnim();
     if (parent) {
-      playRectMorph(animToken, el, parent.getBoundingClientRect(), endAnim);
+      if (nextFloating) {
+        const from = floatingLocalRectRef.current(parent);
+        if (from) playLayerRectMorph(animToken, el, from, floatingMeasureRef.current, endAnim);
+        else endAnim();
+      } else {
+        playRectMorph(animToken, el, parent.getBoundingClientRect(), endAnim);
+      }
     } else {
-      zoomIn(animToken, el, endAnim);
+      zoomIn(animToken, el, endAnim, nextFloating ? el.ownerDocument.defaultView : null);
     }
-  }, [open, contentReady]);
+  }, [open, contentReady, nextFloating ? (dragPos === null ? 'pending' : 'ready') : '']);
+
+  /* Spawn the pointer-transparent visual clone that plays the zoom-out while
+     the live Radix modal is free to unmount, together with the non-interactive
+     dim copy that fades out through the existing closing CSS for the clone's
+     whole lifetime. The clone is a11y-hidden and stripped of stack/radix
+     attributes so it never intercepts pointers or participates in stack CSS.
+     Returns a cancel handle for a rejected close (removes clone + dim, drops
+     the extra scroller lock and stacking hold). */
+  const spawnCloseClone = useCallback((el: HTMLElement) => {
+    const doc = el.ownerDocument;
+    closingDims.get(doc)?.cancel();
+    const clone = el.cloneNode(true) as HTMLElement;
+    clone.removeAttribute('data-modal-stack');
+    clone.removeAttribute('data-state');
+    clone.removeAttribute('role');
+    clone.removeAttribute('data-aria-hidden');
+    clone.removeAttribute('tabindex');
+    clone.removeAttribute('id');
+    clone.removeAttribute('autofocus');
+    for (const node of Array.from(clone.querySelectorAll('[id], [autofocus]'))) {
+      node.removeAttribute('id');
+      node.removeAttribute('autofocus');
+    }
+    clone.setAttribute('aria-hidden', 'true');
+    clone.setAttribute('inert', '');
+    clone.style.pointerEvents = 'none';
+    const dim = doc.createElement('div');
+    dim.className = 'ui-modal-overlay fixed inset-0 z-[9999]';
+    dim.setAttribute('aria-hidden', 'true');
+    Object.assign(dim.style, overlayStyleRef.current, { pointerEvents: 'none' });
+    /* Keep the root scroller locked for the clone's whole zoom-out: the live
+       modal releases its own lock as soon as onClose unmounts it. */
+    const releaseScroll = lockDocumentScroll(doc);
+    const token = { current: 0 };
+    let cleaned = false;
+    let releaseStack: (() => void) | null = null;
+    let cancel = () => {};
+    const cleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
+      if (clone.isConnected) clone.remove();
+      if (dim.isConnected) dim.remove();
+      releaseStack?.();
+      releaseStack = null;
+      releaseScroll();
+      if (closingDims.get(doc)?.el === dim) closingDims.delete(doc);
+      if (closeHandoffCancelRef.current === cancel) closeHandoffCancelRef.current = null;
+    };
+    cancel = () => {
+      token.current += 1;
+      cleanup();
+    };
+    closingDims.set(doc, { el: dim, cancel });
+    const nextFloating = nextFloatingRef.current;
+    let container: HTMLElement;
+    if (nextFloating) {
+      const layer = floatingLayerRef.current && floatingLayerRef.current.ownerDocument === doc
+        ? floatingLayerRef.current
+        : getFloatingLayer(doc);
+      clone.style.position = 'absolute';
+      releaseStack = retainModalLayerStacking(layer);
+      container = layer;
+    } else {
+      container = doc.body;
+    }
+    container.appendChild(dim);
+    container.appendChild(clone);
+    /* cloneNode drops the live scroll offsets of nested scrollers (the modal
+       body, lists): copy them onto the (now laid out) clone before it paints. */
+    const liveNodes = [el, ...Array.from(el.querySelectorAll('*'))];
+    const cloneNodes = [clone, ...Array.from(clone.querySelectorAll('*'))];
+    const count = Math.min(liveNodes.length, cloneNodes.length);
+    for (let i = 0; i < count; i += 1) {
+      const src = liveNodes[i] as HTMLElement;
+      const dst = cloneNodes[i] as HTMLElement;
+      if (typeof src.scrollTop !== 'number') continue;
+      if (src.scrollTop !== 0) dst.scrollTop = src.scrollTop;
+      if (src.scrollLeft !== 0) dst.scrollLeft = src.scrollLeft;
+    }
+    /* Commit the opaque `.ui-modal-overlay` paint, then flip the existing
+       closing class so the CSS transition fades it with the clone. */
+    void dim.offsetWidth;
+    dim.classList.add('ui-modal-overlay-closing');
+    if (nextFloating) {
+      const layer = container;
+      const measureRect = (target: HTMLElement): LocalRect => localRectInLayer(target, layer);
+      zoomOut(token, clone, cleanup, measureRect, doc.defaultView);
+    } else {
+      zoomOut(token, clone, cleanup);
+    }
+    return cancel;
+  }, []);
 
   /* Close: the Modal owns its dismissal paths (X, Esc, outside-click, overlay
-     touch) — intercept them to play the zoom-out FIRST, then call onClose so
-     the caller's unmount happens after the animation. Stacked children skip
-     the self-zoom (the survivor's morph-back is the close effect). */
+     touch). Standalone modals hand the zoom-out to a pointer-transparent
+     clone and call onClose immediately, releasing Radix's focus/scroll/
+     pointer locks right away so a rapid reopen tap is never swallowed or
+     unmounted by a stale delayed onClose. Stacked children skip the self-zoom
+     (the survivor's morph-back is the close effect). */
   const doClose = useCallback(() => {
     if (!closable || closingRef.current) return;
     const el = contentRef.current;
@@ -398,43 +781,71 @@ export default function Modal({
     setClosing(true);
     exitedRef.current = true;
     beginAnim();
-    zoomOut(animToken, el, () => {
-      closingRef.current = false;
-      setClosing(false);
-      endAnim();
-      onClose();
-    });
-  }, [morph, onClose, closable]);
+    closeHandoffCancelRef.current = spawnCloseClone(el);
+    onClose();
+  }, [morph, onClose, closable, spawnCloseClone]);
 
   /* Unmount-driven / open-flip closes (action buttons — Save/Confirm/select
      call the caller's onClose directly, or an ALWAYS-MOUNTED Modal (the
      DialogProvider pattern) just flips `open`). In both cases the component
-     doesn't play doClose, so CLONE the content box, swap in the clone (an
-     exact visual copy of the last rendered state) and zoom it out. The clone
-     is a11y-hidden + pointer-transparent so it never intercepts anything; it
-     is stripped of the stack/radix attributes so it can't participate in the
-     stack CSS. Stacked children skip (the survivor's morph-back is the close
-     effect); doClose-animated paths skip (exitedRef). */
+     doesn't play doClose, so clone the content box and zoom it out. Stacked
+     children skip (the survivor's morph-back is the close effect);
+     doClose-animated paths skip (exitedRef). */
   const cloneClose = useCallback(() => {
     const el = contentRef.current;
-    if (!el || exitedRef.current) return;
-    if (!morphRef.current || reduceMotion() || stackParents(el).length > 0) return;
-    const doc = el.ownerDocument;
-    const clone = el.cloneNode(true) as HTMLElement;
-    clone.removeAttribute('data-modal-stack');
-    clone.removeAttribute('data-state');
-    clone.removeAttribute('role');
-    clone.removeAttribute('data-aria-hidden');
-    clone.removeAttribute('tabindex');
-    clone.setAttribute('aria-hidden', 'true');
-    clone.style.pointerEvents = 'none';
-    doc.body.appendChild(clone);
-    zoomOut({ current: 0 }, clone, () => { if (clone.isConnected) clone.remove(); });
-  }, []);
+    if (!el || exitedRef.current) return null;
+    if (!morphRef.current || reduceMotion() || stackParents(el).length > 0) return null;
+    exitedRef.current = true;
+    return spawnCloseClone(el);
+  }, [spawnCloseClone]);
 
+  /* StrictMode replays mount effects (cleanup → setup synchronously before
+     paint). A hand-off spawned by that simulated unmount must not survive as
+     a ghost zoom-out clone/dim: the replay cancels it and clears the exit
+     flag so a REAL close later still hands off. */
+  const unmountHandoffRef = useRef<(() => void) | null>(null);
   useLayoutEffect(() => {
-    return () => cloneClose();
+    const replayCancel = unmountHandoffRef.current;
+    if (replayCancel) {
+      unmountHandoffRef.current = null;
+      replayCancel();
+      exitedRef.current = false;
+    }
+    return () => {
+      const cancel = cloneClose();
+      unmountHandoffRef.current = cancel;
+    };
   }, [cloneClose]);
+
+  /* A modal opening during another modal's close hand-off takes over the dim
+     (the live overlay is the one dim now): drop the fading copy before paint
+     so two dims never stack. */
+  useLayoutEffect(() => {
+    if (!open) return;
+    const doc = contentRef.current?.ownerDocument ?? currentDocument;
+    if (!doc) return;
+    const closingDim = closingDims.get(doc);
+    if (closingDim?.el.isConnected) closingDim.el.remove();
+  }, [open, contentReady, currentDocument]);
+
+  /* If a caller's onClose decides NOT to close (a guard/confirmation), the
+     live modal must not stay click-through after the close handoff. Once the
+     parent had its chance to apply the close (next frame), cancel the clone +
+     dim and release the guard when the content is still mounted. */
+  useEffect(() => {
+    if (!closing) return undefined;
+    const win = contentRef.current?.ownerDocument.defaultView ?? (typeof window !== 'undefined' ? window : null);
+    if (!win) return undefined;
+    const id = win.requestAnimationFrame(() => {
+      if (!closingRef.current || !contentRef.current?.isConnected) return;
+      closeHandoffCancelRef.current?.();
+      closeHandoffCancelRef.current = null;
+      closingRef.current = false;
+      exitedRef.current = false;
+      setClosing(false);
+    });
+    return () => win.cancelAnimationFrame(id);
+  }, [closing]);
 
   /* Always-mounted Modals (DialogProvider renders <Modal open={...}>) close by
      flipping `open` — the component never unmounts, so the unmount-clone above
@@ -457,7 +868,7 @@ export default function Modal({
     const container = el.parentNode as ParentNode | null;
     if (!container) return;
     let raf = 0;
-    let lastChildRect: DOMRect | null = null;
+    let lastChildRect: DOMRect | LocalRect | null = null;
     let hadOpenChild = false;
     const poll = () => {
       raf = 0;
@@ -467,14 +878,21 @@ export default function Modal({
            CSS `:has` stack fade can hide this modal again (roadmap 71). */
         el.style.opacity = '';
         el.style.pointerEvents = '';
-        lastChildRect = children[children.length - 1].getBoundingClientRect();
+        const lastChild = children[children.length - 1];
+        lastChildRect = nextFloating
+          ? (floatingLocalRectRef.current(lastChild) ?? lastChild.getBoundingClientRect())
+          : lastChild.getBoundingClientRect();
         hadOpenChild = true;
         raf = requestAnimationFrame(poll);
       } else if (hadOpenChild) {
         hadOpenChild = false;
         if (lastChildRect && !reduceMotion()) {
           beginAnim();
-          playRectMorph(animToken, el, lastChildRect, endAnim);
+          if (nextFloating) {
+            playLayerRectMorph(animToken, el, lastChildRect as LocalRect, floatingMeasureRef.current, endAnim);
+          } else {
+            playRectMorph(animToken, el, lastChildRect as DOMRect, endAnim);
+          }
         }
         lastChildRect = null;
         /* Stack-fade recovery (roadmap 71): the tokens.css `:has` fade should
@@ -498,7 +916,7 @@ export default function Modal({
     });
     obs.observe(container, { childList: true });
     return () => { obs.disconnect(); if (raf) cancelAnimationFrame(raf); };
-  }, [open, contentReady]);
+  }, [open, contentReady, nextFloating]);
 
   /* Content-driven size changes (tab switches, async loads — e.g. Project
      Manager Local↔Cloud): FLIP the box HEIGHT — pin the old height, then
@@ -512,17 +930,68 @@ export default function Modal({
   useEffect(() => {
     if (!contentReady || !morph || reduceMotion() || !contentRef.current) return;
     const el = contentRef.current;
-    let lastH = Math.round(el.getBoundingClientRect().height);
+    const measureHeight = () => {
+      if (nextFloating) {
+        const local = floatingLocalRectRef.current(el);
+        if (local) return Math.round(local.height);
+      }
+      return Math.round(el.getBoundingClientRect().height);
+    };
+    let lastH = measureHeight();
     let seen = false;
     const ro = new ResizeObserver(() => {
       if (!el.isConnected) return; // closing/unmounting — never animate
-      const h = Math.round(el.getBoundingClientRect().height);
+      if (!nextFloating && isZoomScale(el.ownerDocument.defaultView?.visualViewport?.scale ?? 1)) return;
+      const h = measureHeight();
       if (!seen) { seen = true; lastH = h; return; }
       if (Math.abs(h - lastH) < 1) return;
       if (dragRef.current || closingRef.current || stackChildren(el).length > 0) { lastH = h; return; }
       if (anyAnimRef.current) return; // mid-morph: don't re-anchor; the finishing fire re-animates
+      if (kbFrameRef.current || (!nextFloating && kbActiveRef.current) || (nextFloating && nextKbViewportRef.current)) {
+        /* Keyboard-driven resize: never start the 220ms height/top CSS
+           transition (no geometry transition around a focused caret). */
+        lastH = h;
+        return;
+      }
       const from = lastH;
       lastH = h;
+      if (nextFloating) {
+        const space = floatingMeasureRef.current();
+        const local = floatingLocalRectRef.current(el);
+        if (!space || !local) return;
+        const vp = space.viewport;
+        const centerLock = !draggedRef.current && !kbActiveRef.current;
+        const topPin = centerLock ? vp.y + (vp.height - from) / 2 : local.y;
+        const topEnd = centerLock ? vp.y + (vp.height - h) / 2 : local.y;
+        beginAnim();
+        el.style.transition = 'none';
+        el.style.height = `${from}px`;
+        if (centerLock) el.style.top = `${topPin}px`;
+        if (bodyRef.current) bodyRef.current.style.overflow = 'hidden';
+        void el.getBoundingClientRect(); // commit the pin before paint
+        const ownWin = el.ownerDocument.defaultView ?? window;
+        const requestFrame = (cb: FrameRequestCallback): number => {
+          if (typeof ownWin.requestAnimationFrame === 'function') return ownWin.requestAnimationFrame(cb);
+          return ownWin.setTimeout(() => cb(Date.now()), 16) as unknown as number;
+        };
+        requestFrame(() => {
+          requestFrame(() => {
+            if (el.style.height !== `${from}px`) return;
+            el.style.transition = `height ${MORPH_MS}ms ${MORPH_EASE}${centerLock ? `, top ${MORPH_MS}ms ${MORPH_EASE}` : ''}`;
+            el.style.height = `${h}px`;
+            if (centerLock) el.style.top = `${topEnd}px`;
+            ownWin.setTimeout(() => {
+              if (el.style.height !== `${h}px`) return;
+              el.style.transition = '';
+              el.style.height = '';
+              if (bodyRef.current) bodyRef.current.style.overflow = '';
+              if (centerLock) setDragPos({ left: local.x, top: topEnd });
+              endAnim();
+            }, MORPH_MS + 60);
+          });
+        });
+        return;
+      }
       beginAnim();
       const r = el.getBoundingClientRect();
       const vb = viewportBox(currentWindowRef.current ?? null);
@@ -568,7 +1037,7 @@ export default function Modal({
     });
     ro.observe(el);
     return () => ro.disconnect();
-  }, [contentReady]);
+  }, [contentReady, nextFloating]);
 
   /* Reduced motion / morph off: content growth still has to re-clamp the box.
      Without this, a modal positioned while small (top ≈ 86 for a 548px box)
@@ -583,7 +1052,21 @@ export default function Modal({
     const el = contentRef.current;
     const ro = new ResizeObserver(() => {
       if (!el.isConnected || dragRef.current || closingRef.current || kbActiveRef.current) return;
+      if (kbFrameRef.current || (nextFloating && nextKbViewportRef.current)) return;
       if (stackChildren(el).length > 0) return;
+      if (!nextFloating && isZoomScale(el.ownerDocument.defaultView?.visualViewport?.scale ?? 1)) return;
+      if (nextFloating) {
+        const space = floatingMeasureRef.current();
+        const local = floatingLocalRectRef.current(el);
+        if (!space || !local) return;
+        const vp = space.viewport;
+        const top = Math.max(vp.y + MAX_EDGE, Math.min(local.y, vp.y + vp.height - local.height - MAX_EDGE));
+        const left = Math.max(vp.x + MAX_EDGE, Math.min(local.x, vp.x + vp.width - local.width - MAX_EDGE));
+        if (Math.abs(top - local.y) > 0.5 || Math.abs(left - local.x) > 0.5) {
+          setDragPos({ left, top });
+        }
+        return;
+      }
       const win = currentWindowRef.current ?? null;
       const vb = viewportBox(win);
       const vw = win?.innerWidth ?? 0;
@@ -596,7 +1079,7 @@ export default function Modal({
     });
     ro.observe(el);
     return () => ro.disconnect();
-  }, [contentReady, morph]);
+  }, [contentReady, morph, nextFloating]);
 
   // NOTE: the Radix dialog stays modal (default) — portaled overlays shown
   // above it (e.g. DurationKeypad) set their own pointer-events: auto.
@@ -604,11 +1087,29 @@ export default function Modal({
   const captureRect = useCallback((): { left: number; top: number; width: number; height: number } | null => {
     const el = contentRef.current;
     if (!el) return null;
+    if (nextFloating) {
+      const local = floatingLocalRectRef.current(el);
+      return local
+        ? { left: local.x, top: local.y, width: local.width, height: local.height }
+        : null;
+    }
     const r = el.getBoundingClientRect();
     return { left: r.left, top: r.top, width: r.width, height: r.height };
-  }, []);
+  }, [nextFloating]);
 
   const clampPos = useCallback((left: number, top: number) => {
+    if (nextFloating) {
+      const space = floatingMeasureRef.current();
+      const r = captureRect();
+      if (!space) return { left, top };
+      const vp = space.viewport;
+      const w = r ? r.width : Math.min(Math.max(0, vp.width - MAX_EDGE * 2), 576);
+      const h = r ? r.height : Math.min(Math.max(0, vp.height - MAX_EDGE * 2), 400);
+      return {
+        left: Math.max(vp.x + MAX_EDGE, Math.min(left, vp.x + vp.width - w - MAX_EDGE)),
+        top: Math.max(vp.y + MAX_EDGE, Math.min(top, vp.y + vp.height - h - MAX_EDGE)),
+      };
+    }
     const win = currentWindowRef.current ?? null;
     const vw = win?.innerWidth ?? 0;
     const vb = viewportBox(win);
@@ -619,7 +1120,7 @@ export default function Modal({
       left: Math.max(MAX_EDGE, Math.min(left, vw - w - MAX_EDGE)),
       top: Math.max(vb.top + MAX_EDGE, Math.min(top, vb.bottom - h - MAX_EDGE)),
     };
-  }, [captureRect]);
+  }, [captureRect, nextFloating]);
 
   /* Keyboard / Safari-chrome re-centre: the software keyboard lives in the
      VISUAL viewport — opening/closing it fires resize/scroll on
@@ -639,9 +1140,11 @@ export default function Modal({
     const KEYBOARD_GAP = 120;
     kbActiveRef.current = false;
     lastLayoutRef.current = { w: win.innerWidth, h: win.innerHeight };
+    lastVisualScaleRef.current = win.visualViewport?.scale ?? 1;
     /* rAF-coalesce the vv resize/scroll burst (keyboard animation, Safari's
        pan-to-reveal-input): handle at most once per frame. */
     let raf = 0;
+    let zoomSettleTimers: number[] = [];
     const onVvChange = () => {
       if (closingRef.current || dragRef.current) return;
       /* Keyboard detection — run SYNCHRONOUSLY so the ResizeObserver
@@ -653,24 +1156,119 @@ export default function Modal({
       const ih = win?.innerHeight ?? 0;
       const iw = win?.innerWidth ?? 0;
       const vbNow = viewportBox(win);
-      const visualShrank = vbNow.height < ih - KEYBOARD_GAP;
-      const layoutShrank = ih < lastLayoutRef.current.h - KEYBOARD_GAP && iw === lastLayoutRef.current.w;
-      if (visualShrank || layoutShrank) {
-        kbActiveRef.current = true;
-        if (kbClearTimerRef.current) { clearTimeout(kbClearTimerRef.current); kbClearTimerRef.current = 0; }
-      } else if (!kbClearTimerRef.current) {
-        kbClearTimerRef.current = win?.setTimeout(() => {
+      const vvScaleNow = win?.visualViewport?.scale ?? 1;
+      const zoomedNow = isZoomScale(vvScaleNow);
+      const zoomScaleChanged = Math.abs(vvScaleNow - lastVisualScaleRef.current) > 0.001;
+      const visualShrank = !zoomedNow && vbNow.height < ih - KEYBOARD_GAP;
+      const layoutShrank = !zoomedNow
+        && ih < lastLayoutRef.current.h - KEYBOARD_GAP
+        && iw === lastLayoutRef.current.w;
+      if (nextFloating) {
+        if (zoomedNow || zoomScaleChanged) {
           kbActiveRef.current = false;
-          kbClearTimerRef.current = 0;
-          setKbOpen(false);
-        }, 600) ?? 0;
+          if (kbClearTimerRef.current) { clearTimeout(kbClearTimerRef.current); kbClearTimerRef.current = 0; }
+          clearNextKbRef.current();
+        }
+      } else {
+        if (zoomedNow || zoomScaleChanged) {
+          /* Pinch/magnify is not a software keyboard: clear any latched
+             keyboard freeze so the zoom-out settles to the new visible frame. */
+          kbActiveRef.current = false;
+          if (kbClearTimerRef.current) { clearTimeout(kbClearTimerRef.current); kbClearTimerRef.current = 0; }
+        } else if (visualShrank || layoutShrank) {
+          kbActiveRef.current = true;
+          if (kbClearTimerRef.current) { clearTimeout(kbClearTimerRef.current); kbClearTimerRef.current = 0; }
+        } else if (!kbClearTimerRef.current) {
+          kbClearTimerRef.current = win?.setTimeout(() => {
+            kbActiveRef.current = false;
+            kbClearTimerRef.current = 0;
+          }, 600) ?? 0;
+        }
       }
-      setKbOpen(kbActiveRef.current);
+      if (!nextFloating && (zoomedNow || zoomScaleChanged)) {
+        /* Legacy fixed-mode zoom: re-read the fixed containing block after
+           the pinch burst settles (same local geometry as next mode, without
+           touching normal-zoom legacy behaviour). */
+        for (const id of zoomSettleTimers) win?.clearTimeout(id);
+        zoomSettleTimers = VIEWPORT_SETTLE_READS_MS.map(ms => win?.setTimeout(() => {
+          if (closingRef.current || dragRef.current) return;
+          const el = contentRef.current;
+          if (!el) return;
+          const fixed = measureFixedLocalViewport(el.ownerDocument);
+          if (!fixed) return;
+          const local = layerLocalRect(el, fixed);
+          const pos = draggedRef.current
+            ? clampedModalPosition(fixed.viewport, local, local.x, local.y, MAX_EDGE)
+            : centeredModalPosition(fixed.viewport, local, MAX_EDGE);
+          if (draggedRef.current || Math.abs(pos.left - local.x) > 0.5 || Math.abs(pos.top - local.y) > 0.5) {
+            setDragPos(pos);
+          }
+        }, ms) ?? 0);
+      }
       if (raf) return;
       raf = requestAnimationFrame(() => {
         raf = 0;
         const el = contentRef.current;
         if (!el) return;
+        const scaleAtFrame = win?.visualViewport?.scale ?? 1;
+        const zoomingFrame = Math.abs(scaleAtFrame - lastVisualScaleRef.current) > 0.001
+          || isZoomScale(scaleAtFrame);
+        lastVisualScaleRef.current = scaleAtFrame;
+        if (zoomingFrame) {
+          if (nextFloating) {
+            const space = floatingMeasureRef.current();
+            const local = floatingLocalRectRef.current(el);
+            if (!space || !local) return;
+            setDragPos(draggedRef.current
+              ? clampPos(local.x, local.y)
+              : centeredModalPosition(space.viewport, local, MAX_EDGE));
+          } else {
+            const fixed = measureFixedLocalViewport(el.ownerDocument);
+            if (fixed) {
+              const local = layerLocalRect(el, fixed);
+              const pos = draggedRef.current
+                ? clampedModalPosition(fixed.viewport, local, local.x, local.y, MAX_EDGE)
+                : centeredModalPosition(fixed.viewport, local, MAX_EDGE);
+              if (draggedRef.current || Math.abs(pos.left - local.x) > 0.5 || Math.abs(pos.top - local.y) > 0.5) {
+                setDragPos(pos);
+              }
+            }
+          }
+          return;
+        }
+        if (nextFloating) {
+          if (nextKbViewportRef.current) return;
+          const space = floatingMeasureRef.current();
+          const local = floatingLocalRectRef.current(el);
+          if (!space || !local) return;
+          const vp = space.viewport;
+          const vbBox = viewportBox(win);
+          const ihNow = win?.innerHeight ?? 0;
+          const kbNow = vbBox.height < ihNow - KEYBOARD_GAP
+            || (ihNow < lastLayoutRef.current.h - KEYBOARD_GAP && win?.innerWidth === lastLayoutRef.current.w);
+          lastLayoutRef.current = { w: win?.innerWidth ?? 0, h: ihNow };
+          const fits = local.y >= vp.y + MAX_EDGE
+            && local.y + local.height <= vp.y + vp.height - MAX_EDGE
+            && local.x >= vp.x + MAX_EDGE
+            && local.x + local.width <= vp.x + vp.width - MAX_EDGE;
+          const reposition = () => {
+            setDragPos({
+              left: Math.max(vp.x + MAX_EDGE, Math.min(vp.x + (vp.width - local.width) / 2, vp.x + vp.width - local.width - MAX_EDGE)),
+              top: Math.max(vp.y + MAX_EDGE, Math.min(vp.y + (vp.height - local.height) / 2, vp.y + vp.height - local.height - MAX_EDGE)),
+            });
+          };
+          if (kbNow && !IS_COARSE) {
+            if (draggedRef.current) { if (!fits) setDragPos(clampPos(local.x, local.y)); return; }
+            if (fits) return;
+            reposition();
+            return;
+          }
+          if (kbActiveRef.current) return;
+          if (draggedRef.current) { if (!fits) setDragPos(clampPos(local.x, local.y)); return; }
+          if (fits) return;
+          reposition();
+          return;
+        }
         const vb = viewportBox(currentWindowRef.current ?? null);
         const r = el.getBoundingClientRect();
         const vw = currentWindowRef.current?.innerWidth ?? 0;
@@ -692,14 +1290,10 @@ export default function Modal({
           });
         };
         if (kbNow && !IS_COARSE) {
-          /* Keyboard genuinely up (desktop/coarse with a keyboard — but on
-             touch the modal stays put: the keyboard simply covers the bottom,
-             never pushes it). Move only when it actually covers the modal
-             (bottom past the visible viewport) or a Safari pan pushed the top
-             off-screen. Never push an uncovered modal around. */
-          if (draggedRef.current) { if (!fits) setDragPos(clampPos(r.left, r.top)); return; }
-          if (fits) return;
-          reposition();
+          /* Hold the base viewport position while the keyboard is up (the
+             keyboard simply covers the bottom; body/field scrolls). Chasing
+             partial visualViewport frames here caused abrupt jumps; hovering
+             at the base frame is the same behaviour touch already had. */
           return;
         }
         if (kbActiveRef.current) {
@@ -728,6 +1322,16 @@ export default function Modal({
         raf = 0;
         const el = contentRef.current;
         if (!el) return;
+        if (nextFloating) {
+          if (nextKbViewportRef.current) return;
+          const space = floatingMeasureRef.current();
+          const local = floatingLocalRectRef.current(el);
+          if (!space || !local) return;
+          const vp = space.viewport;
+          if (draggedRef.current) { setDragPos(clampedModalPosition(vp, local, local.x, local.y, MAX_EDGE)); return; }
+          setDragPos(centeredModalPosition(vp, local, MAX_EDGE));
+          return;
+        }
         const win2 = currentWindowRef.current ?? null;
         const vb = viewportBox(win2);
         const vw = win2?.innerWidth ?? 0;
@@ -745,25 +1349,419 @@ export default function Modal({
       vv.removeEventListener('scroll', onVvChange);
       win.removeEventListener('orientationchange', onOrientation);
       if (raf) cancelAnimationFrame(raf);
+      for (const id of zoomSettleTimers) win?.clearTimeout(id);
       if (kbClearTimerRef.current) clearTimeout(kbClearTimerRef.current);
     };
   }, [open, clampPos]);
 
+  const revealFocusedInModal = useCallback(() => {
+    const content = contentRef.current;
+    const body = bodyRef.current;
+    const target = kbRevealTargetRef.current;
+    if (!content || !body || !target || !content.contains(target) || !body.contains(target)) return;
+    const space = nextFloatingRef.current
+      ? floatingMeasureRef.current()
+      : measureFixedLocalViewport(content.ownerDocument);
+    if (!space) return;
+    const vp = space.viewport;
+    const bodyRect = layerLocalRect(body, space);
+    const targetRect = layerLocalRect(target, space);
+    const visibleTop = Math.max(bodyRect.y, vp.y) + REVEAL_MARGIN;
+    const visibleBottom = Math.min(bodyRect.y + bodyRect.height, vp.y + vp.height) - REVEAL_MARGIN;
+    if (visibleBottom <= visibleTop) return;
+    let delta = 0;
+    if (targetRect.y < visibleTop) {
+      delta = targetRect.y - visibleTop;
+    } else if (targetRect.y + targetRect.height > visibleBottom) {
+      const desiredTop = Math.max(visibleTop, visibleBottom - targetRect.height);
+      delta = targetRect.y - desiredTop;
+    }
+    if (Math.abs(delta) < 0.5) return;
+    const maxScroll = Math.max(0, body.scrollHeight - body.clientHeight);
+    const nextScroll = Math.max(0, Math.min(maxScroll, body.scrollTop + delta));
+    if (Math.abs(nextScroll - body.scrollTop) >= 0.5) body.scrollTop = nextScroll;
+  }, []);
+
+  /* Keyboard frame controller (both engines): measured visible viewport →
+     fitted frame; JS rAF tween (no geometry CSS transition); smooth close
+     back to the remembered base frame; single reveal after frame layout. */
+  useEffect(() => {
+    if (!open) return undefined;
+    const doc = currentDocument;
+    const win = doc?.defaultView;
+    if (!doc || !win) return undefined;
+    const vv = win.visualViewport;
+
+    let tweenRaf = 0;
+    let revealRaf = 0;
+    let settleTimers: number[] = [];
+    let burstStart = 0;
+    let dismissCheck = 0;
+    let tweenFrom: ModalFrame | null = null;
+    let tweenTo: ModalFrame | null = null;
+    let tweenMode: 'keyboard' | 'base' = 'keyboard';
+    let tweenStart = 0;
+    let displayed: ModalFrame | null = kbFrameRef.current;
+    let session: ModalKeyboardBase | null = null;
+    let unfocused: LocalRect | null = null;
+    let dismissing = false;
+
+    const requestFrame = (cb: FrameRequestCallback): number => {
+      if (typeof win.requestAnimationFrame === 'function') return win.requestAnimationFrame(cb);
+      return win.setTimeout(() => cb(Date.now()), 16) as unknown as number;
+    };
+    const cancelFrame = (id: number) => {
+      if (typeof win.cancelAnimationFrame === 'function') win.cancelAnimationFrame(id);
+      else win.clearTimeout(id);
+    };
+    const nowMs = () => (typeof win.performance?.now === 'function' ? win.performance.now() : Date.now());
+    const prefersReduced = () => typeof win.matchMedia === 'function'
+      && win.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const editableInside = () => {
+      const active = doc.activeElement;
+      return !!(active && contentRef.current?.contains(active) && isEditableElementTarget(active));
+    };
+    const measureSpace = () => (
+      nextFloatingRef.current
+        ? floatingMeasureRef.current()
+        : (contentRef.current ? measureFixedLocalViewport(contentRef.current.ownerDocument) : null)
+    );
+    const localFrameOf = (el: Element, space: NonNullable<ReturnType<typeof measureSpace>>): ModalFrame => {
+      if (!isHtmlElementNode(el)) return localRectToModalFrame(layerLocalRect(el, space));
+      const r = el.getBoundingClientRect();
+      const cs = el.ownerDocument.defaultView?.getComputedStyle(el) ?? getComputedStyle(el);
+      /* LAYOUT box, not the painted one: an editable focus that lands mid
+         entrance (e.g. a prompt's delayed autofocus) latches the keyboard
+         session while the zoom-in transform is still scaling the content. */
+      const box = untransformModalBox(
+        { left: r.left, top: r.top, width: r.width, height: r.height },
+        { transform: cs.transform, transformOrigin: cs.transformOrigin },
+      );
+      const local = clientRectToLocal(box, space.origin, space.scale);
+      return { left: local.x, top: local.y, width: local.width, height: local.height };
+    };
+    unfocused = measureSpace()?.viewport ?? null;
+    const clearSettle = () => {
+      for (const id of settleTimers) win.clearTimeout(id);
+      settleTimers = [];
+      burstStart = 0;
+    };
+    const clearReveal = () => {
+      if (revealRaf) {
+        cancelFrame(revealRaf);
+        revealRaf = 0;
+      }
+    };
+    const stopTween = () => {
+      if (tweenRaf) {
+        cancelFrame(tweenRaf);
+        tweenRaf = 0;
+      }
+    };
+    const scheduleReveal = () => {
+      if (revealRaf) return;
+      revealRaf = requestFrame(() => {
+        revealRaf = 0;
+        revealFocusedInModal();
+      });
+    };
+    const finishBaseFrame = (frame: ModalFrame) => {
+      displayed = null;
+      setKbFrame(null);
+      setDragPos({ left: frame.left, top: frame.top });
+      if (nextFloatingRef.current && unfocused) {
+        nextKbViewportRef.current = unfocused;
+        setNextKbViewport(unfocused);
+      }
+      if (!editableInside()) {
+        session = null;
+        kbRevealTargetRef.current = null;
+      }
+      const body = bodyRef.current;
+      if (body) {
+        const maxScroll = Math.max(0, body.scrollHeight - body.clientHeight);
+        if (body.scrollTop > maxScroll) body.scrollTop = maxScroll;
+      }
+    };
+    const tweenFrame = (target: ModalFrame, mode: 'keyboard' | 'base') => {
+      if (mode === 'base' && !kbFrameRef.current && !displayed) return;
+      if (tweenTo && tweenMode === mode && sameModalFrame(tweenTo, target)) return;
+      if (tweenRaf && tweenMode === mode) {
+        /* Retarget the in-flight tween without restarting its curve. */
+        tweenTo = target;
+        return;
+      }
+      const current = displayed ?? (() => {
+        const content = contentRef.current;
+        const space = measureSpace();
+        return content && space ? localFrameOf(content, space) : null;
+      })();
+      if (!current) return;
+      if (mode === 'keyboard' && sameModalFrame(current, target) && !kbFrameRef.current && !tweenRaf) return;
+      if (mode === 'base' && sameModalFrame(current, target)) {
+        stopTween();
+        tweenFrom = null;
+        tweenTo = null;
+        finishBaseFrame(target);
+        return;
+      }
+      if (prefersReduced()) {
+        stopTween();
+        tweenFrom = null;
+        tweenTo = null;
+        if (mode === 'base') {
+          finishBaseFrame(target);
+        } else {
+          displayed = target;
+          setKbFrame(target);
+        }
+        return;
+      }
+      tweenFrom = current;
+      tweenTo = target;
+      tweenMode = mode;
+      tweenStart = nowMs();
+      const tick = (timestamp: number) => {
+        tweenRaf = 0;
+        if (!tweenFrom || !tweenTo) return;
+        const elapsed = timestamp - tweenStart;
+        const t = Math.max(0, Math.min(1, elapsed / KEYBOARD_FRAME_TWEEN_MS));
+        const frame = interpolateModalFrame(tweenFrom, tweenTo, t);
+        if (t >= 1) {
+          const targetFrame = tweenTo;
+          const targetMode = tweenMode;
+          tweenFrom = null;
+          tweenTo = null;
+          if (targetMode === 'base') {
+            finishBaseFrame(targetFrame);
+          } else {
+            displayed = targetFrame;
+            setKbFrame(targetFrame);
+          }
+          return;
+        }
+        displayed = frame;
+        setKbFrame(frame);
+        tweenRaf = requestFrame(tick);
+      };
+      tweenRaf = requestFrame(tick);
+    };
+    const retargetKeyboard = () => {
+      if (!session || dismissing) return;
+      const space = measureSpace();
+      if (!space) return;
+      const vp = space.viewport;
+      const cover = Math.max(0, session.viewport.y + session.viewport.height - (vp.y + vp.height));
+      const shrink = Math.max(0, session.viewport.height - vp.height);
+      if (Math.max(cover, shrink) <= KEYBOARD_SHRINK_THRESHOLD) {
+        tweenFrame(baseModalFrame(session, MAX_EDGE), 'base');
+        return;
+      }
+      const target = keyboardModalFrame(session, vp, MAX_EDGE);
+      tweenFrame(target, 'keyboard');
+    };
+    const closeKeyboard = () => {
+      if (!session) return;
+      dismissing = true;
+      tweenFrame(baseModalFrame(session, MAX_EDGE), 'base');
+    };
+    const scheduleSettleReads = () => {
+      if (burstStart) return;
+      burstStart = Date.now();
+      settleTimers = VIEWPORT_SETTLE_READS_MS.map(ms => win.setTimeout(() => {
+        if (doc.visibilityState === 'hidden' || !session) return;
+        retargetKeyboard();
+        if (ms === VIEWPORT_SETTLE_READS_MS[VIEWPORT_SETTLE_READS_MS.length - 1]) {
+          burstStart = 0;
+          settleTimers = [];
+        }
+      }, ms));
+    };
+    const scheduleDismissCheck = () => {
+      if (dismissCheck) cancelFrame(dismissCheck);
+      dismissCheck = requestFrame(() => {
+        dismissCheck = 0;
+        if (editableInside()) return;
+        closeKeyboard();
+      });
+    };
+    const onFocusIn = (e: FocusEvent) => {
+      if (doc.visibilityState === 'hidden') return;
+      const content = contentRef.current;
+      const target = e.target;
+      if (!content || !isEditableElementTarget(target) || !content.contains(target)) return;
+      if (dismissCheck) {
+        cancelFrame(dismissCheck);
+        dismissCheck = 0;
+      }
+      dismissing = false;
+      const space = measureSpace();
+      if (!space) return;
+      /* The session records the pre-keyboard (base) frame. Create it on the
+         first editable focus, and refresh it while no keyboard frame is
+         active: an entrance autofocus latches it before the user drags or
+         resizes the window, so a later real keyboard open must start from
+         the modal's CURRENT base frame (dragged or not). */
+      if (!session || (!displayed && !tweenRaf && !dismissing)) {
+        const viewport = unfocused ?? space.viewport;
+        const rect = localFrameOf(content, space);
+        /* Use the modal's canonical base position (the CSS left/top we set)
+           as the base frame: re-measuring the painted rect through the fixed
+           probe space after a fractional visual-viewport pan (iOS keyboard)
+           reads 0.5px off and drifts the base on every keyboard cycle. */
+        const basePos = dragPosRef.current;
+        session = {
+          viewport: { x: viewport.x, y: viewport.y, width: viewport.width, height: viewport.height },
+          left: basePos ? basePos.left : rect.left,
+          top: basePos ? basePos.top : rect.top,
+          width: rect.width,
+          height: rect.height,
+          dragged: draggedRef.current,
+        };
+        unfocused = session.viewport;
+        if (nextFloatingRef.current) {
+          const latched = nextKbViewportRef.current;
+          if (!latched
+            || latched.x !== session.viewport.x || latched.y !== session.viewport.y
+            || latched.width !== session.viewport.width || latched.height !== session.viewport.height) {
+            nextKbViewportRef.current = session.viewport;
+            setNextKbViewport(session.viewport);
+          }
+        }
+      }
+      kbRevealTargetRef.current = target;
+      retargetKeyboard();
+      if (kbFrameRef.current) revealFocusedInModal();
+      scheduleReveal();
+    };
+    const onFocusOut = (e: FocusEvent) => {
+      if (doc.visibilityState === 'hidden') return;
+      const content = contentRef.current;
+      if (!content || !isEditableElementTarget(e.target) || !content.contains(e.target)) return;
+      const related = e.relatedTarget;
+      if (related && isEditableElementTarget(related) && content.contains(related)) return;
+      scheduleDismissCheck();
+    };
+    const onViewportChange = () => {
+      if (doc.visibilityState === 'hidden' || !session) return;
+      if (dismissing) return;
+      retargetKeyboard();
+      scheduleSettleReads();
+    };
+    const onRealViewport = () => {
+      if (doc.visibilityState === 'hidden') return;
+      if (session && !dismissing) {
+        retargetKeyboard();
+        return;
+      }
+      if (kbFrameRef.current) return;
+      const space = measureSpace();
+      unfocused = space?.viewport ?? null;
+      if (nextFloatingRef.current) {
+        nextKbViewportRef.current = null;
+        setNextKbViewport(null);
+      }
+    };
+    const onVisibility = () => {
+      if (doc.visibilityState === 'hidden') return;
+      onRealViewport();
+    };
+
+    clearNextKbRef.current = () => {
+      stopTween();
+      clearSettle();
+      clearReveal();
+      if (dismissCheck) cancelFrame(dismissCheck);
+      dismissCheck = 0;
+      session = null;
+      dismissing = false;
+      displayed = null;
+      kbRevealTargetRef.current = null;
+      setKbFrame(null);
+      nextKbViewportRef.current = null;
+      setNextKbViewport(null);
+      unfocused = null;
+    };
+
+    vv?.addEventListener('resize', onViewportChange);
+    vv?.addEventListener('scroll', onViewportChange);
+    win.addEventListener('resize', onRealViewport);
+    win.addEventListener('orientationchange', onRealViewport);
+    win.addEventListener('pageshow', onRealViewport);
+    doc.addEventListener('visibilitychange', onVisibility);
+    doc.addEventListener('focusin', onFocusIn, true);
+    doc.addEventListener('focusout', onFocusOut, true);
+
+    return () => {
+      vv?.removeEventListener('resize', onViewportChange);
+      vv?.removeEventListener('scroll', onViewportChange);
+      win.removeEventListener('resize', onRealViewport);
+      win.removeEventListener('orientationchange', onRealViewport);
+      win.removeEventListener('pageshow', onRealViewport);
+      doc.removeEventListener('visibilitychange', onVisibility);
+      doc.removeEventListener('focusin', onFocusIn, true);
+      doc.removeEventListener('focusout', onFocusOut, true);
+      stopTween();
+      clearSettle();
+      clearReveal();
+      if (dismissCheck) cancelFrame(dismissCheck);
+      clearNextKbRef.current = () => {};
+    };
+  }, [open, currentDocument, revealFocusedInModal]);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    if (kbFrame) {
+      revealFocusedInModal();
+      return;
+    }
+    const body = bodyRef.current;
+    if (body) {
+      const maxScroll = Math.max(0, body.scrollHeight - body.clientHeight);
+      if (body.scrollTop > maxScroll) body.scrollTop = maxScroll;
+    }
+  }, [open, kbFrame, revealFocusedInModal]);
+
   const onPointerDown = useCallback((e: React.PointerEvent) => {
     if ((e.target as HTMLElement).closest('button')) return;
-    draggedRef.current = true;
     const r = captureRect(); if (!r) return;
-    setDragPos(clampPos(r.left, r.top));
-    dragRef.current = { startX: e.clientX, startY: e.clientY, posX: r.left, posY: r.top };
+    /* Record the gesture only — no drag, no position change, no `dragged`
+       mark until the pointer actually travels (a title TAP keeps the base
+       frame centered and untouched). */
+    if (nextFloating) {
+      const space = floatingMeasureRef.current();
+      dragRef.current = {
+        startX: e.clientX,
+        startY: e.clientY,
+        posX: r.left,
+        posY: r.top,
+        active: false,
+        scaleX: space?.scale.x ?? 1,
+        scaleY: space?.scale.y ?? 1,
+      };
+    } else {
+      dragRef.current = { startX: e.clientX, startY: e.clientY, posX: r.left, posY: r.top, active: false };
+    }
     (e.target as HTMLElement).setPointerCapture(e.pointerId);
-  }, [captureRect, clampPos]);
+  }, [captureRect, nextFloating]);
 
   const onPointerMove = useCallback((e: React.PointerEvent) => {
     const d = dragRef.current;
     if (!d) return;
+    if (!d.active) {
+      if (Math.hypot(e.clientX - d.startX, e.clientY - d.startY) <= HEADER_DRAG_SLOP) return;
+      d.active = true;
+      draggedRef.current = true;
+    }
     e.preventDefault();
+    if (nextFloating) {
+      const sx = d.scaleX ?? 1;
+      const sy = d.scaleY ?? 1;
+      setDragPos(clampPos(d.posX + (e.clientX - d.startX) / sx, d.posY + (e.clientY - d.startY) / sy));
+      return;
+    }
     setDragPos(clampPos(d.posX + e.clientX - d.startX, d.posY + e.clientY - d.startY));
-  }, [clampPos]);
+  }, [clampPos, nextFloating]);
 
   const onPointerUp = useCallback(() => { dragRef.current = null; }, []);
 
@@ -776,6 +1774,20 @@ export default function Modal({
      re-centre again. */
   const recenter = useCallback(() => {
     draggedRef.current = false;
+    if (nextFloating) {
+      const space = floatingMeasureRef.current();
+      const el = contentRef.current;
+      if (!space) return;
+      const local = el ? floatingLocalRectRef.current(el) : null;
+      const w = local?.width ?? 0;
+      const h = local?.height ?? 0;
+      const vp = space.viewport;
+      setDragPos({
+        left: Math.max(vp.x + MAX_EDGE, Math.min(vp.x + (vp.width - w) / 2, vp.x + vp.width - w - MAX_EDGE)),
+        top: Math.max(vp.y + MAX_EDGE, Math.min(vp.y + (vp.height - h) / 2, vp.y + vp.height - h - MAX_EDGE)),
+      });
+      return;
+    }
     const win = currentWindowRef.current ?? null;
     const vb = viewportBox(win);
     const vw = win?.innerWidth ?? 0;
@@ -785,7 +1797,7 @@ export default function Modal({
       left: Math.max(MAX_EDGE, Math.min((vw - r.width) / 2, vw - r.width - MAX_EDGE)),
       top: Math.max(vb.top + MAX_EDGE, Math.min(vb.top + (vb.height - r.height) / 2, vb.bottom - r.height - MAX_EDGE)),
     });
-  }, []);
+  }, [nextFloating]);
   const lastHeaderTapRef = useRef(0);
   const onHeaderClick = useCallback(() => {
     const now = Date.now();
@@ -798,8 +1810,15 @@ export default function Modal({
   }, [recenter]);
 
   const hasExplicit = dragPos !== null;
+  const nextEffectiveViewport = nextFloating
+    ? (nextViewportLayout.width > 0 && nextViewportLayout.height > 0
+        ? nextViewportLayout
+        : (floating.measure()?.viewport ?? nextViewportLayout))
+    : null;
 
-  const posClasses = hasExplicit ? '' : 'left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2';
+  const posClasses = nextFloating
+    ? ''
+    : (hasExplicit ? '' : 'left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2');
   const sizeClasses = `${width ? `${width} w-full` : 'max-w-xl w-full'}`;
 
   /* Visible-frame fit (RM-452): track the shared usable box even while the
@@ -811,6 +1830,7 @@ export default function Modal({
       setFitMaxH(null);
       return undefined;
     }
+    if (nextFloating) return undefined;
     const win = currentWindowRef.current ?? null;
     if (!win) return undefined;
     return observeFrame(win, frame => {
@@ -819,7 +1839,7 @@ export default function Modal({
         return prev === next ? prev : next;
       });
     });
-  }, [open, fit]);
+  }, [open, fit, nextFloating]);
 
   /* Height stays clamped to the LAYOUT viewport only (100vh — never shrunk by
      the on-screen keyboard, which resizes the visual viewport). With the
@@ -829,20 +1849,45 @@ export default function Modal({
      opts into the shared visible-frame cap instead. */
   const fitMode = fit === 'visible-if-needed';
   const fitCap = fitMode
-    ? (fitMaxH ?? (() => {
-        const win = currentWindowRef.current ?? null;
-        return win ? Math.max(0, Math.floor(readFrame(win).usable.height - MAX_EDGE * 2)) : 0;
-      })())
+    ? (nextFloating
+        ? Math.max(0, Math.floor((nextEffectiveViewport?.height ?? 0) - MAX_EDGE * 2))
+        : (fitMaxH ?? (() => {
+            const win = currentWindowRef.current ?? null;
+            return win ? Math.max(0, Math.floor(readFrame(win).usable.height - MAX_EDGE * 2)) : 0;
+          })()))
     : null;
-  const combinedStyle: React.CSSProperties = {
-    ...(hasExplicit ? { left: dragPos!.left, top: dragPos!.top } : {}),
-    width: `min(100%, calc(100dvw - ${MAX_EDGE * 2}px))`,
-    /* Keyboard up: legacy modals drop the max-height clamp and keep natural
-       size; fit opt-ins cap to the visible usable frame. */
-    ...(fitMode
-      ? { maxHeight: `${fitCap}px`, overflowY: 'auto' as const }
-      : (kbOpen ? {} : { maxHeight: `calc(100dvh - ${MAX_EDGE * 2}px)` })),
-  };
+  const keyboardFrameStyle: React.CSSProperties | null = kbFrame
+    ? {
+        left: kbFrame.left,
+        top: kbFrame.top,
+        width: `${kbFrame.width}px`,
+        height: `${kbFrame.height}px`,
+        maxHeight: `${kbFrame.height}px`,
+      }
+    : null;
+  const combinedStyle: React.CSSProperties = nextFloating
+    ? {
+        position: 'absolute',
+        ...(keyboardFrameStyle ?? {
+          ...(hasExplicit ? { left: dragPos!.left, top: dragPos!.top } : {}),
+          width: `${Math.max(0, (nextEffectiveViewport?.width ?? 0) - MAX_EDGE * 2)}px`,
+          maxHeight: `${fitCap ?? Math.max(0, Math.floor((nextEffectiveViewport?.height ?? 0) - MAX_EDGE * 2))}px`,
+        }),
+        ...(fitMode ? { overflowY: 'auto' as const } : {}),
+      }
+    : (keyboardFrameStyle ?? {
+        ...(hasExplicit ? { left: dragPos!.left, top: dragPos!.top } : {}),
+        width: `min(100%, calc(100dvw - ${MAX_EDGE * 2}px))`,
+        /* Hold the same max-height through keyboard transitions (no abrupt
+           inline clamp toggle / content height jump); fit opt-ins still cap
+           to the shared usable frame. */
+        ...(fitMode
+          ? { maxHeight: `${fitCap}px`, overflowY: 'auto' as const }
+          : { maxHeight: `calc(100dvh - ${MAX_EDGE * 2}px)` }),
+      });
+  const bodyStyle: React.CSSProperties | undefined = kbFrame
+    ? { ...(flat ? FLAT_BODY_STYLE : {}), scrollPaddingBottom: `${REVEAL_MARGIN}px`, overscrollBehavior: 'contain' }
+    : (flat ? FLAT_BODY_STYLE : undefined);
 
   /* Enter confirms: when nothing interactive is focused (no input/textarea/
      button/dropdown), Enter clicks the footer's primary action — the LAST
@@ -855,6 +1900,32 @@ export default function Modal({
      action — Enter on a dialog means "the main option" (Save/OK/Confirm),
      not a native click on whichever chrome button has focus. Body buttons
      keep their native Enter. */
+  const handleContentFocusCapture = useCallback((event: React.FocusEvent<HTMLDivElement>) => {
+    /* An editable field taking focus during the entrance finish the entrance
+       immediately: the caret never sits on a scaled ancestor and the field
+       keeps focus (blurring here would fight FocusScope/auto-open fields).
+       Non-editable controls respond without touching the animation. */
+    if (!openFocusPendingRef.current) return;
+    if (!isEditableElementTarget(event.target)) return;
+    const el = contentRef.current;
+    animToken.current += 1;
+    if (el) {
+      el.style.transition = '';
+      el.style.transform = '';
+      el.style.transformOrigin = '';
+    }
+    openFocusPendingRef.current = false;
+    anyAnimRef.current = false;
+    setMorphing(false);
+  }, []);
+
+  const handleOpenAutoFocus = useCallback((event: Event) => {
+    if (!morph || reduceMotion()) return;
+    /* Radix early autofocus is deferred until endAnim clears the entrance
+       transform; focus is restored explicitly with preventScroll. */
+    event.preventDefault();
+  }, [morph]);
+
   const onKeyDown = useCallback((e: React.KeyboardEvent) => {
     if (e.key !== 'Enter' || e.shiftKey || e.metaKey || e.ctrlKey || e.altKey) return;
     const t = e.target as HTMLElement;
@@ -863,7 +1934,8 @@ export default function Modal({
       !!t.closest('[data-modal-close]') ||
       (!!footer && footer.contains(t) && !!t.closest('button, a, [role="button"]'));
     if (!chromeFocused && t.closest('input, textarea, select, button, a, [contenteditable], [role="button"], [role="menuitem"], [role="option"], [role="radio"], [role="checkbox"]')) return;
-    if (document.querySelector('[data-radix-menu-content][data-state="open"], [data-radix-popper-content-wrapper][data-state="open"]')) return;
+    const activeDocument = nextFloating ? (contentRef.current?.ownerDocument ?? document) : document;
+    if (activeDocument.querySelector('[data-radix-menu-content][data-state="open"], [data-radix-popper-content-wrapper][data-state="open"]')) return;
     if (!footer) return;
     const marked = Array.from(footer.querySelectorAll<HTMLButtonElement>('button[data-modal-confirm]'));
     const buttons = marked.length > 0 ? marked : Array.from(footer.querySelectorAll<HTMLButtonElement>('button'));
@@ -871,34 +1943,79 @@ export default function Modal({
     if (!confirm || confirm.disabled) return;
     e.preventDefault();
     confirm.click();
-  }, []);
+  }, [nextFloating]);
+
+  const portalContainer = nextFloating ? (floating.layer ?? undefined) : (portalTarget ?? undefined);
+  const overlayStyle: React.CSSProperties = nextFloating
+    ? {
+        touchAction: 'manipulation',
+        position: 'absolute',
+        left: nextEffectiveViewport?.x ?? 0,
+        top: nextEffectiveViewport?.y ?? 0,
+        width: nextEffectiveViewport?.width ?? 0,
+        height: nextEffectiveViewport?.height ?? 0,
+        right: 'auto',
+        bottom: 'auto',
+      }
+    : { touchAction: 'manipulation' };
+  overlayStyleRef.current = overlayStyle;
 
   return (
     <ResolvedThemeProvider theme={resolved}>
       <RadixDialog.Root open={open} onOpenChange={(o) => { if (!o) doClose(); }}>
-      <RadixDialog.Portal container={portalTarget ?? undefined}>
-        <RadixDialog.Overlay
-          className={`ui-modal-overlay fixed inset-0 z-[9999]${closing ? ' ui-modal-overlay-closing' : ''}`}
-          style={{ touchAction: 'manipulation' }}
-          onTouchEnd={(e) => {
-            if (document.querySelector('[data-radix-menu-content][data-state="open"], [data-radix-popper-content-wrapper][data-state="open"]')) return;
-            e.preventDefault();
-            if (dismissOnBackdrop) doClose();
-          }}
-        />
+      <RadixDialog.Portal container={portalContainer}>
+        {open && (
+          <div
+            data-state="open"
+            className={`ui-modal-overlay fixed inset-0 z-[9999]${closing ? ' ui-modal-overlay-closing' : ''}`}
+            style={{ ...overlayStyle, pointerEvents: closing ? 'none' : 'auto' }}
+            onTouchStart={(e) => {
+              backdropSwipedRef.current = false;
+              const touch = e.touches.length === 1 ? e.touches[0] : null;
+              backdropTouchRef.current = touch ? { x: touch.clientX, y: touch.clientY } : null;
+            }}
+            onTouchCancel={() => {
+              backdropTouchRef.current = null;
+            }}
+            onTouchEnd={(e) => {
+              const start = backdropTouchRef.current;
+              backdropTouchRef.current = null;
+              const touch = e.changedTouches[0];
+              if (start && touch && Math.hypot(touch.clientX - start.x, touch.clientY - start.y) > BACKDROP_TAP_SLOP) {
+                backdropSwipedRef.current = true;
+                return;
+              }
+              if (closingRef.current) return;
+              const touchDocument = nextFloating ? (currentDocument ?? document) : document;
+              if (touchDocument.querySelector('[data-radix-menu-content][data-state="open"], [data-radix-popper-content-wrapper][data-state="open"]')) return;
+              e.preventDefault();
+              if (dismissOnBackdrop) doClose();
+            }}
+          />
+        )}
         <RadixDialog.Content
           ref={setContentRef}
           aria-modal="true"
+          onFocusCapture={handleContentFocusCapture}
+          onOpenAutoFocus={handleOpenAutoFocus}
           onCloseAutoFocus={handleCloseAutoFocus}
           onKeyDown={onKeyDown}
-          onInteractOutside={(e) => { if (!dismissOnBackdrop) e.preventDefault(); }}
+          onInteractOutside={(e) => {
+            if (!dismissOnBackdrop) { e.preventDefault(); return; }
+            /* A backdrop swipe never dismisses — even when the browser still
+               synthesises the deferred outside click Radix listens for. */
+            if (backdropSwipedRef.current) {
+              backdropSwipedRef.current = false;
+              e.preventDefault();
+            }
+          }}
           data-modal-stack
           data-fit={fitMode ? 'visible-if-needed' : undefined}
           data-mode={theme}
           data-accent={accent}
           data-surface={surface}
           className={`ui-modal fixed z-[10000] bg-[var(--ui-modal-bg)] border border-[color:var(--ui-modal-border)] rounded-lg shadow-xl overflow-hidden flex flex-col focus:outline-none ${posClasses} ${sizeClasses}`}
-          style={{ touchAction: 'manipulation', colorScheme: theme, ...(Object.keys(combinedStyle).length > 0 ? combinedStyle : {}) }}
+          style={{ touchAction: 'manipulation', colorScheme: theme, ...(closing ? { pointerEvents: 'none' as const } : {}), ...(Object.keys(combinedStyle).length > 0 ? combinedStyle : {}) }}
         >
           {flat ? (
             <div
@@ -955,7 +2072,7 @@ export default function Modal({
           </div>
           )}
 
-          <div ref={bodyRef} data-testid="modal-body" style={flat ? FLAT_BODY_STYLE : undefined} className="overflow-y-auto flex-1 min-h-0 bg-[var(--ui-modal-body-bg)] text-[color:var(--ui-modal-body-text)]">
+          <div ref={bodyRef} data-testid="modal-body" style={bodyStyle} className="overflow-y-auto flex-1 min-h-0 bg-[var(--ui-modal-body-bg)] text-[color:var(--ui-modal-body-text)]">
             {children}
           </div>
 

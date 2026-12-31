@@ -15,7 +15,9 @@ import { sanitizeRichText } from './richText';
 import { useKitTheme } from './ThemeScope';
 import { Token, preprocessTokenHtml, stripTokenWrappers, type TokenItem, type TokenMeta } from './TokenExtension';
 import { TokenCompounds, type TokenPartActivation } from './TokenCompoundExtension';
-import { TokenSuggestion } from './RichTextSuggestionPopup';
+import { createTokenSuggestion } from './RichTextSuggestionPopup';
+import { useFloatingEngineMode, useKeyboardViewport } from './floating';
+import { usePopoutWindow } from './popout';
 
 // TipTap-based rich-text editor for report text blocks. Stored value is
 // sanitized HTML (see richText.ts) where `{{key}}` tokens are PLAIN text.
@@ -261,6 +263,13 @@ const RichTextEditor = React.forwardRef<RichTextEditorHandle, RichTextEditorProp
   const onStateChangeRef = useRef(onStateChange);
   onStateChangeRef.current = onStateChange;
   const lastStateRef = useRef<RichTextState | null>(null);
+  const floatingEngine = useFloatingEngineMode();
+  const floatingEngineRef = useRef(floatingEngine);
+  floatingEngineRef.current = floatingEngine;
+  const popoutWindow = usePopoutWindow();
+  const popoutDocumentRef = useRef<Document | null>(popoutWindow?.document ?? null);
+  popoutDocumentRef.current = popoutWindow?.document ?? null;
+  const { viewport: keyboardViewport, revealElement } = useKeyboardViewport();
 
   const reportState = (ed: NonNullable<ReturnType<typeof useEditor>>) => {
     const textStyle = ed.getAttributes('textStyle');
@@ -340,7 +349,17 @@ const RichTextEditor = React.forwardRef<RichTextEditorHandle, RichTextEditorProp
   // Stable per-props instance: rebuilding the extensions mid-session would
   // recreate the editor and drop the caret.
   const tokenExtensions = React.useMemo(() => {
+    const tokenSuggestionKey = new PluginKey('tokenSuggestion');
+    const attributeSuggestionKey = new PluginKey('tokenAttributeSuggestion');
+    const rendererFor = (pluginKey: PluginKey) => () => createTokenSuggestion({
+      engineMode: () => floatingEngineRef.current,
+      popoutDocument: () => popoutDocumentRef.current,
+      pluginKey,
+    });
+    const tokenSuggestionRenderer = rendererFor(tokenSuggestionKey);
+    const attributeSuggestionRenderer = rendererFor(attributeSuggestionKey);
     const suggestion: Omit<SuggestionOptions<TokenItem, { field: string }>, 'editor'> = {
+      pluginKey: tokenSuggestionKey,
       char: '@',
       // Any prefix — `@` fires mid-word too (emails aren't a concern in the
       // film-schedule text blocks); a space-only prefix made the popup feel
@@ -348,9 +367,9 @@ const RichTextEditor = React.forwardRef<RichTextEditorHandle, RichTextEditorProp
       allowedPrefixes: null,
       items: ({ query }) => itemsRef.current?.(query) ?? [],
       command: ({ editor: ed, range, props }) => {
-        ed.chain().focus().insertContentAt(range, { type: 'token', attrs: { field: props.field } }).run();
+        ed.chain().focus(undefined, { scrollIntoView: false }).insertContentAt(range, { type: 'token', attrs: { field: props.field } }).run();
       },
-      render: TokenSuggestion,
+      render: tokenSuggestionRenderer,
     };
     const token = Token.configure({
       resolve: resolveRef.current ?? null,
@@ -370,7 +389,7 @@ const RichTextEditor = React.forwardRef<RichTextEditorHandle, RichTextEditorProp
       addProseMirrorPlugins() {
         return [
           Suggestion<TokenItem, { field: string }>({
-            pluginKey: new PluginKey('tokenAttributeSuggestion'),
+            pluginKey: attributeSuggestionKey,
             editor: this.editor,
             char: '.',
             // The gate is `shouldShow` (a chip must sit immediately before the
@@ -390,7 +409,7 @@ const RichTextEditor = React.forwardRef<RichTextEditorHandle, RichTextEditorProp
                 .insertContentAt(range, { type: 'token', attrs: { field: props.field } })
                 .run();
             },
-            render: TokenSuggestion,
+            render: attributeSuggestionRenderer,
           }),
         ];
       },
@@ -429,7 +448,9 @@ const RichTextEditor = React.forwardRef<RichTextEditorHandle, RichTextEditorProp
        prose"). */
     ...(editorProps ? { editorProps } : {}),
     extensions: [
-      StarterKit,
+      // StarterKit v3 bundles Link and Underline; we configure both below so
+      // they stay listed here disabled to avoid duplicate-extension warnings.
+      StarterKit.configure({ link: false, underline: false }),
       Placeholder.configure({ placeholder }),
       TextStyle,
       FontFamily,
@@ -463,6 +484,20 @@ const RichTextEditor = React.forwardRef<RichTextEditorHandle, RichTextEditorProp
     },
   });
 
+  // Keep the focused editable inside the measured visible viewport while the
+  // on-screen keyboard opens, settles or closes (own scroller only).
+  useEffect(() => {
+    if (!editor) return undefined;
+    const onFocus = () => revealElement(editor.view.dom);
+    editor.on('focus', onFocus);
+    return () => { editor.off('focus', onFocus); };
+  }, [editor, revealElement]);
+  useEffect(() => {
+    if (!editor) return;
+    const dom = editor.view.dom;
+    if (editor.isFocused || dom.contains(dom.ownerDocument.activeElement)) revealElement(dom);
+  }, [editor, keyboardViewport, revealElement]);
+
   // External value sync — only while the editor isn't focused (typing never
   // resets the caret). Compare in storage form so the comparison is a no-op
   // when the editor state already matches the stored value.
@@ -493,7 +528,7 @@ const RichTextEditor = React.forwardRef<RichTextEditorHandle, RichTextEditorProp
     exec: (command: string, execValue?: string, opts?: { focus?: boolean }) => {
       if (!editor || disabledRef.current) return;
       const chain = editor.chain();
-      const c = opts?.focus === false ? chain : chain.focus();
+      const c = opts?.focus === false ? chain : chain.focus(undefined, { scrollIntoView: false });
       switch (command) {
         case 'bold': c.toggleBold().run(); break;
         case 'italic': c.toggleItalic().run(); break;
@@ -519,10 +554,10 @@ const RichTextEditor = React.forwardRef<RichTextEditorHandle, RichTextEditorProp
         default: break;
       }
     },
-    focus: (position?: 'start' | 'end') => editor?.commands.focus(position),
+    focus: (position?: 'start' | 'end') => editor?.commands.focus(position, { scrollIntoView: false }),
     insertToken: (key: string) => {
       if (!editor || disabledRef.current) return;
-      editor.chain().focus().insertContent({ type: 'token', attrs: { field: key } }).run();
+      editor.chain().focus(undefined, { scrollIntoView: false }).insertContent({ type: 'token', attrs: { field: key } }).run();
     },
     replaceToken: (newKey: string) => {
       if (!editor || disabledRef.current) return;

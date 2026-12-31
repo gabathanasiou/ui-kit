@@ -22,6 +22,31 @@ test('primary fill is the identity header step — including on a neutral surfac
   await page.getByTestId('theme-accent-blue').click();
   await page.getByTestId('theme-chrome-toggle').click();
   await expect(primary).toHaveCSS('background-color', 'rgb(23, 37, 84)');
+
+  /* The app chrome header and the accent-surface preview/modal header share ONE
+     role token (--ui-app-header-bg): accent-950 in both light and dark modes.
+     Regression: the playground top bar used --ui-accent-header-bg, which is
+     accent-900 in light mode and read lighter than the preview/modal header. */
+  await page.getByTestId('theme-chrome-toggle').click(); // back to the accent surface
+  for (const mode of ['dark', 'light'] as const) {
+    await page.getByTestId(`theme-mode-${mode}`).click();
+    for (const accent of ['zinc', 'blue', 'emerald'] as const) {
+      await page.getByTestId(`theme-accent-${accent}`).click();
+      const topbar = await page.locator('.pg-topbar').evaluate(el => getComputedStyle(el).backgroundColor);
+      const preview = await page.getByTestId('theme-lab-preview-header').evaluate(el => getComputedStyle(el).backgroundColor);
+      expect(preview, `${mode}/${accent}`).toBe(topbar);
+    }
+  }
+
+  // Light + emerald + accent surface: the modal header matches the top bar
+  // and resolves the accent-950 app-header step (never the lighter A900).
+  await page.getByTestId('theme-mode-light').click();
+  await page.getByTestId('theme-accent-emerald').click();
+  await page.getByTestId('theme-lab-open').click();
+  const modalHeader = await page.getByTestId('modal-header').evaluate(el => getComputedStyle(el).backgroundColor);
+  const topbar = await page.locator('.pg-topbar').evaluate(el => getComputedStyle(el).backgroundColor);
+  expect(modalHeader).toBe(topbar);
+  expect(topbar).toBe('rgb(2, 44, 34)');
 });
 
 /* The registered modal primary (Button solid / ModalFooterButton hero):

@@ -1,9 +1,10 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useRef } from 'react';
 import { GridCellKind, TextCellEntry, type Item } from '@glideapps/glide-data-grid';
 import { PickerField } from '../PickerField';
 import type { PickerItem } from '../pickerModel';
 import type { SearchMenuGroup } from '../searchMenuModel';
 import { useCurrentDocument } from '../popout';
+import { MenuDensityProvider } from '../menuDensity';
 
 /**
  * Cell editors for `GlideSheet` — the seam where kit surfaces live INSIDE a
@@ -100,6 +101,7 @@ export function createGlideCellEditor(getOpts: () => GlideEditorOptions | null) 
         const latestRef = useRef(cellValue);
         const committedRef = useRef(false);
         const inputRef = useRef<HTMLInputElement>(null);
+        const selectRootRef = useRef<HTMLDivElement>(null);
         const customData = cellValue?.kind === GridCellKind.Custom
           ? (cellValue.data as { kind?: string; value?: string } | undefined)
           : undefined;
@@ -125,16 +127,32 @@ export function createGlideCellEditor(getOpts: () => GlideEditorOptions | null) 
         const finishTab = () => onFinishedEditing(latestRef.current, [1, 0] as unknown as Item);
         const cancel = () => onFinishedEditing(undefined, [0, 0] as unknown as Item);
 
-        useEffect(() => {
+        useLayoutEffect(() => {
           if (activation < 0) return;
           if (isActionField && initialValue !== undefined) push(initialValue);
           const el = inputRef.current;
           if (!el) return;
-          el.focus();
+          /* Focus synchronously in the commit (inside the tap/click gesture)
+             and never let the browser scroll the grid/page to reveal it. */
+          el.focus({ preventScroll: true });
           // Select ONCE per activation: re-running on every keystroke would
           // select the character that was just typed.
           if (selectAllOnOpen) el.select();
           else el.setSelectionRange(el.value.length, el.value.length);
+          // eslint-disable-next-line react-hooks/exhaustive-deps
+        }, [activation]);
+
+        /* Select/picker editor: focus its PickerField input synchronously in
+           the commit (inside the gesture) so the picker opens and Safari
+           raises the keyboard from the tap itself, not from a passive effect.
+           PickerField's onFocus opens the panel; defaultOpen remains a no-op. */
+        useLayoutEffect(() => {
+          if (activation < 0 || cfg?.kind !== 'select') return;
+          const root = selectRootRef.current;
+          if (!root) return;
+          const field = root.querySelector<HTMLElement>('input, textarea, [data-search-trigger]');
+          if (!field || field.ownerDocument.activeElement === field) return;
+          field.focus({ preventScroll: true });
           // eslint-disable-next-line react-hooks/exhaustive-deps
         }, [activation]);
 
@@ -158,7 +176,7 @@ export function createGlideCellEditor(getOpts: () => GlideEditorOptions | null) 
           return (
             <input
               ref={inputRef}
-              className="ui-input"
+              className="ui-input ui-touch-editable"
               value={fieldText}
               style={{
                 width: '100%',
@@ -197,7 +215,7 @@ export function createGlideCellEditor(getOpts: () => GlideEditorOptions | null) 
           push(values[0] ?? '');
         };
         return (
-          <div style={{ width: '100%', height: '100%' }} onKeyDown={e => e.stopPropagation()}>
+          <div ref={selectRootRef} style={{ width: '100%', height: '100%' }} onKeyDown={e => e.stopPropagation()}>
             <PickerField
               appearance="inline"
               mode="single"
@@ -231,6 +249,15 @@ export function createGlideCellEditor(getOpts: () => GlideEditorOptions | null) 
           </div>
         );
       };
+      /* Glide cell editors are pickers/dropdowns: every menu they open
+         (PickerField panel, create rows, nested menus) carries compact density
+         through the React portal. Coarse pointers keep the coarse tokens. */
+      const InnerEditor = Editor;
+      Editor = (props: any) => (
+        <MenuDensityProvider density="compact">
+          <InnerEditor {...props} />
+        </MenuDensityProvider>
+      );
       components.set(colKey, Editor);
     }
     return { Editor, box };

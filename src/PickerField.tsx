@@ -6,6 +6,7 @@ import type { SearchMenuGroup, SearchMenuItem } from './searchMenuModel';
 import { orderByCatalogue, sameSelection } from './selection';
 import { composeEditedMultiText, type RecordEdit } from './recordEdit';
 import { snapshotFocusNeighbors } from './modalFocus';
+import { useKeyboardViewport } from './floating';
 import { isImeConfirm } from './ime';
 import {
   formatPickerValues,
@@ -24,12 +25,13 @@ import {
 } from './pickerModel';
 import type { DropdownTheme } from './DropdownMenu';
 import { useKitTheme } from './ThemeScope';
-import { coarsePx, useCoarseScale } from './device';
+import { useMenuTokens } from './menuDensity';
+import TouchButton from './TouchButton';
 import MorphFieldShell, {
   canRestoreCollapsedTriggerFocus,
   focusCollapsedTrigger,
 } from './MorphFieldShell';
-import { inputCls } from './input';
+import { inputCls, useInputSize } from './input';
 
 /**
  * PickerField — the kit's ONE value picker (roadmap 322, phase 5).
@@ -221,7 +223,8 @@ export function PickerField({
 }: PickerFieldProps) {
   const kit = useKitTheme();
   const theme: DropdownTheme = themeProp ?? kit?.mode ?? 'light';
-  const scale = useCoarseScale();
+  const tokens = useMenuTokens();
+  const inputSize = useInputSize('sm');
   const keyOf = useCallback((item: PickerItem) => pickerItemKey(item, resolveBy), [resolveBy]);
   const itemKeys = useMemo(() => items.map(keyOf), [items, keyOf]);
   const itemByKey = useMemo(() => new Map(items.map(item => [keyOf(item), item])), [items, keyOf]);
@@ -245,6 +248,9 @@ export function PickerField({
   const inputRef = useRef<HTMLInputElement | HTMLTextAreaElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
+  /* Measured visible viewport (keyboard/zoom aware): keep the focused field
+     above an on-screen keyboard by scrolling only its own scroller. */
+  const keyboardViewport = useKeyboardViewport({ enabled: open });
   // The input mounts before the portaled menu, while the enclosing field's
   // ref attaches after it. Anchor spreadsheet menus to the full editor box
   // from the first layout pass, including Glide's padding.
@@ -471,6 +477,16 @@ export function PickerField({
     setOpen(true);
   }, [open, readOnly, disabled, values, editingText, seedQuery]);
 
+  /* Keyboard viewport settled (or opened): keep the focused field visible in
+     its own scroller (e.g. the modal body) without touching the page scroll. */
+  useEffect(() => {
+    if (!open) return;
+    const el = inputRef.current;
+    if (!el) return;
+    const active = el.ownerDocument.activeElement;
+    if (active && (active === el || el.contains(active))) keyboardViewport.revealElement(el);
+  }, [open, keyboardViewport]);
+
   /* Focus + caret on the open edge; after a toggle, keep the caret at the end
      so typing appends the next segment. The button face has no text field —
      its trigger takes the focus so the panel's arrows/Enter keep working. */
@@ -478,7 +494,9 @@ export function PickerField({
     if (!open) return;
     const el = inputRef.current ?? triggerRef.current;
     if (!el) return;
-    el.focus();
+    /* The picker owns its own reveal/positioning; a native focus scroll would
+       pan Safari's visual viewport under the keyboard before the panel places. */
+    el.focus({ preventScroll: true });
     if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)) return;
     if (mode === 'single' && selectAllOnOpen) {
       el.setSelectionRange(0, el.value.length);
@@ -492,7 +510,7 @@ export function PickerField({
     caretEndRef.current = false;
     const el = inputRef.current;
     if (!el) return;
-    el.focus();
+    el.focus({ preventScroll: true });
     el.setSelectionRange(el.value.length, el.value.length);
   }, [text]);
   /* The morph field face becomes inert on close; return the keyboard to the
@@ -1076,7 +1094,10 @@ export function PickerField({
     disabled,
     readOnly: inputReadOnly,
     placeholder: '',
-    onFocus: openPicker,
+    onFocus: (e: React.FocusEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      openPicker();
+      keyboardViewport.revealElement(e.currentTarget);
+    },
     onClick: openPicker,
     onChange: onInputChange,
     onBlur: onInputBlur,
@@ -1086,9 +1107,9 @@ export function PickerField({
     ...(editEnabled ? { 'aria-keyshortcuts': 'Alt+Enter F2' } : {}),
   };
 
-  const chipPadY = coarsePx(5, 7, scale);
-  const chipPadX = coarsePx(9, 12, scale);
-  const chipFont = coarsePx(12, 14, scale);
+  const chipPadY = tokens.pickerField.chip.py;
+  const chipPadX = tokens.pickerField.chip.px;
+  const chipFont = tokens.pickerField.chip.fs;
 
   if (appearance === 'button') {
     /* A plain dropdown BUTTON — the menu-trigger look, not a field: no text
@@ -1169,8 +1190,7 @@ export function PickerField({
           : (
             /* The collapsed face IS the chip: one trigger recipe for both
                faces, so a morph picker matches every other value field. */
-            <button
-              type="button"
+            <TouchButton
               disabled={disabled}
               tabIndex={open ? -1 : 0}
               onClick={openPicker}
@@ -1181,7 +1201,7 @@ export function PickerField({
                 {displayText || placeholder}
               </span>
               <ChevronDown className="pointer-events-none h-3 w-3 shrink-0 text-[color:var(--ui-text-faint)]" />
-            </button>
+            </TouchButton>
           )}
         field={(
           <div ref={morphFieldRef} className="relative h-full">
@@ -1189,6 +1209,7 @@ export function PickerField({
               {...inputProps}
               tabIndex={open ? 0 : -1}
               className={`${inputCls('sm')} h-full w-full`}
+              style={inputSize}
             />
             {panel}
           </div>
@@ -1197,8 +1218,8 @@ export function PickerField({
     );
   }
 
-  const padY = chip ? coarsePx(5, 7, scale) : 0;
-  const padX = chip ? coarsePx(9, 12, scale) : 0;
+  const padY = chip ? chipPadY : 0;
+  const padX = chip ? chipPadX : 0;
 
   if (readOnly) {
     /* Read-only fields still render an INPUT (keyboard-off Glide cells show a
@@ -1210,7 +1231,7 @@ export function PickerField({
         className={`relative ${chip
           ? 'flex w-full items-center gap-1.5 rounded border border-[color:var(--ui-border-strong)] bg-[var(--ui-panel-bg)] text-left'
           : (wrap ? 'min-h-[1lh] w-full pb-[1lh]' : 'h-[1lh] w-full')} ${className}`}
-        style={chip ? { padding: `${padY}px ${padX}px`, fontSize: coarsePx(12, 14, scale), ...style } : style}
+        style={chip ? { padding: `${padY}px ${padX}px`, fontSize: chipFont, ...style } : style}
       >
         <input
           readOnly

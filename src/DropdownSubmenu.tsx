@@ -3,15 +3,16 @@ import React, { useCallback, useContext, useEffect, useLayoutEffect, useRef, use
 import { createPortal } from 'react-dom';
 import * as RadixDropdownMenu from '@radix-ui/react-dropdown-menu';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { useDropdownTheme, useDropdownThemeAttrs, SubmenuContext, MenuHighlightContext, useMenuHighlight, useMenuHighlightState, useMenuKeys, useMenuKeyLock, useMenuWheel } from './DropdownMenu';
+import { useDropdownTheme, useDropdownThemeAttrs, SubmenuContext, MenuHighlightContext, useMenuHighlight, useMenuHighlightState, useMenuKeys, useMenuKeyLock, useMenuWheel, useItemSize } from './DropdownMenu';
 import type { MenuHighlightItem } from './DropdownMenu';
-import { IS_COARSE, useCoarseScale, coarsePx } from './device';
+import { IS_COARSE } from './device';
 import { isGhostClick } from './coarseItemTap';
 import { usePortalTarget, useCurrentDocument } from './popout';
 import { useOverlayMorph, playRectMorph, overlayMorphEnabled } from './overlayMorph';
 import { revealRowInScroller } from './revealInScroller';
 import { observeStuckStickyHeaders } from './stickyHeaders';
 import { isGenuineMenuPointerMove, guardRadixClippedHoverFocus, useMenuPointerGuard } from './menuInputGuard';
+import { getFloatingLayer, useFloatingEngineMode, useFloatingSurface, type FloatingSurfacePosition } from './floating';
 import DropdownItem from './DropdownItem';
 
 
@@ -57,6 +58,14 @@ export default function DropdownSubmenu({ id, label, icon, width, side = 'right'
   const themeAttrs = useDropdownThemeAttrs();
   const portalTarget = usePortalTarget();
   const currentDocument = useCurrentDocument();
+  const floatingMode = useFloatingEngineMode();
+  const nextFloating = floatingMode === 'next';
+  /* Same close-morph contract as DropdownMenu: Radix keeps the sub content
+     mounted while the reverse morph plays, then `persisted` drops and it
+     unmounts. */
+  const [persisted, setPersisted] = useState(subOpen);
+  const floatingLayer = (subOpen || persisted) && nextFloating && currentDocument ? getFloatingLayer(currentDocument) : null;
+  const portalContainer = nextFloating ? (floatingLayer ?? undefined) : (portalTarget ?? undefined);
   useMenuPointerGuard(portalTarget?.ownerDocument ?? currentDocument);
   const subTriggerRef = useRef<HTMLDivElement>(null);
   const subContentRef = useRef<HTMLDivElement>(null);
@@ -75,10 +84,6 @@ export default function DropdownSubmenu({ id, label, icon, width, side = 'right'
      Radix's hover timer on clipped rows (WebKit focus scroll); keep its
      pointer-open timing ourselves for that row. */
   const clippedHoverTimerRef = useRef<number | null>(null);
-  /* Same close-morph contract as DropdownMenu: Radix keeps the sub content
-     mounted while the reverse morph plays, then `persisted` drops and it
-     unmounts. */
-  const [persisted, setPersisted] = useState(subOpen);
   /* The Radix portal content mounts a commit AFTER `subOpen` — the FLIP
      effect must re-run when the child node actually exists. */
   const [contentReady, setContentReady] = useState(false);
@@ -252,6 +257,27 @@ export default function DropdownSubmenu({ id, label, icon, width, side = 'right'
   }, [accordion, subOpen]);
 
   const [touchGeom, setTouchGeom] = useState<TouchGeom | null>(null);
+  const [subPos, setSubPos] = useState<FloatingSurfacePosition | null>(null);
+  /* Next engine: anchor the card off the trigger row, with the existing
+     Radix side/align offsets expressed as gap + a vertically-shifted virtual
+     anchor (Floating UI's start alignment has no separate align offset). */
+  const submenuAnchor = useCallback(() => {
+    const el = subTriggerRef.current;
+    if (!el || !el.isConnected) return null;
+    const r = el.getBoundingClientRect();
+    const alignOffset = touchGeom ? touchGeom.alignOffset : -4;
+    return { x: r.left, y: r.top + alignOffset, width: r.width, height: r.height };
+  }, [touchGeom]);
+  useFloatingSurface({
+    anchor: submenuAnchor,
+    panelRef: subContentRef,
+    layer: floatingLayer,
+    open: subOpen && contentReady && nextFloating,
+    placement: side === 'left' ? 'left-start' : 'right-start',
+    gap: touchGeom ? touchGeom.sideOffset : 8,
+    padding: 8,
+    onPosition: setSubPos,
+  });
   /* Coarse replace cards pin their Back row above the scrolling list. Offset
      sticky category headers to pin just BELOW it rather than underneath it;
      desktop side flyouts have no Back row. */
@@ -386,11 +412,23 @@ export default function DropdownSubmenu({ id, label, icon, width, side = 'right'
     setContentRef(node);
   }, [setContentRef]);
 
-  const scale = useCoarseScale();
-  const SUB_ITEM_STYLE = { padding: `${coarsePx(8, 12, scale)}px ${coarsePx(12, 16, scale)}px`, fontSize: coarsePx(12, 14, scale) };
+  /* Canonical menu row sizing (reactive to the scale knob + menu density):
+     the trigger must stay matched to the DropdownItem rows in the cards. */
+  const itemSize = useItemSize();
   const triggerClasses = `w-full text-left rounded flex items-center gap-2 outline-none cursor-pointer select-none justify-between ui-item${rootHighlighted ? ' ui-item-highlighted' : ''}${closing ? ' ui-sub-closing' : ''}`;
 
   const contentClasses = `ui-menu rounded-lg shadow-xl z-[210] p-1 flex flex-col select-none max-h-[min(85vh,calc(100dvh-16px))] overflow-y-auto min-w-0 scrollbar-custom ${width || 'w-48'} ${contentClassName || ''}`;
+  const contentStyle: React.CSSProperties | undefined = touchGeom || nextFloating
+    ? {
+        ...(touchGeom ? { width: touchGeom.width, zIndex: touchGeom.childZ } : {}),
+        ...(nextFloating ? {
+          position: 'absolute' as const,
+          left: subPos?.left ?? 0,
+          top: subPos?.top ?? 0,
+          visibility: subPos ? 'visible' as const : 'hidden' as const,
+        } : {}),
+      }
+    : undefined;
 
   return (
       <RadixDropdownMenu.Sub open={subOpen || persisted} onOpenChange={(o) => setChain(c => {
@@ -408,7 +446,7 @@ export default function DropdownSubmenu({ id, label, icon, width, side = 'right'
           data-ei={myIndex >= 0 ? myIndex : undefined}
           /* Accordion (coarse): only this row survives in the parent card. */
           data-submenu-header={IS_COARSE ? 'true' : undefined}
-          style={SUB_ITEM_STYLE} className={triggerClasses}
+          style={itemSize} className={triggerClasses}
           onTouchStart={() => {}}
           onPointerMove={e => {
             const genuine = isGenuineMenuPointerMove(e.nativeEvent);
@@ -490,13 +528,14 @@ export default function DropdownSubmenu({ id, label, icon, width, side = 'right'
         </div>
       )}
       {!accordion && (
-      <RadixDropdownMenu.Portal container={portalTarget ?? undefined}>
+      <RadixDropdownMenu.Portal container={portalContainer}>
         <RadixDropdownMenu.SubContent
           ref={setComposedRef}
           {...themeAttrs}
           onPointerMoveCapture={guardRadixClippedHoverFocus}
           data-submenu-content
           data-submenu-presentation={touchGeom?.presentation}
+          {...(nextFloating ? { 'data-side': side } : {})}
           className={contentClasses}
           /* Replace: top-align to the trigger row so sideOffset/alignOffset
              can land the card EXACTLY on the parent card. Desktop keeps the
@@ -505,7 +544,7 @@ export default function DropdownSubmenu({ id, label, icon, width, side = 'right'
           sideOffset={touchGeom ? touchGeom.sideOffset : 8}
           alignOffset={touchGeom ? touchGeom.alignOffset : -4}
           collisionPadding={8}
-          style={touchGeom ? { width: touchGeom.width, zIndex: touchGeom.childZ } : undefined}
+          style={contentStyle}
           onPointerLeave={highlight.pointerLeave}
           /* Focus moving INTO this card, or into a DEEPER card (a separate
              portal whose trigger row lives in this card), is part of the

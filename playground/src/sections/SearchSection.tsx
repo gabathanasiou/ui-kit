@@ -1,6 +1,7 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
-  Button, DropdownMenu, DropdownItem, DropdownSubmenu, SearchMenu, PickerField, MorphSearchField, MorphActionField, Seg, Checkbox, useInputSize,
+  Button, DropdownMenu, DropdownItem, DropdownSubmenu, SearchMenu, PickerField, MorphSearchField, MorphActionField, Seg, Checkbox,
+  Modal, ModalFooter, ModalFooterButton, useInputSize, inputCls,
 } from '../../../src/index';
 import type { SearchMenuItem, MorphFieldAction, RecordEdit, RecordEditOutcome, PickerItem } from '../../../src/index';
 import { Filter, MapPin, Plus, Search } from 'lucide-react';
@@ -186,24 +187,27 @@ function DeepSearchDemo() {
           panelWidth={260}
           onSelect={item => setCustomPick(item.label)}
           renderTrigger={({ toggle, open }) => (
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="minimal"
               data-testid="custom-search-trigger"
               aria-haspopup="listbox"
               aria-expanded={open}
               onClick={toggle}
-              className="rounded border border-[color:var(--ui-border-strong)] bg-[var(--ui-panel-bg)] px-2 py-1 text-xs text-[color:var(--ui-text)]"
             >
               {customPick}
-            </button>
+            </Button>
           )}
         />
-        <input data-testid="custom-search-outside" placeholder="Outside target" className="ui-input h-[30px] w-32" />
+        <input data-testid="custom-search-outside" placeholder="Outside target" className={`w-32 ${inputCls("sm")}`} />
         <span className="label" data-testid="custom-search-status">custom: {customPick}</span>
       </div>
       <div data-testid="search-menu-svg-trigger" className="flex items-center gap-2">
         <svg width="0" height="0" className="absolute" aria-hidden="true">
-          <symbol id="pg-search-trigger-glyph" viewBox="0 0 12 12"><circle cx="6" cy="6" r="5" /></symbol>
+          <symbol id="pg-search-trigger-glyph" viewBox="0 0 12 12">
+            <circle cx="6" cy="6" r="4.5" fill="none" stroke="currentColor" strokeWidth="1.2" />
+          </symbol>
         </svg>
         <SearchMenu
           mode="expandable"
@@ -215,19 +219,20 @@ function DeepSearchDemo() {
           onSelect={item => setSvgPick(item.label)}
           renderTrigger={({ toggle, open }) => (
             <>
-              <svg width="12" height="12" aria-hidden="true" className="shrink-0">
+              <svg width="12" height="12" aria-hidden="true" className="shrink-0 text-[color:var(--ui-text-muted)]">
                 <use href="#pg-search-trigger-glyph" />
               </svg>
-              <button
+              <Button
                 type="button"
+                variant="outline"
+                size="minimal"
                 data-testid="svg-search-trigger"
                 aria-haspopup="listbox"
                 aria-expanded={open}
                 onClick={toggle}
-                className="rounded border border-[color:var(--ui-border-strong)] bg-[var(--ui-panel-bg)] px-2 py-1 text-xs text-[color:var(--ui-text)]"
               >
                 {svgPick}
-              </button>
+              </Button>
             </>
           )}
         />
@@ -493,7 +498,7 @@ function RecordEditDemo() {
 
   return (
     <div className="pg-stack" data-testid="picker-edit-demo" style={{ maxWidth: 420 }}>
-      <span className="label">Fringes — multi, edit shared records without leaving the picker</span>
+      <span className="label">Fringes</span>
       <PickerField
         appearance="chip"
         mode="multiple"
@@ -506,11 +511,11 @@ function RecordEditDemo() {
       />
       <span className="label" data-testid="picker-edit-values">values: {values.join(', ') || '—'}</span>
       <span className="label" data-testid="picker-edit-stats">commits: {commits} · opens: {openCount}</span>
-      <button type="button" data-testid="picker-edit-next" className="label" style={{ alignSelf: 'flex-start' }}>
+      <Button variant="outline" size="minimal" data-testid="picker-edit-next" style={{ alignSelf: 'flex-start' }}>
         Next field after picker
-      </button>
+      </Button>
       <div data-testid="picker-edit-skipcomma">
-        <span className="label">No-comma chip — skipComma opens as raw values</span>
+        <span className="label">No-comma chip</span>
         <PickerField
           appearance="chip"
           mode="multiple"
@@ -523,12 +528,12 @@ function RecordEditDemo() {
           panelWidth={320}
         />
         <span className="label" data-testid="picker-edit-skip-status">skip values: {skipValues.join(', ') || '—'} · commits: {skipCommits}</span>
-        <button type="button" data-testid="picker-edit-skip-next" className="label" style={{ alignSelf: 'flex-start' }}>
+        <Button variant="outline" size="minimal" data-testid="picker-edit-skip-next" style={{ alignSelf: 'flex-start' }}>
           Next field after no-comma picker
-        </button>
+        </Button>
       </div>
       <div data-testid="picker-edit-single">
-        <span className="label">Single mode — rename updates the live filter</span>
+        <span className="label">Single mode</span>
         <PickerField
           appearance="chip"
           mode="single"
@@ -542,7 +547,7 @@ function RecordEditDemo() {
         <span className="label" data-testid="picker-edit-single-status">single values: {singleValues.join(', ') || '—'} · commits: {singleCommits}</span>
       </div>
       <div data-testid="picker-edit-button">
-        <span className="label">Button face — focus returns to the trigger</span>
+        <span className="label">Button face</span>
         <PickerField
           appearance="button"
           mode="multiple"
@@ -554,7 +559,7 @@ function RecordEditDemo() {
           panelWidth={320}
         />
       </div>
-      <span className="label">Standalone SearchMenu — same editRecord contract</span>
+      <span className="label">Standalone SearchMenu</span>
       <div data-testid="search-edit-demo" className="w-72">
         <SearchMenu
           mode="inline"
@@ -565,7 +570,7 @@ function RecordEditDemo() {
           onSelect={() => {}}
         />
       </div>
-      <span className="label">Multi SearchMenu — max capacity keeps hover/edit; disabledIds never gets lanes</span>
+      <span className="label">Multi SearchMenu</span>
       <div data-testid="search-edit-limit" className="w-72">
         <SearchMenu
           mode="inline"
@@ -585,7 +590,7 @@ function RecordEditDemo() {
         />
         <span className="label" data-testid="search-edit-limit-status">limit values: {limitValues.join(', ') || '—'}</span>
       </div>
-      <span className="label">Expandable SearchMenu — edit and focus return on the expanded field</span>
+      <span className="label">Expandable SearchMenu</span>
       <div data-testid="search-edit-expandable" className="w-72">
         <SearchMenu
           mode="expandable"
@@ -596,11 +601,11 @@ function RecordEditDemo() {
           editRecord={editRecord}
           onSelect={() => {}}
         />
-        <button type="button" data-testid="search-edit-after" className="label" style={{ alignSelf: 'flex-start' }}>
+        <Button variant="outline" size="minimal" data-testid="search-edit-after" style={{ alignSelf: 'flex-start' }}>
           After expandable search
-        </button>
+        </Button>
       </div>
-      <span className="label">Typed additions — max and disabledIds guard Tab and blur</span>
+      <span className="label">Typed additions</span>
       <div data-testid="picker-typed-max">
         <PickerField
           appearance="chip"
@@ -614,9 +619,9 @@ function RecordEditDemo() {
           panelWidth={320}
         />
         <span className="label" data-testid="picker-typed-max-status">values: {typedMaxValues.join(', ') || '—'} · commits: {typedMaxCommits}</span>
-        <button type="button" data-testid="picker-typed-max-after" className="label" style={{ alignSelf: 'flex-start' }}>
+        <Button variant="outline" size="minimal" data-testid="picker-typed-max-after" style={{ alignSelf: 'flex-start' }}>
           After max picker
-        </button>
+        </Button>
       </div>
       <div data-testid="picker-typed-disabled">
         <PickerField
@@ -631,7 +636,7 @@ function RecordEditDemo() {
         />
         <span className="label" data-testid="picker-typed-disabled-status">values: {typedDisabledValues.join(', ') || '—'} · commits: {typedDisabledCommits}</span>
       </div>
-      <span className="label">Standalone SearchMenu — item.disabled blocks Enter and select-all</span>
+      <span className="label">Standalone SearchMenu</span>
       <div data-testid="search-disabled-item" className="w-72">
         <SearchMenu
           mode="inline"
@@ -669,33 +674,34 @@ function RecordEditDemo() {
         <span className="label" data-testid="search-disabled-multi-status">selected: {searchMultiSelected.join(', ') || '—'}</span>
       </div>
       {editor && (
-        <div
-          role="dialog"
-          aria-label="Edit shared fringe"
-          data-testid="record-edit-dialog"
-          style={{ position: 'fixed', inset: 0, zIndex: 20000, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(0,0,0,0.35)' }}
+        <Modal
+          open
+          onClose={() => finish('cancelled')}
+          title="Edit shared fringe"
+          width="max-w-sm"
+          footer={
+            <ModalFooter>
+              <ModalFooterButton variant="ghost" data-testid="record-edit-cancel" onClick={() => finish('cancelled')}>Cancel</ModalFooterButton>
+              <ModalFooterButton data-testid="record-edit-save" onClick={() => finish('saved')}>Save</ModalFooterButton>
+            </ModalFooter>
+          }
         >
-          <div className="pg-stack" style={{ background: '#fff', color: '#111', padding: 16, borderRadius: 10, minWidth: 280 }}>
-            <span className="label">Edit shared fringe (applies to every line)</span>
-            <input
-              data-testid="record-edit-name"
-              value={editor.name}
-              onChange={e => setEditor(prev => (prev ? { ...prev, name: e.target.value } : prev))}
-              onKeyDown={e => {
-                if (e.key === 'Escape') {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  finish('cancelled');
-                }
-              }}
-              autoFocus
-            />
-            <div className="row" style={{ margin: 0, gap: 8 }}>
-              <button type="button" data-testid="record-edit-save" onClick={() => finish('saved')}>Save</button>
-              <button type="button" data-testid="record-edit-cancel" onClick={() => finish('cancelled')}>Cancel</button>
-              <button type="button" data-testid="record-edit-fail" onClick={() => finish('unavailable')}>Unavailable</button>
-              <button
-                type="button"
+          <div className="p-4 space-y-3" data-testid="record-edit-dialog">
+            <label className="block text-xs text-[color:var(--ui-text-muted)]">
+              Name
+              <input
+                data-testid="record-edit-name"
+                value={editor.name}
+                onChange={e => setEditor(prev => (prev ? { ...prev, name: e.target.value } : prev))}
+                autoFocus
+                className={`mt-1 w-full ${inputCls()}`}
+              />
+            </label>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="subtle" size="minimal" data-testid="record-edit-fail" onClick={() => finish('unavailable')}>Unavailable</Button>
+              <Button
+                variant="subtle"
+                size="minimal"
                 data-testid="record-edit-reject"
                 onClick={() => {
                   if (!editor) return;
@@ -705,10 +711,10 @@ function RecordEditDemo() {
                 }}
               >
                 Reject
-              </button>
+              </Button>
             </div>
           </div>
-        </div>
+        </Modal>
       )}
     </div>
   );
@@ -779,7 +785,7 @@ function PickerFieldDemo() {
 
       <div className="grid gap-4 sm:grid-cols-2">
         <div data-testid="picker-cast">
-          <span className="label">Cast — ids stored, names shown, badge + anchor, typed create</span>
+          <span className="label">Cast</span>
           <PickerField
             appearance="chip"
             mode="multiple"
@@ -802,7 +808,7 @@ function PickerFieldDemo() {
         </div>
 
         <div data-testid="picker-props">
-          <span className="label">Props — name-keyed, grouped, create from typed</span>
+          <span className="label">Props</span>
           <PickerField
             appearance="chip"
             mode="multiple"
@@ -824,7 +830,7 @@ function PickerFieldDemo() {
         </div>
 
         <div data-testid="picker-location">
-          <span className="label">Location — single, id-keyed, accordion categories</span>
+          <span className="label">Location</span>
           <PickerField
             appearance="chip"
             mode="single"
@@ -840,7 +846,7 @@ function PickerFieldDemo() {
         </div>
 
         <div data-testid="picker-accordion-single">
-          <span className="label">Accordion single — opens ON the current value</span>
+          <span className="label">Accordion single</span>
           <PickerField
             appearance="chip"
             mode="single"
@@ -857,7 +863,7 @@ function PickerFieldDemo() {
         </div>
 
         <div data-testid="picker-roles">
-          <span className="label">Crew roles — morph face, grouped, count display</span>
+          <span className="label">Crew roles</span>
           <PickerField
             appearance="morph"
             mode="multiple"
@@ -877,7 +883,7 @@ function PickerFieldDemo() {
         </div>
 
         <div data-testid="picker-button">
-          <span className="label">Morph button — count face, expands into the search field</span>
+          <span className="label">Morph button</span>
           <PickerField
             appearance="morph"
             mode="multiple"
@@ -900,7 +906,7 @@ function PickerFieldDemo() {
         </div>
 
         <div data-testid="picker-dropdown-button">
-          <span className="label">Dropdown button — no typing; closed face follows Display (names / chips / count)</span>
+          <span className="label">Dropdown button</span>
           <PickerField
             appearance="button"
             mode="multiple"
@@ -918,7 +924,7 @@ function PickerFieldDemo() {
         </div>
 
         <div data-testid="picker-dropdown-custom">
-          <span className="label">Dropdown button — custom closed text (formatDisplay)</span>
+          <span className="label">Dropdown button (custom text)</span>
           <PickerField
             appearance="button"
             mode="multiple"
@@ -935,7 +941,7 @@ function PickerFieldDemo() {
         </div>
 
         <div data-testid="picker-dropdown-single">
-          <span className="label">Dropdown button — single pick (closes on select)</span>
+          <span className="label">Dropdown button (single)</span>
           <PickerField
             appearance="button"
             mode="single"
@@ -950,8 +956,8 @@ function PickerFieldDemo() {
           <span className="label" data-testid="picker-dropdown-single-status">single: {dropdownSingle[0] || '—'}</span>
         </div>
 
-        <div data-testid="picker-inline" className="rounded border border-zinc-700 px-2 py-1.5">
-          <span className="label">Inline cell — single, name-keyed</span>
+        <div data-testid="picker-inline" className="rounded border border-[color:var(--ui-border-strong)] px-2 py-1.5">
+          <span className="label">Inline cell</span>
           <div className="flex items-center gap-2">
             <span className="text-xs">Prop</span>
             <div className="min-w-0 flex-1">
@@ -971,7 +977,7 @@ function PickerFieldDemo() {
         </div>
 
         <div data-testid="picker-wrap" className="max-w-[200px]">
-          <span className="label">Wrap — multiple, multi-line cell</span>
+          <span className="label">Wrap</span>
           <PickerField
             appearance="wrap"
             mode="multiple"
@@ -987,7 +993,7 @@ function PickerFieldDemo() {
         </div>
 
         <div data-testid="picker-uppercase">
-          <span className="label">Uppercase — literal draft until commit, case-insensitive match</span>
+          <span className="label">Uppercase</span>
           <PickerField
             appearance="inline"
             mode="single"
@@ -1004,7 +1010,7 @@ function PickerFieldDemo() {
         </div>
 
         <div data-testid="picker-async">
-          <span className="label">Async source — debounced typeahead</span>
+          <span className="label">Async source</span>
           <PickerField
             appearance="chip"
             mode="single"
@@ -1019,7 +1025,7 @@ function PickerFieldDemo() {
         </div>
 
         <div data-testid="picker-long-single">
-          <span className="label">Long single — opens ON the current value, scrolled</span>
+          <span className="label">Long single</span>
           <PickerField
             appearance="chip"
             mode="single"
@@ -1035,7 +1041,7 @@ function PickerFieldDemo() {
         </div>
 
         <div data-testid="picker-morph-single">
-          <span className="label">Morph single — native Tab completes to the lit match and exits</span>
+          <span className="label">Morph single</span>
           <div className="flex items-center gap-2">
             <PickerField
               appearance="morph"
@@ -1048,13 +1054,13 @@ function PickerFieldDemo() {
               panelWidth={280}
               placeholder="Choose role…"
             />
-            <input data-testid="picker-morph-single-next" placeholder="After picker" className="ui-input h-[30px] w-24" />
+            <input data-testid="picker-morph-single-next" placeholder="After picker" className={`w-24 ${inputCls("sm")}`} />
           </div>
           <span className="label" data-testid="picker-morph-single-status">single: {morphSingle[0] || '—'}</span>
         </div>
 
         <div data-testid="picker-morph-host">
-          <span className="label">Morph + host onTabExit — Tab hands off to the host target</span>
+          <span className="label">Morph + host onTabExit</span>
           <PickerField
             appearance="morph"
             mode="single"
@@ -1067,12 +1073,12 @@ function PickerFieldDemo() {
             panelWidth={280}
             placeholder="Choose role…"
           />
-          <button type="button" ref={hostTargetRef} data-testid="picker-host-target" className="ml-2 rounded border border-zinc-600 px-2 py-1 text-xs">Host target</button>
+          <Button ref={hostTargetRef} variant="outline" size="minimal" data-testid="picker-host-target" className="ml-2">Host target</Button>
           <span className="label" data-testid="picker-morph-host-status">host: {hostPick[0] || '—'} · tabs: {hostTabs}</span>
         </div>
 
         <div data-testid="picker-morph-exit-focus">
-          <span className="label">Morph exit handlers — onExit/onEscape focus moves are not overridden</span>
+          <span className="label">Morph exit handlers</span>
           <PickerField
             appearance="morph"
             mode="multiple"
@@ -1087,8 +1093,8 @@ function PickerFieldDemo() {
             panelWidth={280}
             placeholder="No roles"
           />
-          <button type="button" ref={exitTargetRef} data-testid="picker-exit-target" className="ml-2 rounded border border-zinc-600 px-2 py-1 text-xs">Exit target</button>
-          <button type="button" ref={escapeTargetRef} data-testid="picker-escape-target" className="ml-2 rounded border border-zinc-600 px-2 py-1 text-xs">Escape target</button>
+          <Button ref={exitTargetRef} variant="outline" size="minimal" data-testid="picker-exit-target" className="ml-2">Exit target</Button>
+          <Button ref={escapeTargetRef} variant="outline" size="minimal" data-testid="picker-escape-target" className="ml-2">Escape target</Button>
           <span className="label" data-testid="picker-exit-status">exit: {exitMoves} · escape: {escapeMoves} · value: {exitPick.join(', ') || '—'}</span>
         </div>
       </div>
@@ -1105,7 +1111,7 @@ function AccordionPreview() {
   return (
     <div className="row" data-testid="accordion-preview">
       <div data-testid="accordion-preview-single">
-        <span className="label">Single — value deep in a category (opens it, scrolled to it)</span>
+        <span className="label">Single</span>
         <PickerField
           appearance="chip"
           mode="single"
@@ -1121,7 +1127,7 @@ function AccordionPreview() {
         <span className="label" data-testid="accordion-preview-single-status">selected: {previewLoc[0] || '—'}</span>
       </div>
       <div data-testid="accordion-preview-multi">
-        <span className="label">Multi — selected rows in the last category</span>
+        <span className="label">Multi</span>
         <PickerField
           appearance="morph"
           mode="multiple"
@@ -1166,7 +1172,7 @@ function StickyHeadersDemo() {
   return (
     <div className="row" data-testid="sticky-headers-demo">
       <div data-testid="sticky-search-accordion">
-        <span className="label">SearchMenu accordion — expand categories, then scroll</span>
+        <span className="label">SearchMenu accordion</span>
         <SearchMenu
           items={items}
           groups={groups}
@@ -1183,7 +1189,7 @@ function StickyHeadersDemo() {
         <span className="label">pick: {accordionPick}</span>
       </div>
       <div data-testid="sticky-search-browse">
-        <span className="label">SearchMenu browse-all — plain headers, every row visible</span>
+        <span className="label">SearchMenu browse-all</span>
         <SearchMenu
           items={items}
           groups={groups}
@@ -1200,7 +1206,7 @@ function StickyHeadersDemo() {
         <span className="label">pick: {browsePick}</span>
       </div>
       <div data-testid="sticky-dropdown-plain">
-        <span className="label">DropdownMenu grouped — plain scrolling list</span>
+        <span className="label">DropdownMenu grouped</span>
         <DropdownMenu
           open={plainOpen}
           onOpenChange={setPlainOpen}
@@ -1221,7 +1227,7 @@ function StickyHeadersDemo() {
         </DropdownMenu>
       </div>
       <div data-testid="sticky-dropdown-searchable">
-        <span className="label">DropdownMenu searchable — grouped, typed filter</span>
+        <span className="label">DropdownMenu searchable</span>
         <DropdownMenu
           open={searchOpen}
           onOpenChange={setSearchOpen}
@@ -1244,7 +1250,7 @@ function StickyHeadersDemo() {
         </DropdownMenu>
       </div>
       <div data-testid="sticky-dropdown-multi">
-        <span className="label">DropdownMenu multi-select — pinned category select-all</span>
+        <span className="label">DropdownMenu multi-select</span>
         <DropdownMenu
           open={multiOpen}
           onOpenChange={setMultiOpen}
@@ -1265,7 +1271,7 @@ function StickyHeadersDemo() {
         </DropdownMenu>
       </div>
       <div data-testid="sticky-dropdown-submenu">
-        <span className="label">DropdownSubmenu — grouped submenu cards scroll too</span>
+        <span className="label">DropdownSubmenu</span>
         {/* Explicit cap keeps the 25-row sticky demo scrollable enough to pin
             every category even with the viewport-height default. */}
         <DropdownMenu
@@ -1325,25 +1331,25 @@ function SearchMenuMorphDemo() {
   return (
     <div className="pg-stack" data-testid="search-menu-morph-demo" style={{ maxWidth: 720 }}>
       <div className="row" style={{ margin: 0 }}>
-        <span className="label" style={{ width: 'auto' }}>SearchMenu morph anchor — empty catalogue toggle</span>
+        <span className="label" style={{ width: 'auto' }}>Morph anchor</span>
         <label className="row" data-testid="morph-empty-toggle" style={{ margin: 0 }}>
           <Checkbox checked={empty} onChange={setEmpty} /> Empty catalogue
         </label>
       </div>
-      <div className="flex items-center gap-2 rounded border border-zinc-700 p-2" data-testid="morph-master-row">
+      <div className="flex flex-wrap items-center gap-2 rounded border border-[color:var(--ui-border-strong)] p-2" data-testid="morph-master-row">
         <span className="text-xs">Report to</span>
         <span className="text-[10px] uppercase tracking-wider">All crew</span>
         <div className="ml-auto" data-testid="morph-master-menu">
           <SearchMenu {...common} triggerLabel={pick} triggerIcon={<MapPin className="w-3.5 h-3.5" />} collapsedWidth={224} expandedWidth={280} />
         </div>
       </div>
-      <div className="flex items-center gap-2 rounded border border-zinc-700 p-2" data-testid="morph-dept-row">
+      <div className="flex flex-wrap items-center gap-2 rounded border border-[color:var(--ui-border-strong)] p-2" data-testid="morph-dept-row">
         <span className="text-xs">Report to</span>
         <div className="ml-auto flex items-center gap-1.5" data-testid="morph-dept-menu">
           <SearchMenu {...common} triggerLabel={pick} triggerIcon={<MapPin className="w-3.5 h-3.5" />} collapsedWidth={176} expandedWidth={240} />
         </div>
       </div>
-      <div className="flex items-center justify-between gap-2 rounded border border-zinc-700 p-2" data-testid="morph-add-row">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-[color:var(--ui-border-strong)] p-2" data-testid="morph-add-row">
         <span className="text-xs">No locations on this day.</span>
         <div data-testid="morph-add-menu">
           <SearchMenu {...common} triggerLabel="Add location" triggerIcon={<Plus className="w-3.5 h-3.5" />} collapsedWidth={140} expandedWidth={280} />
@@ -1370,7 +1376,7 @@ function MorphActionFieldDemo() {
   };
   return (
     <div className="pg-stack" data-testid="morph-action-demo" style={{ maxWidth: 720 }}>
-      <div className="flex items-center gap-3 rounded border border-zinc-700 p-2" data-testid="morph-action-role">
+      <div className="flex flex-wrap items-center gap-3 rounded border border-[color:var(--ui-border-strong)] p-2" data-testid="morph-action-role">
         <span className="text-xs">Crew</span>
         <div className="ml-auto">
           <MorphActionField
@@ -1387,7 +1393,7 @@ function MorphActionFieldDemo() {
           />
         </div>
       </div>
-      <div className="flex items-center gap-3 rounded border border-zinc-700 p-2" data-testid="morph-action-location">
+      <div className="flex flex-wrap items-center gap-3 rounded border border-[color:var(--ui-border-strong)] p-2" data-testid="morph-action-location">
         <span className="text-xs">Location</span>
         <div className="ml-auto">
           <MorphActionField
@@ -1405,7 +1411,7 @@ function MorphActionFieldDemo() {
           />
         </div>
       </div>
-      <div className="flex items-center gap-3 rounded border border-zinc-700 p-2" data-testid="morph-action-plain">
+      <div className="flex flex-wrap items-center gap-3 rounded border border-[color:var(--ui-border-strong)] p-2" data-testid="morph-action-plain">
         <span className="text-xs">Plain field</span>
         <div className="ml-auto">
           <MorphActionField
@@ -1434,57 +1440,48 @@ export function SearchSection() {
       <DemoCard
         wide
         label="SearchMenu — every mode"
-        hint="Inline textbox, expandable button→field, browse-all, flat value picker (60 rows, opens on the current value), filter morph and the group accordion. Status readouts sit beside each surface."
       >
         <DeepSearchDemo />
       </DemoCard>
-      <DemoCard label="In-panel search" hint="The search box is pinned above the list; typing filters rows and group labels.">
+      <DemoCard label="In-panel search">
         <SearchableMenuDemo />
       </DemoCard>
-      <DemoCard label="Grouped menus" hint="Category headers follow the visible rows; plain menus group too.">
+      <DemoCard label="Grouped menus">
         <GroupedSearchableMenuDemo />
       </DemoCard>
       <DemoCard
         wide
         label="Sticky category headers — long grouped lists"
-        hint="Scroll any of these long grouped lists: the category header pins to the top of the panel with a subtle elevation shadow (only the active pinned header lifts) and the next category takes over as it reaches the top. Browse-all shows plain headers immediately; expand categories in the accordion (several can stay open). Scrolling pins the category header in the dropdowns too — plain, searchable, multi-select (the pinned group's select-all stays clickable) and the submenu card. Keyboard arrows still walk rows in logical order and reveal clear of a pinned header."
       >
         <StickyHeadersDemo />
       </DemoCard>
       <DemoCard
         label="Multiple — draft + hero"
-        hint="Records toggle and the panel stays open; categories still expand and their check selects the group's visible rows. The footer hero commits; search to see the hidden-by-filter note. Toggle Checkbox / Check icon to compare the row indicator."
       >
         <MultipleSearchDemo />
       </DemoCard>
       <DemoCard
         wide
         label="PickerField — the value picker"
-        hint="The EntityDropdown replacement: chip / inline / wrap / morph faces; cast ids → names, name-keyed props, grouped locations; typed create; async; names/chips/count triggers. Escape cancels, blur/Tab commits."
       >
         <PickerFieldDemo />
       </DemoCard>
-      <DemoCard
-        wide
-        label="Record edit — shared-definition lane (RM-449)"
-        hint="PickerField opt-in editRecord: hover/keyboard highlights reveal the neutral info lane; opening the editor suspends blur/close commits, never toggles the row, and rebases a rename by stable ID while keeping the draft and live query."
-      >
+      <DemoCard wide label="Record editing">
         <RecordEditDemo />
       </DemoCard>
       <DemoCard
         wide
         label="Accordion preview — indented items + open on value"
-        hint="Category items sit a small step right of their opener, and category headers pin while you scroll. Both pickers hold deep values: opening one expands the category holding the selection and scrolls straight to it (single and multi)."
       >
         <AccordionPreview />
       </DemoCard>
-      <DemoCard label="Trigger-as-search" hint="The trigger field itself is the search box (combobox); focus stays in the field.">
+      <DemoCard label="Trigger-as-search">
         <SearchableTriggerDemo />
       </DemoCard>
-      <DemoCard wide label="Morph anchor" hint="The panel must open at its FINAL position while the trigger width animates. Toggle the empty catalogue to reproduce each app row.">
+      <DemoCard wide label="Morph anchor">
         <SearchMenuMorphDemo />
       </DemoCard>
-      <DemoCard wide label="Create / rename field" hint="MorphActionField: a button morphs into a text field with inline actions; Enter submits, Escape cancels.">
+      <DemoCard wide label="Create / rename field">
         <MorphActionFieldDemo />
       </DemoCard>
     </>

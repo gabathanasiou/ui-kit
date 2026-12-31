@@ -82,10 +82,24 @@ export {
   isKitPickerCell,
   isKitActionFieldCell,
   wrapActionFieldActivation,
+  wrapGlyphGroupActivation,
   actionFieldCellText,
   clearActionFieldCell,
   pressControlCell,
 } from './controlCells';
+export {
+  glideCellActionLabels,
+  resolveGlideActionKey,
+  withGlideActionFocus,
+} from './actionFocus';
+export type { GlideCellActionFocus, GlideActionKeyInput, GlideActionKeyEffect } from './actionFocus';
+export { useGlideCellActionFocus } from './useGlideCellActionFocus';
+export type {
+  GlideCellLocation,
+  GlideActionKeyEvent,
+  UseGlideCellActionFocusOptions,
+  GlideCellActionFocusController,
+} from './useGlideCellActionFocus';
 export type {
   KitGlyphButton,
   KitGlyphCell,
@@ -162,10 +176,25 @@ export type {
 export {
   createGlideTheme,
   glideCellColors,
-  readGlideAccent,
   useGlideTheme,
 } from './theme';
 export type { GlideMode, GlideCellColors, GlideThemeOptions } from './theme';
+export {
+  GLIDE_HEADER_CHROME_KEYS,
+  glideHeaderChrome,
+  glideChromeCssVars,
+  glideHexIsDark,
+  readGlideAccent,
+  resolveGlideChrome,
+} from './chrome';
+export type {
+  GlideAccent,
+  GlideChrome,
+  GlideChromeCssVars,
+  GlideHeaderChrome,
+  GlideHeaderOverrides,
+  ResolveGlideChromeOptions,
+} from './chrome';
 export {
   GLIDE_ROW_WASH_WEIGHT,
   glideRowTheme,
@@ -498,3 +527,9 @@ export type {
   PendingDraftTextCellOptions,
   PendingDraftActionCellOptions,
 } from './pendingDraftCells';
+export { createGlideOverlayBridge, scrollPageToReveal } from './overlayBridge';
+export { mountGlideEditorLayer } from './editorLayer';
+export type { GlideEditorLayerMount, MountGlideEditorLayerOptions } from './editorLayer';
+export type { GlideOverlayBridge, GlideOverlayPlacement, GlideClientRect } from './overlayBridge';
+export { glideKeyboardBand, glideKeyboardRevealDelta, GLIDE_KEYBOARD_MARGIN_PX } from './keyboardReveal';
+export type { GlideKeyboardBand } from './keyboardReveal';

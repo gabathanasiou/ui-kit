@@ -34,7 +34,7 @@ export declare function measureTextCached(s: string, ctx: CanvasRenderingContext
 export declare function getMeasuredTextCache(s: string, font: string): TextMetrics | undefined;
 /** @category Drawing */
 export declare function getMiddleCenterBias(ctx: CanvasRenderingContext2D, font: string | FullTheme): number;
-export declare function drawLastUpdateUnderlay(args: BaseDrawArgs, lastUpdate: number | undefined, frameTime: number, lastPrep: PrepResult | undefined, isLastCol: boolean, isLastRow: boolean): boolean;
+export declare function drawLastUpdateUnderlay(args: BaseDrawArgs, lastUpdate: number | undefined, frameTime: number, lastPrep: PrepResult | undefined, isLastCol: boolean, isLastRow: boolean, flashDuration?: number): boolean;
 export declare function prepTextCell(args: BaseDrawArgs, lastPrep: PrepResult | undefined, overrideColor?: string): Partial<PrepResult>;
 /** @category Drawing */
 export declare function drawTextCellExternal(args: BaseDrawArgs, data: string, contentAlign?: BaseGridCell["contentAlign"], allowWrapping?: boolean, hyperWrapping?: boolean): void;

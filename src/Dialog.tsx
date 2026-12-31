@@ -116,7 +116,7 @@ export function DialogProvider({ children, theme, accent, surface }: {
 
   useEffect(() => {
     if (dialog) {
-      const t = setTimeout(() => inputRef.current?.focus(), 50);
+      const t = setTimeout(() => inputRef.current?.focus({ preventScroll: true }), 50);
       return () => clearTimeout(t);
     }
   }, [dialog]);

@@ -95,15 +95,10 @@ async function openExpandable(page: Page) {
   return { wrap, panel };
 }
 
-test('unmount close preserves dimensions, ancestor row metrics, scroll and anchor', async ({ page }) => {
-  await page.goto('/#deep-search');
-  const wrap = page.getByTestId('search-menu-flat-picker');
-  await page.evaluate(() => {
-    const style = document.createElement('style');
-    style.textContent = '.glide-picker-open [data-search-panel] [role="option"] { padding-top: 5px !important; padding-bottom: 5px !important; line-height: 17px !important; }';
-    document.head.appendChild(style);
-    document.body.classList.add('glide-picker-open');
-  });
+test('unmount close preserves dimensions, compact row metrics, scroll and anchor', async ({ page }) => {
+  await page.goto('/');
+  const wrap = page.getByTestId('compact-picker');
+  await wrap.scrollIntoViewIfNeeded();
   await wrap.locator('[data-search-trigger]').click();
   const panel = page.locator('[data-search-panel]').first();
   await expect(panel).toBeVisible();
@@ -137,10 +132,12 @@ test('unmount close preserves dimensions, ancestor row metrics, scroll and ancho
   const clones = samples.filter(s => s.clone);
   expect(clones.length).toBeGreaterThan(2);
   const first = clones[0];
-  expect(first.shellClass).toContain('glide-picker-open');
   expect(first.opt).toEqual(before.opt);
-  expect(first.opt!.padTop).toBe('5px');
-  expect(first.opt!.lineHeight).toBe('17px');
+  /* Compact density is a FINE-pointer preference: coarse (iPad) keeps the
+     coarse menu tokens (0.5 scale → row padding 10px 14px, line-height 20px). */
+  const coarse = test.info().project.name === 'ipad';
+  expect(first.opt!.padTop).toBe(coarse ? '10px' : '5px');
+  expect(first.opt!.lineHeight).toBe(coarse ? '20px' : '16px');
   expect(first.scrollTop).toBe(before.scrollTop);
   expect(first.scrollTop).toBeGreaterThan(0);
   expect(first.left).toBe(`${before.rect.l}px`.replace('.0px', 'px'));
@@ -153,7 +150,13 @@ test('unmount close preserves dimensions, ancestor row metrics, scroll and ancho
   const centred = Math.abs(originParts[0] - before.rect.w / 2) < 1.5 && Math.abs(originParts[1] - before.rect.h / 2) < 1.5;
   expect(centred, 'origin is the anchor-facing edge, not the panel centre').toBe(false);
   expect(first.transform).not.toBe('matrix(0.94, 0, 0, 0.94, 0, 0)');
-  const mid = clones.find(s => s.transform.startsWith('matrix(0.99') || s.transform.startsWith('matrix(0.98'));
+  /* WebKit can skip the narrow 0.99/0.98 text buckets between frames; any
+     sampled scale strictly between the settled open state and the 0.94 end
+     proves the clone is animating without relaxing the mid-flight check. */
+  const mid = clones.find(s => {
+    const scale = matrixScale(s.transform);
+    return scale > 0.945 && scale < 0.999;
+  });
   expect(mid, 'clone animates mid-flight').toBeTruthy();
   expect(mid!.origin).toBe(first.origin);
   const last = clones[clones.length - 1];
@@ -169,6 +172,7 @@ test('interrupted opening reverses from the last painted size and opacity', asyn
     const samples: Sample[] = [];
     let live: { transform: string; opacity: string } | null = null;
     const t0 = performance.now();
+    let deadline = t0 + 850;
     let triggered = false;
     const record = () => {
       const els = Array.from(document.querySelectorAll('[data-search-panel], [data-morph-clone]')) as HTMLElement[];
@@ -200,11 +204,26 @@ test('interrupted opening reverses from the last painted size and opacity', asyn
             triggered = true;
             live = { transform: m, opacity: cs.opacity };
             window.location.hash = 'breakdown';
+            /* WebKit actionability/startup can consume most of the pre-click
+               window; keep sampling 600ms after the unmount trigger so the
+               clone's close animation is actually observed. */
+            deadline = Math.max(deadline, performance.now() + 600);
           }
         }
       }
-      if (performance.now() - t0 >= 850) resolve({ samples, live });
-      else requestAnimationFrame(record);
+      const now = performance.now();
+      /* Never resolve before the mid-open trigger fired: WebKit click
+         actionability can exceed the initial 850ms budget; only a hard
+         safety cap applies while waiting. After the trigger, sample 600ms
+         so the clone's close animation is observed. */
+      if (!triggered) {
+        if (now - t0 >= 10_000) resolve({ samples, live });
+        else requestAnimationFrame(record);
+      } else if (now >= deadline) {
+        resolve({ samples, live });
+      } else {
+        requestAnimationFrame(record);
+      }
     };
     requestAnimationFrame(record);
   }));

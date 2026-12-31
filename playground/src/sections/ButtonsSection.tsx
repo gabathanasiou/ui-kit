@@ -165,16 +165,16 @@ function ToggleIconButtonDemo() {
 export function ButtonsSection() {
   return (
     <>
-      <DemoCard label="Light theme" hint="quiet · primary · outlined · destructive, enabled and disabled.">
+      <DemoCard label="Light theme">
         <VariantGrid theme="light" />
       </DemoCard>
-      <DemoCard label="Dark theme" hint="The same set on the dark toolbar palette.">
+      <DemoCard label="Dark theme">
         <VariantGrid theme="dark" />
       </DemoCard>
-      <DemoCard label="Icon toggle" hint="Primary icon at rest → hover expands the label → press keeps the label open and lights the info tone (the Schedule Edit button).">
+      <DemoCard label="Icon toggle">
         <ToggleIconButtonDemo />
       </DemoCard>
-      <DemoCard label="States & shapes" hint="Pressed tint, icon-only square, minimal (matches a text input), tabs with their sliding pill, and the blue / emerald project primaries.">
+      <DemoCard label="States & shapes">
         <div className="row">
           <Button>Rest</Button>
           <Button active>Pressed</Button>
@@ -185,7 +185,7 @@ export function ButtonsSection() {
           <Button variant="primary" cloud="emerald">Emerald primary</Button>
         </div>
         <div className="row" data-testid="icon-expand-buttons">
-          <span className="label">Icon button — icon only at rest, EXPANDS to icon + label on hover (works on every variant; no fixed width)</span>
+          <span className="label">Icon button</span>
           <Button variant="outline" icon={<Search className="w-3.5 h-3.5" />} collapse data-testid="icon-expand-outline">Search</Button>
           <Button variant="subtle" icon={<Palette className="w-3.5 h-3.5" />} collapse data-testid="icon-expand-subtle">Theme</Button>
           <Button variant="primary" icon={<Plus className="w-3.5 h-3.5" />} collapse data-testid="icon-expand-primary">Add</Button>

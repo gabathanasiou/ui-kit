@@ -31,6 +31,37 @@ async function sampleGridPixel(page: Page, testId: string, x: number, y: number)
   }, { x, y });
 }
 
+test('table section header band matches the painted grid header in light and dark', async ({ page }) => {
+  await page.goto('/#table-outline');
+  const section = page.getByTestId('glide-outline-accounts');
+  const band = section.locator('[data-glide-table-section-band="header"]');
+  const grid = section.locator('[data-glide-outline-accounts]');
+  const headerCanvas = grid.locator('canvas').nth(1);
+  const sampleHeader = (): Promise<Rgb> => headerCanvas.evaluate(canvas => {
+    const rect = canvas.getBoundingClientRect();
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('header canvas has no 2d context');
+    const px = Math.min(canvas.width - 1, Math.round(40 * (canvas.width / rect.width)));
+    const py = Math.min(canvas.height - 1, Math.round(10 * (canvas.height / rect.height)));
+    const d = ctx.getImageData(px, py, 1, 1).data;
+    return [d[0], d[1], d[2]] as Rgb;
+  });
+  const assertAligned = async (expected: Rgb) => {
+    await section.scrollIntoViewIfNeeded();
+    await expect.poll(async () => headerCanvas.boundingBox().then(box => box?.width ?? 0)).toBeGreaterThan(0);
+    await expect.poll(() => band.evaluate(el => getComputedStyle(el).backgroundColor))
+      .toBe(`rgb(${expected.join(', ')})`);
+    await expect.poll(async () => colorDistance(await sampleHeader(), expected)).toBeLessThan(2);
+  };
+
+  await assertAligned([39, 39, 42]); // dark #27272a
+  await page.evaluate(() => { location.hash = '#theme-lab'; });
+  await page.getByTestId('theme-accent-blue').click();
+  await page.getByTestId('theme-mode-light').click();
+  await page.evaluate(() => { location.hash = '#table-outline'; });
+  await assertAligned([255, 255, 255]); // light #ffffff
+});
+
 test.describe('Glide data grid', () => {
   test('crew card: the DOM dropdown button opens the cell editor like a double click', async ({ page }) => {
     await page.goto('/#glide');
@@ -353,6 +384,37 @@ test.describe('Glide data grid', () => {
       await expect.poll(async () => colorDistance(await sampleGridPixel(page, c.testId, PURPLE.x, PURPLE.y), c.tint)).toBeLessThan(3);
       await expect.poll(async () => colorDistance(await sampleGridPixel(page, c.testId, EDITABLE.x, EDITABLE.y), c.roleBg)).toBeLessThan(3);
     }
+
+    // Hovering the Roles ACTION trash cell used to leave its top/left red
+    // edge behind when the pointer left: damage repaint must restore every
+    // painted pixel (and its gridlines) exactly, in both modes.
+    await test.step('Roles action hover damage clears edge-to-edge in light + dark', async () => {
+      for (const mode of ['dark', 'light'] as const) {
+        await page.goto('/#theme-lab');
+        await page.getByTestId(`theme-mode-${mode}`).click();
+        await page.evaluate(() => { location.hash = 'glide'; });
+        const roles = page.getByTestId('glide-roles-demo');
+        await expect(roles).toBeVisible();
+        await roles.scrollIntoViewIfNeeded();
+        const canvas = page.locator('[data-glide-roles-sheet] canvas').first();
+        await canvas.scrollIntoViewIfNeeded();
+        const box = await canvas.boundingBox();
+        if (!box) throw new Error('no Roles canvas');
+        // Sample just inside the right edge, clear of the trash icon.
+        const x = box.width - 8;
+        const top = 32 + 34;
+        const sample = (y: number) => sampleGridPixel(page, 'glide-roles-demo', x, y);
+        await page.mouse.move(0, 0);
+        const border = await sample(top);
+        const body = await sample(top + 17);
+        await page.mouse.move(box.x + x, box.y + top + 17);
+        await expect.poll(() => sample(top + 17)).not.toEqual(body);
+        expect(await sample(top)).toEqual(border);
+        await page.mouse.move(0, 0);
+        await expect.poll(() => sample(top + 17)).toEqual(body);
+        expect(await sample(top)).toEqual(border);
+      }
+    });
   });
 
   test('field cells: the create/text box lives in the cell and submits in place', async ({ page }) => {

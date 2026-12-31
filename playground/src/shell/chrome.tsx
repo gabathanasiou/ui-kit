@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Button, DropdownMenu, DropdownItem, setCoarseScale, useCoarseScale, IS_COARSE } from '../../../src/index';
+import type { FloatingEngineMode } from '../../../src/index';
 
 /* Playground chrome: the sticky top bar, the section rail, the surface cards
    and the global coarse-scale knob. Everything here is presentation only —
@@ -53,6 +54,72 @@ export function useActiveSection(ids: string[]) {
   return active;
 }
 
+/* ── Top-bar segmented knob (dark header strip) ───────────────────────────── */
+
+function TopBarSeg<T extends string | number>({
+  label,
+  ariaLabel,
+  testId,
+  title,
+  optionTestId,
+  options,
+  value,
+  onChange,
+  children,
+}: {
+  label: string;
+  ariaLabel: string;
+  testId: string;
+  title?: string;
+  optionTestId: (v: T) => string;
+  options: { v: T; label: string }[];
+  value: T;
+  onChange: (v: T) => void;
+  children?: React.ReactNode;
+}) {
+  return (
+    <div className="pg-coarse" data-testid={testId} title={title}>
+      <span className="pg-coarse-label">{label}</span>
+      <div className="pg-coarse-seg" role="group" aria-label={ariaLabel}>
+        {options.map(o => (
+          <button
+            key={String(o.v)}
+            type="button"
+            data-testid={optionTestId(o.v)}
+            aria-pressed={o.v === value}
+            className={`pg-coarse-btn${o.v === value ? ' is-active' : ''}`}
+            onClick={() => onChange(o.v)}
+          >
+            {o.label}
+          </button>
+        ))}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+/* ── Floating engine switch ────────────────────────────────────────────────── */
+
+const ENGINE_OPTIONS: { v: FloatingEngineMode; label: string }[] = [
+  { v: 'legacy', label: 'Legacy' },
+  { v: 'next', label: 'Next' },
+];
+
+export function FloatingEngineControl({ mode, onChange }: { mode: FloatingEngineMode; onChange: (mode: FloatingEngineMode) => void }) {
+  return (
+    <TopBarSeg
+      label="Engine"
+      ariaLabel="Floating engine"
+      testId="floating-engine-switch"
+      optionTestId={v => `floating-engine-${v}`}
+      options={ENGINE_OPTIONS}
+      value={mode}
+      onChange={onChange}
+    />
+  );
+}
+
 /* ── Coarse scale (global kit knob) ───────────────────────────────────────── */
 
 export function CoarseScaleControl() {
@@ -63,21 +130,16 @@ export function CoarseScaleControl() {
     { v: 1, label: 'Full' },
   ];
   return (
-    <div className="pg-coarse" data-testid="coarse-control" title={IS_COARSE ? 'Coarse device — the scale applies to every kit surface' : 'Fine device — coarse sizing is inactive'}>
-      <span className="pg-coarse-label">Coarse</span>
-      <div className="pg-coarse-seg" role="group" aria-label="Global coarse scale">
-        {options.map(o => (
-          <button
-            key={o.v}
-            type="button"
-            data-testid={`coarse-${o.v}`}
-            className={`pg-coarse-btn${o.v === scale ? ' is-active' : ''}`}
-            onClick={() => setCoarseScale(o.v)}
-          >
-            {o.label}
-          </button>
-        ))}
-      </div>
+    <TopBarSeg
+      label="Coarse"
+      ariaLabel="Global coarse scale"
+      testId="coarse-control"
+      title={IS_COARSE ? 'Coarse device — the scale applies to every kit surface' : 'Fine device — coarse sizing is inactive'}
+      optionTestId={v => `coarse-${v}`}
+      options={options}
+      value={scale}
+      onChange={setCoarseScale}
+    >
       <input
         data-testid="coarse-custom"
         aria-label="Coarse scale slider"
@@ -96,13 +158,23 @@ export function CoarseScaleControl() {
       <button data-testid="coarse-reset" type="button" className="pg-coarse-reset" onClick={() => setCoarseScale(0.5)}>
         Reset
       </button>
-    </div>
+    </TopBarSeg>
   );
 }
 
 /* ── Top bar ──────────────────────────────────────────────────────────────── */
 
-export function TopBar({ sections, pages }: { sections: NavSection[]; pages: NavSection[] }) {
+export function TopBar({
+  sections,
+  pages,
+  engine,
+  onEngineChange,
+}: {
+  sections: NavSection[];
+  pages: NavSection[];
+  engine: FloatingEngineMode;
+  onEngineChange: (mode: FloatingEngineMode) => void;
+}) {
   const [menuOpen, setMenuOpen] = useState(false);
   return (
     <header className="pg-topbar">
@@ -144,6 +216,7 @@ export function TopBar({ sections, pages }: { sections: NavSection[]; pages: Nav
             ))}
           </DropdownMenu>
         </div>
+        <FloatingEngineControl mode={engine} onChange={onEngineChange} />
         <CoarseScaleControl />
       </div>
     </header>

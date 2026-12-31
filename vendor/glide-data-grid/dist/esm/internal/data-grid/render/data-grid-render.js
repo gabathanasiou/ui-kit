@@ -76,8 +76,6 @@ export function drawGrid(arg, lastArg) {
         return;
     const doubleBuffer = renderStrategy === "double-buffer";
     const dpr = argDevicePixelRatio ?? Math.min(maxScaleFactor, Math.ceil(window.devicePixelRatio ?? 1));
-    // if we are double buffering we need to make sure we can blit. If we can't we need to redraw the whole thing
-    const canBlit = renderStrategy !== "direct" && computeCanBlit(arg, lastArg);
     /* fork: ONE canonical rounded-surface geometry (see data-grid-table-outline).
        The native canvases get a real bleed of `stroke` CSS px on every side,
        positioned at (-stroke, -stroke) over the unchanged grid hit area. */
@@ -145,6 +143,14 @@ export function drawGrid(arg, lastArg) {
         backingStoreInvalid = true;
     }
     const activeDamage = backingStoreInvalid ? undefined : damage;
+    /* fork: blit validity depends on the backing-store checks above. A rebuilt
+       backing store must not take the blit path (single-buffer would blit from
+       its cleared canvas, double-buffer from cleared buffers), and a numeric
+       resized-column blit only paints the right-hand strip, which leaves the
+       alternate double-buffer target's left side empty — force a full redraw
+       there instead. */
+    const rawCanBlit = !backingStoreInvalid && renderStrategy !== "direct" && computeCanBlit(arg, lastArg);
+    const canBlit = doubleBuffer && typeof rawCanBlit === "number" ? false : rawCanBlit;
     if (canBlit === true &&
         cellXOffset === last?.cellXOffset &&
         cellYOffset === last?.cellYOffset &&
@@ -180,18 +186,34 @@ export function drawGrid(arg, lastArg) {
     /* fork: full redraws clear the expanded surface, paint the opaque rounded
        backdrop across the outer silhouette (body bg + header bg) and clip the
        actual content to the inner silhouette. Damage draws only refresh the
-       clipped content; backdrop and ring stay untouched. */
+       clipped content; backdrop and ring stay untouched. Incremental blits
+       keep the existing surface pixels (in single-buffer mode the blit source
+       IS the target canvas), while still clipping the shifted content and
+       repainting the ring below. */
     const hasSurface = surface !== undefined;
     if (hasSurface && activeDamage === undefined) {
-        targetCtx.save();
-        targetCtx.setTransform(1, 0, 0, 1, 0, 0);
-        targetCtx.clearRect(0, 0, targetBuffer.width, targetBuffer.height);
-        targetCtx.restore();
-        paintSurfaceBackdrop(targetCtx, surface, theme, totalHeaderHeight);
+        /* fork: reset the framed surface only when the target buffer is not
+           the blit source. Single-buffer incremental blits read and write the
+           same canvas, so clearing first blanks the shifted cells; full
+           redraws (including rebuilt backing stores) and double-buffer targets
+           still get a clean backdrop. */
+        if (canBlit === false || doubleBuffer) {
+            targetCtx.save();
+            targetCtx.setTransform(1, 0, 0, 1, 0, 0);
+            targetCtx.clearRect(0, 0, targetBuffer.width, targetBuffer.height);
+            targetCtx.restore();
+            paintSurfaceBackdrop(targetCtx, surface, theme, totalHeaderHeight);
+        }
         clipSurfaceContent(targetCtx, surface);
     }
     const effectiveCols = getEffectiveColumns(mappedColumns, cellXOffset, width, dragAndDropState, translateX);
     let drawRegions = [];
+    const clipRegions = (ctx, regions) => {
+        ctx.beginPath();
+        for (const r of regions)
+            ctx.rect(r.x, r.y, r.width, r.height);
+        ctx.clip();
+    };
     /* fork: sticky ancestor rows (RM-472). Paint the pinned band above the body
        using the same cell renderers, without duplicating data or selection.
        Each pinned row paints only its visible slice (clipped above by earlier
@@ -358,7 +380,16 @@ export function drawGrid(arg, lastArg) {
         ]);
         const doDamage = (ctx) => {
             const clipped = hasSurface ? clipSurfaceContent(ctx, surface) : false;
-            drawCells(ctx, effectiveCols, mappedColumns, height, totalHeaderHeight, translateX, translateY, cellYOffset, rows, getRowHeight, getCellContent, getGroupDetails, getRowThemeOverride, disabledRows, isFocused, drawFocus, freezeTrailingRows, hasAppendRow, drawRegions, activeDamage, selection, prelightCells, highlightRegions, imageLoader, spriteManager, hoverValues, hoverInfo, drawCellCallback, hyperWrapping, theme, enqueue, renderStateProvider, getCellRenderer, overrideCursor, minimumCellWidth, getRowDetailHeight);
+            const damagedRects = [];
+            const spans = drawCells(ctx, effectiveCols, mappedColumns, height, totalHeaderHeight, translateX, translateY, cellYOffset, rows, getRowHeight, getCellContent, getGroupDetails, getRowThemeOverride, disabledRows, isFocused, drawFocus, freezeTrailingRows, hasAppendRow, drawRegions, activeDamage, selection, prelightCells, highlightRegions, imageLoader, spriteManager, hoverValues, hoverInfo, drawCellCallback, hyperWrapping, theme, enqueue, renderStateProvider, getCellRenderer, overrideCursor, minimumCellWidth, getRowDetailHeight, damagedRects);
+            /* fork: full-cell damage restores gridlines with the same column
+               policy and span exclusions as a full draw, before focus rings. */
+            if (damagedRects.length > 0) {
+                ctx.save();
+                clipRegions(ctx, damagedRects);
+                drawGridLines(ctx, effectiveCols, cellYOffset, translateX, translateY, width, height, damagedRects, spans, groupHeaderHeight, totalHeaderHeight, getRowHeight, getRowThemeOverride, verticalBorder, freezeTrailingRows, rows, theme, false, getRowDetailHeight);
+                ctx.restore();
+            }
             /* fork: damaged cell fills now reach outer cell edges, so always
                repaint the selection/focus rings inside the clipped content. */
             if (highlightRegions?.length) {
@@ -421,11 +452,7 @@ export function drawGrid(arg, lastArg) {
         : undefined;
     targetCtx.fillStyle = theme.bgCell;
     if (drawRegions.length > 0) {
-        targetCtx.beginPath();
-        for (const r of drawRegions) {
-            targetCtx.rect(r.x, r.y, r.width, r.height);
-        }
-        targetCtx.clip();
+        clipRegions(targetCtx, drawRegions);
         targetCtx.fill();
         targetCtx.beginPath();
     }

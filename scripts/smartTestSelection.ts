@@ -21,9 +21,12 @@ const GRID = ['glide'];
 const EDITING = ['glide-editing'];
 const NATIVE = ['glide-native-cells'];
 const DETAILS = ['glide-details'];
+const KEYBOARD = ['glide-keyboard'];
 /* Roadmap 331/182 — the phone touch matrix. Any primitive change runs it; the
    desktop project skips it, the iPad + iphone projects run it (coarse placement). */
 const TOUCH = ['iphone-touch'];
+/* Canonical coarse tokens — sizing at the three scale stops on desktop + iPad. */
+const COARSE = ['coarse-sizing'];
 
 // ---- Source -> specs map. First match wins per file. s: 'ALL' = full suite. ----
 export const RULES: Rule[] = [
@@ -40,6 +43,8 @@ export const RULES: Rule[] = [
   { g: 'src/overlayMorph.ts', s: 'ALL' },
   { g: 'src/overlayRegistry.ts', s: 'ALL' },
   { g: 'src/device.ts', s: 'ALL' },
+  { g: 'src/coarseTokens.ts', s: [...COARSE, ...TOUCH] },
+  { g: 'src/menuDensity.tsx', s: [...COARSE, 'searchable-dropdown', ...GRID, ...NATIVE, ...TOUCH] },
   { g: 'src/popout.tsx', s: 'ALL' },
   // theme context + the selection model + global tokens drive every surface;
   // their colour/selection assertions span menus, dialogs, pickers and grids.
@@ -69,6 +74,7 @@ export const RULES: Rule[] = [
   { g: 'src/useDropdownPosition.ts', s: ['dropdown-flip', 'dropdown-highlight', 'searchable-dropdown', 'search-menu-morph', 'context-menu'] },
   // real viewport geometry shared by every floating surface + modals
   { g: 'src/frameMetrics.ts', s: [...MENUS, 'dropdown-flip', 'dialog', ...TOUCH] },
+  { g: 'src/overlayGeometry.ts', s: 'ALL' },
   { g: 'src/menuMetrics.ts', s: [...MENUS, 'dropdown-flip', 'dialog', ...TOUCH] },
   { g: 'src/SearchMenu.tsx', s: [...SEARCH, ...GRID, ...NATIVE, 'modal-portal', ...EDITING, ...TOUCH] },
   { g: 'src/searchMenuModel.ts', s: [...SEARCH, ...EDITING] },
@@ -80,40 +86,46 @@ export const RULES: Rule[] = [
   { g: 'src/useLongPressMenu.tsx', s: ['context-menu', 'modal-drag-dismiss'] },
   { g: 'src/Modal.tsx', s: ['modal-portal', 'modal-drag-dismiss', 'dialog', ...GRID, ...NATIVE, ...TOUCH, ...EDITING] },
   { g: 'src/modalFocus.ts', s: ['modal-portal', 'modal-drag-dismiss', 'dialog', ...TOUCH] },
-  { g: 'src/ModalFooterButton.tsx', s: ['dialog', 'modal-portal', ...GRID, ...NATIVE, ...EDITING] },
+  { g: 'src/ModalFooterButton.tsx', s: ['dialog', 'modal-portal', ...GRID, ...NATIVE, ...EDITING, ...COARSE] },
   { g: 'src/Dialog.tsx', s: ['dialog', ...TOUCH] },
-  { g: 'src/Button.tsx', s: [...MENUS, ...SEARCH, ...RICH, ...GRID, ...NATIVE, 'seg', 'header-tabs', ...TOUCH] },
+  { g: 'src/Button.tsx', s: [...MENUS, ...SEARCH, ...RICH, ...GRID, ...NATIVE, 'seg', 'header-tabs', ...TOUCH, ...COARSE] },
   { g: 'src/slidingPill.ts', s: ['seg', 'header-tabs'] },
-  { g: 'src/Checkbox.tsx', s: ['dialog', 'theme-lab', ...MENUS, ...SEARCH, ...GRID, ...NATIVE, ...TOUCH] },
+  { g: 'src/Checkbox.tsx', s: ['dialog', 'theme-lab', ...MENUS, ...SEARCH, ...GRID, ...NATIVE, ...TOUCH, ...COARSE] },
   // shared drag grip / vertical drag-reorder geometry (RM-433)
-  { g: 'src/DragGrip.tsx', s: [...GRID, ...NATIVE, ...TOUCH] },
+  { g: 'src/DragGrip.tsx', s: [...GRID, ...NATIVE, ...TOUCH, ...COARSE] },
   { g: 'src/dragReorder.ts', s: [...GRID, ...NATIVE] },
   { g: 'src/useVerticalDragReorder.ts', s: [...GRID, ...NATIVE, ...TOUCH] },
-  { g: 'src/RadioList.tsx', s: ['theme-lab', ...TOUCH] },
+  { g: 'src/RadioList.tsx', s: ['theme-lab', ...TOUCH, ...COARSE] },
   // switches / track chrome
   { g: 'src/FloatingToggle.tsx', s: ['seg', ...TOUCH] },
-  { g: 'src/Checklist.tsx', s: ['seg', ...TOUCH] },
+  { g: 'src/Checklist.tsx', s: ['seg', ...TOUCH, ...COARSE] },
   // inputs
-  { g: 'src/input.ts', s: ['searchable-dropdown', 'dialog', 'search-menu-morph', 'morph-action-field', ...EDITING] },
+  { g: 'src/input.ts', s: ['searchable-dropdown', 'dialog', 'search-menu-morph', 'morph-action-field', ...EDITING, ...COARSE] },
   { g: 'src/numberInputMath.ts', s: ['number-input'] },
-  { g: 'src/NumberInput.tsx', s: ['number-input', ...TOUCH] },
-  { g: 'src/Tooltip.tsx', s: [...RICH, ...EDITING, ...TOUCH] },
+  { g: 'src/NumberInput.tsx', s: ['number-input', ...TOUCH, ...COARSE] },
+  { g: 'src/Tooltip.tsx', s: [...RICH, ...EDITING, ...TOUCH, 'context-menu'] },
   { g: 'src/PickerField.tsx', s: ['searchable-dropdown', ...GRID, ...NATIVE, ...TOUCH] },
   { g: 'src/pickerModel.ts', s: ['searchable-dropdown', ...GRID, ...NATIVE, ...TOUCH] },
   { g: 'src/recordEdit.ts', s: ['searchable-dropdown', 'search-menu-morph', 'morph-action-field', ...GRID, ...NATIVE, ...TOUCH] },
   { g: 'src/coarseItemTap.ts', s: ['dropdown-menu', 'searchable-dropdown', ...TOUCH] },
-  { g: 'src/SelectionControls.tsx', s: [...MENUS, ...SEARCH, ...GRID, ...NATIVE, ...TOUCH] },
+  { g: 'src/SelectionControls.tsx', s: [...MENUS, ...SEARCH, ...GRID, ...NATIVE, ...TOUCH, ...COARSE] },
   { g: 'src/TabFace.tsx', s: ['seg', 'header-tabs', ...RICH, ...EDITING, ...TOUCH] },
   { g: 'src/useTouchMode.ts', s: TOUCH },
-  { g: 'src/CardSection.tsx', s: ['modal-portal', 'theme-lab', ...TOUCH] },
-  // exported primitive — not mounted in the playground yet, so no browser spec
-  // can catch it; verify in the consuming app (Lemon).
-  { g: 'src/FloatingChrome.tsx', s: [] },
+  { g: 'src/CardSection.tsx', s: ['modal-portal', 'theme-lab', ...TOUCH, ...COARSE] },
+  // mounted in the misc playground demo (rich-text block chrome parity test)
+  { g: 'src/FloatingChrome.tsx', s: ['rich-text-formatting'] },
+  { g: 'playground/specs/floatingEngineHelpers.ts', s: ['context-menu', 'rich-text-formatting'] },
+  // keyboard viewport hook — consumed by the kit's input surfaces
+  { g: 'src/floating/useKeyboardViewport.ts', s: ['number-input', 'datepicker', ...RICH, ...EDITING, ...SEARCH, ...MENUS, ...TOUCH] },
+  // full-screen keyboard viewport page shell (Glide page scrollport)
+  { g: 'src/floating/KeyboardViewportPage.tsx', s: KEYBOARD },
+  // isolated layer-local floating engine — unit-tested + parity specs when wired
+  { g: 'src/floating/**', s: [] },
   { g: 'src/index.ts', s: 'ALL' },
   // Glide editing & data APIs (RM-466/468/469/471/477)
-  { g: 'src/FormulaInput.tsx', s: EDITING },
+  { g: 'src/FormulaInput.tsx', s: [...EDITING, ...COARSE] },
   { g: 'src/FormulaFieldCore.tsx', s: EDITING },
-  { g: 'src/FormulaBrowser.tsx', s: EDITING },
+  { g: 'src/FormulaBrowser.tsx', s: [...EDITING, ...COARSE] },
   { g: 'src/formulaEditing.ts', s: EDITING },
   { g: 'src/formulaInputModel.ts', s: EDITING },
   { g: 'src/formulaDraftState.ts', s: EDITING },
@@ -131,11 +143,11 @@ export const RULES: Rule[] = [
   // Glide data grid — the canvas wrapper + its playground section. Painted
   // control cells also drive the native-cells page; editing's inert grid uses
   // the same GlideSheet shell.
-  { g: 'src/glide/control*', s: [...GRID, ...NATIVE, ...EDITING, ...DETAILS] },
-  { g: 'src/glide/**', s: [...GRID, ...NATIVE, ...EDITING, ...DETAILS] },
+  { g: 'src/glide/control*', s: [...GRID, ...NATIVE, ...EDITING, ...DETAILS, ...KEYBOARD] },
+  { g: 'src/glide/**', s: [...GRID, ...NATIVE, ...EDITING, ...DETAILS, ...KEYBOARD] },
   // Vendored Glide fork runtime/types/CSS — every grid surface can regress.
-  { g: 'vendor/glide-data-grid/**', s: [...GRID, ...NATIVE, ...EDITING, ...DETAILS] },
-  { g: 'src/DatePicker.tsx', s: ['datepicker'] },
+  { g: 'vendor/glide-data-grid/**', s: [...GRID, ...NATIVE, ...EDITING, ...DETAILS, ...KEYBOARD] },
+  { g: 'src/DatePicker.tsx', s: ['datepicker', ...COARSE] },
   { g: 'src/datePickerModel.ts', s: ['datepicker', ...EDITING] },
   // rich text
   { g: 'src/richText.ts', s: RICH },
@@ -144,9 +156,9 @@ export const RULES: Rule[] = [
   { g: 'src/TokenCompoundExtension.ts', s: RICH },
   { g: 'src/TokenExtension.tsx', s: RICH },
   { g: 'src/RichTextEditor.tsx', s: [...RICH, ...TOUCH] },
-  { g: 'src/FormatToolbar.tsx', s: [...RICH, ...TOUCH] },
+  { g: 'src/FormatToolbar.tsx', s: [...RICH, ...TOUCH, ...COARSE] },
   { g: 'src/RichTextSuggestionPopup.tsx', s: RICH },
-  { g: 'src/EditorChrome.tsx', s: [...RICH, 'seg'] },
+  { g: 'src/EditorChrome.tsx', s: [...RICH, 'seg', ...COARSE] },
 ];
 
 // ---- tiny glob: supports `**` (any depth), `*` (within a segment) ----

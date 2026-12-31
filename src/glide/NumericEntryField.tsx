@@ -2,7 +2,7 @@
 
 import React, { useId, useLayoutEffect, useMemo, useRef } from 'react';
 import { isImeConfirm } from '../ime';
-import { IS_COARSE } from '../device';
+import { TOUCH_EDITABLE_FONT, useCoarseTokens } from '../coarseTokens';
 import { FormulaPreviewContent, FormulaPreviewPopover } from '../FormulaPreviewPopover';
 import type { FormulaPreview } from '../formulaInputModel';
 import {
@@ -173,6 +173,7 @@ export function NumericEntryField({
   commitOnBlur = false,
   testId,
 }: NumericEntryFieldProps) {
+  const tokens = useCoarseTokens();
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const committedRef = useRef(false);
   const errorId = useId();
@@ -267,8 +268,8 @@ export function NumericEntryField({
   };
 
   const inputClasses = bare
-    ? `w-full min-w-0 border-0 bg-transparent p-0 font-sans tabular-nums outline-none shadow-none ${inputClassName ?? ''}`
-    : `w-full min-w-0 tabular-nums ui-input disabled:cursor-not-allowed disabled:opacity-50 read-only:cursor-default ${IS_COARSE ? 'ui-touch-editable' : ''} ${inputClassName ?? ''}`;
+    ? `ui-touch-editable w-full min-w-0 border-0 bg-transparent p-0 font-sans tabular-nums outline-none shadow-none ${inputClassName ?? ''}`
+    : `ui-touch-editable w-full min-w-0 tabular-nums ui-input disabled:cursor-not-allowed disabled:opacity-50 read-only:cursor-default ${inputClassName ?? ''}`;
   const bareStyle: React.CSSProperties = bare
     ? {
         display: 'block',
@@ -277,8 +278,8 @@ export function NumericEntryField({
         resize: 'none',
         whiteSpace: 'pre',
         overflow: 'hidden',
-        fontSize: 'inherit',
-        lineHeight: '16px',
+        fontSize: tokens.coarse ? TOUCH_EDITABLE_FONT : 'inherit',
+        lineHeight: tokens.coarse ? `${Math.max(20, tokens.input.sm.lineHeight)}px` : '16px',
         fontFamily: 'inherit',
         color: 'var(--gdg-text-dark, var(--ui-input-text, #18181b))',
         caretColor: 'var(--gdg-text-dark, var(--ui-input-text, #18181b))',

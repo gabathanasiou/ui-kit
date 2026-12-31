@@ -1,26 +1,31 @@
-import React, { useState } from 'react';
-import { useOverlayMorph } from '../../../src/index';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Button, DROPDOWN_MAX_HEIGHT, useDropdownPosition, useOverlayMorph } from '../../../src/index';
 import { MENU_ITEMS } from '../demoData';
 import { DemoCard } from '../shell/chrome';
 
-/* useOverlayMorph clone panels — the app's DropdownPanel pattern. The trigger
-   is fixed on screen so its anchor maths are deterministic at any scroll. */
+/* useOverlayMorph clone panels — the app's DropdownPanel pattern. */
 
 function PanelDemo() {
-  /* The app's DropdownPanel pattern: a conditional panel div + the morph
-     controller with cloneOnUnmount. The close plays on a pinned clone. This
-     surface reproduces the StrictMode phantom-clone-on-reopen (dev) and the
-     clone rect (must pin at the panel's rect, never at 0,0).
+  /* The app's DropdownPanel pattern: a conditional panel + the shared
+     positioner (visual-viewport flip/shift/size) + the morph controller with
+     cloneOnUnmount. The close plays on a pinned clone.
 
-     The panel ALSO mounts at its INITIAL position state (0,0) and reaches
-     its real spot only after a positioning rAF (the app's useFixedPosition)
-     — the rect read at first paint is at the view origin, and the close
-     clone must pin the POSITIONED rect, never that first paint. */
+     The panel mounts hidden at its initial position state (0,0) and the shared
+     engine moves it to the anchor's real spot — the close clone must pin the
+     POSITIONED rect, never that first paint. */
   const [open, setOpen] = useState(false);
-  const [pos, setPos] = useState({ top: 0, left: 0 });
-  const panelRef = React.useRef<HTMLDivElement | null>(null);
-  const triggerRef = React.useRef<HTMLButtonElement | null>(null);
-  const anchor = React.useCallback(() => {
+  const [picked, setPicked] = useState('—');
+  const [pos, setPos] = useState({
+    top: 0,
+    left: 0,
+    maxH: DROPDOWN_MAX_HEIGHT,
+    side: 'bottom' as 'top' | 'bottom',
+    ready: false,
+  });
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const anchor = useCallback(() => {
     const el = triggerRef.current;
     if (!el) return null;
     const r = el.getBoundingClientRect();
@@ -33,50 +38,105 @@ function PanelDemo() {
     anchor,
     cloneOnUnmount: true,
   });
-  /* The app's positioning pass: the panel opens under the trigger, pinned
-     fixed at its FINAL rect (never at the 0,0 first paint). The trigger keeps
-     a fixed spot so the anchor maths are deterministic at any page scroll. */
-  React.useEffect(() => {
-    if (!open) return;
-    const raf = requestAnimationFrame(() => {
-      const r = triggerRef.current?.getBoundingClientRect();
-      setPos(r
-        ? { top: Math.round(r.bottom + 6), left: Math.max(12, Math.min(Math.round(r.left), window.innerWidth - 236)) }
-        : { top: 240, left: 300 });
-    });
-    return () => cancelAnimationFrame(raf);
+  useDropdownPosition({
+    anchorRef: triggerRef,
+    panelRef,
+    open,
+    maxHeight: 240,
+    gap: 6,
+    onPosition: setPos,
+  });
+  useEffect(() => {
+    if (open) return;
+    setPos(prev => (prev.ready || prev.top || prev.left || prev.maxH !== DROPDOWN_MAX_HEIGHT
+      ? { top: 0, left: 0, maxH: DROPDOWN_MAX_HEIGHT, side: 'bottom', ready: false }
+      : prev));
   }, [open]);
+  useEffect(() => {
+    if (!open || !pos.ready) return;
+    itemRefs.current[0]?.focus({ preventScroll: true });
+  }, [open, pos.ready]);
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
+    };
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as Node;
+      if (panelRef.current?.contains(target) || triggerRef.current?.contains(target)) return;
+      setOpen(false);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    document.addEventListener('pointerdown', onPointerDown, true);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('pointerdown', onPointerDown, true);
+    };
+  }, [open]);
+
+  const onPanelKeyDown = (e: React.KeyboardEvent) => {
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
+    e.preventDefault();
+    const items = itemRefs.current.filter((el): el is HTMLButtonElement => !!el);
+    const current = items.indexOf(document.activeElement as HTMLButtonElement);
+    const next = e.key === 'Home'
+      ? 0
+      : e.key === 'End'
+        ? items.length - 1
+        : e.key === 'ArrowDown'
+          ? (current + 1) % items.length
+          : (current - 1 + items.length) % items.length;
+    items[next]?.focus();
+  };
+
   return (
     <div className="row" data-testid="panel-demo">
-      {/* fixed so the trigger's viewport position is deterministic regardless
-          of page scroll (Playwright scrolls elements into view before
-          clicking — the panel's anchor math depends on the trigger's spot).
-          It sits in the right-hand debug rail, clear of the content column. */}
-      <button
+      <Button
         ref={triggerRef}
         data-testid="panel-trigger"
-        className="pg-debug-trigger"
+        variant="outline"
+        aria-haspopup="menu"
+        aria-expanded={open}
         onClick={() => setOpen(o => !o)}
-        style={{ position: 'fixed', right: 16, top: 64, zIndex: 50 }}
       >
-        Panel trigger (clone close)
-      </button>
-      <span className="label" style={{ marginLeft: 8, visibility: 'hidden' }}>
-        open={String(open)} — panel pins a clone at its rect on close
-      </span>
+        Panel trigger
+      </Button>
+      <span className="label" style={{ width: 'auto' }}>picked: {picked}</span>
       {open && (
         <div
           ref={setPanelRef}
           data-testid="panel"
-          style={{ position: 'fixed', left: pos.left, top: pos.top, width: 220, background: '#fff', border: '1px solid #d4d4d8', borderRadius: 8, boxShadow: '0 8px 30px rgba(0,0,0,0.18)', padding: 8, zIndex: 10000 }}
+          role="menu"
+          aria-label="Panel actions"
+          onKeyDown={onPanelKeyDown}
+          data-side={pos.side}
+          className="flex flex-col gap-0.5 overflow-y-auto rounded-lg border border-[color:var(--ui-menu-border)] bg-[var(--ui-menu-bg)] p-1.5 text-[color:var(--ui-text)] shadow-[0_10px_40px_-10px_rgba(0,0,0,0.45)] backdrop-blur"
+          style={{
+            position: 'fixed',
+            left: pos.left,
+            top: pos.top,
+            width: 220,
+            maxHeight: pos.maxH,
+            zIndex: 10000,
+            visibility: pos.ready ? 'visible' : 'hidden',
+          }}
         >
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-            {MENU_ITEMS.map(it => (
-              <div key={it} style={{ padding: '6px 8px', borderRadius: 6, cursor: 'pointer' }} onMouseEnter={e => (e.currentTarget.style.background = '#f4f4f5')} onMouseLeave={e => (e.currentTarget.style.background = '')} onClick={() => setOpen(false)}>
-                {it}
-              </div>
-            ))}
-          </div>
+          {MENU_ITEMS.map((it, i) => (
+            <button
+              key={it}
+              ref={el => { itemRefs.current[i] = el; }}
+              type="button"
+              role="menuitem"
+              className="ui-focus-fill w-full cursor-pointer rounded-md px-2 py-1.5 text-left text-xs text-[color:var(--ui-text)] hover:bg-[var(--ui-item-hover-bg)] hover:text-[color:var(--ui-item-hover-text)]"
+              onClick={() => { setPicked(it); setOpen(false); triggerRef.current?.focus(); }}
+            >
+              {it}
+            </button>
+          ))}
         </div>
       )}
     </div>
@@ -88,7 +148,6 @@ export function PanelsSection() {
     <DemoCard
       wide
       label="Clone-on-unmount panel"
-      hint="A fixed trigger (in the right-hand debug rail) opens the app's DropdownPanel pattern. Close it: the panel unmounts and a CLONE pinned at the panel's rect zooms out toward the trigger. Open/close twice — the dev StrictMode double-mount must not spawn a phantom clone."
       className="pg-card--debug"
     >
       <PanelDemo />

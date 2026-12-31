@@ -18,6 +18,7 @@ import {
   seededTextCell,
   staticCell,
   type GlideColumnEditor,
+  type GlideHoverMode,
   type GlideSheetApi,
   type GlideSheetColumn,
   type GlideSheetEdit,
@@ -57,14 +58,21 @@ const FREEZE_OPTIONS = [
   { v: '4', l: '+ Set, Cast' },
 ];
 
+const HOVER_OPTIONS = [
+  { v: 'none', l: 'None' },
+  { v: 'cell', l: 'Cell' },
+  { v: 'row', l: 'Row' },
+];
+
 interface NativeCellApi {
   cellBounds(row: number, colKey: string): { x: number; y: number; width: number; height: number } | null;
   chevronCenter(row: number, colKey: string): { x: number; y: number } | null;
   /** `index`/`count` address one button of a split group cell (left → right);
    *  the default is the single-button right lane. */
   glyphCenter(row: number, colKey: string, index?: number, count?: number): { x: number; y: number } | null;
-  /** A point in one of the "Single cells" cards (header-less 1×1 sheets). */
-  singlePoint(key: SingleCellKey, row: number, colKey: string, where?: 'center' | 'chevron' | 'glyph'): { x: number; y: number } | null;
+  /** A point in one of the "Single cells" cards (header-less 1×1 sheets).
+   *  `index`/`count` address one segment of a split group cell. */
+  singlePoint(key: SingleCellKey, row: number, colKey: string, where?: 'center' | 'chevron' | 'glyph', index?: number, count?: number): { x: number; y: number } | null;
 }
 
 declare global {
@@ -160,8 +168,9 @@ interface ZoneProps {
 
 const NativeBreakdown: React.FC<ZoneProps & {
   freeze: number;
+  hoverMode: GlideHoverMode;
   apiRef: React.RefObject<GlideSheetApi | null>;
-}> = ({ onStatus, onCommit, onClicks, onRows, freeze, apiRef }) => {
+}> = ({ onStatus, onCommit, onClicks, onRows, freeze, hoverMode, apiRef }) => {
   const kit = useKitTheme();
   const colors = useMemo(() => glideCellColors(kit?.mode ?? 'light'), [kit?.mode]);
 
@@ -269,14 +278,12 @@ const NativeBreakdown: React.FC<ZoneProps & {
             icon: 'plus',
             label: `Add scene after ${row.sceneNumber}`,
             tone: 'accent',
-            hoverBg: 'rgba(5, 150, 105, 0.16)',
             onActivate: () => addScene(rowIndex, true),
           },
           {
             icon: 'trash',
             label: `Remove scene ${row.sceneNumber}`,
             tone: 'danger',
-            hoverBg: 'rgba(220, 38, 38, 0.14)',
             onActivate: () => removeScene(row.id),
           },
         ],
@@ -358,6 +365,7 @@ const NativeBreakdown: React.FC<ZoneProps & {
         baseRowHeight={34}
         baseHeaderHeight={34}
         fontSize={12.5}
+        hoverMode={hoverMode}
         smoothScroll
       />
       </div>
@@ -402,8 +410,9 @@ const CREW_EDITABLE = new Set(['person', 'reportTo', 'call']);
 let crewSeq = 0;
 
 const NativeCrewCard: React.FC<ZoneProps & {
+  hoverMode: GlideHoverMode;
   apiRef: React.RefObject<GlideSheetApi | null>;
-}> = ({ onStatus, onCommit, onClicks, onRows, apiRef }) => {
+}> = ({ onStatus, onCommit, onClicks, onRows, hoverMode, apiRef }) => {
   const kit = useKitTheme();
   const colors = useMemo(() => glideCellColors(kit?.mode ?? 'light'), [kit?.mode]);
   const [rows, setRows] = useState<CrewRow[]>(CREW_INITIAL);
@@ -565,6 +574,7 @@ const NativeCrewCard: React.FC<ZoneProps & {
         baseRowHeight={38}
         baseHeaderHeight={34}
         fontSize={12.5}
+        hoverMode={hoverMode}
         emptyLabel="No crew yet — add a role."
       />
     </GlideTableSection>
@@ -578,6 +588,7 @@ export const GlideNativeCellsPage: React.FC<{ onExit: () => void }> = ({ onExit 
   // Off by default: the action buttons are painted cells INSIDE the scrolling
   // body, not a stuck overlay. Freeze them (or any leading column) with the Seg.
   const [freeze, setFreeze] = useState(0);
+  const [hoverMode, setHoverMode] = useState<GlideHoverMode>('cell');
   const [status, setStatus] = useState('no edits yet');
   const [clicks, setClicks] = useState(0);
   const [commits, setCommits] = useState(0);
@@ -625,9 +636,13 @@ export const GlideNativeCellsPage: React.FC<{ onExit: () => void }> = ({ onExit 
         const segment = b.width / count;
         return { x: b.x + segment * (index + 0.5), y: b.y + b.height / 2 };
       },
-      singlePoint(key, row, colKey, where = 'center') {
+      singlePoint(key, row, colKey, where = 'center', index = 0, count = 1) {
         const b = singleApis.current[key]?.getCellBounds(row, colKey);
         if (!b) return null;
+        if (count > 1) {
+          const segment = b.width / count;
+          return { x: b.x + segment * (index + 0.5), y: b.y + b.height / 2 };
+        }
         if (where === 'chevron') {
           const lane = Math.min(CONTROL_LANE, b.width);
           return { x: b.x + b.width - lane / 2, y: b.y + b.height / 2 };
@@ -666,6 +681,11 @@ export const GlideNativeCellsPage: React.FC<{ onExit: () => void }> = ({ onExit 
               <Seg dense value={String(freeze)} options={FREEZE_OPTIONS} onChange={v => setFreeze(Number(v))} />
             </span>
           ) : null}
+          {zone !== 'single' ? (
+            <span data-testid="glide-native-cells-hover">
+              <Seg dense value={hoverMode} options={HOVER_OPTIONS} onChange={v => setHoverMode(v as GlideHoverMode)} ariaLabel="Hover mode" />
+            </span>
+          ) : null}
           {zone === 'single' ? (
             <Button
               variant="subtle"
@@ -689,6 +709,7 @@ export const GlideNativeCellsPage: React.FC<{ onExit: () => void }> = ({ onExit 
       {zone === 'full' ? (
         <NativeBreakdown
           freeze={freeze}
+          hoverMode={hoverMode}
           apiRef={fullApi}
           onStatus={onStatus}
           onCommit={onCommit}
@@ -703,6 +724,7 @@ export const GlideNativeCellsPage: React.FC<{ onExit: () => void }> = ({ onExit 
             {zone === 'embedded' ? (
               <NativeCrewCard
                 apiRef={crewApi}
+                hoverMode={hoverMode}
                 onStatus={onStatus}
                 onCommit={onCommit}
                 onClicks={onClicks}
@@ -717,6 +739,7 @@ export const GlideNativeCellsPage: React.FC<{ onExit: () => void }> = ({ onExit 
                 <Modal open={modalOpen} onClose={() => setModalOpen(false)} title="Crew — canvas cells" width="max-w-3xl">
                   <NativeCrewCard
                     apiRef={crewApi}
+                    hoverMode={hoverMode}
                     onStatus={onStatus}
                     onCommit={onCommit}
                     onClicks={onClicks}

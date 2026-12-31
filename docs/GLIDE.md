@@ -1,5 +1,6 @@
 # Glide data grid (kit module) — `src/glide/`
 
+
 Testing the wrapper or vendored fork: follow [Targeted reruns](TESTING.md#targeted-reruns).
 Keep `npm run lint:glide` and the vendor README's consumer checks. A simple
 follow-up fix only needs affected test cases rerun.
@@ -14,11 +15,21 @@ types + `GridCellKind`/Glide cell types. It keeps `@glideapps/glide-data-grid`
 EXTERNAL so the host's single fork is the runtime (never bundle a second copy);
 the root entry still never pulls the grid runtime.
 
+**Compact pickers:** `GlideSheet` and the cell-editor factories wrap their
+subtree in `MenuDensityProvider density="compact"` so every picker/menu opened
+from a cell (SearchMenu/PickerField, DropdownMenu, ItemManager, submenu,
+ContextMenu, FormulaInput suggestions) uses compact tokens on fine pointers
+through the portal. Coarse pointers keep the canonical coarse tokens. Painted
+control lanes follow `theme.glideControlLane` (`menu.touchTarget`: 24px
+desktop → 44px coarse).
+
 ## Table outline and embedded layout
 
 Design contract for the [outline playground](http://localhost:5183/#table-outline):
 
 `GlideTableSection` accepts optional `header` and `footer` bands with `start` and `end` slots. `GlideSheet` uses `heightMode="content"` by default. Use `heightMode="fill"` in a measured workspace, or `visibleRows={5}` for a compact editor. An explicit pixel height takes precedence. Other fork hosts can share `glideRowCap()` and `glideVerticalMetrics()` from the kit root.
+
+**Header band chrome (shared with the canvas).** The header band's background and inherited text resolve from the same canvas header palette as the grid (`glideHeaderChrome(mode)` in `chrome.ts`: `bgHeader`, `textHeader`, `textHeaderSelected`, `bgHeaderHovered`, `bgHeaderHasFocus`). It follows the ambient `ThemeScope` mode + accent, and accepts the same `themeOverrides` as the embedded `GlideSheet` — pass the **same** override object (e.g. `{ bgHeader: '#101010' }`) to both so the band stays aligned. Both components publish the shared CSS chrome variables on their root (`--glide-header-bg`, `--glide-header-fg`, `--glide-header-fg-selected`, `--glide-header-hover-bg`, `--glide-header-focus-bg`, `--glide-dom-accent`). The band carries its matching mode/accent/surface token scope (or `data-mode` when standalone) and adapts to the header's luminance, so kit text and controls stay readable — including under an explicit dark/light `bgHeader` override with no `ThemeScope`. Host adapters that build their own canvas theme (Lemon's `createGlideTheme`) spread `glideHeaderChrome(mode)` so the grid and band never drift apart.
 
 - A standalone inline grid opts into `tableOutline`. Use the theme border, 1 CSS px solid stroke and 8px corner radius as the starting point. Changing the stroke must leave grid geometry and hit targets unchanged.
 - A compact editor can enclose a title, optional trailing controls, grid and Add footer in one frame. The section owns the edge; omit the grid outline inside it. Keep the title and footer outside the scrolling rows. Omit unused bands.
@@ -81,14 +92,20 @@ imports its own fork's CSS.
 | `cells.ts` | `textCell`, `seededTextCell`, `staticCell`, `actionGlyphCell`, `isSeededNoop`, `buildCopyText`, `buildCutPlan` |
 | `gridModel.ts` | pure geometry: selection → rect, range fill, paste, clear, clipboard parsing (`effectiveGridRange`, `expandRangeFill`, `planGridPaste`, `planGridClear`, `parseClipboardGrid`) + `remapGlideSelectionAfterRows` |
 | `customCells.tsx` | `kitBadgeCell`, `kitFieldCell` + renderers + the morph editor; the shared `drawIcon`/`roundRect`/`isDark` paint helpers. There is deliberately **no** `kitButtonCell` |
-| `controlCells.tsx` | `kitPickerCell`, `kitGlyphCell`, `kitGlyphGroupCell`, `kitActionFieldCell` (+ `wrapActionFieldActivation`, `actionFieldCellText`) + renderers and guards: painted affordances (no DOM) |
+| `controlCells.tsx` | `kitPickerCell`, `kitGlyphCell`, `kitGlyphGroupCell`, `kitActionFieldCell` (+ `wrapActionFieldActivation`, `wrapGlyphGroupActivation`, `actionFieldCellText`) + renderers and guards: painted affordances (no DOM); action-only active-action tone focus wash (same wash as hover, no custom ring) |
+| `actionFocus.ts` | pure action-only painted-action keyboard model (no Glide import; root/published): `glideCellActionLabels`, `resolveGlideActionKey`, `withGlideActionFocus` + types — data-bearing action lanes excluded |
+| `useGlideCellActionFocus.ts` | shared host hook for active-action state, key handling, pointer sync, selection/blur/data reset and live-region announcement |
 | `pendingDraftRowModel.ts` | pure RM-467 model: types, light/dark palette, validation normalization, insert-after display-row composition, issue summaries, revision hash |
 | `pendingDraftRows.ts` | opt-in headless `createPendingDraftRows` controller over edit sessions (RM-467): temp keys, insert-after display rows, validation, conflict/lock/discard, created-key mapping (re-exports the model) |
 | `pendingDraftCells.tsx` | opt-in `pendingDraftTextCell` (placeholder/disabled/error) + `pendingDraftActionCell` (check/x group) + `pendingDraftRowTheme` |
 | `controlGeometry.ts` | pure lane hit-test (`CONTROL_LANE`, `ACTION_LANE`, `GLYPH_LANE`, `PRESS_MS`, `isControlHit`) |
 | `editors.tsx` | `createGlideCellEditor`, `useGlideEscapeCancel` (text + kit `PickerField` select; seeds painted picker cells) |
+| `overlayBridge.ts` | `createGlideOverlayBridge` — Glide's seam to the shared floating engine (measured layer-local space + shared viewport observer; consumed by the vendor overlay editor) |
+| `keyboardReveal.ts` | pure keyboard band/delta helpers for the visible viewport in layer-local px (upward-only shortfall) |
+| `overlayBridge.ts` | `createGlideOverlayBridge` / `scrollPageToReveal` — single active-editor coordinator: follow cell on burst, settle, minimal page-only reveal (never grid `.dvn-scroller`, modal-boundary aware), synchronous remeasure + residual clamp (one gap); pure leaf entry `@gabriel/ui-kit/glide-overlay` also feeds the vendor default bridge for raw `DataEditor` callers (connected same-document portal, scroller owner host, explicit prop wins) |
 | `pickerCell.tsx` | the legacy `PickerChevron` / `pickerDomCell` passthrough affordance for native picker cells |
 | `theme.ts` | canvas `Theme` from the kit mode/accent + cell colours (`createGlideTheme`, `useGlideTheme`, `glideCellColors`, `readGlideAccent`) |
+| `chrome.ts` | pure resolved header palette + CSS chrome vars shared by `GlideSheet`, `GlideTableSection` and host adapters (`glideHeaderChrome`, `resolveGlideChrome`, `glideChromeCssVars`, `glideHexIsDark`, `readGlideAccent`; no Glide runtime import) |
 | `cellTint.ts` | colour-aware cell helpers (pure, published): `withGlideCellTint`, `withGlideRoleSurface`, `glideSelectionWash`, `GLIDE_SELECTION_WASH_ALPHA`, `GlideCellTint`, `GlideCellTintOptions` |
 | `roles.ts` | semantic cell roles + hover policy (pure, published): `GlideCellRole`, `GlideHoverMode`, `DEFAULT_GLIDE_HOVER_MODE`, `resolveGlideCellRole`, `isGlideCellEditable`, `isGlideCellHovered`, `withGlideCellRole`, `withGlideHoverMode`, … |
 | `index.ts` / `controls.ts` | the source barrel and the published `@gabriel/ui-kit/glide-controls` entry (controls only, Glide external) |
@@ -128,11 +145,29 @@ The behavior sections below assume those shapes.
   once: on a lane click via the renderer's `onClick` (which `preventDefault`s
   activation) or on Enter/Space via `GlideSheet.onCellActivated`; the canvas
   keeps focus either way. `label` is both the accessible name and the
-  press-flash key — keep it unique per row.
+  press-flash key — keep it unique per row. Single-action keyboard navigation
+  stays ordinary (arrows move cells); a selected focused glyph paints the
+  host-stamped tone focus wash — the SAME wash as pointer hover — with the
+  grid's existing cell focus outline and no custom inner ring (works with
+  hoverMode `none` and a numeric lane via `withGlideActionFocus`).
 - **`kitGlyphGroupCell`** — 2+ `KitGlyphButton`s split into equal lanes inside
   ONE cell: row actions need one column, not one per button. Buttons render
-  left-to-right; the FIRST is primary (Enter/Space fires it, and it lights when
-  the cell is selected). Each button has its own hover, flash and hit-test.
+  left-to-right; the FIRST is primary until Left/Right moves focus inside the
+  cell. Keyboard (multi-action): **Left/Right** move between actions while
+  inside the range and release at the first/last boundary to normal grid
+  navigation; **Up/Down** stay grid navigation and reset active to 0;
+  **Enter/Space** activate the active action (press flash, focus retained, no
+  double activation); **Escape** at active > 0 resets to primary without
+  clearing selection (at 0 the grid keeps its Escape behavior); **Tab** is never
+  intercepted. A pointer click on a segment activates that segment and syncs
+  the active index (hover does not change it). The active segment paints the
+  SAME tone/hoverBg wash as pointer hover (no extra border/thick ring; the
+  grid's existing cell focus outline frames the cell), its hidden gridcell
+  description names the active action (`Remove scene 2 (2 of 2)` via
+  `glideActionLabel`), and a polite live region announces active changes. Selection change, blur,
+  and row/column/data changes reset active to 0. State lives in the shared
+  `useGlideCellActionFocus` hook + pure `actionFocus.ts` helpers. Data-bearing
+  action lanes (e.g. `kitActionFieldCell`) are excluded from this model.
 - **`kitActionFieldCell`** — a text/value cell with ONE painted action glyph in a
   trailing lane (`ACTION_LANE = 24`): the roadmap 416 in-cell info/details lane.
   The value keeps the plain text cell's metrics/alignment, clipped before the
@@ -164,8 +199,12 @@ The behavior sections below assume those shapes.
   span; the fork expands renderer click bounds/localX to the whole span so the
   lane hit-tests where it is painted (the renderer caches the measured label
   width so draw and click share `actionFieldLaneGeometry`), and the host's
-  select-before-act selects the span's first column. The hidden ARIA mirror
-  announces `Action: <label>` from `glideActionLabel`.
+  select-before-act selects the span's first column. Data-bearing action lanes
+  are **excluded** from the painted-action keyboard model and per-action focus
+  ring (`glideCellActionLabels` returns `[]`; `withGlideActionFocus` returns the
+  original cell untouched with no `actionFocus` and no `glideActionLabel`
+  override). The hidden ARIA mirror announces `Action: <label>` from
+  `glideActionLabel`.
 - **Pending draft row cells (opts in, RM-467):** `pendingDraftTextCell` paints
   a useful placeholder (empty `data` so the overlay opens blank), an inert `—`
   for disabled dependent fields, inline error text, and keeps valid `0` as a
@@ -221,8 +260,10 @@ decorative hover paint only — focus, clicks/activation, tooltips
 (`InlineGlideTable.rowTooltip`), host `onRowHover` and touch keep working.
 `withGlideHoverMode` puts the policy on the canvas theme; the fork suppresses
 renderer/header hover when it is `none`, and kit control renderers honour it
-too. `InLineGlideTable`/`GlideSheet` repaint only the cells/rows the policy
-affects.
+too. Painted action focus paint is independent of hoverMode (action-only
+glyph cells light the same tone wash as hover plus the grid's existing cell
+focus outline), so it stays visible under `none`. `InLineGlideTable`/`GlideSheet` repaint only
+the cells/rows the policy affects.
 
 **Headers & selection.** A selected column uses the quiet header-focus surface
 (`bgHeaderHasFocus`) with `textDark` (high contrast in light AND dark — no
@@ -654,7 +695,10 @@ editors, theme, pure helpers) is source-only.
 Section map, testids and the single-cell cases live in **`docs/PLAYGROUND.md`**
 (Data grid): `#glide`, `#breakdown`, `#glide-native-cells` and its **Single
 cells** tab / hidden `#glide-single-cell` pop-out. Specs:
-`glide.spec.ts` + `glide-native-cells.spec.ts`; pure math:
+`glide.spec.ts` + `glide-native-cells.spec.ts` (split-action Left/Right +
+Enter-Space activation, boundary release, Tab stays cell navigation, Escape/Up
+reset, hoverMode none, pointer segment sync, single-action unchanged); pure
+action model: `glideActionFocus.test.ts`; pure math:
 `glideGridModel.test.ts`; tint/wash rule: `glideCellTint.test.ts`; lane hit-test:
 `controlGeometry.test.ts`. `glide.spec.ts` samples real canvas pixels for the
 `glide-colored-cells-demo` specimen (light + dark): tinted cells keep their

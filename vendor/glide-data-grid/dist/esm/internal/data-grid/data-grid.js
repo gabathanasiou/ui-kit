@@ -76,7 +76,7 @@ const DataGrid = (p, forwardedRef) => {
     const [scrolling, setScrolling] = React.useState(false);
     const hoverValues = React.useRef([]);
     const lastBlitData = React.useRef();
-    const [hoveredItemInfo, setHoveredItemInfo] = React.useState();
+    const [hoveredItem, setHoveredItem] = React.useState();
     const [hoveredOnEdge, setHoveredOnEdge] = React.useState();
     const overlayRef = React.useRef(null);
     const [drawCursorOverride, setDrawCursorOverride] = React.useState();
@@ -429,12 +429,11 @@ const DataGrid = (p, forwardedRef) => {
         getBoundsForPinnedItem,
         theme,
     ]);
-    const [hoveredItem] = hoveredItemInfo ?? [];
     const enqueueRef = React.useRef(() => {
         // do nothing
     });
-    const hoverInfoRef = React.useRef(hoveredItemInfo);
-    hoverInfoRef.current = hoveredItemInfo;
+    // React tracks cell transitions; the canvas reads live pointer coordinates.
+    const hoverInfoRef = React.useRef();
     const [bufferACtx, bufferBCtx] = React.useMemo(() => {
         const a = document.createElement("canvas");
         const b = document.createElement("canvas");
@@ -898,18 +897,25 @@ const DataGrid = (p, forwardedRef) => {
     const animManagerValue = React.useMemo(() => new AnimationManager(onAnimationFrame), [onAnimationFrame]);
     const animationManager = React.useRef(animManagerValue);
     animationManager.current = animManagerValue;
+    const cellNeedsHover = React.useCallback((cell) => {
+        const r = getCellRenderer(cell);
+        return (r === undefined && cell.kind === GridCellKind.Custom) ||
+            (r?.needsHover !== undefined && (typeof r.needsHover === "boolean" ? r.needsHover : r.needsHover(cell)));
+    }, [getCellRenderer]);
+    const hoverAnimationEnabled = theme?.glideHoverMode !== "none";
     React.useLayoutEffect(() => {
+        /* fork: hoverMode 'none' suppresses decorative hover paint, so skip the
+           animation owner entirely (no rAF damage passes, no new tweens). */
+        if (!hoverAnimationEnabled)
+            return;
         const am = animationManager.current;
         if (hoveredItem === undefined || hoveredItem[1] < 0) {
             am.setHovered(hoveredItem);
             return;
         }
         const cell = getCellContent(hoveredItem, true);
-        const r = getCellRenderer(cell);
-        const cellNeedsHover = (r === undefined && cell.kind === GridCellKind.Custom) ||
-            (r?.needsHover !== undefined && (typeof r.needsHover === "boolean" ? r.needsHover : r.needsHover(cell)));
-        am.setHovered(cellNeedsHover ? hoveredItem : undefined);
-    }, [getCellContent, getCellRenderer, hoveredItem]);
+        am.setHovered(cellNeedsHover(cell) ? hoveredItem : undefined);
+    }, [cellNeedsHover, getCellContent, hoveredItem, hoverAnimationEnabled]);
     const hoveredRef = React.useRef();
     /* fork: hover coordinates + bounds cover a merged span cell (roadmap 416
        R2). Merged span cells are painted once at their FIRST column; normalize
@@ -952,7 +958,7 @@ const DataGrid = (p, forwardedRef) => {
             return;
         hoveredRef.current = undefined;
         hoverInfoRef.current = undefined;
-        setHoveredItemInfo(undefined);
+        setHoveredItem(undefined);
         setDrawCursorOverride(undefined);
         if (prevHover.location !== undefined)
             damageInternal(new CellSet([prevHover.location]));
@@ -974,6 +980,18 @@ const DataGrid = (p, forwardedRef) => {
         if (canvas === null)
             return;
         const eventTarget = eventTargetRef?.current;
+        /* fork: inactive grids skip layout geometry. Only the grid receiving the
+           pointer (its scroll target or a descendant), one with a live local
+           hover to clear on exit, or an in-progress pointer-down drag (which may
+           leave the canvas) needs this move. Out-of-bounds is not a live hover. */
+        const lastHover = hoveredRef.current;
+        const hasLocalHover = lastHover !== undefined && lastHover.kind !== outOfBoundsKind;
+        const target = ev.target;
+        const isOverGrid = target === canvas || target === eventTarget ||
+            (eventTarget !== null && eventTarget !== undefined &&
+                typeof eventTarget.contains === "function" && eventTarget.contains(target));
+        if (!hasLocalHover && !mouseDown.current && !isOverGrid)
+            return;
         const isIndirect = ev.target !== canvas && ev.target !== eventTarget;
         const rawArgs = getMouseArgsForPosition(canvas, ev.clientX, ev.clientY, ev);
         if (rawArgs.kind !== "out-of-bounds" && isIndirect && !mouseDown.current && !rawArgs.isTouch) {
@@ -998,28 +1016,19 @@ const DataGrid = (p, forwardedRef) => {
                 return;
             }
         }
-        // the point here is not to trigger re-renders every time the mouse moves over a cell
-        // that doesn't care about the mouse positon.
-        const maybeSetHoveredInfo = (newVal, needPosition) => {
-            setHoveredItemInfo(cv => {
-                if (cv === newVal)
-                    return cv;
-                if (cv?.[0][0] === newVal?.[0][0] &&
-                    cv?.[0][1] === newVal?.[0][1] &&
-                    ((cv?.[1][0] === newVal?.[1][0] && cv?.[1][1] === newVal?.[1][1]) || !needPosition)) {
-                    return cv;
-                }
-                return newVal;
-            });
-        };
+        hoverInfoRef.current = args.kind === outOfBoundsKind ? undefined : [args.location, [args.localEventX, args.localEventY]];
         if (!mouseEventArgsAreEqual(args, hoveredRef.current)) {
             setDrawCursorOverride(undefined);
-            onItemHovered?.(args);
-            maybeSetHoveredInfo(args.kind === outOfBoundsKind ? undefined : [args.location, [args.localEventX, args.localEventY]], true);
+            setHoveredItem(hoverInfoRef.current?.[0]);
             hoveredRef.current = args;
+            onItemHovered?.(args);
+            /* fork: with hover paint off the animation owner is skipped; still
+               repaint a positioned control once so cursor overrides follow it. */
+            if (!hoverAnimationEnabled && args.kind === "cell" && cellNeedsHover(getCellContent(args.location))) {
+                enqueue(args.location);
+            }
         }
         else if (args.kind === "cell" || args.kind === headerKind || args.kind === groupHeaderKind) {
-            let needsDamageCell = false;
             let needsHoverPosition = true;
             if (args.kind === "cell") {
                 const toCheck = getCellContent(args.location);
@@ -1027,16 +1036,10 @@ const DataGrid = (p, forwardedRef) => {
                 // custom cells we will assume need the position if they don't explicitly say they don't, everything
                 // else we will assume doesn't need it.
                 needsHoverPosition = rendererNeeds ?? toCheck.kind === GridCellKind.Custom;
-                needsDamageCell = needsHoverPosition;
             }
-            else {
-                needsDamageCell = true;
-            }
-            const newInfo = [args.location, [args.localEventX, args.localEventY]];
-            maybeSetHoveredInfo(newInfo, needsHoverPosition);
-            hoverInfoRef.current = newInfo;
-            if (needsDamageCell) {
-                damageInternal(new CellSet([args.location]));
+            // Multiple pointer samples in one frame share the native damage queue.
+            if (needsHoverPosition) {
+                enqueue(args.location);
             }
         }
         const notRowMarkerCol = args.location[0] >= (firstColAccessible ? 0 : 1);
@@ -1054,7 +1057,9 @@ const DataGrid = (p, forwardedRef) => {
         onItemHovered,
         getCellContent,
         getCellRenderer,
-        damageInternal,
+        enqueue,
+        cellNeedsHover,
+        hoverAnimationEnabled,
         expandSpanHoverArgs,
         clearHover,
     ]);
@@ -1449,6 +1454,17 @@ const DataGrid = (p, forwardedRef) => {
     const opacityX = freezeColumns === 0 || !fixedShadowX ? 0 : cellXOffset > freezeColumns ? 1 : clamp(-translateX / 100, 0, 1);
     const absoluteOffsetY = -cellYOffset * 32 + translateY;
     const opacityY = !fixedShadowY ? 0 : clamp(-absoluteOffsetY / 100, 0, 1);
+    /* fork: sticky ancestor band carries the scroll shadow below the lowest still-visible pinned row (RM-526). */
+    const stickyBand = theme?.glideStickyRows;
+    const stickyBandTop = totalHeaderHeight;
+    const stickyBandBottom = stickyBand?.rows?.length
+        ? stickyBand.rows.reduce((bottom, pinned) => {
+            const clipTop = Math.max(stickyBandTop, pinned.clipTop ?? stickyBandTop, pinned.y);
+            const clipBottom = Math.min(stickyBandTop + stickyBand.height, pinned.y + pinned.height);
+            return clipBottom > clipTop ? Math.max(bottom, clipBottom) : bottom;
+        }, stickyBandTop)
+        : stickyBandTop;
+    const shadowTop = stickyBandBottom;
     const stickyShadow = React.useMemo(() => {
         if (!opacityX && !opacityY) {
             return null;
@@ -1466,10 +1482,10 @@ const DataGrid = (p, forwardedRef) => {
         };
         const styleY = {
             position: "absolute",
-            top: totalHeaderHeight,
+            top: shadowTop,
             left: 0,
             width: width,
-            height: height,
+            height: Math.max(0, height - shadowTop),
             opacity: opacityY,
             pointerEvents: "none",
             transition: !smoothScrollY ? "opacity 0.2s" : undefined,
@@ -1478,7 +1494,7 @@ const DataGrid = (p, forwardedRef) => {
         return (React.createElement(React.Fragment, null,
             opacityX > 0 && React.createElement("div", { id: "shadow-x", style: styleX }),
             opacityY > 0 && React.createElement("div", { id: "shadow-y", style: styleY })));
-    }, [opacityX, opacityY, stickyX, width, smoothScrollX, totalHeaderHeight, height, smoothScrollY]);
+    }, [opacityX, opacityY, stickyX, width, smoothScrollX, totalHeaderHeight, height, smoothScrollY, shadowTop]);
     const overlayStyle = React.useMemo(() => ({
         position: "absolute",
         top: 0,

@@ -349,6 +349,17 @@ describe('whole-stack close coordination', () => {
     expect(document.activeElement).toBe(pageOpener);
   });
 
+  it('prefers the opener over the surviving host dialog surface (WebKit FocusScope fallback)', () => {
+    const { hostContent, childContent, childSession } = setupStack();
+    childContent.remove();
+    /* The surviving host dialog container took focus when its child unmounted;
+       that container is not a restored target — the child opener wins. */
+    hostContent.focus();
+    expect(document.activeElement).toBe(hostContent);
+    expect(restoreModalFocus(childSession, childContent)).toBe('restored');
+    expect(document.activeElement?.id).toBe('child-opener');
+  });
+
   it('an outer host restore overrides a child fallback if the child timer fires first', () => {
     const { pageOpener, hostContent, childContent, hostSession, childSession } = setupStack();
     childContent.remove();

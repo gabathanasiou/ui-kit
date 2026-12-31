@@ -65,7 +65,7 @@ export function ThemeLabSection({ mode, accent, surface, setMode, setAccent, set
 
   return (
     <>
-      <DemoCard label="Axes" wide hint="Mode × accent set the token scope; surface picks the neutral shell or the project accent ladder.">
+      <DemoCard label="Axes" wide>
         <div className="pg-controls">
           <span className="pg-control-label">Mode</span>
           {LAB_MODES.map(m => (
@@ -114,7 +114,6 @@ export function ThemeLabSection({ mode, accent, surface, setMode, setAccent, set
       <DemoCard
         wide
         label={<span>Preview — {mode} / {accent} / {surface}</span>}
-        hint="The header wears the project chrome; the body and wells follow it softly. Open a menu from the header vs from the body to see the chrome/surface split."
       >
         <ThemeScope mode={mode} accent={accent} surface={surface} className="rounded-xl overflow-hidden border border-[color:var(--ui-modal-border)] shadow-xl" style={{ background: 'var(--ui-modal-body-bg)', color: 'var(--ui-modal-body-text)' }}>
           <div

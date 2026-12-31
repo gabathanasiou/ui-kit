@@ -1,0 +1,418 @@
+"use client";
+import { useMemo } from 'react';
+import { IS_COARSE, coarsePx, useCoarseScale } from './device';
+
+/* Canonical coarse-size tokens.
+ *
+ * Every size in the kit is a desktop → coarse pair interpolated by the global
+ * `coarseScale` knob (0…1): scale 0 is the imperative desktop geometry, scale
+ * 1 is the full touch size, and 0.5 is the midpoint. On FINE pointers the
+ * desktop value always wins (the knob never resizes a desktop).
+ *
+ * THREE FAMILIES (docs/CONTROLS.md §1):
+ *  - form: dialog/panel text inputs. Editable text on a coarse primary pointer
+ *    keeps the iOS focus-zoom floor (16px) at every scale — the only token that
+ *    does not return to 30px at scale 0.
+ *  - compact toolbar: editor-chrome controls, Seg, buttons, icon buttons.
+ *  - touch minimum: tap targets (menu rows/groups/icons, modal footer).
+ *
+ * Values are numbers; components apply them as inline styles/widths (Tailwind
+ * can't JIT runtime classes). `resolveCoarseTokens` is the pure resolver for
+ * tests/static helpers; `useCoarseTokens` is the reactive hook derived from
+ * `useCoarseScale` + `coarsePx`.
+ */
+
+/** iOS focus-zoom floor for editable text on a coarse primary pointer. */
+export const TOUCH_EDITABLE_FONT = 'max(16px, 1rem)';
+
+export interface CoarseSize {
+  px: number;
+  py: number;
+  fs: number;
+}
+
+export interface CoarseLineSize extends CoarseSize {
+  lineHeight: number;
+}
+
+export interface CoarseTokens {
+  /** Current knob position (0…1) and resolved device flags — useful for
+   *  consumers deciding typography floors without re-reading device.ts. */
+  scale: number;
+  coarse: boolean;
+  compact: boolean;
+  /** Text inputs (md = dialog/form body, sm = compact chrome). */
+  input: { md: CoarseLineSize; sm: CoarseLineSize };
+  /** Buttons (variants + icon-only/minimal shapes). */
+  button: {
+    subtle: CoarseSize;
+    primary: CoarseSize;
+    tab: CoarseSize;
+    minimal: CoarseLineSize;
+    gap: number;
+    iconOnly: number;
+  };
+  /** Editor-chrome / inspector toolbar family. */
+  toolbar: {
+    toggle: number;
+    controlHeight: number;
+    controlPx: number;
+    controlFs: number;
+    inputPx: number;
+    inputFs: number;
+    numW: number;
+    numH: number;
+    numFs: number;
+    dividerH: number;
+    dividerMargin: number;
+    pickerHeight: number;
+    pickerPx: number;
+    pickerFs: number;
+    pickerGap: number;
+    /** Icon-button toolbar variant horizontal padding (legacy TB_BTN_ICON). */
+    btnIconPx: number;
+    rowLabelFs: number;
+    rowLabelW: number;
+    sectionHeaderFs: number;
+    icon: number;
+    glyph: number;
+    btnGap: number;
+    btnIconGap: number;
+  };
+  /** Segmented control (track + chrome variants). */
+  seg: {
+    trackHeight: number;
+    trackDenseHeight: number;
+    trackSegmentHeight: number;
+    trackDenseSegmentHeight: number;
+    trackPaddingX: number;
+    trackFs: number;
+    trackGap: number;
+    chromeHeight: number;
+    chromeDenseHeight: number;
+  };
+  /** Modal footer buttons. */
+  modalFooter: CoarseSize;
+  /** Menu rows/groups/icons — the canonical catalogue for menu & Glide
+   *  integration (see menuDensity.tsx). Values match DropdownMenu's current
+   *  useItemSize at both endpoints. */
+  menu: {
+    row: CoarseLineSize;
+    /** Accordion child-row indent added after the row's left padding. */
+    indent: number;
+    group: { px: number; pyTop: number; pyBottom: number; fs: number; lineHeight: number };
+    /** Compact menu search input (getDropdownClasses.input legacy recipe). */
+    input: CoarseLineSize;
+    /** Item-manager header (its own recipe, one step above the group label). */
+    header: { px: number; pyTop: number; pyBottom: number; fs: number; lineHeight: number };
+    icon: { box: number; glyph: number };
+    /** Inline row action buttons (item manager rename/duplicate/delete). */
+    actionButton: { box: number; glyph: number };
+    /** Record-edit lane overlaid on a searchable row. */
+    editLane: { box: number; glyph: number };
+    /** Painted Glide lane hit target / menu tap-target floor. */
+    touchTarget: number;
+  };
+  /** PickerField chip trigger (closed face). */
+  pickerField: {
+    chip: { px: number; py: number; fs: number };
+  };
+  /** Field/row icon buttons (clear, submit, formula browser). */
+  iconButton: { box: number; icon: number };
+  /** Checkbox, Checklist, RadioList and selection footer/check. */
+  check: {
+    checkboxBox: number;
+    mark: number;
+    labelFs: number;
+    pillPadX: number;
+    pillPadY: number;
+    gap: number;
+    checklistPadX: number;
+    checklistPadY: number;
+    checklistFs: number;
+    checkDim: number;
+    radioPadX: number;
+    radioPadY: number;
+    radioFs: number;
+    radioCircle: number;
+    selectionCheck: number;
+    selectionFooterPadX: number;
+    selectionFooterPadY: number;
+    selectionFooterFs: number;
+  };
+  /** DatePicker cells, nav and chips. */
+  datePicker: {
+    navPad: number;
+    navIcon: number;
+    dayHeaderFs: number;
+    dayHeaderPy: number;
+    cellFs: number;
+    cellPy: number;
+    monthCellFs: number;
+    monthCellPy: number;
+    chipFs: number;
+    chipPx: number;
+    chipPy: number;
+    yearW: number;
+  };
+  /** CardSection header/toggle. */
+  cardSection: { headPx: number; headPy: number; headFs: number; chevron: number; countFs: number };
+  /** NumberInput steppers and box floor. */
+  numberInput: {
+    stepperW: number;
+    bareStepperW: number;
+    chevron: number;
+    bareChevron: number;
+    minHeight: number;
+    stepOverhang: number;
+  };
+  /** FormulaBrowser rows/categories. */
+  formulaBrowser: { rowHeight: number; categoryHeight: number; simpleRowPadX: number; simpleRowPadY: number };
+  /** Format toolbar color swatch + its glyph. */
+  formatSwatch: number;
+  formatSwatchGlyph: number;
+  /** DragGrip handle. */
+  dragGrip: { pad: number; icon: number };
+  /** Minimum comfortable tap target (WCAG 2.5.8 min 24px; 44px touch goal). */
+  touchTarget: number;
+}
+
+export interface CoarseTokenOptions {
+  /** Request compact menu/input/button density. Honoured only on fine
+   *  pointers; coarse pointers always keep the coarse tokens. */
+  compact?: boolean;
+}
+
+function clampScale(scale: number): number {
+  return Number.isFinite(scale) ? Math.max(0, Math.min(1, scale)) : 0;
+}
+
+type PxResolver = (desktop: number, coarse: number) => number;
+
+function buildCoarseTokens(px: PxResolver, scale: number, coarse: boolean, compactRequested: boolean): CoarseTokens {
+  /* Compact is a fine-pointer property: coarse pointers keep the coarse
+     tokens (docs/CONTROLS.md §1 / menuDensity.tsx). */
+  const compact = compactRequested && !coarse;
+  const line = (d: CoarseLineSize, c: CoarseLineSize): CoarseLineSize => ({
+    px: px(d.px, c.px),
+    py: px(d.py, c.py),
+    fs: px(d.fs, c.fs),
+    lineHeight: px(d.lineHeight, c.lineHeight),
+  });
+  const size = (d: CoarseSize, c: CoarseSize): CoarseSize => ({
+    px: px(d.px, c.px),
+    py: px(d.py, c.py),
+    fs: px(d.fs, c.fs),
+  });
+
+  const trackSegmentHeight = px(24, 36);
+  const trackDenseSegmentHeight = px(20, 36);
+  const chromeHeight = px(28, 40);
+  const chromeDenseHeight = px(24, 40);
+
+  return {
+    scale,
+    coarse,
+    compact,
+    input: {
+      md: line(
+        compact ? { px: 10, py: 5, fs: 12, lineHeight: 16 } : { px: 12, py: 6, fs: 12, lineHeight: 16 },
+        { px: 16, py: 9, fs: 14, lineHeight: 20 },
+      ),
+      sm: line(
+        compact ? { px: 6, py: 4, fs: 11, lineHeight: 15 } : { px: 8, py: 6, fs: 12, lineHeight: 16 },
+        { px: 12, py: 8, fs: 14, lineHeight: 20 },
+      ),
+    },
+    button: {
+      subtle: size(compact ? { px: 8, py: 4, fs: 11 } : { px: 10, py: 6, fs: 12 }, { px: 14, py: 9, fs: 14 }),
+      primary: size(compact ? { px: 10, py: 4, fs: 11 } : { px: 12, py: 6, fs: 12 }, { px: 16, py: 9, fs: 14 }),
+      tab: size(compact ? { px: 10, py: 4, fs: 11 } : { px: 12, py: 6, fs: 12 }, { px: 16, py: 10, fs: 14 }),
+      minimal: line(
+        compact ? { px: 6, py: 4, fs: 11, lineHeight: 15 } : { px: 8, py: 6, fs: 12, lineHeight: 16 },
+        { px: 12, py: 8, fs: 14, lineHeight: 20 },
+      ),
+      gap: px(compact ? 4 : 6, 8),
+      iconOnly: px(compact ? 24 : 28, 40),
+    },
+    toolbar: {
+      toggle: px(28, 40),
+      controlHeight: px(28, 40),
+      controlPx: px(10, 14),
+      controlFs: px(10, 14),
+      inputPx: px(8, 10),
+      inputFs: px(10, 14),
+      numW: px(40, 56),
+      numH: px(24, 36),
+      numFs: px(11, 14),
+      dividerH: px(20, 28),
+      dividerMargin: px(2, 4),
+      pickerHeight: px(28, 40),
+      pickerPx: px(10, 12),
+      pickerFs: px(10, 14),
+      pickerGap: px(4, 4),
+      btnIconPx: px(8, 12),
+      rowLabelFs: px(9, 12),
+      rowLabelW: px(64, 96),
+      sectionHeaderFs: px(9, 12),
+      icon: px(10, 12),
+      glyph: px(12, 14),
+      btnGap: px(6, 8),
+      btnIconGap: px(2, 4),
+    },
+    seg: {
+      trackHeight: trackSegmentHeight + 6,
+      trackDenseHeight: trackDenseSegmentHeight + 6,
+      trackSegmentHeight,
+      trackDenseSegmentHeight,
+      trackPaddingX: px(12, 16),
+      trackFs: px(12, 14),
+      trackGap: px(6, 8),
+      chromeHeight,
+      chromeDenseHeight,
+    },
+    modalFooter: size(
+      compact ? { px: 18, py: 6, fs: 11 } : { px: 24, py: 8, fs: 12 },
+      { px: 28, py: 10, fs: 14 },
+    ),
+    menu: {
+      row: line(
+        compact ? { px: 10, py: 5, fs: 11, lineHeight: 16 } : { px: 12, py: 8, fs: 12, lineHeight: 18 },
+        { px: 16, py: 12, fs: 14, lineHeight: 22 },
+      ),
+      indent: px(compact ? 8 : 10, 14),
+      group: {
+        px: px(compact ? 10 : 12, 16),
+        pyTop: px(compact ? 4 : 6, 9),
+        pyBottom: px(2, 3),
+        fs: px(compact ? 9 : 10, 11),
+        lineHeight: px(compact ? 12 : 14, 16),
+      },
+      input: line(
+        compact ? { px: 6, py: 2, fs: 12, lineHeight: 16 } : { px: 6, py: 2, fs: 12, lineHeight: 16 },
+        { px: 12, py: 8, fs: 14, lineHeight: 20 },
+      ),
+      header: {
+        /* Matches the legacy headerText recipe at both endpoints: px 12,
+           pt 8/12, pb 4/8, fs 10/12, lh 14/16. */
+        px: px(compact ? 10 : 12, 12),
+        pyTop: px(compact ? 6 : 8, 12),
+        pyBottom: px(compact ? 2 : 4, 8),
+        fs: px(compact ? 9 : 10, 12),
+        lineHeight: px(compact ? 12 : 14, 16),
+      },
+      icon: {
+        box: px(compact ? 18 : 20, 36),
+        glyph: px(compact ? 12 : 14, 20),
+      },
+      actionButton: {
+        /* Legacy btnSize/btnIcon endpoints: 24px desktop → 32px coarse; 14px
+           glyph (compact 20/12 on fine pointers). */
+        box: px(compact ? 20 : 24, 32),
+        glyph: px(compact ? 12 : 14, 14),
+      },
+      editLane: {
+        box: px(compact ? 18 : 20, 44),
+        glyph: px(compact ? 12 : 14, 20),
+      },
+      touchTarget: px(24, 44),
+    },
+    pickerField: {
+      chip: {
+        px: px(9, 12),
+        py: px(5, 7),
+        fs: px(12, 14),
+      },
+    },
+    iconButton: {
+      box: px(compact ? 18 : 20, 36),
+      icon: px(compact ? 12 : 14, 20),
+    },
+    check: {
+      checkboxBox: px(16, 20),
+      mark: px(12, 14),
+      labelFs: px(12, 14),
+      pillPadX: px(12, 16),
+      pillPadY: px(10, 12),
+      gap: px(8, 10),
+      checklistPadX: px(12, 16),
+      checklistPadY: px(8, 12),
+      checklistFs: px(12, 14),
+      checkDim: px(16, 20),
+      radioPadX: px(compact ? 10 : 12, 16),
+      radioPadY: px(compact ? 6 : 8, 12),
+      radioFs: px(12, 14),
+      radioCircle: px(compact ? 14 : 16, 20),
+      selectionCheck: px(14, 18),
+      selectionFooterPadX: px(10, 14),
+      selectionFooterPadY: px(6, 9),
+      selectionFooterFs: px(11, 13),
+    },
+    datePicker: {
+      navPad: px(4, 8),
+      navIcon: px(16, 20),
+      dayHeaderFs: px(10, 11),
+      dayHeaderPy: px(6, 8),
+      cellFs: px(12, 14),
+      cellPy: px(6, 10),
+      monthCellFs: px(12, 14),
+      monthCellPy: px(8, 12),
+      chipFs: px(10, 12),
+      chipPx: px(6, 10),
+      chipPy: px(2, 6),
+      yearW: px(64, 80),
+    },
+    cardSection: {
+      headPx: px(12, 14),
+      headPy: px(8, 12),
+      headFs: px(12, 14),
+      chevron: px(14, 16),
+      countFs: px(10, 12),
+    },
+    numberInput: {
+      stepperW: px(22, 30),
+      bareStepperW: px(16, 22),
+      chevron: px(14, 18),
+      bareChevron: px(11, 15),
+      minHeight: px(28, 36),
+      stepOverhang: px(11, 5),
+    },
+    formulaBrowser: {
+      rowHeight: px(34, 44),
+      categoryHeight: px(32, 40),
+      simpleRowPadX: px(8, 12),
+      simpleRowPadY: px(6, 8),
+    },
+    formatSwatch: px(28, 40),
+    formatSwatchGlyph: px(14, 18),
+    dragGrip: {
+      pad: px(4, 8),
+      icon: px(14, 18),
+    },
+    touchTarget: px(24, 44),
+  };
+}
+
+/** Pure token resolver — the same interpolation `coarsePx` applies, with an
+ *  explicit coarse flag so Node tests can pin every endpoint/stop. */
+export function resolveCoarseTokens(
+  scale: number,
+  options: { coarse?: boolean; compact?: boolean } = {},
+): CoarseTokens {
+  const s = clampScale(scale);
+  const coarse = options.coarse ?? IS_COARSE;
+  const px: PxResolver = (desktop, wide) => (coarse ? Math.round(desktop + (wide - desktop) * s) : desktop);
+  return buildCoarseTokens(px, s, coarse, options.compact ?? false);
+}
+
+/** Reactive canonical coarse tokens for the current component tree. Derived
+ *  from `useCoarseScale` + `coarsePx`, so a live `setCoarseScale()` change
+ *  re-renders with the interpolated values. */
+export function useCoarseTokens(options: CoarseTokenOptions = {}): CoarseTokens {
+  const scale = useCoarseScale();
+  const compact = options.compact ?? false;
+  return useMemo(
+    () => buildCoarseTokens((desktop, wide) => coarsePx(desktop, wide, scale), scale, IS_COARSE, compact),
+    [scale, compact],
+  );
+}

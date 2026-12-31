@@ -14,6 +14,8 @@ export {
   glideVerticalMetrics,
 } from './glide/verticalMetrics';
 export { GlideTableSection } from './glide/GlideTableSection';
+export { glideHeaderChrome } from './glide/chrome';
+export type { GlideHeaderChrome } from './glide/chrome';
 export type { GlideSheetProps, GlideDomCellSpec, GlideSheetApi } from './glide/GlideSheet';
 export type { GlideHeightMode } from './glide/verticalMetrics';
 export type { GlideVerticalMetrics, GlideVerticalMetricsInput } from './glide/verticalMetrics';
@@ -61,6 +63,20 @@ export type {
 export { GridCellKind } from '@glideapps/glide-data-grid';
 export type { GridCell, GridSelection, EditableGridCell, Item, Theme, TableOutline, CustomCell, CustomRenderer } from '@glideapps/glide-data-grid';
 export {
+  glideCellActionLabels,
+  resolveGlideActionKey,
+  withGlideActionFocus,
+} from './glide/actionFocus';
+export type { GlideCellActionFocus, GlideActionKeyInput, GlideActionKeyEffect } from './glide/actionFocus';
+export { useGlideCellActionFocus } from './glide/useGlideCellActionFocus';
+export type {
+  GlideCellLocation,
+  GlideActionKeyEvent,
+  UseGlideCellActionFocusOptions,
+  GlideCellActionFocusController,
+} from './glide/useGlideCellActionFocus';
+export { wrapGlyphGroupActivation } from './glide/controlCells';
+export {
   textCell, staticCell, withGlideCellTint, withGlideCellSelectable, seededTextCell,
 } from './glide/index';
 export {
@@ -82,3 +98,9 @@ export type {
   PendingDraftFailed, PendingDraftConfirmResult, PendingDraftDisplayRows,
   PendingDraftIssueSummary, PendingDraftRowsController,
 } from './glide/index';
+export { createGlideOverlayBridge, scrollPageToReveal } from './glide/overlayBridge';
+export type { GlideOverlayBridge, GlideOverlayPlacement, GlideClientRect } from './glide/overlayBridge';
+export { mountGlideEditorLayer } from './glide/editorLayer';
+export type { GlideEditorLayerMount, MountGlideEditorLayerOptions } from './glide/editorLayer';
+export { glideKeyboardBand, glideKeyboardRevealDelta, GLIDE_KEYBOARD_MARGIN_PX } from './glide/keyboardReveal';
+export type { GlideKeyboardBand } from './glide/keyboardReveal';
