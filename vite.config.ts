@@ -19,6 +19,7 @@ export default defineConfig({
         index: 'src/index.ts',
         'glide-sheet': 'src/glide-sheet.ts',
         'glide-controls': 'src/glide/controls.ts',
+        'glide-overlay': 'src/glide-overlay.ts',
       },
     },
     rollupOptions: {

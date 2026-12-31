@@ -1,4 +1,5 @@
 import { defineConfig } from 'vite';
+import path from 'node:path';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { glideForkAlias } from '../scripts/glide-fork.mjs';
@@ -12,7 +13,17 @@ export default defineConfig({
   root: __dirname,
   plugins: [react(), tailwindcss()],
   // The playground imports the kit source, which imports our Glide fork.
-  resolve: { alias: glideForkAlias },
+  // Published subpaths used by the playground also resolve to SOURCE so dev
+  // and Playwright never need a prior package/dist build.
+  resolve: {
+    alias: [
+      ...glideForkAlias,
+      {
+        find: /^@gabriel\/ui-kit\/glide-overlay$/,
+        replacement: path.resolve(__dirname, '../src/glide-overlay.ts'),
+      },
+    ],
+  },
   server: {
     port: 5183,
     strictPort: true,

@@ -6,7 +6,8 @@
     "moduleResolution": "bundler",
     "baseUrl": ".",
     "paths": {
-      "@glideapps/glide-data-grid": ["./vendor/glide-data-grid/dist/dts/index.d.ts"]
+      "@glideapps/glide-data-grid": ["./vendor/glide-data-grid/dist/dts/index.d.ts"],
+      "@gabriel/ui-kit/glide-overlay": ["./src/glide-overlay.ts"]
     },
     "jsx": "react-jsx",
     "strict": true,

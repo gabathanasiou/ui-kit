@@ -24,6 +24,11 @@
       "types": "./dist/glide-sheet.d.ts",
       "import": "./dist/glide-sheet.js",
       "require": "./dist/glide-sheet.cjs"
+    },
+    "./glide-overlay": {
+      "types": "./dist/glide-overlay.d.ts",
+      "import": "./dist/glide-overlay.js",
+      "require": "./dist/glide-overlay.cjs"
     }
   },
   "files": [
