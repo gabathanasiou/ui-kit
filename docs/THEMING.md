@@ -210,7 +210,7 @@ Rules:
 | `DropdownMenu`, `ContextMenu`, `DropdownSubmenu` | yes — chrome preset or surface mode + effective accent (zinc on a neutral surface) |
 | `Checkbox`, `Checklist`, `RadioList`, `NumberInput` | yes — token-driven |
 | `CardSection` | yes — accent header + count chip on accent surfaces; neutral otherwise |
-| `Tooltip` (portal-safe) | yes |
+| `Tooltip` (portal-safe) | Always dark for contrast; inherits the trigger’s accent. |
 | `Button` | yes — mode; project accent on chrome/accent surfaces; neutral on neutral surfaces |
 | `Seg` (track) | yes — neutral border/labels; accent pill only where the accent applies |
 | `DatePicker` | yes — accent header/selection/chips on accent surfaces; neutral on neutral surfaces |

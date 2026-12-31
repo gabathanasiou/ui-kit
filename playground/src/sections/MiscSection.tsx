@@ -108,7 +108,7 @@ export function MiscSection() {
       <DemoCard label="Long-press menu" hint="Touch: hold ~500ms. Pen/finger are treated the same; right-click works on desktop.">
         <LongPressDemo />
       </DemoCard>
-      <DemoCard label="Tooltip" hint="Portaled, theme-aware, and coarse-scaled with the rest of the kit. Only one bubble is ever visible.">
+      <DemoCard label="Tooltip" hint="Dark in both themes. The bubble follows its trigger and flips near the viewport edge. Only one is visible at a time.">
         <div className="row" data-testid="tooltip-pair">
           <Tooltip content="A tooltip">
             <span style={{ border: '1px dashed #a1a1aa', padding: '4px 10px', borderRadius: 6 }}>Hover me</span>

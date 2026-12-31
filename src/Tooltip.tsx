@@ -3,6 +3,7 @@ import React, { useState, useRef, useEffect, useId } from 'react';
 import { createPortal } from 'react-dom';
 import { arrow, autoUpdate, computePosition, flip, offset, shift } from '@floating-ui/react-dom';
 import { usePortalTarget } from './popout';
+import { useKitTheme } from './ThemeScope';
 import { useCoarseScale, coarsePx } from './device';
 
 /** Grace before hiding: short enough that the bubble clears as soon as the
@@ -61,6 +62,7 @@ export const Tooltip: React.FC<{ content: string; children: React.ReactNode; pla
   const padX = coarsePx(10, 12, scale), padY = coarsePx(6, 6, scale), fs = coarsePx(10, 12, scale);
   const tipStyle = { padding: `${padY}px ${padX}px`, fontSize: fs };
   const portalTarget = usePortalTarget();
+  const kit = useKitTheme();
   const tipId = useId();
   const [show, setShow] = useState(false);
   const [pos, setPos] = useState<{ x: number; y: number; arrowX?: number; arrowY?: number; side: TooltipPlacement } | null>(null);
@@ -104,7 +106,7 @@ export const Tooltip: React.FC<{ content: string; children: React.ReactNode; pla
   };
 
   /* Hide only once BOTH interest signals are gone. A mouse leave (or a blur)
-   * starts the grace timer; re-entering the trigger OR the bubble cancels it. */
+   * starts the grace timer; re-entering the trigger cancels it. */
   const scheduleHide = () => {
     clearCloseTimer();
     closeTimer.current = setTimeout(() => {
@@ -213,6 +215,7 @@ export const Tooltip: React.FC<{ content: string; children: React.ReactNode; pla
           role="tooltip"
           hidden={!show}
           data-mode="dark"
+          data-accent={kit?.accent}
           className="ui-tooltip fixed rounded shadow-xl leading-relaxed border border-[color:var(--ui-tooltip-border)] bg-[var(--ui-tooltip-bg)] text-[color:var(--ui-tooltip-text)] pointer-events-none"
           style={{ ...tipStyle, left: pos?.x ?? 0, top: pos?.y ?? 0, visibility: pos ? 'visible' : 'hidden',
             width: 'max-content', maxWidth: 'min(20rem, 100vw - 16px)', whiteSpace: 'normal', overflowWrap: 'anywhere', zIndex: 99999 }}
