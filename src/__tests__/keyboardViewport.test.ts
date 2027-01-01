@@ -194,13 +194,18 @@ describe('measureKeyboardViewport — client-space viewport across engines', () 
   });
 
   it('pinch scale is not mistaken for a keyboard (scale vs keyboard)', () => {
-    installGeometry(chromeGeometry({ offsetLeft: 20, offsetTop: 100, width: 260, height: 500, scale: 1.5 }));
+    installGeometry(chromeGeometry({ offsetLeft: 20, offsetTop: 100, width: 260, height: 844 / 1.5, scale: 1.5 }));
     const layer = getFloatingLayer();
     expect(measureKeyboardViewport(layer)).toEqual({
-      viewport: { x: 20, y: 100, width: 260, height: 500 },
+      viewport: { x: 20, y: 100, width: 260, height: 844 / 1.5 },
       keyboardInset: 0,
       editableActive: false,
     });
+  });
+
+  it.each([chromeGeometry, webkitGeometry])('counts only keyboard loss during a panned pinch', geometry => {
+    installGeometry(geometry({ offsetLeft: 20, offsetTop: 100, width: 195, height: 250, scale: 2 }));
+    expect(measureKeyboardViewport(getFloatingLayer()).keyboardInset).toBe(172);
   });
 
   it('a layout-resizing keyboard (innerHeight matches the visual viewport) reports no overlay inset', () => {

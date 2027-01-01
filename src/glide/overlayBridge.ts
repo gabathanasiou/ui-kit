@@ -327,19 +327,17 @@ export function createGlideOverlayBridge(
               if (Math.abs((Number.isFinite(rootScroller.scrollTop) ? rootScroller.scrollTop : 0) - rootTarget) >= 0.5) {
                 rootScroller.scrollTop = rootTarget;
                 if (typeof win.scrollTo === 'function' && Math.abs(win.scrollY - rootTarget) >= 0.5) {
-                  win.scrollTo(0, rootTarget);
+                  win.scrollTo(win.scrollX, rootTarget);
                 }
                 remeasure = true;
               }
             }
-            /* Allowed minimal layout scroll from the PRE-KEYBOARD anchor and
-               final visible height; this corrects any UA keyboard auto-scroll
-               (including reverse displacement) to one target, ignores the
-               visualViewport offset pan and never touches the grid scroller. */
+            /* At pinch zoom the visible band can start far below the layout
+               origin. Use its measured layer-local top exactly once. */
             const target = keyboardPageScrollTarget({
               baselineScroll: baseScroll,
               anchor: { y: anchor.y, height: anchor.height },
-              viewport: { width: viewport.width, height: viewport.height },
+              viewport: { ...viewport, y: (win.visualViewport?.scale ?? 1) > 1 ? viewport.y : 0 },
               maxScroll: scrollContainerMax(container),
               scaleY: space.scale.y,
             });

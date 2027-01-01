@@ -35,11 +35,8 @@ export interface KeyboardPageScrollTargetInput {
         y: number;
         height: number;
     };
-    /** Current visible viewport in layer-local CSS px (height matters; pan does not). */
-    viewport: {
-        width: number;
-        height: number;
-    };
+    /** Visible band in the anchor's layer, including the zoomed pan origin. */
+    viewport: LocalRect;
     /** Page scroll range max (scrollHeight - clientHeight). */
     maxScroll: number;
     margin?: number;
@@ -51,7 +48,6 @@ export interface KeyboardPageScrollTargetInput {
  * browser's interim scroll/pan state: iOS WKWebView may auto-scroll the root
  * while opening the keyboard, so the coordinator reconciles that UA
  * displacement back to this one minimal target (clamped to the page range).
- * The visualViewport offset pan is ignored here (measured separately by
- * `keyboardOcclusion`); it is never subtracted from the root scroll. Pure.
+ * Pan changes the visible band, never the root scroll. Pure.
  */
 export declare function keyboardPageScrollTarget(input: KeyboardPageScrollTargetInput): number;

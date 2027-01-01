@@ -16,7 +16,8 @@ One zero-size `position:fixed;left:0;top:0` layer per document (`data-floating-l
 - `useFloatingSurface({ open, anchor, panelRef, contentRef?, layer?, placement?, gap?, padding?, maxHeight?, minHeight?, refreshKey?, onPosition })` — `anchor` is an Element, a ref to one, or `() => LocalRect | null` in client coordinates. `onPosition` receives `{ left, top, maxH, side, ready }` in local CSS px. Change `refreshKey` (e.g. a counter) when a stable virtual anchor callback's bounds change without a DOM event; no proxy ref or listener teardown is needed.
 - `createLocalPlatform(space, referenceLocal, options?)` — the same local Floating UI platform for `computePosition`/`useFloating` consumers (e.g. Tooltip/FloatingChrome); `options.floatingHeight` can feed a natural floating height while flip/size decide.
 - `<FloatingSurface open anchor …>{children}</FloatingSurface>` — minimal absolute portal wrapper (`pointerEvents:auto`); callers style the panel.
-- `<KeyboardViewportPage>` (root export, `src/floating/KeyboardViewportPage.tsx`) — full-screen page shell for keyboard editors. At rest it is the ordinary fixed full-viewport box (no sizing change). While the on-screen keyboard actually occludes the active editor (shared `keyboardOcclusion`; pure zoom returns 0, modal boundaries never activate), the outer `[data-keyboard-viewport-page]` becomes a real scrollport sized to the measured keyboard-visible viewport while its inner box keeps the natural layout height — so toolbar + grid + cell scroll together. It never scrolls or reveals anything itself (the Glide bridge owns the page scroll target and root-UA reconciliation).
+- `<KeyboardViewportPage>` preserves layout width during iOS pinch and trackpad zoom. Its outer scrollport loses only `keyboardOcclusion` in height and must cover the panned visible bottom. The inner box retains natural height. Pure zoom and modals never activate it. The Glide bridge reveals the cell against the zoomed band in measured layer coordinates; never add raw pan offsets to that band.
+- For any placement change run `playground/specs/glide-keyboard.spec.ts` and check 2× zoom with both axes panned, then keyboard open, typing and dismissal. Verify page coverage, cell/editor alignment and scroll restoration. Testing pinch and keyboard separately missed the RM-550 regression.
 - `useViewportFrame(layer?, padding?)` and `<ViewportFrame>` — reactive absolute box covering the visible viewport in local px, centring children; callers supply any backdrop/content.
 
 SSR: import is safe; layer accessors return `null` when no document exists. The layer must stay free of `transform`/`filter`/`contain`. Probes are synchronous and removed immediately. Unit truth table: `src/__tests__/floatingSpace.test.ts`.
@@ -26,7 +27,7 @@ SSR: import is safe; layer accessors return `null` when no document exists. The 
 `useKeyboardViewport({ doc?, layer?, enabled? })` returns `{ viewport, keyboardInset, editableActive, revealElement }`:
 
 - `viewport` — visible visual viewport in client CSS pixels (`getBoundingClientRect` space), measured via `measureFloatingSpace`.
-- `keyboardInset` — layout height hidden by the keyboard (`0` while pinch-zoomed, since a smaller visual viewport is zoom rather than occlusion). No UA sniffing or fixed offsets.
+- `keyboardInset` — shared `keyboardOcclusion` calculation: height lost beyond zoom, in client CSS pixels. At 2× an 844px layout shows 422px before the keyboard. If it then shows 250px, the inset is 172px.
 - `editableActive` — focus is on a text input, textarea or contenteditable.
 - `revealElement(el, { margin? })` — scrolls the element's nearest real vertical scroller so it sits inside the measured visible band; never scrolls the document and no-ops when it already fits.
 

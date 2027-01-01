@@ -50,8 +50,8 @@ async function installKeyboard(page: Page): Promise<void> {
       scale = 1;
       pageLeft = 0;
       pageTop = 0;
-      get width() { return window.innerWidth; }
-      get height() { return overrideHeight ?? (kbOpen ? window.innerHeight - kbHeight : window.innerHeight); }
+      get width() { return window.innerWidth / this.scale; }
+      get height() { return (overrideHeight ?? (kbOpen ? window.innerHeight - kbHeight : window.innerHeight)) / this.scale; }
     }
     const vv = new FakeVv();
     Object.defineProperty(window, 'visualViewport', { configurable: true, value: vv });
@@ -196,6 +196,38 @@ async function openGalleryEditor(page: Page): Promise<Bounds> {
 }
 
 test.describe('Glide keyboard reveal', () => {
+  test('panned 2x zoom keeps the full page behind the cell when the keyboard opens', async ({ page }) => {
+    await installKeyboard(page);
+    await page.goto('/#glide-native-cells');
+    await setFloatingEngineMode(page, 'next');
+    await expect(page.locator('[data-glide-native-breakdown] canvas').first()).toBeVisible();
+    const port = pageScrollport(page);
+    const { full, kbTop } = await keyboardGeometry(page);
+    const top = Math.round(full * 0.32);
+    const bottom = top + kbTop / 2;
+    const probe = await cellBounds(page, 40, 'set');
+    const cell = await placeNativeRow(page, 40, 'set', bottom + 20 - probe.height);
+    const width = await port.evaluate(el => el.clientWidth);
+    await page.evaluate(({ top, left }) => {
+      const vv = window.visualViewport!;
+      Object.assign(vv, { scale: 2, offsetTop: top, offsetLeft: left });
+      vv.dispatchEvent(new Event('resize'));
+    }, { top, left: Math.max(1, cell.x - 30) });
+    await page.mouse.dblclick(cell.x + 60, cell.y + cell.height / 2);
+    await expect(editorField(page)).toBeFocused();
+    await expect(port).not.toHaveAttribute('data-keyboard-viewport-active', '');
+    await runKeyboard(page, 'open-burst');
+    await expect(port).toHaveAttribute('data-keyboard-viewport-active', '');
+    expect(await port.evaluate(el => el.clientWidth)).toBe(width);
+    expect(await port.evaluate(el => el.clientHeight)).toBeGreaterThanOrEqual(bottom);
+    const expected = cell.y + cell.height - bottom + REVEAL_MARGIN;
+    await expect.poll(async () => Math.abs(await portScrollTop(page) - expected)).toBeLessThanOrEqual(3);
+    await expect.poll(async () => Math.abs((await overlayWrapper(page).boundingBox())!.y - (cell.y - expected))).toBeLessThanOrEqual(3);
+    await runKeyboard(page, 'close');
+    await expect.poll(() => portScrollTop(page)).toBe(0);
+    await expect(editorField(page)).toBeFocused();
+  });
+
   test('fixed full-viewport page: kit page scrollport reveals the active text cell + editor together by the minimum shortfall; toolbar moves, grid + root untouched; exact restore on close (legacy + next)', async ({ page }) => {
     await installKeyboard(page);
     const modes = ['legacy', 'next'] as const;

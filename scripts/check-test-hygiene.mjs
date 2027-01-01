@@ -173,7 +173,8 @@ const SPEC_CAP = 28;
 // 280 = 276 + four cast-picker dismiss/choice/Clear cases in glide-native-cells.spec.ts (RM-550).
 // 287 = 280 + touch context hold, genuine header/corner selections, narrow/dark context and keyboard/mouse isolation (glide-touch-selection.spec.ts, RM-550).
 // 288 adds off-target pointer release and cancellation during a handle drag (RM-550).
-const TEST_CAP = 288;
+// 289 combines a panned pinch zoom with keyboard reveal on the live Glide page (RM-550).
+const TEST_CAP = 289;
 
 const specFiles = readdirSync(SPECS_DIR).filter(f => f.endsWith('.spec.ts')).sort();
 

@@ -8,6 +8,7 @@ import {
   type RefObject,
 } from 'react';
 import { useCurrentDocument } from '../popout';
+import { keyboardOcclusion } from '../glide/keyboardReveal';
 import { observeFloatingViewport } from './observe';
 import { measureFloatingSpace, type LocalRect } from './space';
 
@@ -33,9 +34,7 @@ export interface KeyboardViewportState {
   /** Visible visual viewport in client CSS pixels (`getBoundingClientRect` space). */
   viewport: LocalRect;
   /**
-   * Height of the layout viewport hidden behind the on-screen keyboard. 0 when
-   * there is no keyboard and while pinch-zoom is active (the reduced visual
-   * viewport is zoom, not occlusion).
+   * Visible height lost beyond pinch zoom, in client CSS pixels.
    */
   keyboardInset: number;
   /** True while focus is on a field that raises the on-screen keyboard. */
@@ -139,9 +138,7 @@ export function measureKeyboardViewport(anchor: HTMLElement | Document): Keyboar
     : { x: 0, y: 0, width: win.innerWidth, height: win.innerHeight };
   const zoom = win.visualViewport?.scale ?? 1;
   const layoutHeight = win.innerHeight;
-  const keyboardInset = zoom > 1.001 || !Number.isFinite(layoutHeight)
-    ? 0
-    : Math.max(0, layoutHeight - viewport.height);
+  const keyboardInset = keyboardOcclusion(layoutHeight, viewport.height, zoom);
   return {
     viewport,
     keyboardInset,

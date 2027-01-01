@@ -196,8 +196,10 @@ applies the residual above-keyboard clamp with one 12px gap. Hosts wrap a
 full-screen editable page in the root-exported `KeyboardViewportPage` — at
 rest it is the ordinary full-viewport shell; while the keyboard actually
 occludes the active editor its outer `[data-keyboard-viewport-page]` box
-becomes a real scrollport sized to the visible viewport while inner content
-keeps the natural page height, so toolbar and grid scroll as one real page.
+keeps the layout width and loses only the keyboard occlusion in height.
+At pinch zoom it also covers the panned visible bottom. The bridge reveals
+against the measured local viewport including its zoomed origin. Inner
+content keeps the natural page height, so toolbar and grid scroll together.
 Pure pinch-zoom and modals never activate it. No separate grid keyboard-reveal
 hook is needed: the bridge derives its target from the live cell rect.
 

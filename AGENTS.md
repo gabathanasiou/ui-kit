@@ -167,9 +167,9 @@ stays mounted while the close morph plays; `onClosed` drops persisted):
   keydown — paste/IME/dictation have none). Restores into the field are
   flagged so a consumer's `onFocus` cannot reopen a closing menu.
 
-## Modal internals
+**All placement must respect iOS pinch and trackpad zoom.** Use measured layer space, preserve layout width, test panned 2× + keyboard open/close (`docs/FLOATING.md`, `glide-keyboard.spec.ts`).
 
-`src/Modal.tsx` — Radix Dialog + stack morph. Gotchas:
+## Modal internals (`src/Modal.tsx`, Radix Dialog + stack morph)
 - The init position pin computes the VIEWPORT CENTER from `(vw - w)/2`,
   `(vh - h)/2` — never from the element's measured rect (measured mid-morph
   it reads the transformed off-center box and the modal sticks there).

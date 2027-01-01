@@ -4,9 +4,7 @@ export interface KeyboardViewportState {
     /** Visible visual viewport in client CSS pixels (`getBoundingClientRect` space). */
     viewport: LocalRect;
     /**
-     * Height of the layout viewport hidden behind the on-screen keyboard. 0 when
-     * there is no keyboard and while pinch-zoom is active (the reduced visual
-     * viewport is zoom, not occlusion).
+     * Visible height lost beyond pinch zoom, in client CSS pixels.
      */
     keyboardInset: number;
     /** True while focus is on a field that raises the on-screen keyboard. */

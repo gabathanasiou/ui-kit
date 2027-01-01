@@ -110,10 +110,9 @@ export function KeyboardViewportPage({
     && viewport.height > 0,
   );
 
-  /* Only the scrollport's height follows the measured keyboard-visible
-   * viewport; its top/left stay the page's fixed origin. Native visual-viewport
-   * panning is left to the bridge's clamp (moving the page here would slide
-   * the cell out from under the live editor and count as a layout scroll). */
+  /* A pinch crops the layout. Keep its full width and subtract only the
+   * keyboard loss. Safari may pan farther during focus; cover that band too. */
+  const visibleBottom = (win?.visualViewport?.offsetTop ?? 0) + viewport.height;
   const outerStyle: CSSProperties | undefined = active
     ? {
         ...style,
@@ -122,8 +121,10 @@ export function KeyboardViewportPage({
         left: 0,
         right: 'auto',
         bottom: 'auto',
-        width: viewport.width,
-        height: viewport.height,
+        width: liveLayoutWidth,
+        height: zoom > 1
+          ? Math.min(layoutHeight, Math.max(layoutHeight - occlusion, visibleBottom))
+          : viewport.height,
       }
     : style;
   const innerStyle: CSSProperties | undefined = active
