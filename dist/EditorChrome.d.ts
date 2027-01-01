@@ -5,8 +5,9 @@ import React from 'react';
  *  spread them on their toggle/btn/input elements.
  *
  *  The exported `TB_*` class constants carry structure/colour + the shared
- *  `.ui-tb-*` semantic sizing classes (tokens.css, coarse-friendly media
- *  query) so external callers get the original sizing unchanged. Consumers
+ *  `.ui-tb-*` semantic sizing classes (tokens.css, driven by the published
+ *  `--ui-toolbar-*` custom properties — knob-aware, scale 0 = desktop) so
+ *  external callers get proportional sizing without inline styles. Consumers
  *  that also spread these inline styles get live `coarseScale` reactivity —
  *  inline geometry wins over the class defaults. */
 export declare function useToolbarChrome(): {
@@ -21,10 +22,11 @@ export declare function useToolbarChrome(): {
         gap: number;
     };
     input: {
+        gap: number;
+        lineHeight?: string | undefined;
         height: number;
         padding: string;
         fontSize: string;
-        gap: number;
     };
 };
 export declare const TB_ROW_LABEL = "ui-tb-row-label font-semibold text-[color:var(--ui-label)] uppercase tracking-wider shrink-0";

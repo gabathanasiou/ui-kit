@@ -15,3 +15,10 @@ export declare function useMenuDensity(): MenuDensity;
  *  modal footer actions and touch targets. The provider's compact density is
  *  applied only on fine pointers; coarse pointers keep the coarse tokens. */
 export declare function useMenuTokens(): CoarseTokens;
+/** Canonical icon-button recipe (`iconButton`): field/row small icon buttons
+ *  (clear, submit, chevrons, disclosures) — box + glyph, interpolated by the
+ *  knob and honouring compact density. */
+export declare function useIconButtonSize(): {
+    box: number;
+    icon: number;
+};

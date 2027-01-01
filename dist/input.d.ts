@@ -21,8 +21,9 @@ export declare function inputCls(size?: 'md' | 'sm'): string;
  *  `ui-input`): interpolates the canonical input tokens by the global
  *  `coarseScale`, so fields scale with the slider and stay vertically matched
  *  to the kit's buttons. Editable text on a coarse primary pointer keeps the
- *  16px iOS focus-zoom floor (`TOUCH_EDITABLE_FONT`) at every knob position;
- *  its line-height never drops below 20px so the floor never clips. */
+ *  `TOUCH_EDITABLE_FONT` floor + >=20px line-height ONLY when coarseScale > 0
+ *  (the safeguard); at coarse scale 0 (compact/desktop parity) the input keeps
+ *  its desktop font and line-height, with no floor or leading bump. */
 export declare function useInputSize(size?: 'md' | 'sm'): {
     padding: string;
     fontSize: string;

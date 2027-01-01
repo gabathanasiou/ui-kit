@@ -38,6 +38,14 @@ export declare function glideCellColors(mode?: GlideMode): GlideCellColors;
 export interface GlideTheme extends Theme {
     /** Painted control lane default (px) — coarse-scaled for touch; desktop 24. */
     glideControlLane?: number;
+    /** Painted annotation/action trailing lane (px). */
+    glideAnnotationLane?: number;
+    /** Painted control glyph cap (px). */
+    glideGlyphSize?: number;
+    /** Painted meta/face type (px). */
+    glideMetaFontSize?: number;
+    /** Painted small type (px). */
+    glideSmallFontSize?: number;
 }
 export interface GlideThemeOptions {
     fontSize?: number;
@@ -46,6 +54,16 @@ export interface GlideThemeOptions {
     accent?: string;
     /** Responsive control-lane width (px); omit for the Glide default. */
     controlLane?: number;
+    /** Responsive annotation lane (px). */
+    annotationLane?: number;
+    /** Painted glyph cap (px). */
+    glyphSize?: number;
+    /** Painted meta/small type (px). */
+    metaFontSize?: number;
+    smallFontSize?: number;
+    /** Cell padding (defaults 8/4 desktop). */
+    cellHorizontalPadding?: number;
+    cellVerticalPadding?: number;
     /** Row/header heights derive from the font size; hosts tune the base paddings. */
     overrides?: Partial<GlideTheme>;
 }
@@ -58,4 +76,8 @@ export declare function useGlideTheme(fontSize?: number, overrides?: Partial<Gli
     theme: GlideTheme;
     cellColors: GlideCellColors;
     mode: GlideMode;
+    /** Effective font size (host fontSize or the coarse Glide track when bumped). */
+    fontSize: number;
+    /** True when a coarse pointer has coarseScale > 0 (touch track active). */
+    bumped: boolean;
 };

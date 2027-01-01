@@ -89,5 +89,5 @@ export declare function drawGlideAnnotationLane(ctx: CanvasRenderingContext2D, a
     theme: Theme;
     hoverAmount?: number;
     highlighted?: boolean;
-}, summary: GlideAnnotationSummary, mode?: 'light' | 'dark'): void;
+}, summary: GlideAnnotationSummary, mode?: 'light' | 'dark', lane?: number): void;
 export {};

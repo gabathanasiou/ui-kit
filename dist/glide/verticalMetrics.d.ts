@@ -17,10 +17,13 @@ export interface GlideVerticalMetricsInput {
     baseFontSize?: number;
     /** Explicit density multiplier; wins over `baseFontSize`. */
     heightScale?: number;
+    /** Coarse track floor (only passed when coarseScale > 0). */
+    minRowHeight?: number;
+    minHeaderHeight?: number;
 }
 export interface GlideVerticalMetrics {
     rowHeight: number;
     headerHeight: number;
     scale: number;
 }
-export declare function glideVerticalMetrics({ baseRowHeight, baseHeaderHeight, fontSize, baseFontSize, heightScale, }?: GlideVerticalMetricsInput): GlideVerticalMetrics;
+export declare function glideVerticalMetrics({ baseRowHeight, baseHeaderHeight, fontSize, baseFontSize, heightScale, minRowHeight, minHeaderHeight, }?: GlideVerticalMetricsInput): GlideVerticalMetrics;
