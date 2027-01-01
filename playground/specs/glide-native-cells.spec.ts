@@ -15,26 +15,28 @@ type Point = { x: number; y: number };
 type Bounds = Point & { width: number; height: number };
 type NativeFn = 'chevronCenter' | 'glyphCenter' | 'cellBounds';
 
-/** A point (or rect) from the page's grid-geometry helper. */
+/** A point (or rect) from the page's grid-geometry helper, or null while the
+ *  page/helper/grid geometry is still settling (never throws mid-poll). */
 async function nativePoint(
   page: Page,
   fn: NativeFn,
   row: number,
   colKey: string,
   ...rest: number[]
-): Promise<Bounds> {
-  const point = await page.evaluate(({ fn, row, colKey, rest }) => {
+): Promise<{ point: Bounds | null; error?: string }> {
+  const result = await page.evaluate(({ fn, row, colKey, rest }) => {
     const api = (window as unknown as { __glideNativeCells?: Record<string, (...args: unknown[]) => unknown> }).__glideNativeCells;
-    if (!api?.[fn]) throw new Error(`no __glideNativeCells.${fn}`);
-    return api[fn](row, colKey, ...rest) as Bounds | null;
+    if (!api?.[fn]) return { point: null, error: `no __glideNativeCells.${fn}` };
+    return { point: api[fn](row, colKey, ...rest) as Bounds | null };
   }, { fn, row, colKey, rest });
-  if (!point) throw new Error(`${fn}(${row}, ${colKey}) returned no point`);
-  return point;
+  if (!result.point) return { point: null, error: result.error ?? `${fn}(${row}, ${colKey}) returned no point` };
+  return result;
 }
 
-/** A point that stayed put across two polls. The canvas repaints a beat after
- *  React commits (a row ADD, first paint after navigation), and a point read
- *  from those stale painted offsets can miss the cell. */
+/** A point that exists and stayed put across two polls. The demo helper and
+ *  the grid's measured geometry arrive a beat after the page is visible, and
+ *  the canvas repaints a beat after React commits (a row ADD, first paint
+ *  after navigation); a point read before either is ready can miss the cell. */
 async function stableNativePoint(
   page: Page,
   fn: NativeFn,
@@ -43,16 +45,42 @@ async function stableNativePoint(
   ...rest: number[]
 ): Promise<Bounds> {
   let previous = '';
-  let point: Bounds = { x: 0, y: 0, width: 0, height: 0 };
+  let point: Bounds | null = null;
+  let lastError = `${fn}(${row}, ${colKey}) returned no point`;
   await expect.poll(async () => {
-    const next = await nativePoint(page, fn, row, colKey, ...rest);
-    const key = `${next.x},${next.y},${next.width},${next.height}`;
+    const result = await nativePoint(page, fn, row, colKey, ...rest);
+    const next = result.point;
+    /* chevronCenter/glyphCenter return a bare point (no width/height);
+       cellBounds must have a real rect. */
+    if (!next || !Number.isFinite(next.x) || !Number.isFinite(next.y)
+      || (next.width !== undefined && !(next.width > 0))
+      || (next.height !== undefined && !(next.height > 0))) {
+      lastError = result.error ?? `${fn}(${row}, ${colKey}) returned no point`;
+      previous = '';
+      return false;
+    }
+    const key = `${next.x},${next.y},${next.width ?? 0},${next.height ?? 0}`;
     const stable = key === previous;
     previous = key;
     point = next;
     return stable;
   }, { timeout: 3000 }).toBe(true);
+  if (!point) throw new Error(lastError);
   return point;
+}
+
+/** Wait until the editor-layer fixture's API and Glide grid geometry are ready
+ *  (the helper is installed in an effect and the grid measures after mount). */
+async function waitForEditorLayerFixture(page: Page): Promise<void> {
+  await expect.poll(() => page.evaluate(() => {
+    const api = (window as unknown as {
+      __editorLayerFixture?: {
+        openEditor?: unknown;
+        bounds?: (row: number, col: string) => Bounds | null;
+      };
+    }).__editorLayerFixture;
+    return !!(api && typeof api.openEditor === 'function' && typeof api.bounds === 'function' && api.bounds(0, 'note'));
+  }), { timeout: 5000 }).toBe(true);
 }
 
 const sheetCanvas = (page: Page, sheet: 'breakdown' | 'crew') =>
@@ -375,6 +403,7 @@ test.describe('Glide canvas-native cell controls', () => {
       await expect(page.getByTestId('editor-layer-fixture')).toBeVisible();
       const dialogs = page.locator('[role="dialog"]');
       await expect(dialogs).toHaveCount(1);
+      await waitForEditorLayerFixture(page);
 
       await page.evaluate(() => window.__editorLayerFixture?.openEditor(0, 'note'));
       const editor = page.locator('[data-glide-overlay-layer] input.ui-input');
@@ -432,6 +461,7 @@ test.describe('Glide canvas-native cell controls', () => {
       })).toBe('auto:1');
 
       // Parent restored: its editor layer still mounts in the dialog and edits.
+      await waitForEditorLayerFixture(page);
       await page.evaluate(() => window.__editorLayerFixture?.openEditor(0, 'note'));
       await expect(editor).toBeVisible();
       await editor.click();
