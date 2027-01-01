@@ -304,7 +304,9 @@ export function createGlideOverlayBridge(
 
       if (pendingReveal) {
         pendingReveal = false;
-        if (inset) {
+        // A zoomed browser already pans to focus. Replaying the page scroll
+        // fights that pan. Only the local editor clamp below may move.
+        if (inset && (win.visualViewport?.scale ?? 1) <= 1) {
           const host = hostRef?.current ?? null;
           const container = host ? findPageScrollContainer(host) : null;
           const localNow = clientRectToLocal(client, space.origin, space.scale);
@@ -332,12 +334,11 @@ export function createGlideOverlayBridge(
                 remeasure = true;
               }
             }
-            /* At pinch zoom the visible band can start far below the layout
-               origin. Use its measured layer-local top exactly once. */
+            /* At normal scale reconcile the browser's temporary focus pan. */
             const target = keyboardPageScrollTarget({
               baselineScroll: baseScroll,
               anchor: { y: anchor.y, height: anchor.height },
-              viewport: { ...viewport, y: (win.visualViewport?.scale ?? 1) > 1 ? viewport.y : 0 },
+              viewport: { ...viewport, y: 0 },
               maxScroll: scrollContainerMax(container),
               scaleY: space.scale.y,
             });

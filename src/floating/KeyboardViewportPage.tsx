@@ -101,6 +101,7 @@ export function KeyboardViewportPage({
     doc
     && win
     && root
+    && zoom <= 1
     && editableActive
     && ownsActiveEditor(root, doc)
     && occlusion > OCCLUSION_TOLERANCE
@@ -110,9 +111,8 @@ export function KeyboardViewportPage({
     && viewport.height > 0,
   );
 
-  /* A pinch crops the layout. Keep its full width and subtract only the
-   * keyboard loss. Safari may pan farther during focus; cover that band too. */
-  const visibleBottom = (win?.visualViewport?.offsetTop ?? 0) + viewport.height;
+  /* At pinch zoom Safari owns both axes of the page. Leave the fixed shell
+   * exactly as it was before focus, including during keyboard animation. */
   const outerStyle: CSSProperties | undefined = active
     ? {
         ...style,
@@ -122,9 +122,7 @@ export function KeyboardViewportPage({
         right: 'auto',
         bottom: 'auto',
         width: liveLayoutWidth,
-        height: zoom > 1
-          ? Math.min(layoutHeight, Math.max(layoutHeight - occlusion, visibleBottom))
-          : viewport.height,
+        height: viewport.height,
       }
     : style;
   const innerStyle: CSSProperties | undefined = active

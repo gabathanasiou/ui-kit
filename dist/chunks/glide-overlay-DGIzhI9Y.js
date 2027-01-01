@@ -79,14 +79,14 @@ function R(t) {
         y: F(u.height / 100)
       };
     }
-    const h = V(o), g = V(s), p = Q({
+    const d = V(o), g = V(s), h = Q({
       vv: j(r),
       innerWidth: (r == null ? void 0 : r.innerWidth) ?? 0,
       innerHeight: (r == null ? void 0 : r.innerHeight) ?? 0,
-      fixedOrigin: { x: h.left, y: h.top },
+      fixedOrigin: { x: d.left, y: d.top },
       fixedInsetSize: { width: g.width, height: g.height }
     }), b = L(
-      { left: p.x, top: p.y, width: p.width, height: p.height },
+      { left: h.x, top: h.y, width: h.width, height: h.height },
       a,
       c
     );
@@ -116,18 +116,18 @@ function pe(t, e, r) {
   return {
     sync: () => {
       if (s) return !1;
-      const h = e(), g = [];
-      if (h && h.isConnected) {
-        let p = h;
-        for (; p && (g.push(p), p !== n.documentElement); )
-          p = p.parentElement;
+      const d = e(), g = [];
+      if (d && d.isConnected) {
+        let h = d;
+        for (; h && (g.push(h), h !== n.documentElement); )
+          h = h.parentElement;
       }
-      if (g.length === o.length && g.every((p, b) => p === o[b]))
+      if (g.length === o.length && g.every((h, b) => h === o[b]))
         return !1;
       if (a(), o = g, !g.length) return !0;
       if (l)
-        for (const p of g)
-          l.observe(p, {
+        for (const h of g)
+          l.observe(h, {
             attributes: !0,
             attributeFilter: ["style", "class", "hidden", "inert"]
           });
@@ -155,9 +155,9 @@ function J(t, e, r) {
         t.timers.get(a.key) === a && t.timers.delete(a.key);
         const c = Array.from(a.subscribers);
         a.subscribers.clear();
-        for (const h of c) h.timers.delete(a);
-        for (const h of c)
-          !h.stopped && !H(t.doc) && h.onChange();
+        for (const d of c) d.timers.delete(a);
+        for (const d of c)
+          !d.stopped && !H(t.doc) && d.onChange();
       }, n), t.timers.set(o, s);
     }
     s.subscribers.add(e), e.timers.add(s);
@@ -269,8 +269,8 @@ function B(t) {
   if (!e || !r) return null;
   let n = t.parentElement, i = null, l = null, o = !1;
   for (; n && n !== e.body && n !== e.documentElement; ) {
-    const h = typeof n.matches == "function" ? (g) => n.matches(g) : () => !1;
-    if (l === null && h(Z) && (l = n), i === null && ue(n, r) && (i = n), h(k)) {
+    const d = typeof n.matches == "function" ? (g) => n.matches(g) : () => !1;
+    if (l === null && d(Z) && (l = n), i === null && ue(n, r) && (i = n), d(k)) {
       o = !0;
       break;
     }
@@ -291,45 +291,45 @@ function ge(t, e) {
   let i = !0, l = !1, o = 0, s = 0;
   const a = 1;
   let c = null;
-  const h = (n == null ? void 0 : n.innerHeight) ?? 0, g = (b) => {
+  const d = (n == null ? void 0 : n.innerHeight) ?? 0, g = (b) => {
     var T, S;
     if (!n) return 0;
-    const m = ((T = n.visualViewport) == null ? void 0 : T.scale) ?? 1, u = b.viewport.height * b.scale.y, d = n.innerHeight, E = (c == null ? void 0 : c.layoutHeight) ?? h;
-    let y = d;
-    if (E > d + 0.5) {
-      const O = typeof n.matchMedia == "function" && n.matchMedia("(pointer: coarse)").matches, v = Math.abs(((S = n.visualViewport) == null ? void 0 : S.offsetTop) ?? 0) > 0.5;
-      (O || v) && (y = E);
+    const m = ((T = n.visualViewport) == null ? void 0 : T.scale) ?? 1, u = b.viewport.height * b.scale.y, p = n.innerHeight, E = (c == null ? void 0 : c.layoutHeight) ?? d;
+    let v = p;
+    if (E > p + 0.5) {
+      const O = typeof n.matchMedia == "function" && n.matchMedia("(pointer: coarse)").matches, y = Math.abs(((S = n.visualViewport) == null ? void 0 : S.offsetTop) ?? 0) > 0.5;
+      (O || y) && (v = E);
     }
-    return se(y, u, m);
-  }, p = () => n ? g(R(t)) : 0;
+    return se(v, u, m);
+  }, h = () => n ? g(R(t)) : 0;
   return {
     gap: P,
     observe(b) {
       if (!r || !n) return () => {
       };
-      o = p(), i = !0, l = o > a;
+      o = h(), i = !0, l = o > a;
       const u = ne(n, r, {
         onChange: () => {
           if (!n) return;
-          const E = p(), y = E - o;
-          if (y > a) {
+          const E = h(), v = E - o;
+          if (v > a) {
             o = E, i = !1, s && n.clearTimeout(s), s = n.setTimeout(() => {
               s = 0, i = !0, l = !0, b();
             }, ae), b();
             return;
           }
-          if (y < -a) {
+          if (v < -a) {
             o = E, i = !0, l = !1, s && (n.clearTimeout(s), s = 0), b();
             return;
           }
           o = E, b();
         },
         ignoreScrollTarget: () => !0
-      }), d = () => {
+      }), p = () => {
         s || b();
       };
-      return r.addEventListener("scroll", d, !0), () => {
-        s && n.clearTimeout(s), s = 0, i = !0, l = !1, r.removeEventListener("scroll", d, !0), u();
+      return r.addEventListener("scroll", p, !0), () => {
+        s && n.clearTimeout(s), s = 0, i = !0, l = !1, r.removeEventListener("scroll", p, !0), u();
       };
     },
     coordinate(b) {
@@ -337,15 +337,15 @@ function ge(t, e) {
       if (!n) return null;
       let m = $(b());
       if (!m) return null;
-      let u = R(t), d = u.viewport, E = g(u) > a;
+      let u = R(t), p = u.viewport, E = g(u) > a;
       if (!i)
         return {
           client: m,
           local: L(m, u.origin, u.scale),
-          viewport: d
+          viewport: p
         };
       if (!E && !l) {
-        const v = (e == null ? void 0 : e.current) ?? null, f = v ? B(v) : null, w = r.scrollingElement ?? r.documentElement ?? r.body;
+        const y = (e == null ? void 0 : e.current) ?? null, f = y ? B(y) : null, w = r.scrollingElement ?? r.documentElement ?? r.body;
         c = {
           local: L(m, u.origin, u.scale),
           scroll: f && Number.isFinite(f.scrollTop) ? f.scrollTop : 0,
@@ -354,8 +354,8 @@ function ge(t, e) {
           layoutHeight: n.innerHeight
         };
       }
-      if (l && (l = !1, E)) {
-        const v = (e == null ? void 0 : e.current) ?? null, f = v ? B(v) : null, w = L(m, u.origin, u.scale), z = (c == null ? void 0 : c.local) ?? w, U = c && c.container === f ? c.scroll : f && Number.isFinite(f.scrollTop) ? f.scrollTop : 0, x = r.scrollingElement ?? r.documentElement ?? r.body;
+      if (l && (l = !1, E && (((O = n.visualViewport) == null ? void 0 : O.scale) ?? 1) <= 1)) {
+        const y = (e == null ? void 0 : e.current) ?? null, f = y ? B(y) : null, w = L(m, u.origin, u.scale), z = (c == null ? void 0 : c.local) ?? w, U = c && c.container === f ? c.scroll : f && Number.isFinite(f.scrollTop) ? f.scrollTop : 0, x = r.scrollingElement ?? r.documentElement ?? r.body;
         let _ = !1;
         if (f) {
           if (f !== x && typeof f.matches == "function" && f.matches(Z) && x) {
@@ -365,34 +365,34 @@ function ge(t, e) {
           const C = ce({
             baselineScroll: U,
             anchor: { y: z.y, height: z.height },
-            viewport: { ...d, y: (((O = n.visualViewport) == null ? void 0 : O.scale) ?? 1) > 1 ? d.y : 0 },
+            viewport: { ...p, y: 0 },
             maxScroll: K(f),
             scaleY: u.scale.y
           }), X = Number.isFinite(f.scrollTop) ? f.scrollTop : 0;
-          Math.abs(C - X) >= 0.5 && (f.scrollTop = C, _ = !0), _ && (m = $(b()) ?? m, u = R(t), d = u.viewport, E = g(u) > a);
+          Math.abs(C - X) >= 0.5 && (f.scrollTop = C, _ = !0), _ && (m = $(b()) ?? m, u = R(t), p = u.viewport, E = g(u) > a);
         }
         c = {
           local: L(m, u.origin, u.scale),
           scroll: f && Number.isFinite(f.scrollTop) ? f.scrollTop : 0,
           rootScroll: x && Number.isFinite(x.scrollTop) ? x.scrollTop : 0,
           container: f,
-          layoutHeight: (c == null ? void 0 : c.layoutHeight) ?? h
+          layoutHeight: (c == null ? void 0 : c.layoutHeight) ?? d
         };
       }
-      const y = L(m, u.origin, u.scale);
-      let T = y.x, S = y.y;
+      const v = L(m, u.origin, u.scale);
+      let T = v.x, S = v.y;
       if (E) {
-        const v = P;
-        if (y.width <= Math.max(0, d.width - v * 2)) {
-          const f = d.x + v, w = d.x + d.width - y.width - v;
+        const y = P;
+        if (v.width <= Math.max(0, p.width - y * 2)) {
+          const f = p.x + y, w = p.x + p.width - v.width - y;
           T = Math.min(Math.max(T, f), w);
         }
-        if (y.height <= Math.max(0, d.height - v * 2)) {
-          const f = d.y + d.height - y.height - v;
+        if (v.height <= Math.max(0, p.height - y * 2)) {
+          const f = p.y + p.height - v.height - y;
           S = Math.min(S, f);
         }
       }
-      return { client: m, local: { x: T, y: S, width: y.width, height: y.height }, viewport: d };
+      return { client: m, local: { x: T, y: S, width: v.width, height: v.height }, viewport: p };
     }
   };
 }

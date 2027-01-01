@@ -222,12 +222,13 @@ test.describe('Glide keyboard reveal', () => {
     await expect(input).toBeFocused();
     await expect(port).not.toHaveAttribute('data-keyboard-viewport-active', '');
     await runKeyboard(page, 'open-burst');
-    await expect(port).toHaveAttribute('data-keyboard-viewport-active', '');
+    await expect(port).not.toHaveAttribute('data-keyboard-viewport-active', '');
     expect(await port.evaluate(el => el.clientWidth)).toBe(width);
-    expect(await port.evaluate(el => el.clientHeight)).toBeGreaterThanOrEqual(bottom);
+    expect(await port.evaluate(el => el.clientHeight)).toBe(full);
     const expected = cell.y + cell.height - bottom + REVEAL_MARGIN;
-    await expect.poll(async () => Math.abs(await portScrollTop(page) - expected)).toBeLessThanOrEqual(3);
     await expect.poll(async () => Math.abs((await overlayWrapper(page).boundingBox())!.y - (cell.y - expected))).toBeLessThanOrEqual(3);
+    expect(await portScrollTop(page)).toBe(0);
+    expect((await cellBounds(page, 40, 'cast')).y).toBe(cell.y);
     const panel = page.locator('[data-search-panel]');
     await expect(panel).toBeVisible();
     await input.fill('M');
