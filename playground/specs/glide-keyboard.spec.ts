@@ -205,16 +205,21 @@ test.describe('Glide keyboard reveal', () => {
     const { full, kbTop } = await keyboardGeometry(page);
     const top = Math.round(full * 0.32);
     const bottom = top + kbTop / 2;
-    const probe = await cellBounds(page, 40, 'set');
-    const cell = await placeNativeRow(page, 40, 'set', bottom + 20 - probe.height);
+    const probe = await cellBounds(page, 40, 'cast');
+    const cell = await placeNativeRow(page, 40, 'cast', bottom + 20 - probe.height);
     const width = await port.evaluate(el => el.clientWidth);
     await page.evaluate(({ top, left }) => {
       const vv = window.visualViewport!;
       Object.assign(vv, { scale: 2, offsetTop: top, offsetLeft: left });
       vv.dispatchEvent(new Event('resize'));
-    }, { top, left: Math.max(1, cell.x - 30) });
-    await page.mouse.dblclick(cell.x + 60, cell.y + cell.height / 2);
-    await expect(editorField(page)).toBeFocused();
+    }, { top, left: Math.min(width / 2, Math.max(1, cell.x - 30)) });
+    const point = await page.evaluate(() => {
+      const api = (window as unknown as { __glideNativeCells: { chevronCenter(r: number, c: string): { x: number; y: number } } }).__glideNativeCells;
+      return api.chevronCenter(40, 'cast');
+    });
+    await page.mouse.click(point.x, point.y);
+    const input = page.locator('[data-glide-overlay-layer] [data-picker-field] input').first();
+    await expect(input).toBeFocused();
     await expect(port).not.toHaveAttribute('data-keyboard-viewport-active', '');
     await runKeyboard(page, 'open-burst');
     await expect(port).toHaveAttribute('data-keyboard-viewport-active', '');
@@ -223,9 +228,21 @@ test.describe('Glide keyboard reveal', () => {
     const expected = cell.y + cell.height - bottom + REVEAL_MARGIN;
     await expect.poll(async () => Math.abs(await portScrollTop(page) - expected)).toBeLessThanOrEqual(3);
     await expect.poll(async () => Math.abs((await overlayWrapper(page).boundingBox())!.y - (cell.y - expected))).toBeLessThanOrEqual(3);
+    const panel = page.locator('[data-search-panel]');
+    await expect(panel).toBeVisible();
+    await input.fill('M');
+    await expect.poll(async () => {
+      const rect = (await panel.boundingBox())!;
+      const anchor = (await overlayWrapper(page).boundingBox())!;
+      return Math.abs(rect.y + rect.height - anchor.y);
+    }).toBeLessThanOrEqual(12);
+    const rect = (await panel.boundingBox())!;
+    expect(rect.y).toBeGreaterThanOrEqual(top - 1);
+    expect(rect.x).toBeLessThan(cell.x + cell.width);
+    expect(rect.x + rect.width).toBeGreaterThan(cell.x);
     await runKeyboard(page, 'close');
     await expect.poll(() => portScrollTop(page)).toBe(0);
-    await expect(editorField(page)).toBeFocused();
+    await expect(input).toBeFocused();
   });
 
   test('fixed full-viewport page: kit page scrollport reveals the active text cell + editor together by the minimum shortfall; toolbar moves, grid + root untouched; exact restore on close (legacy + next)', async ({ page }) => {
