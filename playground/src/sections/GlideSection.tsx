@@ -11,8 +11,8 @@ import { PeekFocusAnnotationsDemo } from '../glideInteractionsDemo';
 
 /* Glide data grid: the canvas spreadsheet primitives. The crew card is the
    Day Manager's real card rebuilt on the kit's GlideSheet; the gallery is the
-   cell-kind menu (read-only / editable / locked / toggle / canvas button /
-   badge / kit picker). */
+   cell-kind menu (read-only / editable / locked / toggle / painted action /
+   badge / painted picker). */
 export const GlideSection: React.FC = () => (
   <>
     <DemoCard
@@ -45,7 +45,7 @@ export const GlideSection: React.FC = () => (
     <DemoCard
       wide
       label="Crew card — recreated on Glide"
-      hint="The Day Manager crew card: kit Checkbox / PickerField / Button in the DOM chrome, the roster on a canvas grid. Role is read-only, Person and Report To open the kit PickerField in the cell, Call is a plain text edit, the trash is a single-click canvas cell, and every operation (edit, fill, paste, add, remove) is ONE commit — undo proves it."
+      hint="The Day Manager crew card: kit Checkbox / PickerField / Button in the DOM chrome, the roster on a canvas grid. Role is read-only, Person and Report To are painted picker cells whose chevron lane opens the kit PickerField in the overlay editor, Call is a plain text edit, the trash is a painted glyph action, and every operation (edit, fill, paste, add, remove) is ONE commit — undo proves it."
       testId="glide-crew-demo"
     >
       <CrewCardDemo />
@@ -54,7 +54,7 @@ export const GlideSection: React.FC = () => (
     <DemoCard
       wide
       label="Expandable row details — measured heights (RM-465)"
-      hint="An expansion opens one full-width React detail region below its row body: placement summary + wrapping scene chips (Uncle Billy), measured with ResizeObserver and pinned to the row through scroll. Expand several, Expand all, open the narrow dark sheet and resize; arrows skip detail space, Tab reaches the disclosure and controls, Escape inside a detail collapses it and returns focus to its disclosure."
+      hint="An expansion opens one full-width React detail region below its row body: placement summary + wrapping scene chips (Uncle Billy), measured with ResizeObserver and pinned to the row through scroll. Expand several, Expand all, open the narrow dark sheet and resize; arrows skip detail space and Enter/Space toggles the painted disclosure; Escape inside a detail collapses it and returns focus to its disclosure."
       testId="glide-details-demo"
     >
       <RowDetailsDemo />
@@ -72,7 +72,7 @@ export const GlideSection: React.FC = () => (
     <DemoCard
       wide
       label="Cell gallery"
-      hint="Read-only, editable, locked, boolean toggle, canvas button (fires on a single click — no editor), badge and a kit picker, side by side in one grid. Try the hover row, the fill handle, and copying a block into another selection."
+      hint="Read-only, editable, locked, boolean toggle, painted glyph action (fires on a single click — no editor), badge and a painted picker cell, side by side in one grid. Try the hover row, the fill handle, and copying a block into another selection."
       testId="glide-gallery-demo"
     >
       <CellGalleryDemo />
@@ -98,8 +98,8 @@ export const GlideSection: React.FC = () => (
 
     <DemoCard
       wide
-      label="Cell layouts — the cell as a container"
-      hint="Real DOM cells are boxes the size of the cell: arrange a row of buttons, a morph field beside an adder, a picker plus Apply, a Seg — anything a panel can hold. No overlay editor, no floating panel; the controls live in the row."
+      label="Row layouts — painted controls, morph fields and pickers"
+      hint="Native canvas cells line up as columns: a painted multi-button action group, one-click kitFieldCell morph fields and painted picker chevrons, each with its built-in editor. No DOM boxes are pinned over cells."
       testId="glide-layouts-demo"
     >
       <CellLayoutsDemo />
@@ -108,7 +108,7 @@ export const GlideSection: React.FC = () => (
     <DemoCard
       wide
       label="Button & field cells"
-      hint="Two ways to get a real control into a grid. Drawn buttons live ON the canvas: every variant/icon, with hover and focus painted (the canvas has no CSS). The last two columns are REAL kit components mounted over their cells (domCells): they keep focus, hover, animation and tab order, and morph in place — no floating editor."
+      hint="Painted glyph actions beside built-in morph editors. A single click on Search or Add opens the real kit MorphSearchField / MorphActionField in Glide's overlay editor (Enter submits, Escape cancels)."
       testId="glide-buttons-demo"
     >
       <ButtonTypesDemo />

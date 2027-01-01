@@ -116,7 +116,7 @@ Consequences (learned the hard way):
   `morph-search-icon` / `morph-search-swap` / `morph-search-reveal`
   (+ `morph-search-icon-status`).
 - Glide data grid (`#glide`, experimental): `glide-column-view-demo`
-- Row details (RM-465): `glide-details-demo` (card) with `glide-details-light`, `glide-details-dark-narrow`, `glide-details-count-light`; `[data-glide-detail-region]` regions, `[data-row-disclosure]` buttons (ary `aria-label` Expand/Collapse <name>), `glide-details-sheet-light` / `-narrow` sheet attrs. Spec `glide-details.spec.ts`.
+- Row details (RM-465): `glide-details-demo` (card) with `glide-details-light`, `glide-details-dark-narrow`, `glide-details-count-light`; `[data-glide-detail-region]` regions, painted disclosure action cells (ARIA name/state in the hidden cell mirror — no DOM disclosure overlay), `glide-details-sheet-light` / `-narrow` sheet attrs. Spec `glide-details.spec.ts`.
   (`glide-column-view-status`, `glide-column-view-trigger`) is the roadmap
   402 / 433 View menu / **Manage columns…** / preset demo with a live DOM table
   preview (including a locked `ID` column). Presets sit in the `Column views`
@@ -150,14 +150,15 @@ Consequences (learned the hard way):
   `accentLight` slab (pixel regression in `glide.spec.ts`, both projects).
   `glide-crew-demo` (the crew card —
   `glide-crew-status` / `-commits` / `-undo` / `-include` / `-report-to` /
-  `-precall` / `-add-role`; Person/Report-To are native picker cells with a
-  passthrough DOM chevron (`glide-crew-person-open-<id>` /
-  `glide-crew-report-open-<id>`) under `[data-glide-dom-layer]`), `glide-gallery-demo` (`glide-gallery-clicks` /
-  `-last` / `-reset`), `glide-layouts-demo` (`glide-layout-status`; DOM-cell
-  rows of arranged controls, `[data-glide-dom-cell]`), `glide-buttons-demo`
+  `-precall` / `-add-role`; Person/Report-To are painted native picker cells),
+  `glide-gallery-demo` (`glide-gallery-clicks` / `-last` / `-reset`),
+  `glide-layouts-demo` (`glide-layout-status`; columns of painted actions,
+  in-cell morph fields and pickers — no DOM cells), `glide-buttons-demo`
   (`glide-buttons-status`; the Search and Add columns are in-cell morph
-  fields), `glide-notes`. The canvas is not queryable — specs drive the DOM
-  cells only; painting is a manual check.
+  fields), `glide-notes`. The canvas is not queryable — specs resolve painted
+  lane/cell points from the grid's `getBounds` via the dev helper
+  `window.__glideDemo` (`cellBounds` / `chevronCenter` / `glyphCenter`); the
+  paint itself is a manual check.
 - Glide editing & data APIs (`#glide-editing`, roadmap 463/466/467/468/469/471/477):
   - `pending-drafts-card` → `pending-drafts-demo`: `pending-drafts-grid` / `[data-pending-drafts-sheet]` plain rate-table `GlideSheet` (`window.__glidePendingDraftsDemo` exposes `cellBounds`/`openEditor`), `pending-drafts-add`, `pending-drafts-insert-after`, `pending-drafts-discard-all`, `pending-drafts-undo`, `pending-drafts-peer`, `pending-drafts-lock`, feedback `pending-drafts-feedback` (`pending-drafts-guidance` / `-error` / `-conflict` / `-locked` / `-details` / `-refresh`), status `pending-drafts-count` / `-open` / `-history` / `-commits` / `-rows`. Spec `glide-editing.spec.ts` (draft workflow, multi/insert, conflict/lock).
   - `glide-inert-card` → `inert-demo-inner`: `inert-grid` (merged Producers /
@@ -256,13 +257,14 @@ palette mirroring the app fallbacks while keeping the row-marker gutter
 neutral), `breakdown-scene-count`,
 `breakdown-add-scene`, `breakdown-undo`, `breakdown-status`, `breakdown-commits`.
 Row-marker gutter, up to six frozen leading columns, smooth scrolling, a
-sticky header, kit editors in the cells, a trash DOM cell per row, and real DOM
-small sort buttons pinned at each header's right edge (`breakdown-sort-<columnKey>`,
-`data-sort` = `none|asc|desc`; the header label stays canvas-painted). The grid has 5 rows of overscroll space past the trailing add
-row — blank space, not empty rows.
+sticky header, kit editors in the cells, a painted trash action cell per row and
+canvas-painted sortable column headers (click a header to cycle
+none → ascending → descending — no DOM header buttons). The grid has 5 rows of
+overscroll space past the trailing add row — blank space, not empty rows.
 
 `#glide-native-cells` (experimental, roadmap 326) is the canvas-native control
-cells page: no `domCells` for pickers, trash or add. A zone Seg switches three
+cells page: every picker, trash, add and row action is painted on the canvas —
+no DOM cell overlays. A zone Seg switches three
 shapes — a 60-scene Breakdown, the crew card embedded, and the same card inside
 a kit `Modal`. Testids: `glide-native-cells-demo`, `-back`, `-rows`, `-zone`,
 `-freeze`, `-hover` (hover None/Cell/Row), `-add`, `-clicks`, `-status`,
@@ -306,3 +308,27 @@ for a side-by-side canvas-vs-DOM comparison.
 new specs must be mapped in `scripts/smartTestSelection.ts`). Motion-specs opt back
 into real animation with `test.use({ contextOptions: { reducedMotion:
 'no-preference' } })`; the suite otherwise runs under reduced motion.
+`glide-touch.spec.ts` drives touch gestures on the dedicated
+`glide-touch-fixture.html` page (`playground/src/glideTouchFixture.tsx`: a
+finite 14×5 sheet — Name, Status, Pick, action-only Run glyph, Note — with
+`?retain=1` for `clearSelectionOnOutsideClick={false}` and `?pin=1` for
+`freezeColumns={2}` plus sticky ancestor rows 0,1, resizeable through
+`window.__glideTouchFixture.setLayout({ width, height })`). It covers tap select,
+delayed/double edit, first-tap painted picker, action-only glyph tap without
+handles, data/picker-value handles, range hold, outside clear, pinch
+cancellation, directional handles (first cell right/bottom only, interior all
+four, logical-limit disappearance with the opposite edge usable), resting
+edge strokes that morph to offset-outward opaque circles on press/drag, a
+non-centre grip inside the ~44×22px hit band, neighbour-cell activation,
+handles hidden during real scroll and realigned at settle, WebKit
+`user-select: none` on the scroll surface/selected mirror, no document
+selection after a hold, selectable editor text, and responsive pinning
+(columns and sticky rows progressively release as the viewport shrinks and
+return when it grows; the host's requested pin preferences stay untouched).
+Gestures run through native CDP touch dispatch on the touch-enabled Chromium
+desktop project (real scroll + pointer capture) and through labelled
+deterministic synthetic TouchEvent + PointerEvent sequences on the WebKit iPad
+project (no prototype overrides). Chromium also runs a native CDP pen pass
+(`Input.dispatchMouseEvent` with `pointerType: 'pen'`) covering single tap,
+delayed re-tap edit, action-only glyph tap, hold menu, handle drag and pan
+scroll, then verifies the real mouse path remains separate.

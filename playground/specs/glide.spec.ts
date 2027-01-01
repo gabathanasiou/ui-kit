@@ -1,16 +1,63 @@
 import { test, expect, Page } from '@playwright/test';
 
 /* Glide data grid — the playground's Data grid section.
-   The canvas is not queryable, so these cases cover the WIRING that is: real
-   kit controls mounted over cells (`domCells`), their panels, and the
-   one-commit contract the host sees. Canvas painting is checked by eye. */
+   Interactive cells are canvas-native (painted pickers/glyphs + Glide's
+   overlay editors), so these cases drive REAL pointer/touch events at points
+   resolved from each sheet's own getCellBounds (window.__glideDemo) and assert
+   the wiring the canvas hides: one-commit edits, keyboard focus, Escape cancel
+   and the shared sheet APIs. Canvas painting itself is checked by eye. */
 
-const crewCell = (page: Page, row: number) =>
-  page.locator('[data-glide-crew] [data-glide-dom-layer] [data-glide-dom-cell]').nth(row);
+type DemoSheet = 'crew' | 'gallery' | 'layouts' | 'buttons';
+type Point = { x: number; y: number };
+type Bounds = Point & { width: number; height: number };
+type DemoFn = 'cellBounds' | 'chevronCenter' | 'glyphCenter';
 
-// Each row mounts three DOM cells: kit button, morph search, text box.
-const buttonCell = (page: Page, colKey: 'search' | 'add', row: number) =>
-  page.locator('[data-glide-button-sheet] [data-glide-dom-layer] [data-glide-dom-cell]').nth(row * 3 + (colKey === 'search' ? 1 : 2));
+async function demoPoint(
+  page: Page,
+  fn: DemoFn,
+  sheet: DemoSheet,
+  row: number,
+  colKey: string,
+  ...rest: number[]
+): Promise<Bounds> {
+  const point = await page.evaluate(({ fn, sheet, row, colKey, rest }) => {
+    const api = (window as unknown as { __glideDemo?: Record<string, (...args: unknown[]) => unknown> }).__glideDemo;
+    if (!api?.[fn]) throw new Error(`no __glideDemo.${fn}`);
+    return api[fn](sheet, row, colKey, ...rest) as Bounds | null;
+  }, { fn, sheet, row, colKey, rest });
+  if (!point) throw new Error(`${fn}(${sheet}, ${row}, ${colKey}) returned no point`);
+  return point;
+}
+
+/** A point that stayed put across two polls (the canvas repaints a beat after
+ *  React commits, and getCellBounds only answers for visible cells). */
+async function stableDemoPoint(
+  page: Page,
+  fn: DemoFn,
+  sheet: DemoSheet,
+  row: number,
+  colKey: string,
+  ...rest: number[]
+): Promise<Bounds> {
+  let previous = '';
+  let point: Bounds = { x: 0, y: 0, width: 0, height: 0 };
+  await expect.poll(async () => {
+    const next = await demoPoint(page, fn, sheet, row, colKey, ...rest);
+    const key = `${next.x},${next.y},${next.width ?? ''},${next.height ?? ''}`;
+    const stable = key === previous;
+    previous = key;
+    point = next;
+    return stable;
+  }, { timeout: 3000 }).toBe(true);
+  return point;
+}
+
+async function demoCellCenter(page: Page, sheet: DemoSheet, row: number, colKey: string): Promise<Point> {
+  const bounds = await stableDemoPoint(page, 'cellBounds', sheet, row, colKey);
+  return { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
+}
+
+const morphOverlay = (page: Page) => page.locator('[data-glide-overlay-layer] [data-morph-search]').first();
 
 type Rgb = [number, number, number];
 
@@ -63,12 +110,14 @@ test('table section header band matches the painted grid header in light and dar
 });
 
 test.describe('Glide data grid', () => {
-  test('crew card: the DOM dropdown button opens the cell editor like a double click', async ({ page }) => {
+  test('crew card: the painted picker chevron opens the cell editor like a double click', async ({ page }) => {
     await page.goto('/#glide');
-    const trigger = page.getByTestId('glide-crew-person-open-crew-a');
-    await expect(trigger).toHaveAttribute('aria-label', /JOHN DOE/);
+    const card = page.getByTestId('glide-crew-card');
+    await card.scrollIntoViewIfNeeded();
+    await expect(card.locator('[data-glide-dom-cell]')).toHaveCount(0);
 
-    await trigger.click();
+    const chevron = await stableDemoPoint(page, 'chevronCenter', 'crew', 0, 'person');
+    await page.mouse.click(chevron.x, chevron.y);
     // The overlay editor is the double-click path: seeded with the current
     // name, with the kit picker panel under it.
     const overlay = page.locator('[data-glide-overlay-layer] [data-picker-field]').first();
@@ -79,15 +128,25 @@ test.describe('Glide data grid', () => {
 
     await expect(page.getByTestId('glide-crew-status')).toHaveText('1 cell in one commit');
     await expect(page.getByTestId('glide-crew-commits')).toHaveText('1 commits');
+
+    // The painted trash glyph removes its row in ONE commit; Undo restores it.
+    const trash = await stableDemoPoint(page, 'glyphCenter', 'crew', 1, 'actions');
+    await page.mouse.click(trash.x, trash.y);
+    await expect(page.getByTestId('glide-crew-status')).toHaveText('row removed');
+    await expect(page.getByTestId('glide-crew-commits')).toHaveText('2 commits');
+    await page.getByTestId('glide-crew-undo').click();
+    await expect(page.getByTestId('glide-crew-status')).toHaveText('undone');
   });
 
-  test('Enter activates a DOM button and keeps the grid selection', async ({ page }) => {
+  test('Enter and pointer click activate a painted glyph button and keep canvas focus', async ({ page }) => {
     await page.goto('/#glide');
+    const card = page.getByTestId('glide-gallery');
+    await card.scrollIntoViewIfNeeded();
+    await expect(card.locator('[data-glide-dom-cell]')).toHaveCount(0);
     const gallery = page.locator('[data-glide-gallery-sheet] canvas').first();
-    await gallery.scrollIntoViewIfNeeded();
-    const box = await gallery.boundingBox();
-    if (!box) throw new Error('no gallery canvas');
-    await page.mouse.click(box.x + 50, box.y + 32 + 17);
+    await expect(gallery).toBeVisible();
+    const start = await demoCellCenter(page, 'gallery', 0, 'kind');
+    await page.mouse.click(start.x, start.y);
     // The click must land before the arrow keys: the canvas takes focus on
     // mousedown, and a key pressed in between is swallowed (one lost step).
     await expect(gallery).toBeFocused();
@@ -99,41 +158,89 @@ test.describe('Glide data grid', () => {
     // The action fires, but focus stays on the canvas: no DOM focus ring,
     // the selection rectangle stays put.
     expect(await page.evaluate(() => document.activeElement?.tagName)).toBe('CANVAS');
-    expect(await page.evaluate(() => !!document.activeElement?.closest?.('[data-glide-dom-layer]'))).toBe(false);
+
+    // A real pointer click on another painted glyph fires directly too.
+    const glyph = await stableDemoPoint(page, 'glyphCenter', 'gallery', 3, 'button');
+    await page.mouse.click(glyph.x, glyph.y);
+    await expect(page.getByTestId('glide-gallery-clicks')).toHaveText('clicks: 2');
+    await expect(page.getByTestId('glide-gallery-last')).toHaveText('last: row 4 · Delete');
+    expect(await page.evaluate(() => document.activeElement?.tagName)).toBe('CANVAS');
   });
 
-  test('cell layouts: a DOM cell hosts an arranged row of real controls', async ({ page }) => {
+  test('row layouts: painted action group, morph field and picker lane work without DOM cells', async ({ page }) => {
     await page.goto('/#glide');
-    const card = page.getByTestId('glide-layouts-demo');
-    const cells = card.locator('[data-glide-dom-cell]');
-    await expect(cells).toHaveCount(4);
+    const card = page.getByTestId('glide-layouts');
+    await card.scrollIntoViewIfNeeded();
+    await expect(card.locator('[data-glide-dom-cell]')).toHaveCount(0);
 
-    const actions = cells.nth(0);
-    await expect(actions.getByRole('button')).toHaveCount(3);
-    await actions.getByRole('button', { name: 'Approve' }).click();
+    // One painted group cell carries three independently clickable segments.
+    const approve = await stableDemoPoint(page, 'glyphCenter', 'layouts', 0, 'actions', 0, 3);
+    await page.mouse.click(approve.x, approve.y);
     await expect(page.getByTestId('glide-layout-status')).toHaveText('last: approved row 1');
+    const hold = await stableDemoPoint(page, 'glyphCenter', 'layouts', 0, 'actions', 1, 3);
+    await page.mouse.click(hold.x, hold.y);
+    await expect(page.getByTestId('glide-layout-status')).toHaveText('last: held row 1');
 
-    // The morph field shares a cell with the adder, each with its own trigger.
-    const searchCell = cells.nth(1);
-    await expect(searchCell.locator('[data-morph-search-trigger]')).toHaveCount(2);
+    // The morph field cell opens the real kit search field in the overlay editor.
+    const searchCell = await demoCellCenter(page, 'layouts', 1, 'field');
+    await page.mouse.click(searchCell.x, searchCell.y);
+    const overlay = morphOverlay(page);
+    await expect(overlay).toBeVisible();
+    await expect(overlay).toHaveAttribute('data-expanded', 'true');
+    const input = overlay.locator('[data-morph-search-input]');
+    await expect(input).toBeFocused();
+    await input.fill('diner');
+    await page.keyboard.press('Enter');
+    await expect(morphOverlay(page)).toHaveCount(0);
+    await expect(page.getByTestId('glide-layout-status')).toHaveText('last: search “diner”');
+
+    // The painted picker lane opens the selected column's own select editor.
+    const picker = await stableDemoPoint(page, 'chevronCenter', 'layouts', 2, 'picker');
+    await page.mouse.click(picker.x, picker.y);
+    const panel = page.locator('[data-search-panel]');
+    await expect(panel).toBeVisible();
+    await panel.getByText('Camera', { exact: true }).first().click();
+    await expect(page.getByTestId('glide-layout-status')).toHaveText('last: assigned Camera');
+
+    // Row-specific select editor (mode) reuses the same painted lane.
+    const mode = await stableDemoPoint(page, 'chevronCenter', 'layouts', 3, 'picker');
+    await page.mouse.click(mode.x, mode.y);
+    await expect(panel).toBeVisible();
+    await panel.getByText('Night', { exact: true }).first().click();
+    await expect(page.getByTestId('glide-layout-status')).toHaveText('last: mode night');
   });
 
-  test('field cells: morph-to-search lives in the cell and submits in place', async ({ page }) => {
+  test('field cells: morph-to-search opens in the overlay editor and submits in place', async ({ page }) => {
     await page.goto('/#glide');
-    const cell = buttonCell(page, 'search', 0);
-    const root = cell.locator('[data-morph-search]').first();
+    const card = page.getByTestId('glide-buttons');
+    await card.scrollIntoViewIfNeeded();
 
-    await expect(root).toHaveAttribute('data-expanded', 'false');
-    await root.locator('[data-morph-search-trigger]').click();
+    // Painted action cell: a real click fires the glyph directly.
+    const glyph = await stableDemoPoint(page, 'glyphCenter', 'buttons', 0, 'drawn');
+    await page.mouse.click(glyph.x, glyph.y);
+    await expect(page.getByTestId('glide-buttons-status')).toHaveText('last: clicked Approve');
+
+    const cell = await demoCellCenter(page, 'buttons', 0, 'search');
+    await page.mouse.click(cell.x, cell.y);
+    const root = morphOverlay(page);
+    await expect(root).toBeVisible();
     await expect(root).toHaveAttribute('data-expanded', 'true');
-    await expect(root.locator('[data-morph-search-input]')).toBeFocused();
-
-    await root.locator('[data-morph-search-input]').fill('diner');
+    const input = root.locator('[data-morph-search-input]');
+    await expect(input).toBeFocused();
+    await input.fill('diner');
     await page.keyboard.press('Enter');
 
-    await expect(root).toHaveAttribute('data-expanded', 'false');
+    await expect(morphOverlay(page)).toHaveCount(0);
     await expect(page.getByTestId('glide-buttons-status')).toHaveText('last: search “diner”');
-    await expect(cell).toContainText('Search: diner');
+
+    // Reopening shows the committed value; Escape cancels without committing.
+    const again = await demoCellCenter(page, 'buttons', 0, 'search');
+    await page.mouse.click(again.x, again.y);
+    await expect(root).toBeVisible();
+    await expect(root.locator('[data-morph-search-input]')).toHaveValue('diner');
+    await page.keyboard.press('Escape');
+    await expect(morphOverlay(page)).toHaveCount(0);
+    await expect(page.getByTestId('glide-buttons-status')).toHaveText('last: search “diner”');
   });
 
   test('breakdown: the frozen Scene # still opens its editor after scrolling sideways', async ({ page }) => {
@@ -155,63 +262,71 @@ test.describe('Glide data grid', () => {
     await page.keyboard.press('Escape');
   });
 
-  test('breakdown: header cells are real buttons and cycle the sort', async ({ page }) => {
+  test('breakdown: painted headers cycle the sort and update the header and row order', async ({ page }) => {
     await page.goto('/#breakdown');
-    const pages = page.getByTestId('breakdown-sort-pages');
-    await expect(pages).toHaveAttribute('data-sort', 'none');
+    const canvas = page.locator('[data-glide-breakdown-sheet] canvas').first();
+    await canvas.scrollIntoViewIfNeeded();
+    const box = await canvas.boundingBox();
+    if (!box) throw new Error('no breakdown canvas');
+    const headers = page.locator('[role="columnheader"]');
+    const firstAction = page.locator('[role="gridcell"]').filter({ hasText: /^Remove scene / }).first();
+    // Painted Pages header: marker gutter 44 + Actions 36 + Scene # 68, then Pages 78 wide.
+    const pagesX = box.x + 44 + 36 + 68 + 39;
+    const headerY = box.y + 17;
+    const clickPages = () => page.mouse.click(pagesX, headerY);
 
-    await pages.click();
-    await expect(pages).toHaveAttribute('data-sort', 'asc');
-    await expect(pages).toHaveAttribute('aria-label', 'Sort by Pages (ascending)');
+    await expect(headers.filter({ hasText: /^PAGES$/ })).toHaveCount(1);
+    await expect(firstAction).toHaveText('Remove scene 1');
 
-    await pages.click();
-    await expect(pages).toHaveAttribute('data-sort', 'desc');
+    await clickPages();
+    await expect(headers.filter({ hasText: 'PAGES ↑' })).toHaveCount(1);
+    await expect(firstAction).toHaveText('Remove scene 28');
 
-    await pages.click();
-    await expect(pages).toHaveAttribute('data-sort', 'none');
+    await clickPages();
+    await expect(headers.filter({ hasText: 'PAGES ↓' })).toHaveCount(1);
+    await expect(firstAction).toHaveText('Remove scene 1');
+
+    await clickPages();
+    await expect(headers.filter({ hasText: /^PAGES$/ })).toHaveCount(1);
+    await expect(firstAction).toHaveText('Remove scene 1');
   });
 
-  test('breakdown: DOM cells and header controls stay glued to a fast scroll', async ({ page }) => {
+  test('breakdown: painted row actions hit the scrolled row and Undo restores it', async ({ page }) => {
     await page.goto('/#breakdown');
-    // Frozen columns off: the Actions column now lives in the scrolling band, so
-    // a sideways fling moves it; the header band moves too.
+    await expect(page.locator('[data-glide-dom-cell]')).toHaveCount(0);
+    await expect(page.locator('[data-glide-dom-header]')).toHaveCount(0);
+    // Frozen columns off: the painted Actions control lives in the scrolling band.
     await page.getByTestId('breakdown-freeze').getByRole('button', { name: 'Off', exact: true }).click();
-    await expect(page.locator('[data-glide-dom-cell="0:3"]')).toHaveAttribute('data-glide-dom-band', 'body');
+    const canvas = page.locator('[data-glide-breakdown-sheet] canvas').first();
+    await canvas.scrollIntoViewIfNeeded();
+    const box = await canvas.boundingBox();
+    if (!box) throw new Error('no breakdown canvas');
+    const scroller = page.locator('[data-glide-breakdown-sheet] .dvn-scroller');
 
-    // Scripted fling: scroll, then read the control's screen position in the
-    // SAME frame. A control that is pinned from painted (one-frame-old) offsets
-    // drifts behind the scroll by exactly the step; a glued one tracks it.
-    const drift = await page.evaluate(async () => {
-      const scroller = document.querySelector<HTMLElement>('[data-glide-breakdown-sheet] .dvn-scroller');
-      const trash = document.querySelector<HTMLElement>('[data-glide-dom-cell="0:3"]');
-      const header = document.querySelector<HTMLElement>('[data-glide-dom-header="2"]');
-      if (!scroller || !trash || !header) throw new Error('grid not ready');
+    // Scripted fling: advance several frames, then settle on row 3.
+    await page.evaluate(async () => {
+      const s = document.querySelector<HTMLElement>('[data-glide-breakdown-sheet] .dvn-scroller');
+      if (!s) throw new Error('grid not ready');
       const frame = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
-      const startX = scroller.scrollLeft;
-      const startY = scroller.scrollTop;
-      const trashStart = trash.getBoundingClientRect();
-      const headerStart = header.getBoundingClientRect();
-      let worst = 0;
-      for (let step = 1; step <= 10; step++) {
-        scroller.scrollLeft = startX + step * 12;
-        scroller.scrollTop = startY + step * 12;
+      for (let step = 1; step <= 8; step++) {
+        s.scrollTop = step * 8;
         await frame();
-        // Compare against the offset that ACTUALLY landed (the iPad viewport
-        // clamps the vertical range before the last step).
-        const dx = scroller.scrollLeft - startX;
-        const dy = scroller.scrollTop - startY;
-        const t = trash.getBoundingClientRect();
-        const h = header.getBoundingClientRect();
-        worst = Math.max(
-          worst,
-          Math.abs(trashStart.x - dx - t.x),
-          Math.abs(trashStart.y - dy - t.y),
-          Math.abs(headerStart.x - dx - h.x),
-        );
       }
-      return worst;
+      s.scrollTop = 102;
     });
-    expect(drift).toBeLessThan(2);
+    await expect.poll(() => scroller.evaluate(el => el.scrollTop)).toBe(102);
+
+    const count = page.getByTestId('breakdown-scene-count');
+    const start = Number((await count.textContent())?.match(/\d+/)?.[0]);
+    // Marker gutter 44 + painted Actions column 36 (centred); header 34 + row half.
+    await page.mouse.click(box.x + 44 + 18, box.y + 34 + 17);
+    await expect(count).toHaveText(`${start - 1} scenes`);
+    await expect(page.getByTestId('breakdown-status')).toHaveText('scene 3 removed');
+    await expect(page.getByTestId('breakdown-commits')).toHaveText('1 commit');
+
+    await page.getByTestId('breakdown-undo').click();
+    await expect(count).toHaveText(`${start} scenes`);
+    await expect(page.getByTestId('breakdown-status')).toHaveText('undone');
   });
 
   test('breakdown: it is a full page, and Back returns to the showroom', async ({ page }) => {
@@ -304,17 +419,17 @@ test.describe('Glide data grid', () => {
     await expect(count).toHaveText(`${start + 1} scenes`);
     await expect(page.getByTestId('breakdown-commits')).toHaveText('1 commit');
 
-    // The appended row is real: scrolling to it mounts its DOM control. (A
-    // mounted-cell window that isn't rebuilt on the row-count change left the
-    // new row without a trash button.)
+    // The appended row is painted like every other row: its action cell shows
+    // up in the ARIA mirror once scrolled into view, with no DOM row or overlay.
     await scroller.evaluate(el => { el.scrollTop = el.scrollHeight; });
-    const newRow = page.locator(`[data-glide-dom-cell="0:${start}"]`);
-    await expect(newRow).toBeVisible();
-    await expect(newRow.locator('button')).toBeVisible();
+    await expect(page.locator('[data-glide-dom-cell]')).toHaveCount(0);
+    const added = (await page.getByTestId('breakdown-status').textContent())?.match(/scene (\S+) added/)?.[1];
+    expect(added).toBeTruthy();
+    await expect(page.locator('[role="gridcell"]').filter({ hasText: `Remove scene ${added}` })).toHaveCount(1);
 
     await page.getByTestId('breakdown-undo').click();
     await expect(count).toHaveText(`${start} scenes`);
-    await expect(page.locator(`[data-glide-dom-cell="0:${start}"]`)).toHaveCount(0);
+    await expect(page.locator('[role="gridcell"]').filter({ hasText: `Remove scene ${added}` })).toHaveCount(0);
   });
 
   test('colored cells: deliberate tints wash on selection while role surfaces and default cells keep the opaque accentLight tint', async ({ page }) => {
@@ -417,18 +532,29 @@ test.describe('Glide data grid', () => {
     });
   });
 
-  test('field cells: the create/text box lives in the cell and submits in place', async ({ page }) => {
+  test('field cells: the create/text box opens in the overlay editor and submits in place', async ({ page }) => {
     await page.goto('/#glide');
-    const cell = buttonCell(page, 'add', 1);
-    const root = cell.locator('[data-morph-search]').first();
-
-    await root.locator('[data-morph-search-trigger]').click();
-    await expect(root.locator('[data-morph-search-input]')).toBeFocused();
-    await root.locator('[data-morph-search-input]').fill('Camera');
+    const card = page.getByTestId('glide-buttons');
+    await card.scrollIntoViewIfNeeded();
+    const cell = await demoCellCenter(page, 'buttons', 1, 'add');
+    await page.mouse.click(cell.x, cell.y);
+    const root = morphOverlay(page);
+    await expect(root).toBeVisible();
+    const input = root.locator('[data-morph-search-input]');
+    await expect(input).toBeFocused();
+    await input.fill('Camera');
     await page.keyboard.press('Enter');
 
+    await expect(morphOverlay(page)).toHaveCount(0);
     await expect(page.getByTestId('glide-buttons-status')).toHaveText('last: added “Camera”');
-    await expect(cell).toContainText('Add: Camera');
+
+    // The committed value is painted into the cell's next trigger face.
+    const again = await demoCellCenter(page, 'buttons', 1, 'add');
+    await page.mouse.click(again.x, again.y);
+    await expect(morphOverlay(page)).toBeVisible();
+    await expect(morphOverlay(page).locator('[data-morph-search-input]')).toHaveValue('Camera');
+    await page.keyboard.press('Escape');
+    await expect(morphOverlay(page)).toHaveCount(0);
   });
 
   test('column manager: merged Columns page (zones, checkboxes, hidden rows, drag, keyboard, Escape)', async ({ page }) => {

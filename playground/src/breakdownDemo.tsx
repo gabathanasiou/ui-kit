@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, ArrowUpDown, Palette, Plus, Trash2, Undo2 } from 'lucide-react';
+import { Palette, Plus, Undo2 } from 'lucide-react';
 import {
   Button,
   Seg,
@@ -9,10 +9,11 @@ import {
   GlideSheet,
   glideCellColors,
   glideRowTheme,
+  kitGlyphCell,
   seededTextCell,
   staticCell,
   type GlideColumnEditor,
-  type GlideDomCellSpec,
+  type GlideSheetApi,
   type GlideSheetColumn,
   type GlideSheetEdit,
 } from '../../src/glide';
@@ -270,6 +271,8 @@ const COLUMNS: GlideSheetColumn[] = [
 ];
 
 const EDITABLE = new Set(COLUMNS.map(c => c.key).filter(k => k !== 'actions'));
+const HEADER_SORT_SLOP_PX = 5;
+const HEADER_RESIZE_GRIP_PX = 6;
 
 const EDITORS: Record<string, GlideColumnEditor> = {
   intExt: { kind: 'select', items: INT_EXT.map(v => ({ id: v, label: v })), resolveBy: 'label', panelMinWidth: 140 },
@@ -333,6 +336,8 @@ export const BreakdownPage: React.FC<{ onExit: () => void }> = ({ onExit }) => {
   const [status, setStatus] = useState('no edits yet');
   const [sort, setSort] = useState<{ key: string; dir: 'asc' | 'desc' } | null>(null);
   const [sceneColours, setSceneColours] = useState(true);
+  const sheetApiRef = useRef<GlideSheetApi | null>(null);
+  const headerPressRef = useRef<{ key: string; x: number; y: number; pointerId: number } | null>(null);
 
   /* Sorting is a VIEW: the display order changes, the row identity (id) does
      not, so edits still commit to the scene the user sees. */
@@ -419,59 +424,70 @@ export const BreakdownPage: React.FC<{ onExit: () => void }> = ({ onExit }) => {
   };
 
   const getCellContent = useCallback((col: GlideSheetColumn, row: Record<string, string>) => {
-    if (col.key === 'actions') return staticCell('');
+    if (col.key === 'actions') {
+      // Painted full-cell row action (native control cell — no DOM overlay).
+      return kitGlyphCell({
+        icon: 'trash',
+        label: `Remove scene ${row.sceneNumber}`,
+        tone: 'danger',
+        lane: 'full',
+        onActivate: () => removeScene(row.id),
+      });
+    }
     const value = row[col.key] ?? '';
     return seededTextCell(value, {
       displayData: value || '—',
       align: col.align,
       themeOverride: col.key === 'sceneNumber' && !sceneColours ? { textDark: colors.muted } : undefined,
     });
-  }, [colors.muted, sceneColours]);
+  }, [colors.muted, sceneColours, removeScene]);
 
-  const domCells = useMemo<GlideDomCellSpec[]>(() => sortedScenes.map((scene, index) => ({
-    row: index,
-    colKey: 'actions',
-    // Full-bleed: the trash button IS the cell, exactly like the crew card.
-    bleed: true,
-    node: (
-      <button
-        type="button"
-        className="flex h-full w-full items-center justify-center text-rose-500 transition-colors hover:bg-rose-500/10 group-data-[glide-dom-focused=true]:bg-rose-500/10"
-        aria-label={`Remove scene ${scene.sceneNumber}`}
-        title={`Remove scene ${scene.sceneNumber}`}
-        data-testid={`breakdown-remove-${scene.id}`}
-        onClick={() => removeScene(scene.id)}
-      >
-        <Trash2 className="h-3.5 w-3.5" />
-      </button>
-    ),
-  })), [sortedScenes, removeScene]);
+  /* Native painted header: clicking a column header cycles its sort
+     (none → asc → desc → none) and the active title paints its direction. */
+  const displayColumns = useMemo<GlideSheetColumn[]>(() => COLUMNS.map(col => {
+    if (col.key === 'actions') return col;
+    const dir = sort?.key === col.key ? sort.dir : null;
+    return dir ? { ...col, label: `${col.label} ${dir === 'asc' ? '↑' : '↓'}` } : col;
+  }), [sort]);
 
-  /* The header stays CANVAS-painted; each column gets a small sort
-     affordance pinned at its right edge — the picker-chevron recipe. The
-     header box is click-through, so the canvas still owns header clicks. */
-  const headerCells = useMemo(() => {
-    const out: Record<string, React.ReactNode> = {};
-    for (const col of COLUMNS) {
+  const sortableHeaderAt = useCallback((clientX: number, clientY: number): string | null => {
+    const api = sheetApiRef.current;
+    if (!api) return null;
+    // GlideSheetApi.getCellBounds answers in viewport coordinates (row -1 =
+    // the painted header band).
+    for (const col of displayColumns) {
       if (col.key === 'actions') continue;
-      const dir = sort?.key === col.key ? sort.dir : null;
-      const Icon = dir === 'asc' ? ArrowUp : dir === 'desc' ? ArrowDown : ArrowUpDown;
-      out[col.key] = (
-        <button
-          type="button"
-          data-testid={`breakdown-sort-${col.key}`}
-          data-sort={dir ?? 'none'}
-          aria-label={`Sort by ${col.label}${dir === 'asc' ? ' (ascending)' : dir === 'desc' ? ' (descending)' : ''}`}
-          title={`Sort by ${col.label}`}
-          onClick={() => toggleSort(col.key)}
-          className={`pointer-events-auto absolute right-0.5 top-1/2 -translate-y-1/2 rounded p-1 text-[color:var(--glide-header-fg)] transition-opacity group-data-[glide-header-selected=true]:text-[color:var(--glide-header-fg-selected)] hover:bg-[var(--glide-header-hover-bg)] ${dir ? 'opacity-100' : 'opacity-40 hover:opacity-100'}`}
-        >
-          <Icon className="h-3 w-3" />
-        </button>
-      );
+      const bounds = api.getCellBounds(-1, col.key);
+      if (!bounds) continue;
+      if (clientX < bounds.x || clientX >= bounds.x + bounds.width) continue;
+      if (clientY < bounds.y || clientY >= bounds.y + bounds.height) continue;
+      // Leave Glide's native resize edge alone.
+      if (clientX >= bounds.x + bounds.width - HEADER_RESIZE_GRIP_PX) return null;
+      return col.key;
     }
-    return out;
-  }, [sort, toggleSort]);
+    return null;
+  }, [displayColumns]);
+
+  const onSheetPointerDownCapture = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    headerPressRef.current = null;
+    if (e.button !== 0) return;
+    const key = sortableHeaderAt(e.clientX, e.clientY);
+    if (!key) return;
+    headerPressRef.current = { key, x: e.clientX, y: e.clientY, pointerId: e.pointerId };
+    // Keep the header a sort target instead of starting a column selection.
+    e.stopPropagation();
+  }, [sortableHeaderAt]);
+
+  const onSheetPointerUpCapture = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    const press = headerPressRef.current;
+    if (!press || press.pointerId !== e.pointerId) return;
+    headerPressRef.current = null;
+    e.stopPropagation();
+    if (Math.hypot(e.clientX - press.x, e.clientY - press.y) > HEADER_SORT_SLOP_PX) return;
+    toggleSort(press.key);
+  }, [toggleSort]);
+
+  const clearHeaderPress = useCallback(() => { headerPressRef.current = null; }, []);
 
   return (
     <div className="pg-page" data-testid="glide-breakdown-demo" data-scene-colours={sceneColours ? 'true' : 'false'}>
@@ -519,30 +535,36 @@ export const BreakdownPage: React.FC<{ onExit: () => void }> = ({ onExit }) => {
       </header>
 
       <div ref={bodyRef} className="pg-page-body">
-      <GlideSheet
-        dataAttr="data-glide-breakdown-sheet"
-        columns={COLUMNS}
-        rows={gridRows}
-        getCellContent={getCellContent}
-        editors={EDITORS}
-        onCommit={onCommit}
-        editableKeys={EDITABLE}
-        getRowThemeOverride={getRowThemeOverride}
-        domCells={domCells}
-        headerCells={headerCells}
-        selectionKey="pg:breakdown"
-        rowMarkers={{ kind: 'clickable-number', width: 44, startIndex: 1 }}
-        freezeColumns={freeze}
-        scrollable
-        height={gridHeight}
-        overscrollY={5 * 34}
-        onAddRow={addScene}
-        addRowHint=""
-        baseRowHeight={34}
-        baseHeaderHeight={34}
-        fontSize={12.5}
-        smoothScroll
-      />
+        <div
+          className="h-full min-h-0 min-w-0"
+          onPointerDownCapture={onSheetPointerDownCapture}
+          onPointerUpCapture={onSheetPointerUpCapture}
+          onPointerCancel={clearHeaderPress}
+        >
+          <GlideSheet
+            dataAttr="data-glide-breakdown-sheet"
+            columns={displayColumns}
+            rows={gridRows}
+            getCellContent={getCellContent}
+            editors={EDITORS}
+            onCommit={onCommit}
+            editableKeys={EDITABLE}
+            getRowThemeOverride={getRowThemeOverride}
+            apiRef={sheetApiRef}
+            selectionKey="pg:breakdown"
+            rowMarkers={{ kind: 'clickable-number', width: 44, startIndex: 1 }}
+            freezeColumns={freeze}
+            scrollable
+            height={gridHeight}
+            overscrollY={5 * 34}
+            onAddRow={addScene}
+            addRowHint=""
+            baseRowHeight={34}
+            baseHeaderHeight={34}
+            fontSize={12.5}
+            smoothScroll
+          />
+        </div>
       </div>
     </div>
   );

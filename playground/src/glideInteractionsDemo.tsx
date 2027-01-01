@@ -89,6 +89,14 @@ function InteractionSheet({ mode, narrow, testId, interactive }: {
   const [selected, setSelected] = useState<{ row: number; colKey: string } | null>(null);
   const [commits, setCommits] = useState(0);
   const apiRef = useRef<GlideSheetApi | null>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  /** Keep the grid cursor for this specimen's own toolbar (Focus row, Preview
+   *  row 2); a tap/click outside the card still clears the selection. */
+  const retainSelectionForOwnChrome = useCallback((target: Element) => {
+    const root = rootRef.current;
+    return !root || !root.contains(target);
+  }, []);
 
   const rows = useMemo(() => ROWS.map(row => ({
     name: row.name,
@@ -153,6 +161,7 @@ function InteractionSheet({ mode, narrow, testId, interactive }: {
 
   return (
     <div
+      ref={rootRef}
       className={narrow ? 'w-[330px] shrink-0' : 'min-w-[520px] flex-1'}
       data-testid={testId}
       data-focus-mode={focusMode ? 'true' : 'false'}
@@ -215,6 +224,7 @@ function InteractionSheet({ mode, narrow, testId, interactive }: {
           smoothScroll
           dataAttr={`data-glide-interactions-${mode}${narrow ? '-narrow' : ''}`}
           apiRef={apiRef}
+          clearSelectionOnOutsideClick={retainSelectionForOwnChrome}
           getCellAnnotations={getCellAnnotations}
           isRowPriority={isRowPriority}
           renderPeek={renderPeek}

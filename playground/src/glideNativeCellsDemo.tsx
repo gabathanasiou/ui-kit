@@ -30,7 +30,7 @@ import { SingleCellsZone, type SingleCellKey } from './singleCellDemo';
  * or `#breakdown`).
  *
  * Every picker chevron, trash, plus and check on this page is PAINTED on the
- * canvas (`kitPickerCell` / `kitGlyphCell`): no `domCells`, no DOM box, no
+ * canvas (`kitPickerCell` / `kitGlyphCell`): no per-cell DOM overlay, no
  * second coordinate system. The page proves the three hard shapes:
  *  1. a full-window 60-scene Breakdown (canvas pickers + glyphs, freeze Seg,
  *     the trailing add row);
@@ -63,6 +63,13 @@ const HOVER_OPTIONS = [
   { v: 'cell', l: 'Cell' },
   { v: 'row', l: 'Row' },
 ];
+
+/* Roadmap 550: outside taps/clicks clear a grid's selection by default. The
+   demo's page toolbar only changes how the same grid is displayed (hover
+   mode, frozen columns, zone), so clicking it is a host-tool interaction and
+   keeps the selection; genuine page-background clicks still clear it. */
+const CLEAR_OUTSIDE_EXCEPT_TOOLBAR = (target: Element): boolean =>
+  target.closest('[data-glide-native-toolbar]') === null;
 
 interface NativeCellApi {
   cellBounds(row: number, colKey: string): { x: number; y: number; width: number; height: number } | null;
@@ -169,8 +176,9 @@ interface ZoneProps {
 const NativeBreakdown: React.FC<ZoneProps & {
   freeze: number;
   hoverMode: GlideHoverMode;
+  pickerInputMode: 'search' | 'select-only';
   apiRef: React.RefObject<GlideSheetApi | null>;
-}> = ({ onStatus, onCommit, onClicks, onRows, freeze, hoverMode, apiRef }) => {
+}> = ({ onStatus, onCommit, onClicks, onRows, freeze, hoverMode, pickerInputMode, apiRef }) => {
   const kit = useKitTheme();
   const colors = useMemo(() => glideCellColors(kit?.mode ?? 'light'), [kit?.mode]);
 
@@ -366,6 +374,8 @@ const NativeBreakdown: React.FC<ZoneProps & {
         baseHeaderHeight={34}
         fontSize={12.5}
         hoverMode={hoverMode}
+        pickerInputMode={pickerInputMode}
+        clearSelectionOnOutsideClick={CLEAR_OUTSIDE_EXCEPT_TOOLBAR}
         smoothScroll
       />
       </div>
@@ -411,8 +421,9 @@ let crewSeq = 0;
 
 const NativeCrewCard: React.FC<ZoneProps & {
   hoverMode: GlideHoverMode;
+  pickerInputMode: 'search' | 'select-only';
   apiRef: React.RefObject<GlideSheetApi | null>;
-}> = ({ onStatus, onCommit, onClicks, onRows, hoverMode, apiRef }) => {
+}> = ({ onStatus, onCommit, onClicks, onRows, hoverMode, pickerInputMode, apiRef }) => {
   const kit = useKitTheme();
   const colors = useMemo(() => glideCellColors(kit?.mode ?? 'light'), [kit?.mode]);
   const [rows, setRows] = useState<CrewRow[]>(CREW_INITIAL);
@@ -575,6 +586,8 @@ const NativeCrewCard: React.FC<ZoneProps & {
         baseHeaderHeight={34}
         fontSize={12.5}
         hoverMode={hoverMode}
+        pickerInputMode={pickerInputMode}
+        clearSelectionOnOutsideClick={CLEAR_OUTSIDE_EXCEPT_TOOLBAR}
         emptyLabel="No crew yet — add a role."
       />
     </GlideTableSection>
@@ -584,6 +597,9 @@ const NativeCrewCard: React.FC<ZoneProps & {
 /* ── The page ───────────────────────────────────────────────────────────── */
 
 export const GlideNativeCellsPage: React.FC<{ onExit: () => void }> = ({ onExit }) => {
+  const [pickerInputMode] = useState<'search' | 'select-only'>(() => (
+    new URLSearchParams(window.location.search).get('pickerInputMode') === 'select-only' ? 'select-only' : 'search'
+  ));
   const [zone, setZone] = useState<Zone>('full');
   // Off by default: the action buttons are painted cells INSIDE the scrolling
   // body, not a stuck overlay. Freeze them (or any leading column) with the Seg.
@@ -662,7 +678,7 @@ export const GlideNativeCellsPage: React.FC<{ onExit: () => void }> = ({ onExit 
   }, [zone]);
 
   return (
-    <div className="pg-page" data-testid="glide-native-cells-demo">
+    <div className="pg-page" data-testid="glide-native-cells-demo" data-picker-input-mode={pickerInputMode}>
       <header className="pg-page-head">
         <button type="button" className="pg-page-back" onClick={onExit} data-testid="glide-native-cells-back">
           ← Playground
@@ -672,7 +688,7 @@ export const GlideNativeCellsPage: React.FC<{ onExit: () => void }> = ({ onExit 
         <span className="pg-page-stats" data-testid="glide-native-cells-rows">
           {rows} {zone === 'full' ? 'scenes' : zone === 'single' ? 'cells' : 'crew'}
         </span>
-        <div className="pg-page-tools">
+        <div className="pg-page-tools" data-glide-native-toolbar="">
           <span data-testid="glide-native-cells-zone">
             <Seg dense value={zone} options={ZONES} onChange={v => setZone(v as Zone)} />
           </span>
@@ -710,6 +726,7 @@ export const GlideNativeCellsPage: React.FC<{ onExit: () => void }> = ({ onExit 
         <NativeBreakdown
           freeze={freeze}
           hoverMode={hoverMode}
+          pickerInputMode={pickerInputMode}
           apiRef={fullApi}
           onStatus={onStatus}
           onCommit={onCommit}
@@ -725,6 +742,7 @@ export const GlideNativeCellsPage: React.FC<{ onExit: () => void }> = ({ onExit 
               <NativeCrewCard
                 apiRef={crewApi}
                 hoverMode={hoverMode}
+                pickerInputMode={pickerInputMode}
                 onStatus={onStatus}
                 onCommit={onCommit}
                 onClicks={onClicks}
@@ -740,6 +758,7 @@ export const GlideNativeCellsPage: React.FC<{ onExit: () => void }> = ({ onExit 
                   <NativeCrewCard
                     apiRef={crewApi}
                     hoverMode={hoverMode}
+                    pickerInputMode={pickerInputMode}
                     onStatus={onStatus}
                     onCommit={onCommit}
                     onClicks={onClicks}

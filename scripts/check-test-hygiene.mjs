@@ -67,7 +67,8 @@ const WAIT_BASELINE = 9;
 // 24 = 23 + picker-close-snapshot.spec.ts (RM-534: unmount/live-close clone
 //      snapshot — dimensions, ancestor row metrics, scroll, anchor, interrupted open).
 // 23 = 22 + glide-details.spec.ts (RM-465 measured row details / DOM detail band).
-const SPEC_CAP = 26;
+// 27 = 26 + native Glide touch gestures (RM-550).
+const SPEC_CAP = 27;
 // 116 = 111 + the five glide grid cases (incl. Enter → button).
 // 120 = 116 + the breakdown page (the frozen Scene # edit after a sideways
 //       scroll, the add-row/undo one-commit contract, the full-page route, and
@@ -166,7 +167,9 @@ const SPEC_CAP = 26;
 //       child modal action stays hittable and activatable in both engines.
 // 263 = 262 + the raw DataEditor default overlay bridge regression (no-provider
 // page reveal + body-portal modal boundary).
-const TEST_CAP = 263;
+// 274 = 263 + touch selection, editing, gestures, retention and picker input policy (RM-550).
+// 276 = 274 + Chromium CDP pen touch-path coverage and responsive pin release/restore (RM-550).
+const TEST_CAP = 276;
 
 const specFiles = readdirSync(SPECS_DIR).filter(f => f.endsWith('.spec.ts')).sort();
 

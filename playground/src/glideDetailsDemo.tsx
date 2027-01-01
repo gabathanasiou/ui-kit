@@ -4,12 +4,14 @@ import { AlertTriangle } from 'lucide-react';
 import {
   GlideSheet,
   GridCellKind,
-  RowDisclosureButton,
   staticCell,
   textCell,
+  type CustomCell,
+  type CustomRenderer,
+  type GlideSheetApi,
   type GlideSheetColumn,
-  type GlideDomCellSpec,
   type GridCell,
+  type Item,
 } from '../../src/glide';
 
 /**
@@ -74,6 +76,7 @@ const ROWS: RowFixture[] = [
 ];
 
 const COLUMNS: GlideSheetColumn[] = [
+  { key: 'disclosure', label: '', width: 40 },
   { key: 'name', label: 'Cast', width: 260 },
   { key: 'scenes', label: 'Scenes', width: 70, align: 'right' },
   { key: 'pages', label: 'Pages', width: 100, align: 'right' },
@@ -84,7 +87,84 @@ const EDITABLE = new Set<string>();
 const ALL_KEYS = ROWS.map(r => r.key);
 
 const detailId = (key: string) => `pg-glide-detail-${key}`;
-const toggleId = (key: string) => `pg-glide-toggle-${key}`;
+const headingId = (key: string) => `pg-glide-heading-${key}`;
+
+/* Canvas-native disclosure: same painted action glyph pattern as production
+   grids (no DOM cell overlay), with a rotated chevron for the expanded state. */
+interface NativeDisclosureData {
+  kind: 'demo-disclosure';
+  expanded: boolean;
+  label: string;
+  onActivate?: () => void;
+}
+type NativeDisclosureCell = CustomCell<NativeDisclosureData>;
+
+function nativeDisclosureCell(data: Omit<NativeDisclosureData, 'kind'>): NativeDisclosureCell {
+  return {
+    kind: GridCellKind.Custom,
+    data: { kind: 'demo-disclosure', ...data },
+    copyData: data.label,
+    glideActionLabels: [data.label],
+    allowOverlay: false,
+    readonly: true,
+    glideRole: 'action',
+  } as NativeDisclosureCell;
+}
+
+const DISCLOSURE_RENDERER: CustomRenderer<NativeDisclosureCell> = {
+  kind: GridCellKind.Custom,
+  isMatch: (cell): cell is NativeDisclosureCell => (cell.data as { kind?: string } | undefined)?.kind === 'demo-disclosure',
+  needsHover: true,
+  draw: (args, cell) => {
+    const { ctx, rect, theme, hoverAmount } = args;
+    const cx = rect.x + rect.width / 2;
+    const cy = rect.y + rect.height / 2;
+    const radius = Math.max(8, rect.height / 2 - 3);
+    const focus = !!(args as { highlighted?: boolean }).highlighted;
+    if (hoverAmount > 0 || focus) {
+      ctx.save();
+      ctx.globalAlpha = focus ? 0.16 : 0.12 * hoverAmount;
+      ctx.fillStyle = theme.accentColor;
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    if (focus) {
+      ctx.save();
+      ctx.strokeStyle = theme.accentColor;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+    const size = Math.max(7, Math.min(11, rect.height - 12));
+    ctx.save();
+    ctx.translate(cx, cy);
+    if (cell.data.expanded) ctx.rotate(Math.PI / 2);
+    ctx.strokeStyle = theme.textMedium;
+    ctx.lineWidth = 1.5;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-size * 0.22, -size * 0.5);
+    ctx.lineTo(size * 0.28, 0);
+    ctx.lineTo(-size * 0.22, size * 0.5);
+    ctx.stroke();
+    ctx.restore();
+    args.overrideCursor?.('pointer');
+  },
+  onSelect: ({ preventDefault }) => {
+    preventDefault();
+  },
+  onClick: ({ cell, preventDefault }) => {
+    cell.data.onActivate?.();
+    preventDefault();
+    return undefined;
+  },
+};
+const DISCLOSURE_RENDERERS: readonly CustomRenderer<any>[] = [DISCLOSURE_RENDERER];
 
 function DetailRegion({ row, onClose }: { row: RowFixture; onClose: () => void }) {
   const regionRef = useRef<HTMLDivElement>(null);
@@ -93,7 +173,7 @@ function DetailRegion({ row, onClose }: { row: RowFixture; onClose: () => void }
       ref={regionRef}
       id={detailId(row.key)}
       role="region"
-      aria-labelledby={toggleId(row.key)}
+      aria-labelledby={headingId(row.key)}
       data-glide-detail-region={row.key}
       tabIndex={-1}
       onPointerDown={e => {
@@ -108,6 +188,12 @@ function DetailRegion({ row, onClose }: { row: RowFixture; onClose: () => void }
       }}
       className="border-b border-[color:var(--ui-border)] bg-[var(--ui-panel-bg)] px-3 py-2 text-[color:var(--ui-text)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--ui-accent-solid)]"
     >
+      <span
+        id={headingId(row.key)}
+        style={{ position: 'absolute', width: 1, height: 1, padding: 0, margin: -1, overflow: 'hidden', clip: 'rect(0, 0, 0, 0)', whiteSpace: 'nowrap', border: 0 }}
+      >
+        {row.name}
+      </span>
       {row.detailScenes.length > 0 ? (
         <div className="flex flex-col gap-1.5">
           <div className="flex items-baseline gap-1.5 text-[11px]">
@@ -152,10 +238,8 @@ function DetailSheet({ mode, narrow }: { mode: 'light' | 'dark'; narrow?: boolea
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set(['billy', 'mary', 'violet']));
   const [reversed, setReversed] = useState(false);
   const ordered = useMemo(() => (reversed ? [...ROWS].reverse() : ROWS), [reversed]);
-  const expandedKeysRef = useRef(expanded);
-  expandedKeysRef.current = expanded;
   const focusedDetailKeyRef = useRef<string | null>(null);
-  const scrollerRef = useRef<HTMLDivElement>(null);
+  const sheetApiRef = useRef<GlideSheetApi | null>(null);
 
   const toggle = useCallback((key: string) => {
     setExpanded(prev => {
@@ -167,15 +251,20 @@ function DetailSheet({ mode, narrow }: { mode: 'light' | 'dark'; narrow?: boolea
   }, []);
 
   // Collapse (click, Escape, or external "Collapse all") restores focus to the
-  // disclosure button if focus was inside the closed detail region.
+  // painted disclosure cell if focus was inside the closed detail region.
   useEffect(() => {
     const key = focusedDetailKeyRef.current;
-    if (!key) return;
-    if (expanded.has(key)) return;
+    if (!key || expanded.has(key)) return;
     focusedDetailKeyRef.current = null;
-    const doc = scrollerRef.current?.ownerDocument;
-    doc?.getElementById(toggleId(key))?.focus();
-  }, [expanded]);
+    const rowIndex = ordered.findIndex(row => row.key === key);
+    if (rowIndex >= 0) sheetApiRef.current?.selectCell(rowIndex, 'disclosure');
+  }, [expanded, ordered]);
+
+  const columns = useMemo<GlideSheetColumn[]>(() => (
+    narrow
+      ? COLUMNS.map(col => col.key === 'name' ? { ...col, width: 190 } : col)
+      : COLUMNS
+  ), [narrow]);
 
   const rows = useMemo(() => ordered.map(r => ({
     name: r.name,
@@ -186,32 +275,29 @@ function DetailSheet({ mode, narrow }: { mode: 'light' | 'dark'; narrow?: boolea
   })), [ordered]);
 
   const getCellContent = useCallback((col: GlideSheetColumn, row: Record<string, string>, rowIndex: number): GridCell => {
-    if (col.key === 'name') {
-      // Leave room at the leading edge for the passthrough DOM disclosure
-      // button; the label itself stays a normal selectable/copyable cell.
-      return {
-        ...textCell(row.name, { readonly: true, allowOverlay: false }),
-        themeOverride: { cellHorizontalPadding: 26 },
-      } as GridCell;
+    if (col.key === 'disclosure') {
+      const fixture = ordered[rowIndex];
+      if (!fixture) return staticCell('');
+      const open = expanded.has(fixture.key);
+      return nativeDisclosureCell({
+        expanded: open,
+        label: `${open ? 'Collapse' : 'Expand'} ${fixture.name}`,
+        onActivate: () => toggle(fixture.key),
+      });
     }
+    if (col.key === 'name') return textCell(row.name, { readonly: true, allowOverlay: false });
     if (col.key === 'scenes') return textCell(String(row.scenes), { readonly: true, align: 'right' });
     return staticCell(row[col.key] ?? '');
-  }, []);
+  }, [ordered, expanded, toggle]);
 
-  const domCells: GlideDomCellSpec[] = useMemo(() => ordered.map((r, row) => ({
-    row,
-    colKey: 'name',
-    passthrough: true,
-    node: (
-      <RowDisclosureButton
-        id={toggleId(r.key)}
-        expanded={expanded.has(r.key)}
-        controlsId={detailId(r.key)}
-        label={r.name}
-        onToggle={() => toggle(r.key)}
-      />
-    ),
-  })), [ordered, expanded, toggle]);
+  /** Keyboard Enter/Space on the painted disclosure (pointer clicks stay on
+   *  the renderer's onClick; viewing details is read-only-safe). */
+  const onCellActivated = useCallback((cell: Item, event: { inputType: string }) => {
+    if (event.inputType === 'pointer') return;
+    if (columns[cell[0]]?.key !== 'disclosure') return;
+    const fixture = ordered[cell[1]];
+    if (fixture) toggle(fixture.key);
+  }, [columns, ordered, toggle]);
 
   const renderRowDetail = useCallback((row: number) => {
     const fixture = ordered[row];
@@ -268,9 +354,9 @@ function DetailSheet({ mode, narrow }: { mode: 'light' | 'dark'; narrow?: boolea
             </span>
           </div>
         </div>
-        <div ref={scrollerRef}>
+        <div>
           <GlideSheet
-            columns={COLUMNS}
+            columns={columns}
             rows={rows}
             getCellContent={getCellContent}
             onCommit={() => {}}
@@ -281,11 +367,13 @@ function DetailSheet({ mode, narrow }: { mode: 'light' | 'dark'; narrow?: boolea
             fontSize={12}
             height={260}
             scrollable
-            freezeColumns={1}
+            freezeColumns={2}
             getRowKey={getRowKey}
             expandedRowKeys={expanded}
             renderRowDetail={renderRowDetail}
-            domCells={domCells}
+            customRenderers={DISCLOSURE_RENDERERS}
+            apiRef={sheetApiRef}
+            onCellActivated={onCellActivated}
             hoverMode="row"
             smoothScroll
             rowMarkers="number"
@@ -305,8 +393,8 @@ export const RowDetailsDemo: React.FC = () => (
     <p className="w-full text-[11px] leading-snug text-[color:var(--ui-text-muted)]">
       Each expanded row opens one full-width React region measured with ResizeObserver: the region
       sits below the row body, spans every frozen pane, wraps its chips at any width and is never a
-      paste/copy cell. Arrow keys skip detail space; Tab reaches the disclosure and controls; Escape
-      inside a detail collapses it and returns focus to its disclosure.
+      paste/copy cell. Arrow keys skip detail space and Enter/Space toggles the painted disclosure;
+      Escape inside a detail collapses it and returns focus to that disclosure.
     </p>
   </div>
 );

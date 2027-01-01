@@ -1,40 +1,99 @@
-import React, { useCallback, useMemo, useState } from 'react';
-import { ChevronDown, Plus, RotateCcw, Trash2, Undo2 } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Plus, RotateCcw, Undo2 } from 'lucide-react';
 import {
   Button,
   Checkbox,
   PickerField,
-  Seg,
   useKitTheme,
 } from '../../src/index';
 import {
   GlideSheet,
   GridCellKind,
+  CONTROL_LANE,
   kitBadgeCell,
+  kitFieldCell,
+  kitGlyphCell,
+  kitGlyphGroupCell,
   glideCellColors,
-  pickerDomCell,
+  kitPickerCell,
   staticCell,
-  textCell,
   seededTextCell,
+  textCell,
   type GlideSheetColumn,
   type GlideSheetEdit,
   type GlideColumnEditor,
-  type GlideDomCellSpec,
   type GlideSheetApi,
 } from '../../src/glide';
-import { MorphActionField } from '../../src/MorphActionField';
-import { MorphSearchField } from '../../src/MorphSearchField';
 import { inputCls } from '../../src/input';
 
 /**
- * Two Glide demos:
- *  1. `CrewCardDemo` — the Day Manager crew card rebuilt on the kit's Glide
- *     primitives: DOM chrome (kit Checkbox / PickerField / Button) around a
- *     canvas grid, with per-cell read-only, kit pickers in the overlay editor
- *     and a single-click trash cell.
- *  2. `CellGalleryDemo` — every cell kind side by side: read-only, editable,
- *     locked, toggle, canvas button (single click), badge and a kit picker.
+ * Glide showcase demos — all interactive cells are NATIVE to the canvas:
+ *  - `CrewCardDemo` rebuilds the Day Manager crew card with DOM chrome
+ *    (kit Checkbox / PickerField / Button) around a GlideSheet whose cells are
+ *    painted pickers, a painted trash glyph and plain editable text.
+ *  - `CellGalleryDemo` shows every cell kind side by side: read-only, editable,
+ *    locked, toggle, painted picker, painted glyph action and badge.
+ *  - `CellLayoutsDemo` lays native actions, morph fields and pickers out as
+ *    columns — no DOM boxes pinned over cells.
+ *  - `ButtonTypesDemo` pairs painted glyph actions with one-click morph field
+ *    cells (the real kit MorphSearchField / MorphActionField open in the
+ *    built-in overlay editor).
  */
+
+type DemoSheetName = 'crew' | 'gallery' | 'layouts' | 'buttons';
+interface DemoRect { x: number; y: number; width: number; height: number }
+interface DemoPoint { x: number; y: number }
+interface GlideDemoBridge {
+  cellBounds(sheet: DemoSheetName, row: number, colKey: string): DemoRect | null;
+  chevronCenter(sheet: DemoSheetName, row: number, colKey: string): DemoPoint | null;
+  glyphCenter(sheet: DemoSheetName, row: number, colKey: string, index?: number, count?: number): DemoPoint | null;
+}
+
+declare global {
+  interface Window { __glideDemo?: GlideDemoBridge }
+}
+
+/* Dev-only geometry bridge: the canvas is not queryable, so specs resolve
+   cell/lane points from each sheet's own `getCellBounds` (the same contract
+   as `window.__glideNativeCells`). */
+const DEMO_SHEETS: Partial<Record<DemoSheetName, React.RefObject<GlideSheetApi | null>>> = {};
+
+function demoCellRect(sheet: DemoSheetName, row: number, colKey: string): DemoRect | null {
+  const api = DEMO_SHEETS[sheet]?.current;
+  const bounds = api?.getCellBounds(row, colKey);
+  return bounds ? { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height } : null;
+}
+
+function useDemoSheet(sheet: DemoSheetName, apiRef: React.RefObject<GlideSheetApi | null>): void {
+  useEffect(() => {
+    DEMO_SHEETS[sheet] = apiRef;
+    if (typeof window !== 'undefined') {
+      window.__glideDemo = {
+        cellBounds: (s, row, colKey) => demoCellRect(s, row, colKey),
+        chevronCenter: (s, row, colKey) => {
+          const bounds = demoCellRect(s, row, colKey);
+          if (!bounds) return null;
+          const lane = Math.min(CONTROL_LANE, bounds.width);
+          return { x: bounds.x + bounds.width - lane / 2, y: bounds.y + bounds.height / 2 };
+        },
+        glyphCenter: (s, row, colKey, index = 0, count = 1) => {
+          const bounds = demoCellRect(s, row, colKey);
+          if (!bounds) return null;
+          if (count > 1) {
+            const segment = bounds.width / count;
+            return { x: bounds.x + segment * (index + 0.5), y: bounds.y + bounds.height / 2 };
+          }
+          // Single glyph buttons use the full-cell lane: the painted icon is centred.
+          return { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
+        },
+      };
+    }
+    return () => {
+      if (DEMO_SHEETS[sheet] === apiRef) delete DEMO_SHEETS[sheet];
+      if (typeof window !== 'undefined' && Object.keys(DEMO_SHEETS).length === 0) delete window.__glideDemo;
+    };
+  }, [sheet, apiRef]);
+}
 
 /* ── Fixtures (the reference card's content) ─────────────────────────────── */
 
@@ -102,6 +161,7 @@ export const CrewCardDemo: React.FC = () => {
   const kit = useKitTheme();
   const colors = useMemo(() => glideCellColors(kit?.mode ?? 'light'), [kit?.mode]);
   const sheetApi = React.useRef<GlideSheetApi | null>(null);
+  useDemoSheet('crew', sheetApi);
   const [rows, setRows] = useState<CrewRow[]>(INITIAL_ROWS);
   const [history, setHistory] = useState<CrewRow[][]>([]);
   const [readOnly, setReadOnly] = useState(false);
@@ -138,16 +198,45 @@ export const CrewCardDemo: React.FC = () => {
     commit(next);
   }, [rows, gridRows, commit]);
 
-  const getCellContent = useCallback((col: GlideSheetColumn, row: Record<string, string>) => {
+  const openEditor = useCallback((row: number, colKey: string) => {
+    sheetApi.current?.openCellEditor(row, colKey);
+  }, []);
+
+  const removeRow = useCallback((id: string) => {
+    setStatus('row removed');
+    commit(rows.filter(r => r.id !== id));
+  }, [rows, commit]);
+
+  const getCellContent = useCallback((col: GlideSheetColumn, row: Record<string, string>, rowIndex: number) => {
     if (col.key === 'role') return staticCell(row.role, { themeOverride: { textDark: colors.muted } });
-    // Native picker cell: the value is painted on the canvas (selectable,
-    // double-click opens the editor). A small DOM chevron button in the cell
-    // opens the same editor with ONE click.
-    if (col.key === 'person') return seededTextCell(row.person, { displayData: row.person || '—' });
-    if (col.key === 'reportTo') return seededTextCell(row.reportTo, { displayData: row.reportTo || '—' });
-    if (col.key === 'actions') return staticCell('');
+    if (col.key === 'person') {
+      return kitPickerCell({
+        value: row.person,
+        label: `Person for ${row.role}`,
+        placeholder: '—',
+        onOpen: () => openEditor(rowIndex, 'person'),
+      });
+    }
+    if (col.key === 'reportTo') {
+      return kitPickerCell({
+        value: row.reportTo,
+        seedValue: row.reportToId,
+        label: `Report to for ${row.person || row.role}`,
+        placeholder: '—',
+        onOpen: () => openEditor(rowIndex, 'reportTo'),
+      });
+    }
+    if (col.key === 'actions') {
+      return kitGlyphCell({
+        icon: 'trash',
+        label: `Remove ${row.person || row.role}`,
+        tone: 'danger',
+        lane: 'full',
+        onActivate: () => removeRow(row.id),
+      });
+    }
     return seededTextCell(row.call, { displayData: row.call || '—', align: 'center' });
-  }, [colors.muted]);
+  }, [colors.muted, openEditor, removeRow]);
 
   const getEditor = useCallback((row: number, colKey: string): GlideColumnEditor | undefined => {
     if (colKey === 'person') {
@@ -172,51 +261,6 @@ export const CrewCardDemo: React.FC = () => {
     }
     return undefined;
   }, [gridRows]);
-
-  /* Real PickerField per row, mounted ON the Person cell (domCells). Native
-     focus/hover, the kit's own panel, and the row keeps its value while the
-     grid scrolls — no overlay editor involved. */
-  const rowCells = useMemo<GlideDomCellSpec[]>(() => {
-    const out: GlideDomCellSpec[] = [];
-    rows.forEach((row, index) => {
-      out.push(pickerDomCell({
-        row: index,
-        colKey: 'person',
-        label: row.person,
-        testId: `glide-crew-person-open-${row.id}`,
-        onOpen: () => sheetApi.current?.openCellEditor(index, 'person'),
-      }));
-      out.push(pickerDomCell({
-        row: index,
-        colKey: 'reportTo',
-        label: row.reportTo,
-        testId: `glide-crew-report-open-${row.id}`,
-        onOpen: () => sheetApi.current?.openCellEditor(index, 'reportTo'),
-      }));
-      out.push({
-        row: index,
-        colKey: 'actions',
-        // Full-bleed: the trash button IS the cell (whole cell is the target).
-        bleed: true,
-        node: (
-          <button
-            type="button"
-            className="flex h-full w-full items-center justify-center text-rose-500 transition-colors hover:bg-rose-500/10 group-data-[glide-dom-focused=true]:bg-rose-500/10"
-            aria-label="Remove from this day"
-            title="Remove from this day"
-            data-testid={`glide-crew-remove-${row.id}`}
-            onClick={() => {
-              setStatus('row removed');
-              commit(rows.filter(r => r.id !== row.id));
-            }}
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-          </button>
-        ),
-      });
-    });
-    return out;
-  }, [rows, commit]);
 
   const undo = () => {
     setHistory(h => {
@@ -284,7 +328,6 @@ export const CrewCardDemo: React.FC = () => {
         onCommit={onCommit}
         editableKeys={CREW_EDITABLE}
         readOnly={readOnly}
-        domCells={rowCells}
         apiRef={sheetApi}
         selectionKey="pg:glide:crew"
         baseRowHeight={38}
@@ -323,7 +366,7 @@ const GALLERY_COLUMNS: GlideSheetColumn[] = [
   { key: 'locked', label: 'Locked', width: 120 },
   { key: 'toggle', label: 'Toggle', width: 80, align: 'center' },
   { key: 'picker', label: 'Picker', width: 150 },
-  { key: 'button', label: 'Real button', width: 170 },
+  { key: 'button', label: 'Painted action', width: 170 },
   { key: 'badge', label: 'Badge', width: 130 },
 ];
 
@@ -347,13 +390,19 @@ const GALLERY_ROWS: GalleryRow[] = [
 ];
 
 const PICKER_OPTIONS = ['Production', 'Camera', 'Art', 'Sound'];
-const BUTTON_VARIANTS = ['primary', 'subtle', 'outline', 'danger-ghost'] as const;
-const BUTTON_LABELS = ['Approve', 'Open…', 'Select', 'Delete'];
 const BADGE_LABELS = ['INT DAY', 'EXT NIGHT', 'MORNING', 'HOLD', 'DONE'];
 const BADGE_TONES = ['accent', 'neutral', 'warning', 'danger', 'success'] as const;
+const GALLERY_ACTIONS = [
+  { icon: 'check', label: 'Approve', tone: 'accent' },
+  { icon: 'chevron', label: 'Open…', tone: 'neutral' },
+  { icon: 'plus', label: 'Select', tone: 'neutral' },
+  { icon: 'trash', label: 'Delete', tone: 'danger' },
+  { icon: 'info', label: 'Info', tone: 'neutral' },
+] as const;
 
 export const CellGalleryDemo: React.FC = () => {
   const sheetApi = React.useRef<GlideSheetApi | null>(null);
+  useDemoSheet('gallery', sheetApi);
   const kit = useKitTheme();
   const colors = useMemo(() => glideCellColors(kit?.mode ?? 'light'), [kit?.mode]);
   const [rows, setRows] = useState<GalleryRow[]>(GALLERY_ROWS);
@@ -390,10 +439,27 @@ export const CellGalleryDemo: React.FC = () => {
         allowOverlay: false,
       };
     }
-    // The chevron is the DOM helper's button — never draw a second one.
-    if (col.key === 'picker') return seededTextCell(row.picker, { displayData: row.picker || '—' });
-    // Real kit buttons are mounted over this cell (domCells), not drawn.
-    if (col.key === 'button') return staticCell('');
+    if (col.key === 'picker') {
+      return kitPickerCell({
+        value: row.picker,
+        label: `Department for row ${rowIndex + 1}`,
+        placeholder: '—',
+        onOpen: () => sheetApi.current?.openCellEditor(rowIndex, 'picker'),
+      });
+    }
+    if (col.key === 'button') {
+      const action = GALLERY_ACTIONS[rowIndex % GALLERY_ACTIONS.length];
+      return kitGlyphCell({
+        icon: action.icon,
+        label: action.label,
+        tone: action.tone,
+        lane: 'full',
+        onActivate: () => {
+          setClicks(c => c + 1);
+          setLastClick(`row ${rowIndex + 1} · ${action.label}`);
+        },
+      });
+    }
     return kitBadgeCell({
       label: row.badge,
       tone: BADGE_TONES[rowIndex % BADGE_TONES.length],
@@ -405,41 +471,10 @@ export const CellGalleryDemo: React.FC = () => {
       ? { kind: 'select', items: PICKER_OPTIONS.map(v => ({ id: v, label: v })), resolveBy: 'label', placeholder: 'Department…', panelMinWidth: 200 }
       : undefined, []);
 
-  /* Real controls in the cell: a kit Button and a PickerField per row. */
-  const buttonCells = useMemo<GlideDomCellSpec[]>(() => {
-    const out: GlideDomCellSpec[] = [];
-    gridRows.forEach((row, index) => {
-      out.push({
-        row: index,
-        colKey: 'button',
-        node: (
-          <Button
-            variant={BUTTON_VARIANTS[index % BUTTON_VARIANTS.length]}
-            className="w-full justify-center"
-            onClick={() => {
-              setClicks(c => c + 1);
-              setLastClick(`row ${index + 1} · ${BUTTON_LABELS[index % BUTTON_LABELS.length]}`);
-            }}
-          >
-            {BUTTON_LABELS[index % BUTTON_LABELS.length]}
-          </Button>
-        ),
-      });
-      out.push(pickerDomCell({
-        row: index,
-        colKey: 'picker',
-        label: row.picker,
-        testId: `glide-gallery-picker-open-${row.id}`,
-        onOpen: () => sheetApi.current?.openCellEditor(index, 'picker'),
-      }));
-    });
-    return out;
-  }, [gridRows]);
-
   return (
     <div className="pg-stack" data-testid="glide-gallery">
       <div className="row">
-        <span className="label">The button is a real DOM control; the picker is the native cell plus a chevron for one-click opening. The badge is painted (nothing to click).</span>
+        <span className="label">Painted cells throughout: text and toggle edits use Glide’s built-in editor; the picker, action and badge are canvas paint.</span>
         <span className="text-[11px] text-[color:var(--ui-text-muted)]" data-testid="glide-gallery-clicks">
           clicks: {clicks}
         </span>
@@ -462,7 +497,6 @@ export const CellGalleryDemo: React.FC = () => {
         getEditor={getEditor}
         onCommit={onCommit}
         editableKeys={GALLERY_EDITABLE}
-        domCells={buttonCells}
         apiRef={sheetApi}
         selectionKey="pg:glide:gallery"
         baseRowHeight={34}
@@ -472,26 +506,34 @@ export const CellGalleryDemo: React.FC = () => {
   );
 };
 
-/* ── 3. Cell layouts (the cell as a container) ───────────────────────────── */
+/* ── 3. Cell layouts (native actions, morph fields and pickers in columns) ─ */
 
 const LAYOUT_COLUMNS: GlideSheetColumn[] = [
-  { key: 'label', label: 'Cell', width: 160 },
-  { key: 'tools', label: 'Content (real DOM, arranged in the cell)', width: 620 },
+  { key: 'label', label: 'Workflow', width: 150 },
+  { key: 'actions', label: 'Painted actions', width: 150 },
+  { key: 'field', label: 'Morph field', width: 210 },
+  { key: 'picker', label: 'Value picker', width: 210 },
 ];
 
 const LAYOUT_ROWS = [
   { id: 'l1', label: 'Row actions' },
-  { id: 'l2', label: 'Search + create' },
-  { id: 'l3', label: 'Assign + apply' },
+  { id: 'l2', label: 'Search' },
+  { id: 'l3', label: 'Create + assign' },
   { id: 'l4', label: 'Mode switch' },
 ];
 
-/** The DOM cell is a full-bleed CONTAINER: lay out whatever the row needs —
- *  several buttons, a morph field next to an adder, a picker plus a commit
- *  button, a Seg. Nothing here is an overlay editor. */
+const LAYOUT_EDITABLE = new Set(['field', 'picker']);
+const MODE_OPTIONS = [
+  { id: 'day', label: 'Day' },
+  { id: 'night', label: 'Night' },
+  { id: 'magic', label: 'Magic hour' },
+];
+
+/** Native cells line up like any other columns: painted action groups,
+ *  one-click morph fields and painted pickers — nothing pinned over the grid. */
 export const CellLayoutsDemo: React.FC = () => {
-  const kit = useKitTheme();
-  const mode = kit?.mode ?? 'light';
+  const sheetApi = React.useRef<GlideSheetApi | null>(null);
+  useDemoSheet('layouts', sheetApi);
   const [status, setStatus] = useState('—');
   const [dept, setDept] = useState('');
   const [terms, setTerms] = useState<Record<string, string>>({});
@@ -499,96 +541,115 @@ export const CellLayoutsDemo: React.FC = () => {
   const [modeValue, setModeValue] = useState('day');
 
   const rows = useMemo(
-    () => LAYOUT_ROWS.map(r => ({ id: r.id, label: r.label, tools: '' })),
+    () => LAYOUT_ROWS.map(r => ({ id: r.id, label: r.label })),
     [],
   );
 
-  const getCellContent = useCallback((col: GlideSheetColumn, row: Record<string, string>) =>
-    col.key === 'label'
-      ? staticCell(row.label)
-      : staticCell(''), []);
+  const getCellContent = useCallback((col: GlideSheetColumn, row: Record<string, string>, rowIndex: number) => {
+    if (col.key === 'label') return staticCell(row.label);
+    if (col.key === 'actions') {
+      if (row.id !== 'l1') return staticCell('');
+      return kitGlyphGroupCell({
+        lane: 'full',
+        buttons: [
+          { icon: 'check', label: 'Approve', tone: 'accent', onActivate: () => setStatus('approved row 1') },
+          { icon: 'x', label: 'Hold', tone: 'neutral', onActivate: () => setStatus('held row 1') },
+          { icon: 'trash', label: 'Delete', tone: 'danger', onActivate: () => setStatus('deleted row 1') },
+        ],
+      });
+    }
+    if (col.key === 'field') {
+      if (row.id === 'l2') {
+        return kitFieldCell({
+          mode: 'search',
+          label: 'Search',
+          value: terms.l2 ?? '',
+          placeholder: 'Search…',
+          onSubmit: value => {
+            setTerms(t => ({ ...t, l2: value }));
+            setStatus(`search “${value}”`);
+          },
+        });
+      }
+      if (row.id === 'l3') {
+        return kitFieldCell({
+          mode: 'action',
+          label: 'Add',
+          value: added.l3 ?? '',
+          placeholder: 'New value…',
+          onSubmit: value => {
+            setAdded(a => ({ ...a, l3: value }));
+            setStatus(`added “${value}”`);
+          },
+        });
+      }
+      return staticCell('');
+    }
+    if (col.key === 'picker') {
+      if (row.id === 'l3') {
+        return kitPickerCell({
+          value: dept,
+          label: 'Assign department',
+          placeholder: 'Assign…',
+          onOpen: () => sheetApi.current?.openCellEditor(rowIndex, 'picker'),
+        });
+      }
+      if (row.id === 'l4') {
+        return kitPickerCell({
+          value: MODE_OPTIONS.find(o => o.id === modeValue)?.label ?? modeValue,
+          label: 'Mode',
+          placeholder: 'Mode…',
+          onOpen: () => sheetApi.current?.openCellEditor(rowIndex, 'picker'),
+        });
+      }
+      return staticCell('');
+    }
+    return staticCell('');
+  }, [terms, added, dept, modeValue]);
 
-  const onCommit = useCallback(() => {}, []);
+  const getEditor = useCallback((row: number, colKey: string): GlideColumnEditor | undefined => {
+    if (colKey !== 'picker') return undefined;
+    const id = LAYOUT_ROWS[row]?.id;
+    if (id === 'l3') {
+      return {
+        kind: 'select',
+        items: PICKER_OPTIONS.map(v => ({ id: v, label: v })),
+        resolveBy: 'label',
+        placeholder: 'Department…',
+        panelMinWidth: 220,
+      };
+    }
+    if (id === 'l4') {
+      return {
+        kind: 'select',
+        items: MODE_OPTIONS,
+        resolveBy: 'id',
+        placeholder: 'Mode…',
+        panelMinWidth: 180,
+      };
+    }
+    return undefined;
+  }, []);
 
-  const domCells = useMemo<GlideDomCellSpec[]>(() => {
-    const cell = (node: React.ReactNode, row: number) => ({ row, colKey: 'tools', node });
-    return [
-      cell(
-        <div className="flex h-full items-center gap-2">
-          <Button variant="primary" onClick={() => setStatus('approved row 1')}>Approve</Button>
-          <Button variant="outline" onClick={() => setStatus('held row 1')}>Hold</Button>
-          <Button variant="danger-ghost" onClick={() => setStatus('deleted row 1')}>Delete</Button>
-        </div>,
-        0,
-      ),
-      cell(
-        <div className="flex h-full items-center gap-2">
-          <MorphSearchField
-            value={terms.l2 ?? ''}
-            onChange={value => setTerms(t => ({ ...t, l2: value }))}
-            triggerLabel={terms.l2 ? `Search: ${terms.l2}` : 'Search'}
-            theme={mode}
-            collapsedWidth={110}
-            expandedWidth={220}
-            onSubmit={value => setStatus(`search “${value}”`)}
-          />
-          <MorphActionField
-            value={added.l2 ?? ''}
-            onChange={value => setAdded(a => ({ ...a, l2: value }))}
-            triggerLabel={added.l2 ? `Add: ${added.l2}` : 'Add'}
-            theme={mode}
-            variant="primary"
-            clearOnSubmit={false}
-            onSubmit={value => setStatus(`added “${value}”`)}
-          />
-        </div>,
-        1,
-      ),
-      cell(
-        <div className="flex h-full items-center gap-2">
-          <PickerField
-            appearance="chip"
-            mode="single"
-            values={dept ? [dept] : []}
-            items={PICKER_OPTIONS.map(v => ({ id: v, label: v }))}
-            resolveBy="label"
-            display="names"
-            placeholder="Department…"
-            onChange={values => setDept(values[0] ?? '')}
-            collapsedWidth={170}
-            panelMinWidth={220}
-          />
-          <Button variant="primary" disabled={!dept} onClick={() => setStatus(`assigned ${dept}`)}>
-            Apply
-          </Button>
-        </div>,
-        2,
-      ),
-      cell(
-        <div className="flex h-full items-center gap-2">
-          <Seg
-            options={[
-              { v: 'day', l: 'Day' },
-              { v: 'night', l: 'Night' },
-              { v: 'magic', l: 'Magic hour' },
-            ]}
-            value={modeValue}
-            onChange={value => { setModeValue(value); setStatus(`mode ${value}`); }}
-            theme={mode}
-          />
-          <span className="text-[11px] text-[color:var(--ui-text-muted)]">one canvas row, three real controls</span>
-        </div>,
-        3,
-      ),
-    ];
-  }, [terms, added, dept, mode, modeValue]);
+  const onCommit = useCallback((edits: GlideSheetEdit[]) => {
+    for (const edit of edits) {
+      if (edit.colKey !== 'picker') continue;
+      const id = LAYOUT_ROWS[edit.row]?.id;
+      if (id === 'l3') {
+        setDept(edit.value);
+        setStatus(`assigned ${edit.value}`);
+      } else if (id === 'l4') {
+        setModeValue(edit.value);
+        setStatus(`mode ${edit.value}`);
+      }
+    }
+  }, []);
 
   return (
     <div className="pg-stack" data-testid="glide-layouts">
       <div className="row">
         <span className="label">
-          A DOM cell is a container the width of its column: lay out several kit controls in it like any
-          other panel. The canvas cell behind stays blank.
+          Rows pair a painted action group, morph fields and picker lanes with their built-in editors.
         </span>
         <span className="text-[11px] text-[color:var(--ui-text-muted)]" data-testid="glide-layout-status">
           last: {status}
@@ -599,9 +660,10 @@ export const CellLayoutsDemo: React.FC = () => {
         columns={LAYOUT_COLUMNS}
         rows={rows}
         getCellContent={getCellContent}
+        getEditor={getEditor}
         onCommit={onCommit}
-        editableKeys={new Set<string>()}
-        domCells={domCells}
+        editableKeys={LAYOUT_EDITABLE}
+        apiRef={sheetApi}
         selectionKey="pg:glide:layouts"
         baseRowHeight={44}
         baseHeaderHeight={32}
@@ -614,24 +676,26 @@ export const CellLayoutsDemo: React.FC = () => {
 
 const BUTTON_COLUMNS: GlideSheetColumn[] = [
   { key: 'step', label: 'Step', width: 110 },
-  { key: 'drawn', label: 'Kit button (DOM)', width: 170 },
+  { key: 'drawn', label: 'Painted action', width: 170 },
   { key: 'search', label: 'Morph to search', width: 220 },
   { key: 'add', label: 'Text box', width: 220 },
 ];
 
 const BUTTON_ROWS = [
-  { id: 'b1', label: 'Approve', variant: 'primary' as const },
-  { id: 'b2', label: 'Open…', variant: 'subtle' as const },
-  { id: 'b3', label: 'Select', variant: 'outline' as const },
-  { id: 'b4', label: 'Delete', variant: 'danger-ghost' as const },
-];
+  { id: 'b1', label: 'Approve', variant: 'primary', icon: 'check', tone: 'accent' },
+  { id: 'b2', label: 'Open…', variant: 'subtle', icon: 'chevron', tone: 'neutral' },
+  { id: 'b3', label: 'Select', variant: 'outline', icon: 'plus', tone: 'neutral' },
+  { id: 'b4', label: 'Delete', variant: 'danger-ghost', icon: 'trash', tone: 'danger' },
+] as const;
 
-/** Every button shape in one grid: the drawn faces (hover + focus painted on
- *  the canvas) and the FIELD cells, whose single click opens the real kit
- *  MorphSearchField / MorphActionField in Glide's overlay editor. */
+const BUTTON_EDITABLE = new Set(['search', 'add']);
+
+/** Painted glyph actions beside one-click morph fields: the cell is the closed
+ *  button face; clicking it opens the real kit MorphSearchField /
+ *  MorphActionField in Glide's built-in overlay editor. */
 export const ButtonTypesDemo: React.FC = () => {
-  const kit = useKitTheme();
-  const mode = kit?.mode ?? 'light';
+  const sheetApi = React.useRef<GlideSheetApi | null>(null);
+  useDemoSheet('buttons', sheetApi);
   const [terms, setTerms] = useState<Record<string, string>>({});
   const [added, setAdded] = useState<Record<string, string>>({});
   const [status, setStatus] = useState('—');
@@ -648,80 +712,47 @@ export const ButtonTypesDemo: React.FC = () => {
   const onCommit = useCallback(() => {}, []);
 
   const getCellContent = useCallback((col: GlideSheetColumn, row: Record<string, string>, rowIndex: number) => {
+    const def = BUTTON_ROWS[rowIndex];
+    if (!def) return staticCell('');
     if (col.key === 'step') return staticCell(row.step);
-    if (col.key === 'drawn') return staticCell('');
-    // The real control is mounted ON the cell (domCells) — nothing to paint.
-    return staticCell('');
-  }, []);
-
-  /* Real kit controls living in the cell, not in a floating editor: the grid
-     pins them over the canvas at the cell's rect and they keep focus, hover,
-     animation and tab order. */
-  const domCells = useMemo<GlideDomCellSpec[]>(() => {
-    const out: GlideDomCellSpec[] = [];
-    BUTTON_ROWS.forEach((def, row) => {
-      out.push({
-        row,
-        colKey: 'drawn',
-        node: (
-          <Button
-            variant={def.variant}
-            className="w-full justify-center"
-            onClick={() => setStatus(`clicked ${def.label}`)}
-          >
-            {def.label}
-          </Button>
-        ),
+    if (col.key === 'drawn') {
+      return kitGlyphCell({
+        icon: def.icon,
+        label: def.label,
+        tone: def.tone,
+        lane: 'full',
+        onActivate: () => setStatus(`clicked ${def.label}`),
       });
-      out.push({
-        row,
-        colKey: 'search',
-        node: (
-          <div className="w-full">
-          <MorphSearchField
-            value={terms[def.id] ?? ''}
-            onChange={value => setTerms(t => ({ ...t, [def.id]: value }))}
-            triggerLabel={terms[def.id] ? `Search: ${terms[def.id]}` : 'Search'}
-            placeholder="Search…"
-            theme={mode}
-            stretch
-            collapsedWidth={110}
-            expandedWidth={240}
-            active={!!terms[def.id]}
-            onSubmit={value => setStatus(`search “${value}”`)}
-          />
-          </div>
-        ),
+    }
+    if (col.key === 'search') {
+      return kitFieldCell({
+        mode: 'search',
+        label: 'Search',
+        value: terms[def.id] ?? '',
+        placeholder: 'Search…',
+        onSubmit: value => {
+          setTerms(t => ({ ...t, [def.id]: value }));
+          setStatus(`search “${value}”`);
+        },
       });
-      out.push({
-        row,
-        colKey: 'add',
-        node: (
-          <div className="w-full">
-          <MorphActionField
-            value={added[def.id] ?? ''}
-            onChange={value => setAdded(a => ({ ...a, [def.id]: value }))}
-            triggerLabel={added[def.id] ? `Add: ${added[def.id]}` : 'Add'}
-            placeholder="New value…"
-            theme={mode}
-            variant="primary"
-            stretch
-            clearOnSubmit={false}
-            onSubmit={value => setStatus(`added “${value}”`)}
-          />
-          </div>
-        ),
-      });
+    }
+    return kitFieldCell({
+      mode: 'action',
+      label: 'Add',
+      value: added[def.id] ?? '',
+      placeholder: 'New value…',
+      onSubmit: value => {
+        setAdded(a => ({ ...a, [def.id]: value }));
+        setStatus(`added “${value}”`);
+      },
     });
-    return out;
-  }, [terms, added, mode]);
+  }, [terms, added]);
 
   return (
     <div className="pg-stack" data-testid="glide-buttons">
       <div className="row">
         <span className="label">
-          Every control in this grid is REAL DOM mounted in the cell. Click “Search” and it morphs in
-          place; the buttons are plain kit Buttons — no overlay, no canvas imitation.
+          The action column is painted on the canvas; Search and Add open the kit morph field in the overlay editor.
         </span>
         <span className="text-[11px] text-[color:var(--ui-text-muted)]" data-testid="glide-buttons-status">
           last: {status}
@@ -733,26 +764,26 @@ export const ButtonTypesDemo: React.FC = () => {
         rows={gridRows}
         getCellContent={getCellContent}
         onCommit={onCommit}
-        editableKeys={new Set<string>()}
-        domCells={domCells}
+        editableKeys={BUTTON_EDITABLE}
+        apiRef={sheetApi}
         selectionKey="pg:glide:buttons"
         baseRowHeight={38}
         baseHeaderHeight={32}
-        emptyLabel=""
       />
     </div>
   );
 };
 
-/** A tiny capability matrix for the section's footer card. */
+/* ── Capability notes ────────────────────────────────────────────────────── */
+
 export const CapabilityNotes: React.FC = () => (
   <ul className="pg-stack" style={{ margin: 0, paddingLeft: 16, fontSize: 11.5, lineHeight: 1.6, color: 'var(--ui-text-muted)' }}>
     <li><b>Per-cell lock</b> — a cell's own <code>readonly</code> flag. Mix locked and editable cells in one row; the editable wash only paints the ones you can write.</li>
-    <li><b>Buttons</b> — real kit <code>Button</code>s mounted in the cell (<code>domCells</code>): native hover, focus, press and tab order. Canvas-painted buttons were dropped — DOM is strictly better now.</li>
-    <li><b>Real DOM in a cell</b> — <code>domCells</code> pins a live React control over its cell (measured with Glide's <code>getBounds</code>, re-pinned on scroll/resize). It keeps focus, hover, animation and tab order; the trigger morphs in place instead of opening a floating editor.</li>
-    <li><b>Kit panels in cells</b> — the overlay editor is also real DOM: <code>PickerField</code> / <code>SearchMenu</code> open exactly as they do elsewhere (<code>kitFieldCell</code>).</li>
-    <li><b>DOM chrome stays DOM</b> — the department band, the Add-role row and the trash cell's tooltip are outside the canvas; kit buttons there are real buttons.</li>
-    <li><b>Canvas-only limits</b> — canvases have no CSS hover/focus/text-selection (badges are the only painted interactive-looking thing, and they are read-only). Anything clickable should be a <code>domCells</code> control.</li>
+    <li><b>Painted controls</b> — icon actions are native <code>kitGlyphCell</code> / <code>kitGlyphGroupCell</code> cells: full-cell hit lanes, tone hover wash, press flash, keyboard focus paint and Enter/Space activation all live on the canvas.</li>
+    <li><b>Built-in editing</b> — text, boolean and numeric cells use Glide's own overlay editor; pickers are <code>kitPickerCell</code> (value + painted chevron lane) over the column's <code>select</code> editor; morph faces are <code>kitFieldCell</code>, whose one click opens the real kit <code>MorphSearchField</code> or <code>MorphActionField</code> in that same overlay editor.</li>
+    <li><b>Kit panels in overlay editors</b> — <code>PickerField</code> / <code>SearchMenu</code> / morph fields are real DOM inside the editor, not boxes pinned to cells: Enter commits, Escape cancels, Tab moves on and coarse sizes apply.</li>
+    <li><b>DOM chrome stays DOM</b> — the crew card's department band, Add role and Undo live outside the canvas as real kit controls; kit buttons there keep native focus, hover and tab order.</li>
+    <li><b>Canvas cells</b> — Glide paints and hit-tests cells on one canvas with its own ARIA mirror; there is no per-cell DOM or CSS. Anything interactive is either a painted control cell or an overlay editor.</li>
     <li><b>Plumbing included</b> — range select, fill-down, copy/cut/paste/clear each commit ONCE via <code>onCommit</code> (one undo entry), with the app's paste interception so Glide never pastes twice.</li>
   </ul>
 );

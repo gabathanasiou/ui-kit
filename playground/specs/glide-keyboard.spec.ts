@@ -942,3 +942,103 @@ test.describe('Glide keyboard reveal', () => {
     await runKeyboard(page, 'close');
   });
 });
+
+/* RM-550 picker input mode: `select-only` opens the first chevron tap with a
+   read-only input (no typing/search/create), existing values still choose,
+   persist and cancel; the default search mode stays writable and filtering. */
+test.describe('Glide picker input mode (RM-550)', () => {
+  const PICKER = '[data-glide-overlay-layer] [data-picker-field]';
+  const pickerPanel = (page: Page) => page.locator('[data-search-panel]');
+
+  async function castChevron(page: Page): Promise<{ x: number; y: number }> {
+    let previous = '';
+    let point: { x: number; y: number } = { x: 0, y: 0 };
+    await expect.poll(async () => {
+      const next = await page.evaluate(() => {
+        const api = (window as unknown as { __glideNativeCells?: { chevronCenter: (r: number, c: string) => { x: number; y: number } | null } }).__glideNativeCells;
+        return api?.chevronCenter(0, 'cast') ?? null;
+      });
+      const key = next ? `${next.x},${next.y}` : '';
+      const stable = !!next && key === previous;
+      previous = key;
+      if (next) point = next;
+      return stable;
+    }, { timeout: 3000 }).toBe(true);
+    return point;
+  }
+
+  async function openCastPicker(page: Page, hasTouch: boolean) {
+    const point = await castChevron(page);
+    if (hasTouch) await page.touchscreen.tap(point.x, point.y);
+    else await page.mouse.click(point.x, point.y);
+    const picker = page.locator(PICKER).first();
+    await expect(picker).toBeVisible();
+    await expect(pickerPanel(page)).toBeVisible();
+    return picker;
+  }
+
+  test('select-only: first chevron tap opens a read-only picker; typing cannot search/create; choose persists; Escape cancels', async ({ page, hasTouch }) => {
+    await page.goto('/?pickerInputMode=select-only#glide-native-cells');
+    await expect(page.locator('[data-glide-native-breakdown] canvas').first()).toBeVisible();
+    await expect(page.getByTestId('glide-native-cells-demo')).toHaveAttribute('data-picker-input-mode', 'select-only');
+
+    let picker = await openCastPicker(page, hasTouch);
+    let input = picker.locator('input').first();
+    await expect(input).toBeFocused();
+    expect(await input.evaluate(el => (el as HTMLInputElement).readOnly)).toBe(true);
+    await expect(input).toHaveAttribute('readonly', '');
+    const panel = pickerPanel(page);
+    await expect(panel.getByText('2. MARY', { exact: true }).first()).toBeVisible();
+
+    const valueBefore = await input.inputValue();
+    await page.keyboard.type('ZZZ NEW', { delay: 15 });
+    await expect(input).toHaveValue(valueBefore);
+    await expect(panel.getByText(/ZZZ NEW/)).toHaveCount(0);
+    await expect(panel.getByText(/^Add “/)).toHaveCount(0);
+    await expect(page.getByTestId('glide-native-cells-status')).toHaveText('no edits yet');
+    await expect(page.getByTestId('glide-native-cells-commits')).toHaveText('0 commits');
+
+    // Escape cancels without committing.
+    await page.keyboard.press('Escape');
+    await expect(page.locator(PICKER)).toHaveCount(0);
+    await expect(pickerPanel(page)).toHaveCount(0);
+    await expect(page.getByTestId('glide-native-cells-commits')).toHaveText('0 commits');
+
+    // Reopen and choose an existing option: one commit, persisted.
+    picker = await openCastPicker(page, hasTouch);
+    await pickerPanel(page).getByText('2. MARY', { exact: true }).first().click();
+    await expect(page.locator(PICKER)).toHaveCount(0);
+    await expect(page.getByTestId('glide-native-cells-status')).toHaveText('cast → 2. MARY');
+    await expect(page.getByTestId('glide-native-cells-commits')).toHaveText('1 commit');
+
+    // Reopen: the persisted value is shown; arrows navigate; Escape cancels.
+    picker = await openCastPicker(page, hasTouch);
+    input = picker.locator('input').first();
+    await expect(input).toHaveValue('2. MARY');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Escape');
+    await expect(page.locator(PICKER)).toHaveCount(0);
+    await expect(page.getByTestId('glide-native-cells-status')).toHaveText('cast → 2. MARY');
+    await expect(page.getByTestId('glide-native-cells-commits')).toHaveText('1 commit');
+  });
+
+  test('default search mode is unchanged: the chevron picker input stays writable and filters choices', async ({ page, hasTouch }) => {
+    await page.goto('/#glide-native-cells');
+    await expect(page.locator('[data-glide-native-breakdown] canvas').first()).toBeVisible();
+    await expect(page.getByTestId('glide-native-cells-demo')).toHaveAttribute('data-picker-input-mode', 'search');
+
+    const picker = await openCastPicker(page, hasTouch);
+    const input = picker.locator('input').first();
+    await expect(input).toBeFocused();
+    expect(await input.evaluate(el => (el as HTMLInputElement).readOnly)).toBe(false);
+    await input.evaluate(el => (el as HTMLInputElement).select());
+    await page.keyboard.type('MARY', { delay: 15 });
+    await expect(input).toHaveValue('MARY');
+    const panel = pickerPanel(page);
+    await expect(panel.getByText('2. MARY', { exact: true }).first()).toBeVisible();
+    await expect(panel.getByText('1. GEORGE', { exact: true })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(page.locator(PICKER)).toHaveCount(0);
+    await expect(page.getByTestId('glide-native-cells-commits')).toHaveText('0 commits');
+  });
+});
