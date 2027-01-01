@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Locator } from '@playwright/test';
 import {
   ALL_HANDLE_SIDES,
   cellBox,
@@ -571,6 +571,71 @@ test('edge handles rest as strokes, press to centered dots without stems, and re
   await tapCell(page, 3, 'status');
   await expectSelected(page, ['1:3']);
   await expect(page.getByTestId('glide-touch-current')).toHaveText('current: 3:status');
+});
+
+test('a drag released or canceled off-target ends once and clears the active grip', async ({ page }) => {
+  await openFixture(page);
+  await tapCell(page, 2, 'status');
+  await expectSelected(page, ['1:2']);
+  await expectFourHandles(page);
+  const scroller = page.locator('[data-glide-touch-grid] .dvn-scroller').first();
+  const active = page.locator('[data-glide-touch-handle-active="true"]');
+  const firePointer = async (
+    type: 'pointerdown' | 'pointermove' | 'pointerup' | 'pointercancel',
+    target: Locator,
+    point: { x: number; y: number },
+    pointerId: number,
+    buttons: number,
+  ) => {
+    await target.evaluate((el, detail) => {
+      el.dispatchEvent(new PointerEvent(detail.type, {
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+        pointerId: detail.pointerId,
+        pointerType: 'touch',
+        isPrimary: true,
+        button: 0,
+        buttons: detail.buttons,
+        clientX: detail.x,
+        clientY: detail.y,
+        width: 1,
+        height: 1,
+        pressure: detail.buttons ? 0.5 : 0,
+      }));
+    }, { type, pointerId, buttons, x: point.x, y: point.y });
+  };
+
+  // Off-target pointerup (no capture delivery to the handle) still commits the
+  // drag and removes the active grip.
+  const right = cellBox(page, 'right');
+  const rightFrom = hitGripPoint(await handleState(page, 'right'));
+  const pick = await stableBounds(page, 2, 'pick');
+  const rightTo = { x: pick.x + pick.width * 0.65, y: centerOf(pick).y };
+  await firePointer('pointerdown', right, rightFrom, 47_001, 1);
+  await expect(active).toHaveCount(1);
+  await firePointer('pointermove', right, rightTo, 47_001, 1);
+  await expectSelected(page, ['1:2', '2:2']);
+  await firePointer('pointerup', scroller, rightTo, 47_001, 0);
+  await expect(active).toHaveCount(0);
+  await expectSelected(page, ['1:2', '2:2']);
+
+  // Unrelated pointer ids do not end the drag; matching off-target cancel
+  // restores the original range and clears the grip.
+  const left = cellBox(page, 'left');
+  const leftFrom = hitGripPoint(await handleState(page, 'left'));
+  const name = await stableBounds(page, 2, 'name');
+  const leftTo = { x: name.x + name.width * 0.35, y: centerOf(name).y };
+  await firePointer('pointerdown', left, leftFrom, 47_002, 1);
+  await firePointer('pointermove', left, leftTo, 47_002, 1);
+  await expectSelected(page, ['0:2', '1:2', '2:2']);
+  await expect(active).toHaveCount(1);
+  await firePointer('pointerup', scroller, leftTo, 47_999, 0);
+  await expect(active).toHaveCount(1);
+  await expectSelected(page, ['0:2', '1:2', '2:2']);
+  await firePointer('pointercancel', scroller, leftTo, 47_002, 0);
+  await expect(active).toHaveCount(0);
+  await expectSelected(page, ['1:2', '2:2']);
 });
 
 test('action-only glyph taps fire once without handles; data and picker value bodies show handles', async ({ page }) => {

@@ -1140,7 +1140,7 @@
     "dist/esm/data-editor/row-grouping.js": "ca853390301026529332ccd5681efaafc3af147263c0e71c710a8cbc66f80279",
     "dist/esm/data-editor/touch-selection-handles-dom.js": "8bb20336f1340c54bdc02705eafd79d81393f2622428aac2c5329b9ce8d23af7",
     "dist/esm/data-editor/touch-selection-handles-geometry.js": "fbf8b6e0ff0e96f6732f23be79d83a6b4336a775b3b8adc6dbe12f19749dfd8b",
-    "dist/esm/data-editor/touch-selection-handles.js": "77c55992de90a6ac5cfed471ea838cee6ef4fc55efad463c3a4e54be610bec08",
+    "dist/esm/data-editor/touch-selection-handles.js": "87a95c8416f82563cc32a1e8e57d00439ddcad8723f9ccb463c6f44c8cc53204",
     "dist/esm/data-editor/use-autoscroll.js": "e533dde2ed3bce49f9fa30b96688364a9acf49c96d69e5397185f497b35f0d63",
     "dist/esm/data-editor/use-cells-for-selection.js": "e2954bed832fc0980ef3da66379b02900b5900c96a4cc4fd2edb9b5fbef62c11",
     "dist/esm/data-editor/use-column-sizer.js": "1cfb894a9fc0add8a66458ed7f641db12a4972a58e44778a60c1a0a6177037b4",

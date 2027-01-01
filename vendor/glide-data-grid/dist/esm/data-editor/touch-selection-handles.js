@@ -557,11 +557,20 @@ export function TouchSelectionHandles(props) {
             ev.stopImmediatePropagation();
             finishDrag("cancel");
         };
-        win.addEventListener("pointerdown", onOtherPointer, true);
-        win.addEventListener("keydown", onKey, true);
+        /* Owner-window fallback when touch capture is absent/lost: matching end once. */
+        const onPointerEnd = (ev) => {
+            if (ev.pointerId !== drag.pointerId || dragRef.current !== drag) return;
+            touchPointersRef.current.delete(ev.pointerId);
+            if (ev.type === "pointerup") {
+                ev.preventDefault();
+                ev.stopPropagation();
+            }
+            finishDrag(ev.type === "pointerup" ? "commit" : "cancel");
+        };
+        const windowListeners = [["pointerdown", onOtherPointer], ["pointerup", onPointerEnd], ["pointercancel", onPointerEnd], ["keydown", onKey]];
+        for (const [type, listener] of windowListeners) win.addEventListener(type, listener, true);
         drag.detach = () => {
-            win.removeEventListener("pointerdown", onOtherPointer, true);
-            win.removeEventListener("keydown", onKey, true);
+            for (const [type, listener] of windowListeners) win.removeEventListener(type, listener, true);
         };
 
         dragRef.current = drag;

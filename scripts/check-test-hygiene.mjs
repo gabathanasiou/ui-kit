@@ -172,7 +172,8 @@ const SPEC_CAP = 28;
 // 276 = 274 + Chromium CDP pen touch-path coverage and responsive pin release/restore (RM-550).
 // 280 = 276 + four cast-picker dismiss/choice/Clear cases in glide-native-cells.spec.ts (RM-550).
 // 287 = 280 + touch context hold, genuine header/corner selections, narrow/dark context and keyboard/mouse isolation (glide-touch-selection.spec.ts, RM-550).
-const TEST_CAP = 287;
+// 288 adds off-target pointer release and cancellation during a handle drag (RM-550).
+const TEST_CAP = 288;
 
 const specFiles = readdirSync(SPECS_DIR).filter(f => f.endsWith('.spec.ts')).sort();
 
