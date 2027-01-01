@@ -1153,7 +1153,7 @@
     "dist/esm/internal/data-grid-dnd/data-grid-dnd.js": "c0d2a0dd035e288b8364a6af678fa5d76ce4245febbe43e69896a294f5980ed0",
     "dist/esm/internal/data-grid-overlay-editor/data-grid-overlay-editor-style.css": "b3b2d97a83e67788a8390f037dc9e7e5fedd8814d1c067dd234f82828ed65e65",
     "dist/esm/internal/data-grid-overlay-editor/data-grid-overlay-editor-style.js": "ce1ddaed38f700400a3dafdfd7e3b57faf994e046969e8c01d4f67d45a59ec45",
-    "dist/esm/internal/data-grid-overlay-editor/data-grid-overlay-editor.js": "f44c7f3cfd36816e0f3c04ef057febd775846dd42aeef005c171183b99fbacf4",
+    "dist/esm/internal/data-grid-overlay-editor/data-grid-overlay-editor.js": "9443e86e0b6fbb2bd3091ff748b220f4a6bb0fc133f41069248027cd0ab09583",
     "dist/esm/internal/data-grid-overlay-editor/overlay-position.js": "41fac924f8ccc27875cf64c04d8201e53dc9603a4973dface66b7af9ae2acb22",
     "dist/esm/internal/data-grid-overlay-editor/private/bubbles-overlay-editor-style.css": "ada03003ba6dfc034196cbd2c1e930c9617fe6812bdc5e85cd5c36bc6a07a038",
     "dist/esm/internal/data-grid-overlay-editor/private/bubbles-overlay-editor-style.js": "45be5173f5591ce921c03880ba79089cacaa7f755759402d8ae02d18d327221d",
@@ -1210,7 +1210,7 @@
     "dist/esm/internal/scrolling-data-grid/infinite-scroller.js": "b00aadbd6335f675e923ccfc22cd92e320af23ffd6c470671a00b3aed045621d",
     "dist/esm/internal/scrolling-data-grid/scrolling-data-grid.js": "f29be0a80382760f0753775205cc28ff03fecd7c506aba54fc780bcf0321ee61",
     "dist/esm/internal/scrolling-data-grid/use-kinetic-scroll.js": "ce2ce6626c145402395194a218a185d05ef5d67295ff6a766d3be61483bfb682",
-    "dist/index.css": "2c8897c0a2bcc745986b55d9c78ae9436b22a80a58ed58d96ff0108426c487cd",
+    "dist/index.css": "3b9ba443f7f9683c9bb738f7492a710380a0a3d8a2fb8dc363ba86edd06d88a8",
     "upstream-package.json": "d0641fe50449a039dad9a65586699be474e96333bd0d0231920a788f7993430b"
   }
 }

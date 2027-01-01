@@ -1,8 +1,9 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect } from '@playwright/test';
 import {
   ALL_HANDLE_SIDES,
   cellBox,
   centerOf,
+  coarsePointer,
   dragBetween,
   dragHandle,
   edgesOf,
@@ -11,6 +12,9 @@ import {
   expectFourHandles,
   expectHandlePositions,
   expectHandlesHiddenDuringScroll,
+  expectNativeCustomTextEditor,
+  expectNativePickerEditor,
+  expectNativeTextareaEditor,
   expectNoDocumentSelection,
   expectNoHandles,
   expectSelected,
@@ -18,6 +22,7 @@ import {
   handleHitsContain,
   handleState,
   hitGripPoint,
+  installEditorFocusProbe,
   isChromium,
   nextFrames,
   openFixture,
@@ -124,6 +129,8 @@ test('scroll/gesture cancellation: native scroll hides handles then aligns them 
 
 test('tap selects once, a delayed second tap edits, and a fast double tap edits once', async ({ page }) => {
   await openFixture(page);
+  const coarse = await coarsePointer(page);
+  if (coarse) await installEditorFocusProbe(page);
 
   // First tap only selects.
   await tapCell(page, 0, 'name');
@@ -137,6 +144,7 @@ test('tap selects once, a delayed second tap edits, and a fast double tap edits 
   await tapCell(page, 0, 'name');
   await expectFocusedEditor(page, 'Row 1 name');
   await expect(editorFields(page)).toHaveCount(1);
+  if (coarse) await expectNativeTextareaEditor(page, 13 / 16);
   await page.keyboard.press('Escape');
   await expect(editorFields(page)).toHaveCount(0);
 
@@ -149,6 +157,17 @@ test('tap selects once, a delayed second tap edits, and a fast double tap edits 
   await expect(editorFields(page)).toHaveCount(1);
   await page.keyboard.press('Escape');
   await expect(editorFields(page)).toHaveCount(0);
+
+  if (coarse) {
+    // Custom kit text input (inline width/height 100%): flex shrinking must
+    // not defeat the inverse height, so the visual box equals the clip.
+    await page.goto('/editor-layer-fixture.html');
+    await page.waitForFunction(() => !!(window as unknown as { __editorLayerFixture?: unknown }).__editorLayerFixture);
+    await installEditorFocusProbe(page);
+    await page.evaluate(() => (window as unknown as { __editorLayerFixture?: { openEditor: (r: number, c: string) => void } }).__editorLayerFixture?.openEditor(0, 'note'));
+    await expect(page.locator('[data-glide-overlay-layer] input.ui-input')).toBeFocused();
+    await expectNativeCustomTextEditor(page, 12.5 / 16);
+  }
 });
 
 test('Chromium CDP pen follows the touch path without changing mouse input', async ({ page, browserName }) => {
@@ -269,6 +288,8 @@ test('Chromium CDP pen follows the touch path without changing mouse input', asy
 
 test('a painted picker cell activates on the first tap and commits the pick', async ({ page }) => {
   await openFixture(page);
+  const coarse = await coarsePointer(page);
+  if (coarse) await installEditorFocusProbe(page);
 
   const lane = await stablePickerPoint(page, 0, 'pick');
   await page.touchscreen.tap(lane.x, lane.y);
@@ -280,6 +301,7 @@ test('a painted picker cell activates on the first tap and commits the pick', as
   await expect(overlay.locator('input')).toHaveValue('Open');
   await expect(page.getByTestId('glide-touch-current')).toHaveText('current: 0:pick');
   await expect(editorFields(page)).toHaveCount(1);
+  if (coarse) await expectNativePickerEditor(page, 13 / 16);
 
   await panel.getByText('Hold', { exact: true }).first().tap();
   await expect(panel).toHaveCount(0);

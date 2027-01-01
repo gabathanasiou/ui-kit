@@ -107,19 +107,36 @@
 }
 
 /* fork: coarse-pointers keep the 16px native input focus floor (no WebKit
-   focus zoom) while zooming ONLY the cell editor's own fields back to the
-   canvas font size. Portalled picker/menu surfaces stay at their own touch
-   tokens; fine pointers and large user font sizes are untouched. */
+   focus zoom) while transform-scaling ONLY the cell editor's native
+   input/textarea back to the canvas font size. The field lays out at the
+   native size in an inverse-sized box so line wrapping, alignment, padding
+   and the caret stay exact after scaling. Non-native display text (the
+   picker face/mirror) keeps the canvas font size directly instead of being
+   scaled. Portalled picker/menu surfaces stay at their own touch tokens;
+   fine pointers and large user font sizes are untouched. */
 @media (pointer: coarse) {
-    .gdg-d19meir1 .gdg-clip-region :is(input, textarea, .ui-touch-editable):not([data-search-panel] *, [role="menu"] *) {
-        font-size: var(--fork-editor-native-font-size, max(16px, var(--gdg-editor-font-size))) !important;
-        zoom: var(--fork-editor-font-scale, calc(var(--gdg-editor-font-size) / max(16px, var(--gdg-editor-font-size))));
+    .gdg-d19meir1 .gdg-clip-region {
+        -webkit-text-size-adjust: 100%;
+        text-size-adjust: 100%;
     }
-    /* The editor field is zoomed to the canvas font scale; its text inset must
-       stay the native cell inset in visual pixels. */
-    .gdg-d19meir1 .gdg-clip-region [data-picker-field] > :is(input, textarea),
-    .gdg-d19meir1 .gdg-clip-region [data-picker-field] > span.absolute {
-        padding-inline: calc(var(--fork-cell-text-inset) / var(--fork-editor-font-scale, 1));
+    .gdg-d19meir1 .gdg-clip-region :is(input, textarea):not([data-search-panel] *, [role="menu"] *) {
+        font-size: var(--fork-editor-native-font-size, max(16px, var(--gdg-editor-font-size))) !important;
+        -webkit-text-size-adjust: 100%;
+        text-size-adjust: 100%;
+        transform: scale(var(--fork-editor-font-scale, calc(var(--gdg-editor-font-size) / max(16px, var(--gdg-editor-font-size)))));
+        transform-origin: top left;
+        flex-shrink: 0;
+        width: calc(100% * var(--fork-editor-font-scale-inverse, 1)) !important;
+        height: calc(100% * var(--fork-editor-font-scale-inverse, 1)) !important;
+    }
+    .gdg-d19meir1 .gdg-clip-region .ui-touch-editable:not(input, textarea):not([data-search-panel] *, [role="menu"] *) {
+        font-size: var(--gdg-editor-font-size) !important;
+    }
+    /* The native picker input is scaled after layout; its text inset must
+       stay the native cell inset in visual pixels. The unscaled display span
+       keeps its base inset. */
+    .gdg-d19meir1 .gdg-clip-region [data-picker-field] > :is(input, textarea) {
+        padding-inline: calc(var(--fork-cell-text-inset) * var(--fork-editor-font-scale-inverse, 1));
     }
 }
 

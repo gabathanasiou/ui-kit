@@ -206,17 +206,21 @@ const DataGridOverlayEditor = p => {
         const _linePx = _fontPx * (typeof theme.lineHeight === "number" ? theme.lineHeight : 1.4);
         const _padTop = Math.max(0, (renderTarget.height - _linePx) / 2);
         /* fork: coarse-pointer editor typography vars. The native input keeps
-           the 16px focus floor (no WebKit focus zoom); coarse CSS zooms only
-           the editor field by this scale so its glyphs/caret visually match
-           the canvas font. Large user font sizes stay at scale 1. */
+           its 16px computed font before focus (no WebKit focus zoom); coarse
+           CSS transform-scales ONLY the native input/textarea by this scale,
+           with inverse width/height compensation, so its glyphs/caret visually
+           match the canvas font while layout and hit box stay the cell. Large
+           user font sizes stay at scale 1. */
         const _nativeFontPx = Math.max(16, _fontPx);
         const _fontScale = _fontPx / _nativeFontPx;
+        const _fontScaleInverse = 1 / _fontScale;
         // The box IS the cell: same rect, same height.
         styleOverride = {
             ...styleOverride,
             "--fork-editor-top": `${_padTop}px`,
             "--fork-editor-native-font-size": `${_nativeFontPx}px`,
             "--fork-editor-font-scale": `${_fontScale}`,
+            "--fork-editor-font-scale-inverse": `${_fontScaleInverse}`,
             height: `${renderTarget.height}px`,
         };
     }

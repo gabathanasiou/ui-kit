@@ -415,6 +415,132 @@ export async function expectFocusedEditor(page: Page, value: string) {
   await expect(field).toHaveValue(value);
 }
 
+/** Whether the active project matches the fork's coarse-pointer editor CSS. */
+export const coarsePointer = (page: Page) => page.evaluate(() => matchMedia('(pointer: coarse)').matches);
+
+type FocusSample = { fontSize: string; zoom: string; transform: string };
+
+/** Record the native field's computed typography on the document's capture
+ *  focus event — before focus zoom or iOS text autosizing can intervene. */
+export async function installEditorFocusProbe(page: Page) {
+  await page.evaluate(() => {
+    const probeWindow = window as unknown as {
+      __forkFocusLog?: FocusSample[];
+      __forkFocusProbeInstalled?: boolean;
+    };
+    probeWindow.__forkFocusLog = [];
+    if (probeWindow.__forkFocusProbeInstalled) return;
+    probeWindow.__forkFocusProbeInstalled = true;
+    document.addEventListener('focus', event => {
+      const target = event.target;
+      if (!(target instanceof HTMLElement)) return;
+      if (!target.matches('[data-glide-overlay-layer] input, [data-glide-overlay-layer] textarea')) return;
+      const cs = getComputedStyle(target);
+      probeWindow.__forkFocusLog!.push({
+        fontSize: cs.fontSize,
+        zoom: cs.zoom,
+        transform: cs.transform,
+      });
+    }, true);
+  });
+}
+
+async function expectNativeFocusSamples(page: Page) {
+  const samples = await page.evaluate(() =>
+    (window as unknown as { __forkFocusLog?: FocusSample[] }).__forkFocusLog ?? []);
+  expect(samples.length).toBeGreaterThan(0);
+  expect(samples.every(sample => sample.fontSize === '16px' && sample.transform !== 'none' && Number(sample.zoom) === 1)).toBe(true);
+}
+
+type NativeEditorMetrics = {
+  fontSize: string;
+  zoom: string;
+  transform: string;
+  scale: number;
+  transformOrigin: string;
+  lineHeight: number;
+  paddingLeft: number;
+  offsetWidth: number;
+  offsetHeight: number;
+  rect: { x: number; y: number; width: number; height: number };
+  container: { x: number; y: number; width: number; height: number };
+};
+
+async function measureNativeEditorField(page: Page, selector: string, containerSelector: string): Promise<NativeEditorMetrics> {
+  return page.evaluate(({ selector, containerSelector }) => {
+    const el = document.querySelector(selector) as HTMLInputElement | HTMLTextAreaElement | null;
+    if (!el) throw new Error(`missing ${selector}`);
+    const container = el.closest(containerSelector)?.getBoundingClientRect();
+    if (!container) throw new Error(`missing container ${containerSelector}`);
+    const cs = getComputedStyle(el);
+    const rect = el.getBoundingClientRect();
+    const matrix = new DOMMatrixReadOnly(cs.transform === 'none' ? undefined : cs.transform);
+    return {
+      fontSize: cs.fontSize,
+      zoom: cs.zoom,
+      transform: cs.transform,
+      scale: matrix.a,
+      transformOrigin: cs.transformOrigin,
+      lineHeight: parseFloat(cs.lineHeight),
+      paddingLeft: parseFloat(cs.paddingLeft),
+      offsetWidth: el.offsetWidth,
+      offsetHeight: el.offsetHeight,
+      rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
+      container: { x: container.x, y: container.y, width: container.width, height: container.height },
+    };
+  }, { selector, containerSelector });
+}
+
+function expectNativeEditorDerived(m: NativeEditorMetrics, scale: number) {
+  expect(parseFloat(m.fontSize)).toBeCloseTo(16, 3);
+  expect(Number(m.zoom || 1)).toBeCloseTo(1, 3);
+  expect(m.transform).not.toBe('none');
+  expect(m.scale).toBeCloseTo(scale, 4);
+  expect(m.transformOrigin).toBe('0px 0px');
+  expect(Math.abs(m.offsetWidth * m.scale - m.container.width)).toBeLessThan(1);
+  expect(Math.abs(m.offsetHeight * m.scale - m.container.height)).toBeLessThan(1);
+  expect(Math.abs(m.rect.x - m.container.x)).toBeLessThan(0.6);
+  expect(Math.abs(m.rect.y - m.container.y)).toBeLessThan(0.6);
+  expect(Math.abs(m.rect.width - m.container.width)).toBeLessThan(0.6);
+  expect(Math.abs(m.rect.height - m.container.height)).toBeLessThan(0.6);
+}
+
+/** Stock textarea cell editor: 16px before focus, transform-scaled with exact
+ *  clip-region geometry, zero inset, and line-height matching the visual box. */
+export async function expectNativeTextareaEditor(page: Page, scale: number) {
+  const textarea = await measureNativeEditorField(page, '[data-glide-overlay-layer] textarea', '.gdg-clip-region');
+  expectNativeEditorDerived(textarea, scale);
+  expect(textarea.paddingLeft).toBe(0);
+  expect(textarea.lineHeight * textarea.scale).toBeCloseTo(textarea.rect.height, 1);
+  await expectNativeFocusSamples(page);
+}
+
+/** Painted picker editor: transparent native input scaled while its visible
+ *  face keeps the canvas font; visual padding/line-height stay aligned. */
+export async function expectNativePickerEditor(page: Page, scale: number) {
+  const overlay = page.locator('[data-glide-overlay-layer] [data-picker-field]').first();
+  const pickerInput = await measureNativeEditorField(page, '[data-glide-overlay-layer] [data-picker-field] input', '[data-picker-field]');
+  expectNativeEditorDerived(pickerInput, scale);
+  const pickerFace = await overlay.evaluate(field => {
+    const span = field.querySelector('span.absolute');
+    if (!span) throw new Error('missing picker face');
+    const cs = getComputedStyle(span);
+    return { fontSize: cs.fontSize, lineHeight: parseFloat(cs.lineHeight), paddingLeft: parseFloat(cs.paddingLeft) };
+  });
+  expect(parseFloat(pickerFace.fontSize)).toBeCloseTo(13, 3);
+  expect(pickerInput.paddingLeft * pickerInput.scale).toBeCloseTo(pickerFace.paddingLeft, 2);
+  expect(pickerInput.lineHeight * pickerInput.scale).toBeCloseTo(pickerFace.lineHeight, 1);
+  await expectNativeFocusSamples(page);
+}
+
+/** Custom kit text input (inline width/height 100%): flex shrinking must not
+ *  defeat the inverse height, so the visual box equals the clip. */
+export async function expectNativeCustomTextEditor(page: Page, scale: number) {
+  const input = await measureNativeEditorField(page, '[data-glide-overlay-layer] input.ui-input', '.gdg-clip-region');
+  expectNativeEditorDerived(input, scale);
+  await expectNativeFocusSamples(page);
+}
+
 /** Interaction pacing only: a slow second tap must land outside the 500/1000ms
  *  double-tap window, and a long hold must cross the hold threshold. */
 export async function pace(page: Page, ms: number) {
