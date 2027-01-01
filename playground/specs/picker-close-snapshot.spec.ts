@@ -133,11 +133,20 @@ test('unmount close preserves dimensions, compact row metrics, scroll and anchor
   expect(clones.length).toBeGreaterThan(2);
   const first = clones[0];
   expect(first.opt).toEqual(before.opt);
-  /* Compact density is a FINE-pointer preference: coarse (iPad) keeps the
-     coarse menu tokens (0.5 scale → row padding 10px 14px, line-height 20px). */
+  /* Fine pointer gets compact rows (5px pad, 16px line-height); the iPad
+     project's default 0.5 knob yields the canonical coarse row token. */
   const coarse = test.info().project.name === 'ipad';
-  expect(first.opt!.padTop).toBe(coarse ? '10px' : '5px');
-  expect(first.opt!.lineHeight).toBe(coarse ? '20px' : '16px');
+  if (coarse) {
+    const row = await page.evaluate(() => {
+      const cs = getComputedStyle(document.documentElement);
+      return { padTop: `${parseFloat(cs.getPropertyValue('--ui-menu-row-py'))}px`, lineHeight: `${parseFloat(cs.getPropertyValue('--ui-menu-row-line-height'))}px` };
+    });
+    expect(first.opt!.padTop).toBe(row.padTop);
+    expect(first.opt!.lineHeight).toBe(row.lineHeight);
+  } else {
+    expect(first.opt!.padTop).toBe('5px');
+    expect(first.opt!.lineHeight).toBe('16px');
+  }
   expect(first.scrollTop).toBe(before.scrollTop);
   expect(first.scrollTop).toBeGreaterThan(0);
   expect(first.left).toBe(`${before.rect.l}px`.replace('.0px', 'px'));

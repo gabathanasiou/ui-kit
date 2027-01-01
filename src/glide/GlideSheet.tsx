@@ -25,6 +25,8 @@ import { useKitTheme } from '../ThemeScope';
 import { glideCellColors } from './theme';
 import { glideChromeCssVars, glideHexIsDark } from './chrome';
 import { getLastPointerType, IS_TOUCH_CAPABLE } from '../device';
+import { useCoarseTokens } from '../coarseTokens';
+import TouchButton from '../TouchButton';
 import {
   drawGlideAnnotationLane,
   GLIDE_ANNOTATION_LANE,
@@ -506,7 +508,8 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
     onSelectionClearedRef.current?.();
   }, []);
   const kit = useKitTheme();
-  const { theme } = useGlideTheme(fontSize, themeOverrides);
+  const tokens = useCoarseTokens();
+  const { theme, bumped: glideBumped } = useGlideTheme(fontSize, themeOverrides);
   const mode: 'light' | 'dark' = canvasThemeIsDark(theme) ? 'dark' : (kit?.mode ?? 'light');
   const cellColors = useMemo(() => glideCellColors(mode), [mode]);
   const pendingDraftRowRef = useRef(pendingDraftRow);
@@ -515,8 +518,17 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
   const gridTheme = useMemo(() => withGlideHoverMode(theme, effectiveHoverMode), [theme, effectiveHoverMode]);
 
   const { rowHeight: rowH, headerHeight: headerH } = useMemo(
-    () => glideVerticalMetrics({ baseRowHeight, baseHeaderHeight, fontSize, baseFontSize, heightScale }),
-    [baseRowHeight, baseHeaderHeight, fontSize, baseFontSize, heightScale],
+    () => glideVerticalMetrics({
+      baseRowHeight,
+      baseHeaderHeight,
+      fontSize,
+      baseFontSize,
+      heightScale,
+      /* Coarse track floors ONLY (never re-scale the host's base heights by the
+         bumped type — no font/padding compounding). */
+      ...(glideBumped ? { minRowHeight: tokens.glide.rowHeight, minHeaderHeight: tokens.glide.headerHeight } : {}),
+    }),
+    [baseRowHeight, baseHeaderHeight, fontSize, baseFontSize, heightScale, glideBumped, tokens.glide.rowHeight, tokens.glide.headerHeight],
   );
   // A zero header height is the "single cell" shape: Glide still creates a
   // 1px header canvas over the first row, hidden by the fork CSS rule.
@@ -1283,8 +1295,9 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
       ctx.restore();
     }
     const annotatable = args.cell?.kind === GridCellKind.Text || args.cell?.kind === GridCellKind.Number;
-    const lane = summary?.primary && annotatable && rect.width >= GLIDE_ANNOTATION_LANE + 12
-      ? GLIDE_ANNOTATION_LANE
+    const annotationLane = (theme as { glideAnnotationLane?: number }).glideAnnotationLane ?? GLIDE_ANNOTATION_LANE;
+    const lane = summary?.primary && annotatable && rect.width >= annotationLane + 12
+      ? annotationLane
       : 0;
     if (lane > 0) {
       ctx.save();
@@ -1298,6 +1311,7 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
         { rect, theme, hoverAmount: args.hoverAmount, highlighted: args.highlighted },
         summary!,
         modeRef.current,
+        annotationLane,
       );
     } else {
       drawContent();
@@ -1662,14 +1676,16 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
   const viewportWidth = viewportWin?.innerWidth ?? 1024;
   const viewportHeight = viewportWin?.innerHeight ?? 768;
   const touchTriggerOrigin = useOverlayOrigin(null, currentDocument);
+  const peekTriggerH = tokens.menu.touchTarget;
+  const peekTriggerW = Math.max(78, 56 + tokens.meta.mdFs * 2);
   const touchTriggerLeft = touchPeekBounds
-    ? Math.min(Math.max(8, touchPeekBounds.x + touchPeekBounds.width - 78), Math.max(8, viewportWidth - 86))
+    ? Math.min(Math.max(8, touchPeekBounds.x + touchPeekBounds.width - peekTriggerW), Math.max(8, viewportWidth - peekTriggerW - 8))
     : 0;
   const touchTriggerBelow = touchPeekBounds ? touchPeekBounds.y + touchPeekBounds.height + 4 : 0;
   const touchTriggerTop = touchPeekBounds
-    ? (touchTriggerBelow + 34 <= viewportHeight - 8
+    ? (touchTriggerBelow + peekTriggerH + 8 <= viewportHeight - 8
       ? touchTriggerBelow
-      : Math.max(8, touchPeekBounds.y - 36))
+      : Math.max(8, touchPeekBounds.y - peekTriggerH - 8))
     : 0;
   const touchTriggerPoint = localOverlayPoint(
     { x: touchTriggerLeft, y: touchTriggerTop },
@@ -1944,8 +1960,7 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
       </div>
 
       {showTouchPeek && touchPeekBounds && (
-        <button
-          type="button"
+        <TouchButton
           data-glide-peek-trigger=""
           aria-label={touchPeekLabel}
           style={{
@@ -1953,17 +1968,20 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
             left: touchTriggerPoint.x,
             top: touchTriggerPoint.y,
             zIndex: 9998,
+            minHeight: peekTriggerH,
+            padding: `0 ${tokens.meta.gap}px`,
+            fontSize: tokens.meta.mdFs,
           }}
-          className="inline-flex items-center gap-1 rounded-md border border-[color:var(--ui-border-strong)] bg-[var(--ui-panel-bg)] px-2 py-1 text-[11px] font-semibold text-[color:var(--ui-text-strong)] shadow-lg transition-colors hover:bg-[var(--ui-card-hover)] active:bg-[var(--ui-card-hover)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[color:var(--ui-accent-solid)]"
+          className="inline-flex items-center gap-1 rounded-md border border-[color:var(--ui-border-strong)] bg-[var(--ui-panel-bg)] font-semibold text-[color:var(--ui-text-strong)] shadow-lg transition-colors hover:bg-[var(--ui-card-hover)] active:bg-[var(--ui-card-hover)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[color:var(--ui-accent-solid)]"
           onPointerDown={e => e.stopPropagation()}
           onClick={e => {
             e.stopPropagation();
             if (selectedRow != null && selectedColKey) openPeekAt(selectedRow, selectedColKey, 'pinned');
           }}
         >
-          <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+          <Eye style={{ width: tokens.toolbar.glyph, height: tokens.toolbar.glyph }} aria-hidden="true" />
           Preview
-        </button>
+        </TouchButton>
       )}
 
       <GlidePeekOverlay

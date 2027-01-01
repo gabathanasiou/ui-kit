@@ -35,7 +35,7 @@ test('the month–year header opens a month grid and jumps', async ({ page }) =>
   await page.goto('/');
   const p = picker(page);
   const currentYear = await page.evaluate(() => new Date().getFullYear());
-  await expect(p.locator('.text-sm.font-semibold')).toContainText(String(currentYear));
+  await expect(p.getByRole('button', { name: /select year and month/ })).toContainText(String(currentYear));
 
   // label click → month grid
   await p.getByRole('button', { name: 'Select year and month' }).click();
@@ -44,7 +44,7 @@ test('the month–year header opens a month grid and jumps', async ({ page }) =>
 
   // pick a month → back to the day view on that month
   await p.getByRole('button', { name: await monthYearName(page, currentYear, 3), exact: true }).click();
-  await expect(p.locator('.text-sm.font-semibold')).toContainText(`March ${currentYear}`);
+  await expect(p.getByRole('button', { name: /select year and month/ })).toContainText(`March ${currentYear}`);
 });
 
 test('the year box is typable (Enter commits, Escape reverts)', async ({ page }) => {
@@ -60,7 +60,7 @@ test('the year box is typable (Enter commits, Escape reverts)', async ({ page })
 
   // jump to a month in that year
   await p.getByRole('button', { name: await monthYearName(page, 2028, 12), exact: true }).click();
-  await expect(p.locator('.text-sm.font-semibold')).toContainText('December 2028');
+  await expect(p.getByRole('button', { name: /select year and month/ })).toContainText('December 2028');
 
   // Escape reverts an uncommitted draft
   await p.getByRole('button', { name: 'Select year and month' }).click();
@@ -89,7 +89,7 @@ test('Today jumps back to the current month from anywhere', async ({ page }) => 
   await year.fill('2031');
   await page.keyboard.press('Enter');
   await p.getByRole('button', { name: 'Today' }).click();
-  await expect(p.locator('.text-sm.font-semibold')).toContainText(String(new Date().getFullYear()));
+  await expect(p.getByRole('button', { name: /select year and month/ })).toContainText(String(new Date().getFullYear()));
 });
 
 test('day buttons announce full dates, selection state and today separately', async ({ page }) => {

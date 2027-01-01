@@ -427,6 +427,8 @@ export function SearchMenu({
   const inputSize = useInputSize('sm');
   const expandedWidthPx = useMorphWidth(expandedWidth);
   const iconBtn = tokens.iconButton;
+  const groupCheckSize = Math.min(tokens.check.selectionCheck, tokens.menu.group.lineHeight);
+  const groupGlyph = Math.max(tokens.meta.mdFs, tokens.menu.group.lineHeight);
   const editLaneBox = tokens.menu.editLane.box;
   const editLaneIcon = tokens.menu.editLane.glyph;
   const fieldActionCount = (fieldActions?.length || 0) + (query ? 1 : 0);
@@ -1465,8 +1467,8 @@ export function SearchMenu({
         onClick={() => { if (openOnFocus) openPanel(); }}
         onKeyDown={onKeyDown}
         placeholder={placeholder}
-        style={{ ...inputSize, paddingLeft: fieldIcon ? 32 : undefined, paddingRight: fieldRightPad }}
-        className={`${inputCls('sm')} w-full ${fieldIcon ? 'pl-8' : ''}`}
+        style={{ ...inputSize, paddingLeft: fieldIcon ? 12 + iconBtn.icon + 6 : undefined, paddingRight: fieldRightPad }}
+        className={`${inputCls('sm')} w-full`}
       />
       {fieldActionButtons(() => { setQuery(''); if (!open) openPanel(); })}
     </div>
@@ -1493,8 +1495,8 @@ export function SearchMenu({
         onKeyDown={onKeyDown}
         placeholder={placeholder}
         tabIndex={expanded ? 0 : -1}
-        style={{ ...inputSize, paddingLeft: fieldIcon ? 32 : undefined, paddingRight: fieldRightPad }}
-        className={`${inputCls('sm')} h-full w-full ${fieldIcon ? 'pl-8' : ''}`}
+        style={{ ...inputSize, paddingLeft: fieldIcon ? 12 + iconBtn.icon + 6 : undefined, paddingRight: fieldRightPad }}
+        className={`${inputCls('sm')} h-full w-full`}
       />
       {fieldActionButtons(() => { setQuery(''); if (!open && expanded) openPanel(); })}
     </div>
@@ -1654,11 +1656,11 @@ export function SearchMenu({
           </>
         ) : (
           <>
-            {row.hit.item.icon && <span className={`${d.icon} shrink-0`}>{row.hit.item.icon}</span>}
+            {row.hit.item.icon && <span className={`${d.icon} shrink-0 inline-flex items-center justify-center [&>svg]:h-full [&>svg]:w-full`} style={{ width: tokens.menu.icon.glyph, height: tokens.menu.icon.glyph }}>{row.hit.item.icon}</span>}
             <span className="flex-1 truncate">{row.hit.item.label}</span>
             {editSlot}
             {(row.hit.detail || row.hit.item.detail) && (
-              <span className="shrink-0 max-w-[55%] truncate text-[10px] text-zinc-400">{row.hit.detail || row.hit.item.detail}</span>
+              <span style={{ fontSize: tokens.meta.fs }} className="shrink-0 max-w-[55%] truncate text-zinc-400">{row.hit.detail || row.hit.item.detail}</span>
             )}
             {singleSelected && <Check width={tokens.menu.icon.glyph} height={tokens.menu.icon.glyph} className="ui-icon shrink-0" aria-hidden />}
           </>
@@ -1706,17 +1708,18 @@ export function SearchMenu({
           indeterminate={groupChecked === 'some'}
           disabled={!groupToken && groupSelectable.length === 0}
           indicator={multiple?.indicator}
+          size={groupCheckSize}
         />
       </TouchButton>
     );
     const count = multipleActive
       ? (
-        <span className={`shrink-0 tabular-nums text-[10px] ${actionable ? 'text-[color:var(--ui-text-faint)]' : 'opacity-70'}`}>
+        <span style={{ fontSize: tokens.menu.group.fs }} className={`shrink-0 tabular-nums ${actionable ? 'text-[color:var(--ui-text-faint)]' : 'opacity-70'}`}>
           {selectedInGroup}/{groupItems.length}
         </span>
       )
       : row.group.count !== undefined && (
-        <span className={`shrink-0 tabular-nums ${actionable ? 'text-[10px] text-[color:var(--ui-text-faint)]' : 'opacity-70'}`}>{row.group.count}</span>
+        <span style={{ fontSize: tokens.menu.group.fs }} className={`shrink-0 tabular-nums ${actionable ? 'text-[color:var(--ui-text-faint)]' : 'opacity-70'}`}>{row.group.count}</span>
       );
     // Plain header (browseExpanded, or any category during a query): the
     // dropdown group-label face — never an item, never hoverable, never a
@@ -1733,7 +1736,7 @@ export function SearchMenu({
             className="w-full flex items-center gap-2 select-none font-semibold uppercase tracking-wider ui-label"
           >
             {selectAllControl}
-            {row.group.icon && <span className={`${d.icon} shrink-0`}>{row.group.icon}</span>}
+            {row.group.icon && <span className={`${d.icon} shrink-0 inline-flex items-center justify-center [&>svg]:h-full [&>svg]:w-full`} style={{ width: tokens.menu.icon.glyph, height: tokens.menu.icon.glyph }}>{row.group.icon}</span>}
             <span className="flex-1 truncate">{row.group.label}</span>
             {count}
           </div>
@@ -1752,8 +1755,8 @@ export function SearchMenu({
           onMouseDown={e => e.preventDefault()}
           onPointerMove={e => claimRowPointer(rowIndex, e)}
           onClick={() => { if (showChevron) toggleGroup(row.group.key); }}
-          style={itemSize}
-          className={`w-full rounded flex items-center gap-1 outline-none select-none font-medium ${d.itemDefault} ${active ? 'ui-item-highlighted' : ''}`}
+          style={groupSize}
+          className={`w-full rounded flex items-center gap-1 outline-none select-none font-semibold uppercase tracking-wider ui-label ${active ? 'ui-item-highlighted' : ''}`}
         >
           {selectAllControl}
           <TouchButton
@@ -1762,7 +1765,7 @@ export function SearchMenu({
             onClick={e => { e.stopPropagation(); activate(row); }}
             className="flex w-auto min-w-0 max-w-full cursor-pointer items-center gap-2 text-left"
           >
-            {row.group.icon && <span className={`${d.icon} shrink-0`}>{row.group.icon}</span>}
+            {row.group.icon && <span className={`${d.icon} shrink-0 inline-flex items-center justify-center [&>svg]:h-full [&>svg]:w-full`} style={{ width: tokens.menu.icon.glyph, height: tokens.menu.icon.glyph }}>{row.group.icon}</span>}
             <span className="truncate">{row.group.label}</span>
           </TouchButton>
           {/* The rest of the row is the EXPAND target (the label is the tick). */}
@@ -1775,11 +1778,11 @@ export function SearchMenu({
               aria-expanded={groupExpanded}
               onMouseDown={e => e.preventDefault()}
               onClick={e => { e.stopPropagation(); toggleGroup(row.group.key); }}
-              style={{ width: iconBtn.box, height: iconBtn.box }}
+              style={{ width: groupGlyph, height: groupGlyph }}
               className="shrink-0 flex cursor-pointer items-center justify-center rounded text-[color:var(--ui-text-muted)] hover:text-[color:var(--ui-text)]"
             >
               <ChevronDown
-                size={iconBtn.icon}
+                style={{ width: groupGlyph, height: groupGlyph }}
                 className={`transition-transform duration-200 ${groupExpanded ? 'rotate-180' : ''}`}
               />
             </TouchButton>
@@ -1811,7 +1814,7 @@ export function SearchMenu({
         style={itemSize}
         className={`w-full text-left rounded flex items-center gap-2 outline-none cursor-pointer select-none ${d.itemDefault} ${active ? 'ui-item-highlighted' : ''}`}
       >
-        <span className={`${d.icon} shrink-0`}>{actions?.[row.actionIndex]?.icon || <Plus width={tokens.menu.icon.glyph} height={tokens.menu.icon.glyph} />}</span>
+        <span className={`${d.icon} shrink-0 inline-flex items-center justify-center [&>svg]:h-full [&>svg]:w-full`} style={{ width: tokens.menu.icon.glyph, height: tokens.menu.icon.glyph }}>{actions?.[row.actionIndex]?.icon || <Plus width={tokens.menu.icon.glyph} height={tokens.menu.icon.glyph} />}</span>
         <span className="flex-1 truncate">{row.label}</span>
       </TouchButton>
     );
@@ -1821,11 +1824,11 @@ export function SearchMenu({
     <div key="__empty" className="px-3 py-3 text-center" data-search-empty>
       {renderEmpty ? renderEmpty({ query, close }) : (
         <>
-          <div className="mx-auto mb-1.5 flex h-7 w-7 items-center justify-center rounded-full bg-zinc-100 text-zinc-400">
-            <Search className="w-3.5 h-3.5" />
+          <div style={{ height: iconBtn.box, width: iconBtn.box }} className="mx-auto mb-1.5 flex items-center justify-center rounded-full bg-zinc-100 text-zinc-400">
+            <Search style={{ width: iconBtn.icon, height: iconBtn.icon }} />
           </div>
-          <div className="text-xs font-medium text-zinc-500">{emptyTitle || `No matches for “${query.trim()}”`}</div>
-          <div className="mt-0.5 text-[10px] text-zinc-400">{emptyHint || 'Try a name, phone number, board ID or category.'}</div>
+          <div style={{ fontSize: tokens.menu.row.fs }} className="font-medium text-zinc-500">{emptyTitle || `No matches for “${query.trim()}”`}</div>
+          <div style={{ fontSize: tokens.meta.fs }} className="mt-0.5 text-zinc-400">{emptyHint || 'Try a name, phone number, board ID or category.'}</div>
         </>
       )}
     </div>

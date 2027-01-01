@@ -27,8 +27,12 @@ export type RevealBlock = 'nearest' | 'center';
  *  horizontal scrollbar), in viewport coordinates. */
 function visibleBand(box: HTMLElement): { top: number; bottom: number } {
   const rect = box.getBoundingClientRect();
-  const top = rect.top + box.clientTop;
-  return { top, bottom: top + box.clientHeight };
+  /* Sticky pins resolve from the CONTENT-box top (padding-box top + padding);
+     using the padding-box top for the visible band missed pinned headers in
+     padded root scrollers (.ui-menu carries padding). */
+  const padTop = parseFloat(getComputedStyle(box).paddingTop || '0') || 0;
+  const top = rect.top + box.clientTop + padTop;
+  return { top, bottom: rect.top + box.clientTop + box.clientHeight };
 }
 
 /** Bottom edge of the pinned sticky headers covering the top of the visible

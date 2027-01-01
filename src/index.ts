@@ -29,7 +29,6 @@ export { readFrame, observeFrame, frameFromParts } from './frameMetrics';
 export type { Frame, Insets, Rect } from './frameMetrics';
 export { revealRowInScroller, useRevealRowOnOpen } from './revealInScroller';
 export type { RevealBlock, RevealRowOnOpenOptions, RevealRowOnOpen } from './revealInScroller';
-export { useTouchMode } from './useTouchMode';
 export { default as Button, TAB_PILL } from './Button';
 export type { ButtonProps } from './Button';
 export { ThemeScope, ThemeProvider, useKitTheme, menuThemeOf, menuAttributesOf, segModeOf, buttonCloudOf } from './ThemeScope';
@@ -56,15 +55,19 @@ export {
   useHardwareKeyboard,
   setCoarseScale,
   getCoarseScale,
-  useCoarse,
   useCoarseScale,
   useCoarseSize,
   coarsePx,
+  subscribeCoarseScale,
+  isCoarseBumped,
 } from './device';
 export {
   TOUCH_EDITABLE_FONT,
   resolveCoarseTokens,
   useCoarseTokens,
+  coarseTokenCssVars,
+  coarseCssVar,
+  syncCoarseCssVars,
 } from './coarseTokens';
 export type {
   CoarseSize, CoarseLineSize, CoarseTokens, CoarseTokenOptions,
@@ -73,6 +76,7 @@ export {
   MenuDensityProvider,
   useMenuDensity,
   useMenuTokens,
+  useIconButtonSize,
 } from './menuDensity';
 export type { MenuDensity, MenuDensityProviderProps } from './menuDensity';
 export { PopoutWindowContext, usePopoutWindow, usePortalTarget, useCurrentDocument, useCurrentWindow } from './popout';

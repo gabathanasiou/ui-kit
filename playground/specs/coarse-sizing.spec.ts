@@ -77,14 +77,15 @@ test('coarse pointer: live scale changes interpolate owned controls + modal foot
   expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
 
   const expected: Record<keyof typeof ROWS, [number, number, number]> = {
-    md: [34, 38, 40],
-    prop: [34, 38, 40],
-    sm: [34, 36, 38],
+    /* Scale 0 = exact desktop compact parity (inputs have NO forced floor/leading). */
+    md: [30, 38, 40],
+    prop: [30, 38, 40],
+    sm: [30, 36, 38],
     subtle: [30, 35.5, 39],
     outline: [30, 35.5, 39],
     primary: [30, 35.5, 39],
     minimal: [30, 34, 38],
-    num: [34, 38, 40],
+    num: [30, 38, 40],
     track: [30, 36, 42],
     dense: [26, 34, 42],
     chrome: [30, 36, 42],
@@ -217,11 +218,12 @@ test('compact menu density: fine pointers compact across portals, engines and mo
   }
 });
 
-test('compact menu density: coarse pointers keep coarse tokens at every scale stop', async ({ page, hasTouch }) => {
+test('compact menu density: scale 0 parity, coarse tokens once the knob is > 0', async ({ page, hasTouch }) => {
   test.skip(!hasTouch, 'coarse pointer sizing');
   await page.goto('/');
   const expected = [
-    { scale: 0 as const, row: { pt: '8px', pb: '8px', pl: '12px', pr: '12px', fs: '12px', lh: '18px' } },
+    /* Scale 0 is desktop/compact parity: compact density is honoured on coarse. */
+    { scale: 0 as const, row: { pt: '5px', pb: '5px', pl: '10px', pr: '10px', fs: '11px', lh: '16px' } },
     { scale: 0.5 as const, row: { pt: '10px', pb: '10px', pl: '14px', pr: '14px', fs: '13px', lh: '20px' } },
     { scale: 1 as const, row: { pt: '12px', pb: '12px', pl: '16px', pr: '16px', fs: '14px', lh: '22px' } },
   ];

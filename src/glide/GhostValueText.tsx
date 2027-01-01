@@ -3,7 +3,7 @@
 import React from 'react';
 import { RotateCcw } from 'lucide-react';
 import { Tooltip } from '../Tooltip';
-import { useIconButtonSize } from '../device';
+import { useIconButtonSize } from '../menuDensity';
 import {
   ghostCanReset,
   ghostPresentation,

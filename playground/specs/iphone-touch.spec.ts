@@ -404,15 +404,19 @@ test('modal and dialog: open and commit on tap 1', async ({ page }) => {
   const modal = page.getByRole('dialog').filter({ hasText: 'Touch audit modal' });
   await expect(modal).toBeVisible();
 
-  /* Roadmap 389: the named Close button's real hit area is 40+ CSS px — a
-     tap near its edge (outside the small glyph) closes and returns focus to
-     the opener (iOS taps do not always focus the trigger themselves). */
+  /* Roadmap 389: the named Close button's real hit area tracks the canonical
+     touch-target token (knob-aware; never below 24 CSS px) — a tap near its
+     edge (outside the small glyph) closes and returns focus to the opener. */
   const close = modal.getByRole('button', { name: 'Close' });
   await expect(close).toHaveAccessibleName('Close');
   const closeBox = (await close.boundingBox())!;
   const iconBox = (await close.locator('svg').boundingBox())!;
-  expect(closeBox.width).toBeGreaterThanOrEqual(40);
-  expect(closeBox.height).toBeGreaterThanOrEqual(40);
+  const closeHit = await page.evaluate(() => {
+    const v = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ui-menu-touch-target'));
+    return Number.isFinite(v) && v > 0 ? v : 24;
+  });
+  expect(closeBox.width).toBeGreaterThanOrEqual(closeHit - 0.5);
+  expect(closeBox.height).toBeGreaterThanOrEqual(closeHit - 0.5);
   expect(iconBox.x - closeBox.x).toBeGreaterThan(2);
   await page.touchscreen.tap(closeBox.x + 3, closeBox.y + closeBox.height / 2);
   await expect(modal).toBeHidden();

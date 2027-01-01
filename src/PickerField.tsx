@@ -994,7 +994,7 @@ export function PickerField({
       /* Synthetic create row (the typed value the catalogue does not know). */
       return (
         <>
-          <Plus className="h-3.5 w-3.5 shrink-0" />
+          <Plus style={{ width: tokens.iconButton.icon, height: tokens.iconButton.icon }} className="shrink-0" />
           <span className="flex-1 truncate">{item.label}</span>
         </>
       );
@@ -1009,20 +1009,20 @@ export function PickerField({
           <>{renderItem(original, state.checked)}</>
         ) : (
           <>
-            {original.icon && <span className="shrink-0 [&>svg]:h-3.5 [&>svg]:w-3.5">{original.icon}</span>}
+            {original.icon && <span style={{ width: tokens.iconButton.icon, height: tokens.iconButton.icon }} className="shrink-0 inline-flex items-center justify-center [&>svg]:h-full [&>svg]:w-full">{original.icon}</span>}
             <span className="flex-1 truncate">{original.label}</span>
-            {rowBadge && <span className="shrink-0 text-[10px] text-[color:var(--ui-text-faint)]">{rowBadge}</span>}
+            {rowBadge && <span style={{ fontSize: tokens.meta.xsFs }} className="shrink-0 text-[color:var(--ui-text-faint)]">{rowBadge}</span>}
             {trailing?.(original)}
           </>
         )}
         {anchored && (
           <span className="shrink-0 inline-flex" title={anchoredLabel} aria-label={anchoredLabel}>
-            <Anchor className="h-3.5 w-3.5 text-amber-500" />
+            <Anchor style={{ width: tokens.iconButton.icon, height: tokens.iconButton.icon }} className="text-amber-500" />
           </span>
         )}
       </>
     );
-  }, [itemByKey, anchoredKeys, anchoredLower, resolveBy, keyOf, badge, renderItem, trailing, anchoredLabel]);
+  }, [itemByKey, anchoredKeys, anchoredLower, resolveBy, keyOf, badge, renderItem, trailing, anchoredLabel, tokens]);
 
   const panel = (
     <SearchMenu
@@ -1156,7 +1156,8 @@ export function PickerField({
                 {faceValues.map(value => (
                   <span
                     key={value}
-                    className="inline-flex items-center rounded border border-[color:var(--ui-border)] bg-[var(--ui-card-bg)] px-1.5 py-0.5 text-[10px] text-[color:var(--ui-text)]"
+                    style={{ padding: `${tokens.pickerField.badge.py}px ${tokens.pickerField.badge.px}px`, fontSize: tokens.pickerField.badge.fs }}
+                    className="inline-flex items-center rounded border border-[color:var(--ui-border)] bg-[var(--ui-card-bg)] text-[color:var(--ui-text)]"
                   >
                     {labelOf(value)}
                   </span>
@@ -1167,7 +1168,7 @@ export function PickerField({
                 {faceDisplay || placeholder}
               </span>
             )}
-            <ChevronDown className="h-3 w-3 shrink-0 text-[color:var(--ui-text-faint)]" />
+            <ChevronDown style={{ width: tokens.iconButton.icon, height: tokens.iconButton.icon }} className="shrink-0 text-[color:var(--ui-text-faint)]" />
           </Button>
         )}
         {panel}
@@ -1200,7 +1201,7 @@ export function PickerField({
               <span className={`min-w-0 flex-1 truncate ${empty ? 'italic text-[color:var(--ui-text-muted)]' : ''}`}>
                 {displayText || placeholder}
               </span>
-              <ChevronDown className="pointer-events-none h-3 w-3 shrink-0 text-[color:var(--ui-text-faint)]" />
+              <ChevronDown style={{ width: tokens.iconButton.icon, height: tokens.iconButton.icon }} className="pointer-events-none shrink-0 text-[color:var(--ui-text-faint)]" />
             </TouchButton>
           )}
         field={(
@@ -1306,7 +1307,8 @@ export function PickerField({
               {values.map(value => (
                 <span
                   key={value}
-                  className="inline-flex items-center rounded border border-[color:var(--ui-border)] bg-[var(--ui-card-bg)] px-1.5 py-0.5 text-[10px] text-[color:var(--ui-text)]"
+                  style={{ padding: `${tokens.pickerField.badge.py}px ${tokens.pickerField.badge.px}px`, fontSize: tokens.pickerField.badge.fs }}
+                  className="inline-flex items-center rounded border border-[color:var(--ui-border)] bg-[var(--ui-card-bg)] text-[color:var(--ui-text)]"
                 >
                   {labelOf(value)}
                 </span>
@@ -1324,13 +1326,13 @@ export function PickerField({
             {...inputProps}
             className="absolute inset-0 h-full w-full bg-transparent text-transparent outline-none ui-touch-editable"
             style={chip
-                ? { caretColor: '#2563eb', color: 'transparent', paddingLeft: padX, paddingRight: padX + 16 }
+                ? { caretColor: '#2563eb', color: 'transparent', paddingLeft: padX, paddingRight: padX + tokens.iconButton.icon + 2 }
                 : { caretColor: '#2563eb', color: 'transparent' }}
           />
         </>
       )}
       {chip && (
-        <ChevronDown className="pointer-events-none h-3 w-3 shrink-0 text-[color:var(--ui-text-faint)]" />
+        <ChevronDown style={{ width: tokens.iconButton.icon, height: tokens.iconButton.icon }} className="pointer-events-none shrink-0 text-[color:var(--ui-text-faint)]" />
       )}
       {panel}
     </div>

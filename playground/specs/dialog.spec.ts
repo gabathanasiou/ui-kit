@@ -22,8 +22,12 @@ test('confirm dialog: flat chrome, cancel/confirm resolve', async ({ page }) => 
   await expect(close).toHaveAccessibleName('Close');
   const closeBox = (await close.boundingBox())!;
   const coarse = await page.evaluate(() => matchMedia('(pointer: coarse)').matches);
-  expect(closeBox.width).toBeGreaterThanOrEqual(coarse ? 40 : 30);
-  expect(closeBox.height).toBeGreaterThanOrEqual(coarse ? 40 : 30);
+  const closeHit = await page.evaluate(() => {
+    const v = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ui-menu-touch-target'));
+    return Number.isFinite(v) && v > 0 ? v : 24;
+  });
+  expect(closeBox.width).toBeGreaterThanOrEqual(closeHit - 0.5);
+  expect(closeBox.height).toBeGreaterThanOrEqual(closeHit - 0.5);
   const flatMetrics = await close.evaluate((el) => {
     const r = el.getBoundingClientRect();
     const icon = el.querySelector('svg')?.getBoundingClientRect();

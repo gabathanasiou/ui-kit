@@ -2,7 +2,6 @@ import React from 'react';
 import { Check, Minus } from 'lucide-react';
 import { CheckMark } from './Checkbox';
 import Button from './Button';
-import { useCoarseTokens } from './coarseTokens';
 import { useMenuTokens } from './menuDensity';
 
 /** The check affordance of a multi-select row / group header. Purely visual —
@@ -32,7 +31,7 @@ export function SelectionCheck({
   size,
   className = '',
 }: SelectionCheckProps) {
-  const { check } = useCoarseTokens();
+  const { check } = useMenuTokens();
   const dim = size ?? check.selectionCheck;
   if (indicator === 'check') {
     return (

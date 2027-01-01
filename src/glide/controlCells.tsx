@@ -24,6 +24,10 @@ import {
   type ControlLane,
 } from './controlGeometry';
 
+function themedGlyph(theme: Theme, fallback: number): number {
+  return (theme as { glideGlyphSize?: number }).glideGlyphSize ?? fallback;
+}
+
 /**
  * Canvas-native CONTROL cells — affordances painted, hit-tested and focused
  * exactly like the cell itself (no `domCells`, no DOM box).
@@ -480,7 +484,7 @@ const kitPickerRenderer: CustomRenderer<KitPickerCell> = {
     if (hoverLit) paintFill(ctx, lane, data.hoverBg ?? toneHoverBg('neutral', theme, dark));
     paintPress(ctx, lane, dark, flash);
 
-    const iconSize = Math.max(10, Math.min(14, rect.height - 14));
+    const iconSize = Math.max(10, Math.min(themedGlyph(theme, 14), rect.height - 12));
     const cx = lane.x + lane.width / 2;
     const cy = rect.y + rect.height / 2;
     ctx.save();
@@ -530,7 +534,7 @@ const kitGlyphRenderer: CustomRenderer<KitGlyphCell> = {
     if (lit) paintFill(ctx, lane, data.hoverBg ?? toneHoverBg(data.tone, theme, dark));
     paintPress(ctx, lane, dark, flash);
 
-    const iconSize = Math.max(12, Math.min(16, rect.height - 12));
+    const iconSize = Math.max(12, Math.min(Math.max(12, themedGlyph(theme, 16)), rect.height - 12));
     drawIcon(
       ctx,
       data.icon,
@@ -685,7 +689,7 @@ const kitActionFieldRenderer: CustomRenderer<KitActionFieldCell> = {
     // ALWAYS paint the glyph (quiet at rest, stronger when hovered/selected):
     // an essential action is never hover-only and cannot vanish on keyboard
     // focus, selection or span repaint.
-    const iconSize = Math.max(10, Math.min(14, rect.height - 14));
+    const iconSize = Math.max(10, Math.min(themedGlyph(theme, 14), rect.height - 12));
     const cx = lane.x + lane.width / 2;
     const cy = rect.y + rect.height / 2;
     ctx.save();
@@ -762,7 +766,7 @@ const kitGlyphGroupRenderer: CustomRenderer<KitGlyphGroupCell> = {
       // custom inner ring).
       if (lit) paintFill(ctx, segment, button.hoverBg ?? toneHoverBg(button.tone, theme, dark));
       paintPress(ctx, segment, dark, flash);
-      const iconSize = Math.max(10, Math.min(16, Math.min(segment.width - 8, rect.height - 12)));
+      const iconSize = Math.max(10, Math.min(Math.max(12, themedGlyph(theme, 16)), Math.min(segment.width - 8, rect.height - 12)));
       if (iconSize <= 0) return;
       drawIcon(
         ctx,

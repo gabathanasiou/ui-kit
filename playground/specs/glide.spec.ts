@@ -315,6 +315,8 @@ test.describe('Glide data grid', () => {
       s.scrollTop = 102;
     });
     await expect.poll(() => scroller.evaluate(el => el.scrollTop)).toBe(102);
+    /* Let the grid's scroll state paint at the settled offset before clicking. */
+    await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
 
     const count = page.getByTestId('breakdown-scene-count');
     const start = Number((await count.textContent())?.match(/\d+/)?.[0]);

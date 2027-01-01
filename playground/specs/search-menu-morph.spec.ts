@@ -9,11 +9,13 @@ import { clickToVisibleMs } from './helpers';
 const panel = (page: Page) => page.locator('[data-search-panel]');
 
 async function measure(page: Page, rowTestId: string, desktopExpandedWidth: number) {
-  /* Coarse pointers scale the morph width with the trigger typography
-     (button.minimal fs 12 → 13 at the default 0.5 scale). */
-  const expandedWidth = test.info().project.name === 'ipad'
-    ? Math.round(desktopExpandedWidth * 13 / 12)
-    : desktopExpandedWidth;
+  /* The morph width tracks the trigger typography via the published token
+     variable (knob-aware — desktop 12, full coarse 14). */
+  const buttonFs = await page.evaluate(() => {
+    const v = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ui-button-minimal-fs'));
+    return Number.isFinite(v) && v > 0 ? v : 12;
+  });
+  const expandedWidth = Math.round(desktopExpandedWidth * buttonFs / 12);
   const row = page.getByTestId(rowTestId);
   const trigger = row.locator('[data-search-trigger]').first();
   const root = row.locator('[data-search-menu]').first();

@@ -7,6 +7,7 @@ import Checkbox from '../Checkbox';
 import DragGrip from '../DragGrip';
 import { inputCls, useInputSize } from '../input';
 import { useVerticalDragReorder } from '../useVerticalDragReorder';
+import { useCoarseTokens } from '../coarseTokens';
 import {
   glideColumnReorderTargetIndex,
   glideColumnZoneKeys,
@@ -48,6 +49,9 @@ export function GlideColumnOrderPanel({
 }: GlideColumnOrderPanelProps) {
   const { resolved, moveColumn, reorderColumn } = model;
   const inputSm = useInputSize('sm');
+  const { iconButton, meta, menu } = useCoarseTokens();
+  const searchPadLeft = 10 + iconButton.icon + 6;
+  const searchPadRight = 8 + iconButton.box;
   const searchRef = useRef<HTMLInputElement>(null);
   const lockedSet = useMemo(() => new Set(resolved.lockedKeys), [resolved.lockedKeys]);
   const frozenSet = useMemo(() => new Set(resolved.frozenKeys), [resolved.frozenKeys]);
@@ -146,7 +150,7 @@ export function GlideColumnOrderPanel({
     <div className="space-y-3" data-glide-column-panel>
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative min-w-[180px] flex-1">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[color:var(--ui-text-faint)]" aria-hidden />
+          <Search style={{ width: iconButton.icon, height: iconButton.icon }} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[color:var(--ui-text-faint)]" aria-hidden />
           <input
             ref={searchRef}
             type="text"
@@ -155,8 +159,8 @@ export function GlideColumnOrderPanel({
             onChange={e => onQueryChange(e.target.value)}
             placeholder="Search columns, groups…"
             aria-label="Search columns"
-            style={{ ...inputSm, paddingLeft: 32, paddingRight: 32 }}
-            className={`w-full pl-8 pr-8 ${inputCls('sm')}`}
+            style={{ ...inputSm, paddingLeft: searchPadLeft, paddingRight: searchPadRight }}
+            className={`w-full ${inputCls('sm')}`}
             data-glide-column-search
           />
           {query && (
@@ -164,9 +168,10 @@ export function GlideColumnOrderPanel({
               aria-label="Clear column search"
               title="Clear search"
               onClick={() => { onQueryChange(''); searchRef.current?.focus(); }}
-              className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-[color:var(--ui-text-faint)] hover:text-[color:var(--ui-text-strong)] cursor-pointer"
+              style={{ width: iconButton.box, height: iconButton.box }}
+              className="absolute right-1 top-1/2 -translate-y-1/2 rounded flex items-center justify-center text-[color:var(--ui-text-faint)] hover:text-[color:var(--ui-text-strong)] cursor-pointer"
             >
-              <X className="w-3.5 h-3.5" aria-hidden />
+              <X style={{ width: iconButton.icon, height: iconButton.icon }} aria-hidden />
             </TouchButton>
           )}
         </div>
@@ -206,14 +211,14 @@ export function GlideColumnOrderPanel({
         data-glide-column-list
       >
         {filteredZones.length === 0 ? (
-          <p className="px-3 py-6 text-center text-xs text-[color:var(--ui-text-muted)]" data-glide-column-search-empty>
+          <p style={{ fontSize: meta.fs }} className="px-3 py-6 text-center text-[color:var(--ui-text-muted)]" data-glide-column-search-empty>
             {query.trim() ? `No columns match “${query.trim()}”.` : 'No columns.'}
           </p>
         ) : filteredZones.map(group => (
           <React.Fragment key={group.zone}>
             <div
               data-glide-zone={group.zone}
-              className="bg-[var(--ui-card-band)] px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-[color:var(--ui-text-faint)]"
+              style={{ fontSize: meta.fs }} className="bg-[var(--ui-card-band)] px-3 py-1.5 font-semibold uppercase tracking-wider text-[color:var(--ui-text-faint)]"
             >
               {group.label}
             </div>
@@ -238,8 +243,7 @@ export function GlideColumnOrderPanel({
                   data-column-visible={visible ? 'true' : 'false'}
                   data-dragging={dragging ? 'true' : undefined}
                   data-drop-target={drag.draggingKey && drag.overKey === key ? 'true' : undefined}
-                  style={drag.rowStyle(key)}
-                  className={`flex items-center gap-2 px-2.5 py-1.5 text-xs hover:bg-[var(--ui-item-hover-bg)] ${
+                  style={{ ...drag.rowStyle(key), fontSize: menu.row.fs }} className={`flex items-center gap-2 px-2.5 py-1.5 hover:bg-[var(--ui-item-hover-bg)] ${
                     dragging
                       ? 'z-30 opacity-80 shadow-lg bg-[var(--ui-card-bg)]'
                       : !visible ? 'opacity-60' : ''
@@ -270,7 +274,7 @@ export function GlideColumnOrderPanel({
                     <span className="flex min-w-0 flex-1 items-center gap-1.5 font-medium text-[color:var(--ui-text-strong)]">
                       <span className="truncate" title={label}>{label}</span>
                       {item.spec.group && (
-                        <span className="shrink-0 text-[10px] font-normal text-[color:var(--ui-text-faint)]">{item.spec.group}</span>
+                        <span style={{ fontSize: meta.xsFs }} className="shrink-0 font-normal text-[color:var(--ui-text-faint)]">{item.spec.group}</span>
                       )}
                     </span>
                   ) : (
@@ -283,10 +287,10 @@ export function GlideColumnOrderPanel({
                         <span className="flex min-w-0 items-center gap-1.5">
                           <span className={`truncate ${visible ? 'text-[color:var(--ui-text-strong)]' : 'text-[color:var(--ui-text-muted)]'}`} title={label}>{label}</span>
                           {item.spec.group && (
-                            <span className="shrink-0 text-[10px] font-normal text-[color:var(--ui-text-faint)]">{item.spec.group}</span>
+                            <span style={{ fontSize: meta.xsFs }} className="shrink-0 font-normal text-[color:var(--ui-text-faint)]">{item.spec.group}</span>
                           )}
                           {!visible && (
-                            <span className="shrink-0 rounded border border-[color:var(--ui-border)] px-1 py-0.5 text-[9px] uppercase tracking-wide text-[color:var(--ui-text-faint)]">
+                            <span style={{ fontSize: meta.xsFs }} className="shrink-0 rounded border border-[color:var(--ui-border)] px-1 py-0.5 uppercase tracking-wide text-[color:var(--ui-text-faint)]">
                               Hidden
                             </span>
                           )}
@@ -297,8 +301,8 @@ export function GlideColumnOrderPanel({
                     />
                   )}
                   {locked ? (
-                    <span className="inline-flex shrink-0 items-center gap-1 text-[10px] text-[color:var(--ui-text-faint)]">
-                      <Lock className="w-3 h-3" aria-hidden /> Pinned
+                    <span style={{ fontSize: meta.fs }} className="inline-flex shrink-0 items-center gap-1 text-[color:var(--ui-text-faint)]">
+                      <Lock style={{ width: iconButton.icon, height: iconButton.icon }} aria-hidden /> Pinned
                     </span>
                   ) : item.spec.identity && (
                     <Button

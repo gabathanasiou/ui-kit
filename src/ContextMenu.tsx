@@ -375,6 +375,7 @@ export const ContextMenuItem: React.FC<{
   children: React.ReactNode;
 }> = ({ onClick, variant = 'default', icon, disabled = false, selected = false, trailing, children }) => {
   const itemSize = useItemSize();
+  const { menu } = useMenuTokens();
   const api = useMenuHighlight();
   const apiRef = useRef(api);
   apiRef.current = api;
@@ -421,7 +422,14 @@ export const ContextMenuItem: React.FC<{
         variant === 'danger' ? 'ui-item ui-item-danger' : 'ui-item'
       } ${selected ? 'ui-item-selected' : ''} ${highlighted ? 'ui-item-highlighted' : ''}`}
     >
-      {icon}
+      {icon && (
+        <span
+          className="ui-icon shrink-0 inline-flex items-center justify-center [&>svg]:h-full [&>svg]:w-full"
+          style={{ width: menu.icon.glyph, height: menu.icon.glyph }}
+        >
+          {icon}
+        </span>
+      )}
       <span className="flex-1 truncate">{children}</span>
       {trailing && <span className="shrink-0 ml-1 flex items-center">{trailing}</span>}
     </RadixDropdownMenu.Item>

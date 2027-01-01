@@ -108,6 +108,7 @@ export function GlideAnnotationSummaryView({
   testId,
 }: GlideAnnotationSummaryProps) {
   const computed = useMemo(() => summary ?? summarizeGlideAnnotations(annotations), [summary, annotations]);
+  const { meta, menu, glide } = useMenuTokens();
   if (computed.items.length === 0) return null;
   return (
     <ul
@@ -124,11 +125,11 @@ export function GlideAnnotationSummaryView({
           className="flex min-w-0 items-start gap-1.5"
         >
           <span className={`mt-[1px] shrink-0 ${severityClass(item.severity)}`}>
-            <GlideAnnotationIcon kind={item.kind} severity={item.severity} size={compact ? 13 : 14} />
+            <GlideAnnotationIcon kind={item.kind} severity={item.severity} size={compact ? Math.max(12, glide.annotationIcon - 2) : glide.annotationIcon} />
           </span>
           <span className="min-w-0 flex-1">
-            <span className={`flex flex-wrap items-baseline gap-x-1.5 gap-y-0 ${compact ? 'text-[11px]' : 'text-xs'}`}>
-              <span className="shrink-0 text-[10px] font-medium uppercase tracking-wide text-[color:var(--ui-text-faint)]">
+            <span style={{ fontSize: compact ? meta.mdFs : menu.row.fs }} className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0">
+              <span style={{ fontSize: meta.fs }} className="shrink-0 font-medium uppercase tracking-wide text-[color:var(--ui-text-faint)]">
                 {KIND_LABEL[item.kind] ?? item.kind}
               </span>
               <span className="min-w-0 break-words font-medium leading-snug text-[color:var(--ui-text-strong)]">
@@ -137,14 +138,15 @@ export function GlideAnnotationSummaryView({
               {item.count > 1 && (
                 <span
                   data-annotation-count={item.count}
-                  className="shrink-0 rounded bg-[var(--ui-card-bg)] px-1 text-[10px] font-semibold tabular-nums text-[color:var(--ui-text-muted)]"
+                  style={{ fontSize: meta.fs }}
+                  className="shrink-0 rounded bg-[var(--ui-card-bg)] px-1 font-semibold tabular-nums text-[color:var(--ui-text-muted)]"
                 >
                   ×{item.count}
                 </span>
               )}
             </span>
             {item.detail && (
-              <span className="mt-0.5 block break-words text-[11px] leading-4 text-[color:var(--ui-text-muted)]">
+              <span style={{ fontSize: meta.mdFs }} className="mt-0.5 block break-words leading-4 text-[color:var(--ui-text-muted)]">
                 {item.detail}
               </span>
             )}
@@ -308,7 +310,7 @@ export function GlidePeekOverlay({
     >
       {interactive && (
         <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[color:var(--ui-border)] px-2.5 py-1.5">
-          <span className="min-w-0 truncate text-[11px] font-semibold text-[color:var(--ui-text-strong)]">{label}</span>
+          <span style={{ fontSize: tokens.meta.mdFs }} className="min-w-0 truncate font-semibold text-[color:var(--ui-text-strong)]">{label}</span>
           <TouchButton
             ref={closeRef}
             aria-label="Close preview"

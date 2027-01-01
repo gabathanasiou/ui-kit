@@ -4,6 +4,7 @@ import Modal, { ModalFooter } from '../Modal';
 import ModalFooterButton from '../ModalFooterButton';
 import Button from '../Button';
 import { ItemManagerDropdown } from '../DropdownMenu';
+import { useCoarseTokens } from '../coarseTokens';
 import { useKitTheme } from '../ThemeScope';
 import { ALL_COLUMNS_PRESET_ID, type GlideColumnPreset, type GlideColumnViewModel } from './columns';
 import { glidePresetNameError, presetListFor } from './columnStore';
@@ -139,10 +140,11 @@ export function GlideColumnManagerDialog({ open, onClose, model, theme }: GlideC
     model.deletePreset(id);
   }, [current.presets, model]);
 
+  const { meta, iconButton } = useCoarseTokens();
   const footer = (
     <ModalFooter>
       <span
-        className="mr-auto text-[11px] text-[color:var(--ui-text-muted)]"
+        style={{ fontSize: meta.mdFs }} className="mr-auto text-[color:var(--ui-text-muted)]"
         data-glide-hidden-count={hiddenCount}
       >
         {hiddenCount > 0
@@ -164,7 +166,7 @@ export function GlideColumnManagerDialog({ open, onClose, model, theme }: GlideC
       title="Column views"
     >
       <span className="max-w-[220px] truncate">{current.label}</span>
-      <ChevronDown className="w-3 h-3 shrink-0 text-[color:var(--ui-text-faint)]" aria-hidden />
+      <ChevronDown style={{ width: iconButton.icon, height: iconButton.icon }} className="shrink-0 text-[color:var(--ui-text-faint)]" aria-hidden />
     </Button>
   );
 
@@ -173,14 +175,14 @@ export function GlideColumnManagerDialog({ open, onClose, model, theme }: GlideC
       open={open}
       onClose={onClose}
       title="Columns"
-      icon={<Columns3 className="w-4 h-4" />}
+      icon={<Columns3 />}
       width="max-w-[640px]"
       theme={theme}
       footer={footer}
     >
       <div className="p-4 sm:p-5 space-y-3" data-glide-column-manager>
         <div className="flex flex-wrap items-center gap-2" data-glide-manager-view>
-          <span className="text-xs font-medium text-[color:var(--ui-text-muted)]">View</span>
+          <span style={{ fontSize: meta.fs }} className="font-medium text-[color:var(--ui-text-muted)]">View</span>
           <ItemManagerDropdown
             open={viewMenuOpen}
             onClose={onViewMenuOpenChange}

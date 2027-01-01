@@ -125,7 +125,10 @@ Rules:
   One token set drives both.
 - **One control scale.** Height: **30px for every control** — buttons, text
   inputs (`inputCls('md' | 'sm')`, `useInputSize()`), number boxes, Seg
-  segments and every picker trigger (coarse/touch keeps its larger tap size).
+  segments and every picker trigger. Sizes interpolate with the `coarseScale`
+  knob (0 = desktop/compact parity, 0.5 = default, 1 = full touch); at scale 0
+  editable text keeps its desktop size with NO forced 16px floor/leading. Every
+  resolved token is published as `--ui-<kebab-path>` for app CSS.
   Radii:
   `--ui-radius-btn` (6px) on inputs, number boxes, buttons and Seg tracks;
   nested corners follow **R_inner = R_outer − padding** — the Seg track pads by

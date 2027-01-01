@@ -16,20 +16,23 @@ import { useKitTheme, segModeOf } from './ThemeScope';
  *  spread them on their toggle/btn/input elements.
  *
  *  The exported `TB_*` class constants carry structure/colour + the shared
- *  `.ui-tb-*` semantic sizing classes (tokens.css, coarse-friendly media
- *  query) so external callers get the original sizing unchanged. Consumers
+ *  `.ui-tb-*` semantic sizing classes (tokens.css, driven by the published
+ *  `--ui-toolbar-*` custom properties — knob-aware, scale 0 = desktop) so
+ *  external callers get proportional sizing without inline styles. Consumers
  *  that also spread these inline styles get live `coarseScale` reactivity —
  *  inline geometry wins over the class defaults. */
 export function useToolbarChrome() {
   const tokens = useCoarseTokens();
   const { toolbar } = tokens;
+  const touchFloor = tokens.coarse && tokens.scale > 0;
   return {
     toggle: { width: toolbar.toggle, height: toolbar.toggle },
     control: { height: toolbar.controlHeight, padding: `0 ${toolbar.controlPx}px`, fontSize: toolbar.controlFs, gap: toolbar.btnGap },
     input: {
       height: toolbar.controlHeight,
       padding: `0 ${toolbar.inputPx}px`,
-      fontSize: tokens.coarse ? TOUCH_EDITABLE_FONT : `${toolbar.inputFs}px`,
+      fontSize: touchFloor ? TOUCH_EDITABLE_FONT : `${toolbar.inputFs}px`,
+      ...(touchFloor ? { lineHeight: '20px' } : {}),
       gap: toolbar.btnGap,
     },
   };
@@ -44,7 +47,8 @@ export const TB_TOGGLE_ON = 'bg-[var(--ui-accent-selected-bg)] border-[var(--ui-
 export const TB_TOGGLE_OFF = 'bg-[var(--ui-btn-bg)] border-[color:var(--ui-input-border)] text-[color:var(--ui-text-faint)] hover:bg-[var(--ui-item-hover-bg)]';
 /* `h-7` is the legacy compact marker callers strip/replace (`compactOf(TB_INPUT)`
  * turns h-7 into h-6 on fine pointers). Keep it alongside the semantic class;
- * on coarse pointers the unlayered `.ui-tb-input` rule wins over both. */
+ * on coarse pointers the unlayered `.ui-tb-input` rule (token variables) wins
+ * over both. */
 export const TB_INPUT = 'ui-tb-input h-7 bg-[var(--ui-input-bg)] border border-[color:var(--ui-input-border)] rounded text-[color:var(--ui-input-text)] placeholder:text-[color:var(--ui-text-disabled)] outline-none focus:border-[var(--ui-input-focus-border)] disabled:opacity-30';
 export const TB_NUM = 'ui-tb-num bg-[var(--ui-input-bg)] border border-[color:var(--ui-input-border)] rounded text-center text-[color:var(--ui-input-text)] outline-none focus:border-[var(--ui-input-focus-border)] shrink-0 read-only:opacity-50';
 export const TB_DIVIDER = 'ui-tb-divider w-px bg-[var(--ui-sep)]';
@@ -298,16 +302,23 @@ export const SectionHeader: React.FC<{ children: React.ReactNode }> = ({ childre
   );
 };
 
-const CONTENT_LABEL_CLS = 'text-[10px] font-medium text-[color:var(--ui-label)] uppercase tracking-wider mb-1';
-const CONTENT_ROW_LABEL_CLS = 'text-[10px] font-medium text-[color:var(--ui-label)] uppercase tracking-wider w-28 shrink-0';
+const CONTENT_LABEL_CLS = 'font-medium text-[color:var(--ui-label)] uppercase tracking-wider mb-1';
+const CONTENT_ROW_LABEL_CLS = 'font-medium text-[color:var(--ui-label)] uppercase tracking-wider shrink-0';
 
 /** Labeled content row inside an editor panel (label above when `tall`). */
-export const ContentRow: React.FC<{ label?: string; children: React.ReactNode; tall?: boolean }> = ({ label, children, tall }) => (
-  <div className={tall ? 'flex flex-col gap-1 py-0.5' : 'flex items-center gap-2 py-0.5'}>
-    {label && <span className={tall ? CONTENT_LABEL_CLS : CONTENT_ROW_LABEL_CLS}>{label}</span>}
-    {children}
-  </div>
-);
+export const ContentRow: React.FC<{ label?: string; children: React.ReactNode; tall?: boolean }> = ({ label, children, tall }) => {
+  const { toolbar } = useCoarseTokens();
+  const labelStyle: React.CSSProperties = {
+    fontSize: toolbar.rowLabelFs,
+    ...(tall ? {} : { width: toolbar.rowLabelW }),
+  };
+  return (
+    <div className={tall ? 'flex flex-col gap-1 py-0.5' : 'flex items-center gap-2 py-0.5'}>
+      {label && <span className={tall ? CONTENT_LABEL_CLS : CONTENT_ROW_LABEL_CLS} style={labelStyle}>{label}</span>}
+      {children}
+    </div>
+  );
+};
 
 /** Editor panel header bar: leading slot (icon + label) + right-aligned
  *  trailing actions. Wraps when its surface is narrower than the actions (the

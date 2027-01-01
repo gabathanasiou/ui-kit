@@ -139,7 +139,7 @@ export function GlideViewMenu({
           onClick={focusTriggerBeforeManager}
           icon={<Columns3 width={glyph} height={glyph} className="shrink-0" />}
           trailing={hiddenCount > 0 ? (
-            <span data-glide-hidden-count className="text-[10px] tabular-nums text-[color:var(--ui-text-faint)]">
+            <span data-glide-hidden-count style={{ fontSize: tokens.menu.group.fs }} className="tabular-nums text-[color:var(--ui-text-faint)]">
               {hiddenCount} hidden
             </span>
           ) : undefined}

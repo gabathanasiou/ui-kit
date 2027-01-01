@@ -1,7 +1,7 @@
 "use client";
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
-import { useCoarseTokens } from './coarseTokens';
+import { TOUCH_EDITABLE_FONT, useCoarseTokens } from './coarseTokens';
 import { useCoarseItemTap } from './coarseItemTap';
 import { useInputSize } from './input';
 import { isImeConfirm } from './ime';
@@ -103,7 +103,8 @@ export default function NumberInput({
   const scrubCleanupRef = useRef<(() => void) | null>(null);
   const wrapRef = useRef<HTMLSpanElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const { numberInput: ni } = useCoarseTokens();
+  const tokens = useCoarseTokens();
+  const { numberInput: ni, menu, toolbar } = tokens;
   const inputSize = useInputSize();
   const boxed = className === undefined;
   const { onFocus: revealOnFocus } = useKeyboardReveal(inputRef);
@@ -191,8 +192,16 @@ export default function NumberInput({
      the steppers' 1px padding on each side, hence `stepperW - 2`. Extending
      away from each other means the two targets never overlap; the visible
      chip and the hover fill stay the same size. */
-  const stepHitX = Math.max(0, Math.ceil((24 - (stepperW - 2)) / 2));
+  const stepHitX = Math.max(0, Math.ceil((menu.touchTarget - (stepperW - 2)) / 2));
   const stepOverhang = ni.stepOverhang;
+  /* Unboxed (consumer className) keeps the consumer's box/padding, but its
+     text matches the toolbar tokens (and the 16px floor safeguard only when
+     coarseScale > 0) so it never fights desktop-sized steppers. */
+  const touchFloor = tokens.coarse && tokens.scale > 0;
+  const unboxedTextStyle: React.CSSProperties = boxed ? {} : {
+    fontSize: touchFloor ? TOUCH_EDITABLE_FONT : `${toolbar.inputFs}px`,
+    ...(touchFloor ? { lineHeight: '20px' } : {}),
+  };
 
   return (
     <span
@@ -211,7 +220,7 @@ export default function NumberInput({
         disabled={disabled}
         className={className ?? 'ui-input w-20'}
         style={{
-          ...(boxed ? { ...inputSize, minHeight: ni.minHeight } : {}),
+          ...(boxed ? { ...inputSize, minHeight: ni.minHeight } : unboxedTextStyle),
           paddingRight: stepperW + 2,
           cursor: disabled || readOnly ? undefined : focused ? 'text' : 'ns-resize',
         }}

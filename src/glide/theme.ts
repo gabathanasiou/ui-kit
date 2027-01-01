@@ -73,6 +73,14 @@ export function glideCellColors(mode: GlideMode = 'light'): GlideCellColors {
 export interface GlideTheme extends Theme {
   /** Painted control lane default (px) — coarse-scaled for touch; desktop 24. */
   glideControlLane?: number;
+  /** Painted annotation/action trailing lane (px). */
+  glideAnnotationLane?: number;
+  /** Painted control glyph cap (px). */
+  glideGlyphSize?: number;
+  /** Painted meta/face type (px). */
+  glideMetaFontSize?: number;
+  /** Painted small type (px). */
+  glideSmallFontSize?: number;
 }
 
 export interface GlideThemeOptions {
@@ -82,13 +90,35 @@ export interface GlideThemeOptions {
   accent?: string;
   /** Responsive control-lane width (px); omit for the Glide default. */
   controlLane?: number;
+  /** Responsive annotation lane (px). */
+  annotationLane?: number;
+  /** Painted glyph cap (px). */
+  glyphSize?: number;
+  /** Painted meta/small type (px). */
+  metaFontSize?: number;
+  smallFontSize?: number;
+  /** Cell padding (defaults 8/4 desktop). */
+  cellHorizontalPadding?: number;
+  cellVerticalPadding?: number;
   /** Row/header heights derive from the font size; hosts tune the base paddings. */
   overrides?: Partial<GlideTheme>;
 }
 
 /** Builds the DataEditor `theme` for one mode + accent. */
 export function createGlideTheme(options: GlideThemeOptions = {}): GlideTheme {
-  const { fontSize = 12, mode = 'light', accent = '#2563eb', controlLane, overrides } = options;
+  const {
+    fontSize = 12,
+    mode = 'light',
+    accent = '#2563eb',
+    controlLane,
+    annotationLane,
+    glyphSize,
+    metaFontSize,
+    smallFontSize,
+    cellHorizontalPadding = 8,
+    cellVerticalPadding = 4,
+    overrides,
+  } = options;
   const base = getDefaultTheme();
   const light = mode === 'light';
   return {
@@ -109,8 +139,8 @@ export function createGlideTheme(options: GlideThemeOptions = {}): GlideTheme {
     borderColor: light ? '#e4e4e7' : '#3f3f46',
     drilldownBorder: light ? '#e4e4e7' : '#3f3f46',
     linkColor: accent,
-    cellHorizontalPadding: 8,
-    cellVerticalPadding: 4,
+    cellHorizontalPadding,
+    cellVerticalPadding,
     headerFontStyle: `600 ${Math.max(10, fontSize - 1)}px`,
     baseFontStyle: `${fontSize}px`,
     markerFontStyle: `500 ${fontSize}px`,
@@ -120,6 +150,10 @@ export function createGlideTheme(options: GlideThemeOptions = {}): GlideTheme {
     /* fork: role-aware focus reads this; editable focus stays the accent. */
     glideMutedFocusColor: light ? '#71717a' : '#a1a1aa',
     ...(controlLane !== undefined ? { glideControlLane: controlLane } : null),
+    ...(annotationLane !== undefined ? { glideAnnotationLane: annotationLane } : null),
+    ...(glyphSize !== undefined ? { glideGlyphSize: glyphSize } : null),
+    ...(metaFontSize !== undefined ? { glideMetaFontSize: metaFontSize } : null),
+    ...(smallFontSize !== undefined ? { glideSmallFontSize: smallFontSize } : null),
     ...overrides,
   } as GlideTheme;
 }
@@ -131,19 +165,41 @@ export function useGlideTheme(fontSize = 12, overrides?: Partial<GlideTheme>): {
   theme: GlideTheme;
   cellColors: GlideCellColors;
   mode: GlideMode;
+  /** Effective font size (host fontSize or the coarse Glide track when bumped). */
+  fontSize: number;
+  /** True when a coarse pointer has coarseScale > 0 (touch track active). */
+  bumped: boolean;
 } {
   const kit = useKitTheme();
   const mode: GlideMode = kit?.mode ?? 'light';
-  /* Painted control lanes follow the canonical tap target (24px desktop;
-     coarse-interpolated on touch) without changing desktop cell pixels. */
-  const { menu } = useCoarseTokens();
+  const tokens = useCoarseTokens();
+  const { menu, glide } = tokens;
+  const bumped = tokens.coarse && tokens.scale > 0;
   const controlLane = menu.touchTarget;
+  /* Coarse pointers (>0) get the canonical Glide type/padding/glyph track;
+     at scale 0 (and fine pointers) the host's fontSize/pixels are untouched —
+     no compounding with a host's own coarse font. */
+  const effectiveFontSize = bumped ? Math.max(fontSize, glide.fontSize) : fontSize;
   return useMemo(() => {
     const accent = readGlideAccent(kit?.accent ?? 'zinc');
     return {
-      theme: createGlideTheme({ fontSize, mode, accent, controlLane, overrides }),
+      theme: createGlideTheme({
+        fontSize: effectiveFontSize,
+        mode,
+        accent,
+        controlLane,
+        annotationLane: glide.annotationLane,
+        glyphSize: glide.glyph,
+        metaFontSize: glide.metaFs,
+        smallFontSize: glide.smallFs,
+        cellHorizontalPadding: glide.cellPadX,
+        cellVerticalPadding: glide.cellPadY,
+        overrides,
+      }),
       cellColors: glideCellColors(mode),
       mode,
+      fontSize: effectiveFontSize,
+      bumped,
     };
-  }, [mode, kit?.accent, fontSize, controlLane, overrides]);
+  }, [mode, kit?.accent, effectiveFontSize, controlLane, glide.annotationLane, glide.glyph, glide.metaFs, glide.smallFs, glide.cellPadX, glide.cellPadY, bumped, overrides]);
 }

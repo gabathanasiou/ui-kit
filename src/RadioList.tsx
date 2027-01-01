@@ -1,6 +1,7 @@
 "use client";
 import React, { useId } from 'react';
 import { useCoarseTokens } from './coarseTokens';
+import { useMenuDensity } from './menuDensity';
 
 /**
  * RadioList — single-select sibling of Checklist: the same bordered word-list
@@ -56,7 +57,8 @@ export default function RadioList({
   theme,
   className = '',
 }: RadioListProps) {
-  const { check } = useCoarseTokens({ compact });
+  const density = useMenuDensity();
+  const { check } = useCoarseTokens({ compact: compact || density === 'compact' });
   const itemPadX = check.radioPadX, itemPadY = check.radioPadY, itemFs = check.radioFs;
   const circleDim = check.radioCircle;
   const groupName = useId();

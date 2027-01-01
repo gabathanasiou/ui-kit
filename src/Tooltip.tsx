@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import { arrow, autoUpdate, computePosition, flip, offset, shift } from '@floating-ui/react-dom';
 import { usePortalTarget, useCurrentDocument } from './popout';
 import { useKitTheme } from './ThemeScope';
-import { useCoarseScale, coarsePx } from './device';
+import { useCoarseTokens } from './coarseTokens';
 import {
   clientRectToLocal,
   createLocalPlatform,
@@ -66,8 +66,8 @@ const OPPOSITE: Record<TooltipPlacement, TooltipPlacement> = {
 export const Tooltip: React.FC<{ content: string; children: React.ReactNode; placement?: TooltipPlacement }> = ({
   content, children, placement = 'top',
 }) => {
-  const scale = useCoarseScale();
-  const padX = coarsePx(10, 12, scale), padY = coarsePx(6, 6, scale), fs = coarsePx(10, 12, scale);
+  const { tooltip: tp } = useCoarseTokens();
+  const padX = tp.px, padY = tp.py, fs = tp.fs;
   const tipStyle = { padding: `${padY}px ${padX}px`, fontSize: fs };
   const portalTarget = usePortalTarget();
   const currentDocument = useCurrentDocument();

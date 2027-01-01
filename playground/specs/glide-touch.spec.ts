@@ -166,7 +166,7 @@ test('tap selects once, a delayed second tap edits, and a fast double tap edits 
     await installEditorFocusProbe(page);
     await page.evaluate(() => (window as unknown as { __editorLayerFixture?: { openEditor: (r: number, c: string) => void } }).__editorLayerFixture?.openEditor(0, 'note'));
     await expect(page.locator('[data-glide-overlay-layer] input.ui-input')).toBeFocused();
-    await expectNativeCustomTextEditor(page, 12.5 / 16);
+    await expectNativeCustomTextEditor(page, 13 / 16);
   }
 });
 

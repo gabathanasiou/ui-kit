@@ -1,7 +1,8 @@
 import React, { useRef, useState, useCallback, useEffect, useLayoutEffect } from 'react';
 import * as RadixDialog from '@radix-ui/react-dialog';
 import { X, RotateCcw } from 'lucide-react';
-import { IS_COARSE, useCoarseScale, coarsePx } from './device';
+import { IS_COARSE } from './device';
+import { useCoarseTokens } from './coarseTokens';
 import { usePortalTarget, useCurrentWindow, useCurrentDocument } from './popout';
 import { useKitTheme, resolveKitTheme, ResolvedThemeProvider } from './ThemeScope';
 import { MORPH_MS, MORPH_EASE, rectMap, playRectMorph } from './overlayMorph';
@@ -335,29 +336,30 @@ export default function Modal({
   const contentRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const footerRef = useRef<HTMLDivElement>(null);
-  /* Proportional touch chrome (coarse devices; interpolates by the global
-     coarseScale — inline styles, Tailwind can't JIT runtime classes). */
-  const scale = useCoarseScale();
-  const headPadX = coarsePx(20, 24, scale), headPadY = coarsePx(10, 12, scale), headFs = coarsePx(12, 14, scale);
-  const flatFs = coarsePx(14, 16, scale);
-  const flatPadX = coarsePx(20, 24, scale), flatTopY = coarsePx(20, 24, scale), flatBottomY = coarsePx(20, 24, scale);
-  const closeDim = coarsePx(14, 16, scale), flatCloseDim = coarsePx(16, 20, scale);
-  /* Close is an icon-only button: its glyph stays small, but the real hit
-     box grows to a 36px desktop / 44px full-coarse square (40px at the
-     default 0.5 coarse scale) via negative margins so the header band height
-     and the glyph's visual position do not move. */
-  const closeHit = coarsePx(36, 44, scale);
+  /* Proportional touch chrome from the canonical modal + touch-target tokens
+     (inline styles, Tailwind can't JIT runtime classes). */
+  const tokens = useCoarseTokens();
+  const { modal: m, iconButton } = tokens;
+  const touchTarget = tokens.menu.touchTarget;
+  const headPadX = m.headerPx, headPadY = m.headerPy, headFs = m.headerFs;
+  const flatFs = m.flatFs;
+  const flatPadX = m.flatPx, flatTopY = m.flatPy, flatBottomY = m.flatPy, flatGap = m.flatGap;
+  const closeDim = iconButton.icon, flatCloseDim = iconButton.icon;
+  /* Close is an icon-only button: its real hit box uses the canonical touch
+     target (24px desktop → 44px full coarse) via negative margins so the
+     header band height and the glyph's visual position do not move. */
+  const closeHit = touchTarget;
   const standardCloseMarginY = -(closeHit - Math.round(headFs * 1.42)) / 2;
   const flatCloseMarginY = -(closeHit - Math.round(flatFs * 1.42)) / 2;
   const standardCloseMarginRight = -(closeHit - closeDim) / 2;
   const flatCloseMarginRight = -(closeHit - flatCloseDim) / 2;
-  const resetFs = coarsePx(10, 12, scale), resetDim = coarsePx(12, 14, scale);
-  const resetPx = coarsePx(8, 10, scale), resetPy = coarsePx(4, 6, scale);
+  const resetFs = m.resetFs, resetDim = m.resetGlyph;
+  const resetPx = m.resetPx, resetPy = m.resetPy;
   const HEADER_STYLE = { padding: `${headPadY}px ${headPadX}px` };
   const HEADER_TITLE_STYLE = { fontSize: headFs };
-  const FLAT_HEADER_STYLE = { padding: `${flatTopY}px ${flatPadX}px 16px ${flatPadX}px` };
+  const FLAT_HEADER_STYLE = { padding: `${flatTopY}px ${flatPadX}px ${flatGap}px ${flatPadX}px` };
   const FLAT_TITLE_STYLE = { fontSize: flatFs };
-  const FLAT_BODY_STYLE = { padding: `0 ${flatPadX}px 16px` };
+  const FLAT_BODY_STYLE = { padding: `0 ${flatPadX}px ${flatGap}px` };
   const FLAT_FOOTER_STYLE = { padding: `${flatBottomY}px ${flatPadX}px` };
   const RESET_STYLE = { fontSize: resetFs, padding: `${resetPy}px ${resetPx}px` };
   const [contentReady, setContentReady] = useState(false);
@@ -2048,7 +2050,14 @@ export default function Modal({
             onClick={onHeaderClick}
           >
             <div className="flex items-center gap-2 min-w-0">
-              {icon && <span className="text-[color:var(--ui-modal-icon)] shrink-0">{icon}</span>}
+              {icon && (
+                <span
+                  className="text-[color:var(--ui-modal-icon)] shrink-0 inline-flex items-center justify-center [&>svg]:w-full [&>svg]:h-full"
+                  style={{ width: iconButton.icon, height: iconButton.icon }}
+                >
+                  {icon}
+                </span>
+              )}
               <RadixDialog.Title style={HEADER_TITLE_STYLE} className="font-bold text-[color:var(--ui-modal-title)] truncate">
                 {title}
               </RadixDialog.Title>
@@ -2091,8 +2100,8 @@ export default function Modal({
 }
 
 export function ModalFooter({ children }: { children: React.ReactNode }) {
-  const scale = useCoarseScale();
-  const footerPadX = coarsePx(20, 24, scale), footerPadY = coarsePx(8, 12, scale);
+  const { modal: m } = useCoarseTokens();
+  const footerPadX = m.footerPx, footerPadY = m.footerPy;
   return (
     <div className="flex items-center justify-end gap-3 border-t border-[color:var(--ui-modal-border)] bg-[var(--ui-modal-footer-bg)]" style={{ padding: `${footerPadY}px ${footerPadX}px` }}>
       {children}

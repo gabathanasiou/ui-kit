@@ -272,6 +272,7 @@ export default function Button({
   };
   const gap = buttonTokens.gap;
   const iconDim = buttonTokens.iconOnly;
+  const iconGlyph = Math.round(iconDim * 0.5);
   const tone: CloudTone | null = cloud === 'emerald' ? 'emerald' : cloud ? 'blue' : null;
   /* The primary CTA reads the IDENTITY accent (not the neutralised kit.accent),
      so a Drive/shared main action keeps the project colour inside a neutral
@@ -351,7 +352,14 @@ export default function Button({
       {...rest}
     >
       {iconOnly
-        ? children
+        ? (
+          <span
+            className="inline-flex shrink-0 items-center justify-center [&>svg]:h-full [&>svg]:w-full"
+            style={{ width: iconGlyph, height: iconGlyph }}
+          >
+            {children}
+          </span>
+        )
         : (
           <TabFace
             icon={icon}

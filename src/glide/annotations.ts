@@ -193,7 +193,7 @@ export function glideAnnotationLaneGeometry(
   const laneWidth = Math.min(width, Math.max(0, lane));
   const bottomGuard = Math.min(GLIDE_ANNOTATION_FILL_GUARD, Math.max(0, height * 0.35));
   const usableHeight = Math.max(0, height - bottomGuard);
-  const markerSize = Math.max(8, Math.min(12, usableHeight - 4));
+  const markerSize = Math.max(8, Math.min(14, usableHeight - 8));
   const hasCount = laneWidth >= markerSize + 11;
   const markerX = hasCount ? width - laneWidth + 2 : width - laneWidth + Math.max(0, (laneWidth - markerSize) / 2);
   const markerY = Math.max(0, (usableHeight - markerSize) / 2);
@@ -229,11 +229,12 @@ export function drawGlideAnnotationLane(
   args: { rect: CanvasRect; theme: Theme; hoverAmount?: number; highlighted?: boolean },
   summary: GlideAnnotationSummary,
   mode: 'light' | 'dark' = 'light',
+  lane = GLIDE_ANNOTATION_LANE,
 ): void {
   const primary = summary.primary;
   if (!primary) return;
   const { rect, theme } = args;
-  const geometry = glideAnnotationLaneGeometry(rect);
+  const geometry = glideAnnotationLaneGeometry(rect, lane);
   if (geometry.laneWidth < 12) return;
   const color = glideAnnotationColor(primary.severity, mode);
   // Geometry is cell-local; translate to the cell rect.
@@ -310,7 +311,8 @@ export function drawGlideAnnotationLane(
   }
   if (primary.count > 1) {
     const label = formatGlideAnnotationCount(primary.count);
-    ctx.font = `600 9px ${theme.fontFamily}`;
+    const countFs = Math.max(9, Math.min(12, Math.round((rect.height - geometry.bottomGuard) * 0.4)));
+    ctx.font = `600 ${countFs}px ${theme.fontFamily}`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.fillText(label, markerX + geometry.markerSize + 1, cy + 0.5);

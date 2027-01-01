@@ -1,6 +1,6 @@
 import React from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
-import { useIconButtonSize } from '../device';
+import { useIconButtonSize } from '../menuDensity';
 
 export interface RowDisclosureButtonProps {
   /** Whether the controlled region is currently open. */

@@ -13,15 +13,13 @@ playground maps in `PLAYGROUND.md`.
 | Nested radius | **`--ui-radius-inset`** = `calc(R_outer − padding)` | Seg segments/pill = 6 − 2 = 4px |
 | Tabs | 4px (`rounded`) | header/mini tabs keep their own recipe so the SELECTED pill (`TAB_PILL`) matches |
 
-**Touch editing floor & visible frame (RM-452):** editable text must compute to
-`max(16px, 1rem)` on primary coarse-pointer devices (`(pointer: coarse)` /
-`IS_COARSE`) before focus so iOS Safari does not zoom the page. `inputCls`,
-SearchMenu, PickerField (input/textarea/mirror and `ui-touch-editable`), morph
-fields, DropdownMenu search/rename inputs, NumberInput/DatePicker/Glide text
-editors and the toolbar link field comply; compact display triggers
-(button/morph closed faces) stay compact. Touch-capable laptops driven by a
-mouse/trackpad keep compact desktop sizing (never gate the floor on
-`any-pointer: coarse` or `maxTouchPoints`). Never use
+**Touch editing floor & visible frame (RM-452):** the editable-text safeguard
+(`max(16px, 1rem)` + `>=20px` line-height) applies ONLY on a primary coarse
+pointer **with `coarseScale > 0`** (root `data-ui-touch-floor`, published by
+`syncCoarseCssVars`). At **coarseScale 0** a coarse device is compact/desktop
+parity: no forced 16px floor, no forced 20px leading, and compact density is
+honoured. Never gate the floor on `any-pointer: coarse`/`maxTouchPoints`;
+touch-capable laptops driven by a mouse stay desktop. Never use
 `user-scalable=no`/`maximum-scale`. `frameMetrics.ts` owns the shared
 `readFrame(win)` (`Frame`: visual/layout/safe/usable/scale) and rAF-coalesced
 `observeFrame(win, apply)` (one listener set per window; safe rails intersect
@@ -34,36 +32,87 @@ vars, navigation policy, browse-vs-edit touch intent and raw controls.
 
 **Canonical coarse tokens (`src/coarseTokens.ts`):** every responsive size is
 a desktop → coarse pair interpolated by the global `coarseScale` knob (0 =
-desktop/minimum, 0.5 = default, 1 = full touch); fine pointers always resolve
-the desktop endpoint. `useCoarseTokens()` is the reactive source (derived from
+desktop/minimum + compact parity, 0.5 = default, 1 = full touch); fine pointers
+always resolve the desktop endpoint. At **scale 0 on coarse**, compact density
+is honoured and the editable floor/leading is off — exactly the fine-pointer
+compact geometry. `useCoarseTokens()` is the reactive source (derived from
 `useCoarseScale`/`coarsePx`); `resolveCoarseTokens()` is its pure test twin.
-Three families: **form** inputs (`md`/`sm` — coarse editable text keeps the
-16px focus floor and 20px line-height at every stop, the only minimum at
-scale 0), **compact toolbar** (buttons incl. `minimal`, `useToolbarChrome`
-toggle/control/input, Seg, icons) and **touch minimum** (modal footer, menu
-rows/groups/icons, `touchTarget`). `inputCls(size)` stays the static class
-helper (desktop classes + `ui-touch-editable` + coarse leading floor); pair it
-with `style={useInputSize(size)}` for proportional coarse sizing — the kit's
-own fields do. `TB_*` exports carry the structural/colour recipe PLUS shared
-`.ui-tb-*` semantic sizing classes (tokens.css, coarse media query) so external
-callers keep the original sizing without inline styles; apply
-`useToolbarChrome()`/`useCoarseTokens()` inline styles for live `coarseScale`
-geometry (inline wins). `getDropdownClasses()` keeps its legacy `headerPad`/
-`headerText`/`itemPad`/`input`/`btnSize`/`btnIcon` keys backed by the shared
-`.ui-dd-*` classes (coarse-friendly CSS; canonical menu token values).
+Families (all interpolated, not hard-coded per component): `input` (md/sm),
+`button` (subtle/primary/tab/minimal/gap/iconOnly), `toolbar` (controls,
+inputs, numeric box, divider, picker, row labels, section headers, icons,
+gaps), `seg` (track/dense/chrome), `modalFooter`, `menu` (row/indent/group/
+input/header/icon/actionButton/editLane/touchTarget/pad/scrollMargin),
+`pickerField` (chip/badge), `iconButton`, `check` (checkbox/mark/label/pill/
+gap/checklist/radio/selection/footer/list chrome), `datePicker` (nav/cells/
+months/chips/year/header/footer), `cardSection`, `numberInput`,
+`formulaBrowser`, `glide` (row/header/font/padding/glyph/meta/annotation
+lane), `modal` (header/flat/footer/reset), `dialog`, `tooltip`, `meta`,
+`chrome`, `editor` (surface padding + token/suggestion sizes), `dragGrip`,
+`formatSwatch`. Every numeric leaf is published as a **native CSS custom
+property** `--ui-<kebab-path>` on `document.documentElement` (e.g.
+`menu.row.px` → `--ui-menu-row-px`, `menu.row.lineHeight` →
+`--ui-menu-row-line-height`), plus `--ui-coarse-scale` (unitless).
+`syncCoarseCssVars()` refreshes them (automatically on every
+`setCoarseScale`), and the root carries `data-ui-touch-floor` only while the
+floor safeguard is active. App CSS can consume the current geometry directly
+without JS hooks or `@media (pointer: coarse)` blocks:
+
+```css
+.panel { padding: var(--ui-menu-row-py) var(--ui-menu-row-px); font-size: var(--ui-menu-row-fs); }
+```
+
+`inputCls(size)` stays the static class helper (desktop classes + `ui-input
+ui-touch-editable`); pair it with `style={useInputSize(size)}` for proportional
+coarse sizing — the kit's own fields do. The touch floor + 20px leading are
+applied by the CSS attribute rule only while `data-ui-touch-floor` is present.
+`TB_*` exports carry the structural/colour recipe PLUS shared `.ui-tb-*`
+semantic sizing classes (tokens.css) driven by the published `--ui-toolbar-*`
+variables — knob-aware, scale 0 = desktop, so external callers get
+proportional sizing without inline styles. `useToolbarChrome()`/
+`useCoarseTokens()` inline styles stay reactive and win over the classes.
+`getDropdownClasses()` keeps its legacy `headerPad`/`headerText`/`itemPad`/
+`input`/`btnSize`/`btnIcon` keys backed by `.ui-dd-*` classes, likewise
+driven by the `--ui-menu-*` variables (no device media table, no duplicated
+recipes, no double padding/font application).
+
+**Endpoint table (desktop → full coarse; scale interpolates, scale 0 =
+desktop/compact parity):**
+
+| Family | Desktop | Full coarse |
+|---|---|---|
+| `input.md` / `input.sm` | px 12/8, py 6, fs 12, lh 16 | px 16/12, py 9/8, fs 14, lh 20 |
+| `button` subtle / primary / tab / minimal | 10/6/12 · 12/6/12 · 12/6/12 · 8/6/12 | 14/9/14 · 16/9/14 · 16/9/14 · 12/8/14 |
+| `button.iconOnly` / `gap` | 28 / 6 | 40 / 8 |
+| `toolbar` control / input / toggle / picker | h 28, px 10, fs 10 / px 8 / 28 / h 28, px 10 | h 40, px 14, fs 14 / px 10 / 40 / h 40, px 12 |
+| `menu.row` | px 12, py 8, fs 12, lh 18 | px 16, py 12, fs 14, lh 22 |
+| `menu.group` / `menu.header` | 12/6-2/10/14 · 12/8-4/10/14 | 16/9-3/11/16 · 12/12-8/12/16 |
+| `menu.input` | px 6, py 2, fs 12, lh 16 | px 12, py 8, fs 14, lh 20 |
+| `menu.icon` / `menu.actionButton` / `menu.editLane` | box/glyph 20/14 · 24/14 · 20/14 | 36/20 · 32/20 · 44/20 |
+| `menu.touchTarget` / `menu.pad` | 24 / 4 | 44 / 6 |
+| `iconButton` | box 20, glyph 14 | box 36, glyph 20 |
+| `pickerField.chip` / `.badge` | 9/5/12 · 6/2/10 | 12/7/14 · 8/3/12 |
+| `check` checkbox / pill / gap | 16 / 12/10 / 8 | 20 / 16/12 / 10 |
+| `modal` header / flat / footer | 24/12/12 · 24/20/14 · 24/8 | 24/12/14 · 24/24/16 · 24/12 |
+| `dialog.gap`/`descFs` / `tooltip` | 16/12 · 10/6/10 | 20/14 · 12/6/12 |
+| `glide` row/header/font/pad/glyph | 28/30/12/8+4/14 | 34/36/14/10+6/18 |
 
 **Menu density (`src/menuDensity.tsx`):** `MenuDensityProvider density="default"|"compact"`
 feeds `useMenuDensity()` (effective) and `useMenuTokens()` (canonical tokens
 for inputs/menu rows/groups/headers/action buttons/edit lanes/icons/buttons/
-modal footer/touch targets; `useInputSize` shares it so inputs shrink with
-their menu). Compact is honoured only on fine pointers — coarse pointers keep
-the coarse tokens. Glide cell editors wrap their subtree in
-`MenuDensityProvider density="compact"` (React context survives portals; no
-ancestor class/CSS). Raw kit buttons that cannot compose `Button` use
+modal footer/check surfaces/touch targets; `useInputSize` shares it so inputs
+shrink with their menu). Compact applies on fine pointers and on a coarse
+pointer at `coarseScale 0` (desktop parity); a coarse pointer with the knob
+> 0 ignores compact and keeps the coarse tokens. Glide cell editors wrap their
+subtree in `MenuDensityProvider density="compact"` (React context survives
+portals; no ancestor class/CSS). Raw kit buttons that cannot compose `Button` use
 `TouchButton` for the same pointerup tap + ghost-click contract.
 Owned buttons/rows (Button, ModalFooterButton, Seg, Checklist, DatePicker,
 FormulaBrowser rows, NumberInput steppers, CardSection toggle, FormatToolbar
 swatches) use `useCoarseItemTap` for pointerup activation on touch.
+
+`.ui-input-ghost` is the borderless field: no edge at rest, edge + fill on
+hover, stronger edge on focus. Never shrink a control below 30 with negative
+margins — if a row looks tight, fix the row.
 
 `.ui-input-ghost` is the borderless field: no edge at rest, edge + fill on
 hover, stronger edge on focus. Never shrink a control below 30 with negative

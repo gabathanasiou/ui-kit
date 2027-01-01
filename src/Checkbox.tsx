@@ -1,6 +1,6 @@
 "use client";
 import React from 'react';
-import { useCoarseTokens } from './coarseTokens';
+import { useMenuTokens } from './menuDensity';
 
 /**
  * Themeable checkbox: a visually-hidden native input (a11y, focus, form
@@ -65,7 +65,7 @@ export interface CheckboxProps {
 export default function Checkbox({ checked, onChange, disabled = false, label, id, className = '', labelClassName = '', theme, variant = 'pill', tone = 'accent', block = false }: CheckboxProps) {
   const pill = variant !== 'plain';
   /* Proportional coarse scaling (inline — Tailwind can't JIT runtime classes). */
-  const { check } = useCoarseTokens();
+  const { check } = useMenuTokens();
   const boxDim = check.checkboxBox;
   const markDim = check.mark;
   const labelFs = check.labelFs;

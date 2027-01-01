@@ -217,13 +217,28 @@ test('the query resets on reopen', async ({ page }) => {
   await expect(visibleItems(page)).toHaveCount(COUNT);
 });
 
-test('the search box is the same size as a dropdown item', async ({ page }) => {
+test('the search box uses the canonical menu.input token (no row padding/font compounding)', async ({ page }) => {
   await openSearchable(page);
-  // the search ROW (`[data-menu-search]`) — the inner input's own height is
-  // line-height only; the row carries the item-sized padding/font
-  const box = await menu(page).locator('[data-menu-search]').evaluate(el => el.getBoundingClientRect().height);
-  const item = await visibleItems(page).first().evaluate(el => el.getBoundingClientRect().height);
-  expect(Math.abs(box - item)).toBeLessThan(10);
+  const m = await menu(page).locator('[data-menu-search]').evaluate(el => {
+    const cs = getComputedStyle(el);
+    const root = getComputedStyle(document.documentElement);
+    const px = (name: string) => parseFloat(root.getPropertyValue(name));
+    return {
+      pt: parseFloat(cs.paddingTop), pr: parseFloat(cs.paddingRight),
+      pb: parseFloat(cs.paddingBottom), pl: parseFloat(cs.paddingLeft),
+      fs: parseFloat(cs.fontSize), lh: parseFloat(cs.lineHeight),
+      exp: {
+        py: px('--ui-menu-input-py'), px: px('--ui-menu-input-px'),
+        fs: px('--ui-menu-input-fs'), lh: px('--ui-menu-input-line-height'),
+      },
+    };
+  });
+  expect(m.pt).toBe(m.exp.py);
+  expect(m.pb).toBe(m.exp.py);
+  expect(m.pl).toBe(m.exp.px);
+  expect(m.pr).toBe(m.exp.px);
+  expect(m.fs).toBe(m.exp.fs);
+  expect(m.lh).toBe(m.exp.lh);
 });
 
 test('grouped menu: category headers render once and searching matches the category', async ({ page }) => {

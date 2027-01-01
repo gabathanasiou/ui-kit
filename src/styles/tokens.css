@@ -903,6 +903,7 @@ select,
 /* ── Menu (dropdown, context menu, submenu content) ───────────────────── */
 
 .ui-menu {
+  padding: var(--ui-menu-pad, 4px);
   /* Portaled menus sit above the modal overlay/content layers (z 9999/10000)
      in both the legacy body portal and the Next floating layer — the kit owns
      this tier so hosts do not need a `.ui-menu` z-index override. */
@@ -971,10 +972,10 @@ select,
   content: '';
   display: block;
   position: sticky;
-  top: -4px;
+  top: calc(-1 * var(--ui-menu-pad, 4px));
   z-index: 3;
-  height: 4px;
-  margin-top: -4px;
+  height: var(--ui-menu-pad, 4px);
+  margin-top: calc(-1 * var(--ui-menu-pad, 4px));
   flex: 0 0 auto;
   pointer-events: none;
   background: var(--ui-menu-sticky-bg);
@@ -1048,7 +1049,7 @@ select,
   background: var(--ui-card-count-bg);
   color: var(--ui-card-count-text);
   border-radius: 999px;
-  padding: 0 7px;
+  padding: 0 var(--ui-card-section-count-pad-x, 7px);
   font-weight: 600;
   line-height: 1.6;
   letter-spacing: 0.02em;
@@ -1079,7 +1080,7 @@ select,
   /* Reveal breathing room: the shared revealInScroller honours this, keeping
      the highlighted/selected row off the panel edge — a row flush against the
      clip reads as cut off, with the next row as a sliver under it. */
-  scroll-margin-block: 16px;
+  scroll-margin-block: var(--ui-menu-scroll-margin, 16px);
 }
 
 /* Reveal-on-hover box: the control is a BARE icon at rest and takes its
@@ -1398,63 +1399,68 @@ select,
 }
 
 /* ── Legacy sizing class contracts (backwards compatibility) ────────────
-   `getDropdownClasses()` and the `TB_*` exports used to bake Tailwind size
-   utilities at load time. They now return these ONE semantic classes instead
-   (values mirror the canonical coarseTokens.ts endpoints). Layered so a
-   consumer utility on fine pointers still wins (e.g. compactOf(TB_INPUT)
-   h-7 → h-6); the coarse media block below is unlayered so coarse keeps the
-   canonical touch sizing. Inline `useToolbarChrome`/`useItemSize` styles are
-   reactive and always win. */
+   `getDropdownClasses()` and the `TB_*` exports return these ONE semantic
+   class names. Every value reads the published token variables
+   (`--ui-*`, synced from `coarseTokens.ts` for the current device + knob), so
+   the classes obey the knob instead of a device media query and desktop /
+   compact parity at coarseScale 0 is automatic. The layered desktop fallbacks
+   keep fine-pointer utility overrides working; the unlayered coarse block
+   wins over utilities on coarse pointers (touch sizing). No padding or font
+   is added twice — each class declares its own single geometry. */
 @layer components {
   /* Dropdown/menu legacy keys — canonical menu tokens. */
-  .ui-dd-header-pad { padding: 8px 12px 4px; }
-  .ui-dd-header-text { padding: 8px 12px 4px; font-size: 10px; line-height: 14px; }
-  .ui-dd-item-pad { padding: 8px 12px; font-size: 12px; line-height: 18px; }
-  .ui-dd-input { padding: 2px 6px; font-size: 12px; line-height: 16px; }
-  .ui-dd-btn { width: 24px; height: 24px; }
-  .ui-dd-btn-icon { width: 14px; height: 14px; }
+  .ui-dd-header-pad { padding: var(--ui-menu-header-py-top, 8px) var(--ui-menu-header-px, 12px) var(--ui-menu-header-py-bottom, 4px); }
+  .ui-dd-header-text { padding: var(--ui-menu-header-py-top, 8px) var(--ui-menu-header-px, 12px) var(--ui-menu-header-py-bottom, 4px); font-size: var(--ui-menu-header-fs, 10px); line-height: var(--ui-menu-header-line-height, 14px); }
+  .ui-dd-item-pad { padding: var(--ui-menu-row-py, 8px) var(--ui-menu-row-px, 12px); font-size: var(--ui-menu-row-fs, 12px); line-height: var(--ui-menu-row-line-height, 18px); }
+  .ui-dd-input { padding: var(--ui-menu-input-py, 2px) var(--ui-menu-input-px, 6px); font-size: var(--ui-menu-input-fs, 12px); line-height: var(--ui-menu-input-line-height, 16px); }
+  .ui-dd-btn { width: var(--ui-menu-action-button-box, 24px); height: var(--ui-menu-action-button-box, 24px); }
+  .ui-dd-btn-icon { width: var(--ui-menu-action-button-glyph, 14px); height: var(--ui-menu-action-button-glyph, 14px); }
 
   /* Toolbar legacy keys — canonical toolbar tokens. */
-  .ui-tb-row-label { font-size: 9px; width: 64px; }
-  .ui-tb-btn { height: 28px; padding: 0 10px; font-size: 10px; gap: 6px; }
-  .ui-tb-btn-icon { height: 28px; padding: 0 8px; font-size: 10px; gap: 2px; }
-  .ui-tb-toggle { width: 28px; height: 28px; }
-  .ui-tb-input { height: 28px; padding: 0 8px; font-size: 10px; }
-  .ui-tb-num { width: 40px; height: 24px; font-size: 11px; }
-  .ui-tb-divider { height: 20px; margin-left: 2px; margin-right: 2px; }
-  .ui-tb-picker { height: 28px; padding: 0 10px; font-size: 10px; gap: 4px; }
+  .ui-tb-row-label { font-size: var(--ui-toolbar-row-label-fs, 9px); width: var(--ui-toolbar-row-label-w, 64px); }
+  .ui-tb-btn { height: var(--ui-toolbar-control-height, 28px); padding: 0 var(--ui-toolbar-control-px, 10px); font-size: var(--ui-toolbar-control-fs, 10px); gap: var(--ui-toolbar-btn-gap, 6px); }
+  .ui-tb-btn-icon { height: var(--ui-toolbar-control-height, 28px); padding: 0 var(--ui-toolbar-btn-icon-px, 8px); font-size: var(--ui-toolbar-control-fs, 10px); gap: var(--ui-toolbar-btn-icon-gap, 2px); }
+  .ui-tb-toggle { width: var(--ui-toolbar-toggle, 28px); height: var(--ui-toolbar-toggle, 28px); }
+  .ui-tb-input { height: var(--ui-toolbar-control-height, 28px); padding: 0 var(--ui-toolbar-input-px, 8px); font-size: var(--ui-toolbar-input-fs, 10px); }
+  .ui-tb-num { width: var(--ui-toolbar-num-w, 40px); height: var(--ui-toolbar-num-h, 24px); font-size: var(--ui-toolbar-num-fs, 11px); }
+  .ui-tb-divider { height: var(--ui-toolbar-divider-h, 20px); margin-left: var(--ui-toolbar-divider-margin, 2px); margin-right: var(--ui-toolbar-divider-margin, 2px); }
+  .ui-tb-picker { height: var(--ui-toolbar-picker-height, 28px); padding: 0 var(--ui-toolbar-picker-px, 10px); font-size: var(--ui-toolbar-picker-fs, 10px); gap: var(--ui-toolbar-picker-gap, 4px); }
 }
 
 @media (pointer: coarse) {
-  /* Dropdown/menu legacy keys — full coarse endpoints. */
-  .ui-dd-header-pad { padding: 12px 12px 8px; }
-  .ui-dd-header-text { padding: 12px 12px 8px; font-size: 12px; line-height: 16px; }
-  .ui-dd-item-pad { padding: 12px 16px; font-size: 14px; line-height: 22px; }
-  .ui-dd-input { padding: 8px 12px; font-size: 14px; line-height: 20px; }
-  .ui-dd-btn { width: 32px; height: 32px; }
-  .ui-dd-btn-icon { width: 14px; height: 14px; }
-
-  /* Toolbar legacy keys — full coarse endpoints. */
-  .ui-tb-row-label { font-size: 12px; width: 96px; line-height: 16px; }
-  .ui-tb-btn { height: 40px; padding: 0 14px; font-size: 14px; gap: 8px; line-height: 20px; }
-  .ui-tb-btn-icon { height: 40px; padding: 0 12px; font-size: 14px; gap: 4px; line-height: 20px; }
-  .ui-tb-toggle { width: 40px; height: 40px; }
-  .ui-tb-input { height: 40px; padding: 0 10px; font-size: 14px; line-height: 20px; }
-  .ui-tb-num { width: 56px; height: 36px; font-size: 14px; line-height: 20px; }
-  .ui-tb-divider { height: 28px; margin-left: 4px; margin-right: 4px; }
-  .ui-tb-picker { height: 40px; padding: 0 12px; font-size: 14px; gap: 4px; line-height: 20px; }
+  /* Unlayered so coarse token geometry beats fine-pointer utility overrides. */
+  .ui-dd-header-pad { padding: var(--ui-menu-header-py-top, 8px) var(--ui-menu-header-px, 12px) var(--ui-menu-header-py-bottom, 4px); }
+  .ui-dd-header-text { padding: var(--ui-menu-header-py-top, 8px) var(--ui-menu-header-px, 12px) var(--ui-menu-header-py-bottom, 4px); font-size: var(--ui-menu-header-fs, 10px); line-height: var(--ui-menu-header-line-height, 14px); }
+  .ui-dd-item-pad { padding: var(--ui-menu-row-py, 8px) var(--ui-menu-row-px, 12px); font-size: var(--ui-menu-row-fs, 12px); line-height: var(--ui-menu-row-line-height, 18px); }
+  .ui-dd-input { padding: var(--ui-menu-input-py, 2px) var(--ui-menu-input-px, 6px); font-size: var(--ui-menu-input-fs, 12px); line-height: var(--ui-menu-input-line-height, 16px); }
+  .ui-dd-btn { width: var(--ui-menu-action-button-box, 24px); height: var(--ui-menu-action-button-box, 24px); }
+  .ui-dd-btn-icon { width: var(--ui-menu-action-button-glyph, 14px); height: var(--ui-menu-action-button-glyph, 14px); }
+  .ui-tb-row-label { font-size: var(--ui-toolbar-row-label-fs, 9px); width: var(--ui-toolbar-row-label-w, 64px); }
+  .ui-tb-btn { height: var(--ui-toolbar-control-height, 28px); padding: 0 var(--ui-toolbar-control-px, 10px); font-size: var(--ui-toolbar-control-fs, 10px); gap: var(--ui-toolbar-btn-gap, 6px); }
+  .ui-tb-btn-icon { height: var(--ui-toolbar-control-height, 28px); padding: 0 var(--ui-toolbar-btn-icon-px, 8px); font-size: var(--ui-toolbar-control-fs, 10px); gap: var(--ui-toolbar-btn-icon-gap, 2px); }
+  .ui-tb-toggle { width: var(--ui-toolbar-toggle, 28px); height: var(--ui-toolbar-toggle, 28px); }
+  .ui-tb-input { height: var(--ui-toolbar-control-height, 28px); padding: 0 var(--ui-toolbar-input-px, 8px); font-size: var(--ui-toolbar-input-fs, 10px); }
+  .ui-tb-num { width: var(--ui-toolbar-num-w, 40px); height: var(--ui-toolbar-num-h, 24px); font-size: var(--ui-toolbar-num-fs, 11px); }
+  .ui-tb-divider { height: var(--ui-toolbar-divider-h, 20px); margin-left: var(--ui-toolbar-divider-margin, 2px); margin-right: var(--ui-toolbar-divider-margin, 2px); }
+  .ui-tb-picker { height: var(--ui-toolbar-picker-height, 28px); padding: 0 var(--ui-toolbar-picker-px, 10px); font-size: var(--ui-toolbar-picker-fs, 10px); gap: var(--ui-toolbar-picker-gap, 4px); }
 }
 
 /* Touch-capable editing floor (RM-452): focusing editable text smaller than
-   16 CSS px invites iOS Safari focus zoom. Unlayered so it wins over layered
-   utility classes; inline sizes are clamped in input.ts/EditorChrome. Keep
-   display/trigger faces compact; apply to actual editors and mirrors. */
-@media (pointer: coarse) {
-  .ui-input,
-  .ui-touch-editable,
-  .richtext-editor .tiptap {
-    font-size: max(16px, 1rem);
-  }
+   16 CSS px invites iOS Safari focus zoom. The safeguard is ACTIVE only on a
+   coarse pointer with coarseScale > 0 (root `data-ui-touch-floor`, published
+   by coarseTokens.ts/syncCoarseCssVars). At scale 0 mobile apps keep desktop
+   compact text + leading with NO forced floor or 20px leading. Unlayered so
+   it wins over layered utility classes; inline sizes are clamped in
+   input.ts/EditorChrome. */
+:root[data-ui-touch-floor] .ui-input,
+:root[data-ui-touch-floor] .ui-touch-editable,
+:root[data-ui-touch-floor] .richtext-editor .tiptap {
+  font-size: max(16px, 1rem);
+}
+/* 20px leading only on actual .ui-input boxes (was inputCls leading-5) so
+   mirror/face spans keep their inherited leading. */
+:root[data-ui-touch-floor] .ui-input {
+  line-height: 20px;
 }
 
 /* The number box's own unlayered rule sets `background: transparent`, so its
@@ -1874,11 +1880,11 @@ select,
   padding-bottom: 6px;
   margin-bottom: 12px;
   border-bottom: 1px solid var(--ui-sep);
-  gap: 12px;
+  gap: var(--ui-check-gap, 8px);
 }
 
 .ui-checklist-title {
-  font-size: 10px;
+  font-size: var(--ui-check-list-header-fs, 10px);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.05em;
@@ -1887,7 +1893,7 @@ select,
 
 .ui-checklist-toggleall {
   margin-left: auto;
-  font-size: 10px;
+  font-size: var(--ui-check-toggle-all-fs, 10px);
   font-weight: 500;
   color: var(--ui-text-muted);
   cursor: pointer;
@@ -1917,7 +1923,7 @@ select,
   width: 100%;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--ui-check-gap, 8px);
   text-align: left;
   cursor: pointer;
   user-select: none;
@@ -1965,7 +1971,7 @@ select,
 .ui-checklist-empty {
   padding: 16px 12px;
   text-align: center;
-  font-size: 12px;
+  font-size: var(--ui-check-empty-fs, 12px);
   color: var(--ui-text-faint);
 }
 
@@ -2031,8 +2037,8 @@ select,
 }
 
 .ui-radio-dot {
-  width: 4px;
-  height: 4px;
+  width: var(--ui-check-radio-dot, 4px);
+  height: var(--ui-check-radio-dot, 4px);
   border-radius: 9999px;
   background: var(--ui-check-check);
   animation: ui-pop-in 120ms ease-out;
@@ -2129,8 +2135,8 @@ select,
   max-height: calc(100vh - 16px);
   background: #27272a;
   border: 1px solid #3f3f46;
-  border-radius: 8px;
-  padding: 8px;
+  border-radius: var(--ui-chrome-radius, 8px);
+  padding: var(--ui-chrome-pad, 8px);
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
   overflow-x: auto;
   overflow-y: auto;
@@ -2157,7 +2163,7 @@ select,
   outline: none;
   overflow-y: auto;
   cursor: text;
-  padding: 6px 8px;
+  padding: var(--ui-editor-pad-y, 6px) var(--ui-editor-pad-x, 8px);
   height: 100%;
   min-height: 100%;
   transition: background-color 120ms ease, border-color 120ms ease;

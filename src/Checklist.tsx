@@ -1,6 +1,6 @@
 "use client";
 import React from 'react';
-import { useCoarseTokens } from './coarseTokens';
+import { useMenuTokens } from './menuDensity';
 import { useCoarseItemTap } from './coarseItemTap';
 import { CheckMark } from './Checkbox';
 
@@ -94,7 +94,7 @@ export default function Checklist({
     if (selected instanceof Set) return selected.has(id);
     return (selected as readonly (string | number)[]).includes(id);
   };
-  const { check } = useCoarseTokens();
+  const { check } = useMenuTokens();
   const itemPadX = check.checklistPadX, itemPadY = check.checklistPadY, itemFs = check.checklistFs;
   const checkDim = check.checkDim;
   const toggleAllTap = useCoarseItemTap(() => {}, disabled);

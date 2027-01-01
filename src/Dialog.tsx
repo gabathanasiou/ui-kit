@@ -1,10 +1,10 @@
 "use client";
 import React, { createContext, useContext, useState, useCallback, useRef, useEffect } from 'react';
-import { IS_COARSE, useCoarse, useCoarseScale, useCoarseSize, coarsePx } from './device';
 import Modal from './Modal';
 import ModalFooterButton from './ModalFooterButton';
 import Checkbox from './Checkbox';
 import { useInputSize } from './input';
+import { useCoarseTokens } from './coarseTokens';
 import { isImeConfirm } from './ime';
 
 /* Confirm/prompt/alert dialogs render THROUGH the kit Modal (this file used
@@ -65,9 +65,9 @@ export function DialogProvider({ children, theme, accent, surface }: {
   const [dialog, setDialog] = useState<DialogState>(null);
   const [suppressCheck, setSuppressCheck] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
-  const scale = useCoarseScale();
-  const bodyGap = coarsePx(16, 20, scale);
-  const descFs = coarsePx(12, 14, scale);
+  const { dialog: dg } = useCoarseTokens();
+  const bodyGap = dg.gap;
+  const descFs = dg.descFs;
   const inputSize = useInputSize();
   /* Mirror of `dialog` for the request helpers (they're stable useCallbacks
      and can't read the state). */

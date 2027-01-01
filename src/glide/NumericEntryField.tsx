@@ -3,6 +3,7 @@
 import React, { useId, useLayoutEffect, useMemo, useRef } from 'react';
 import { isImeConfirm } from '../ime';
 import { TOUCH_EDITABLE_FONT, useCoarseTokens } from '../coarseTokens';
+import { inputCls, useInputSize } from '../input';
 import { FormulaPreviewContent, FormulaPreviewPopover } from '../FormulaPreviewPopover';
 import type { FormulaPreview } from '../formulaInputModel';
 import {
@@ -174,6 +175,7 @@ export function NumericEntryField({
   testId,
 }: NumericEntryFieldProps) {
   const tokens = useCoarseTokens();
+  const inputMd = useInputSize('md');
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const committedRef = useRef(false);
   const errorId = useId();
@@ -269,7 +271,8 @@ export function NumericEntryField({
 
   const inputClasses = bare
     ? `ui-touch-editable w-full min-w-0 border-0 bg-transparent p-0 font-sans tabular-nums outline-none shadow-none ${inputClassName ?? ''}`
-    : `ui-touch-editable w-full min-w-0 tabular-nums ui-input disabled:cursor-not-allowed disabled:opacity-50 read-only:cursor-default ${inputClassName ?? ''}`;
+    : `${inputCls('md')} w-full min-w-0 tabular-nums disabled:cursor-not-allowed disabled:opacity-50 read-only:cursor-default ${inputClassName ?? ''}`;
+  const touchFloor = tokens.coarse && tokens.scale > 0;
   const bareStyle: React.CSSProperties = bare
     ? {
         display: 'block',
@@ -278,8 +281,8 @@ export function NumericEntryField({
         resize: 'none',
         whiteSpace: 'pre',
         overflow: 'hidden',
-        fontSize: tokens.coarse ? TOUCH_EDITABLE_FONT : 'inherit',
-        lineHeight: tokens.coarse ? `${Math.max(20, tokens.input.sm.lineHeight)}px` : '16px',
+        fontSize: touchFloor ? TOUCH_EDITABLE_FONT : 'inherit',
+        lineHeight: touchFloor ? `${Math.max(20, tokens.input.sm.lineHeight)}px` : '16px',
         fontFamily: 'inherit',
         color: 'var(--gdg-text-dark, var(--ui-input-text, #18181b))',
         caretColor: 'var(--gdg-text-dark, var(--ui-input-text, #18181b))',
@@ -287,6 +290,7 @@ export function NumericEntryField({
         ...inputStyle,
       }
     : {
+        ...inputMd,
         fontVariantNumeric: 'tabular-nums',
         resize: 'none',
         overflow: 'hidden',

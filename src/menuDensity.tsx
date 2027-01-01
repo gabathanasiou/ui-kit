@@ -1,16 +1,17 @@
 "use client";
 import React, { createContext, useContext } from 'react';
-import { IS_COARSE } from './device';
+import { IS_COARSE, isCoarseBumped, useCoarseScale } from './coarseState';
 import { useCoarseTokens, type CoarseTokens } from './coarseTokens';
 
 /* Menu / Glide density seam (roadmap 331/534-539).
  *
  * `MenuDensityProvider` carries the consumer's density preference for the
- * menu/Glide surfaces that are wired to it. Compact is a FINE-pointer intent:
- * coarse pointers ignore the request and keep the canonical coarse tokens
- * (touch-sized rows, inputs, buttons and footer actions). One provider and two
- * hooks are the whole API — consumers read the effective density or the
- * resolved tokens directly. */
+ * menu/Glide surfaces that are wired to it. Compact applies on fine pointers
+ * AND on a coarse device at coarseScale 0 (desktop parity); on a coarse device
+ * with the knob > 0 it yields to the canonical coarse tokens (touch-sized
+ * rows, inputs, buttons and footer actions). One provider and two hooks are
+ * the whole API — consumers read the effective density or the resolved tokens
+ * directly. */
 
 export type MenuDensity = 'default' | 'compact';
 
@@ -31,7 +32,9 @@ export function MenuDensityProvider({ density = 'default', children }: MenuDensi
 /** Effective density for the current device: compact only on fine pointers. */
 export function useMenuDensity(): MenuDensity {
   const requested = useContext(MenuDensityContext);
-  return requested === 'compact' && !IS_COARSE ? 'compact' : 'default';
+  const scale = useCoarseScale();
+  /* At scale 0 a coarse pointer is desktop-equivalent: compact keeps working. */
+  return requested === 'compact' && !isCoarseBumped(IS_COARSE, scale) ? 'compact' : 'default';
 }
 
 /** Canonical coarse tokens for menus, inputs, rows/groups, icons, buttons,
@@ -40,4 +43,12 @@ export function useMenuDensity(): MenuDensity {
 export function useMenuTokens(): CoarseTokens {
   const density = useMenuDensity();
   return useCoarseTokens({ compact: density === 'compact' });
+}
+
+/** Canonical icon-button recipe (`iconButton`): field/row small icon buttons
+ *  (clear, submit, chevrons, disclosures) — box + glyph, interpolated by the
+ *  knob and honouring compact density. */
+export function useIconButtonSize(): { box: number; icon: number } {
+  const { iconButton } = useMenuTokens();
+  return { box: iconButton.box, icon: iconButton.icon };
 }

@@ -184,6 +184,8 @@ export function DateTimeEntryField<T>({
 }: DateTimeEntryFieldProps<T>) {
   const tokens = useCoarseTokens();
   const inputMd = useInputSize('md');
+  const inputSm = useInputSize('sm');
+  const touchFloor = tokens.coarse && tokens.scale > 0;
   const inputRef = useRef<HTMLInputElement | null>(null);
   const committedRef = useRef(false);
   const cancelBlurRef = useRef(false);
@@ -302,16 +304,11 @@ export function DateTimeEntryField<T>({
   };
 
   const errorClass = showPreview && previewIsError ? 'border-[color:var(--ui-danger-text)]' : '';
-  const coarseTypography: React.CSSProperties = tokens.coarse
-    ? {
-      fontSize: TOUCH_EDITABLE_FONT,
-      lineHeight: `${Math.max(20, tokens.input.sm.lineHeight)}px`,
-    }
-    : {};
+
   const inputClasses = resolvedVariant === 'bare'
     ? `ui-touch-editable w-full min-w-0 border-0 bg-transparent p-0 font-sans tabular-nums outline-none shadow-none ${inputClassName ?? ''}`
     : resolvedVariant === 'inline'
-      ? `ui-touch-editable w-full min-w-0 rounded-[var(--ui-radius-input)] border border-transparent bg-transparent px-1.5 py-0.5 text-xs leading-5 tabular-nums outline-none transition-colors hover:bg-[var(--ui-input-hover-bg)] focus:border-[color:var(--ui-input-focus-border)] focus:bg-[var(--ui-input-focus-bg)] disabled:cursor-not-allowed disabled:opacity-55 read-only:cursor-default ${errorClass} ${inputClassName ?? ''}`
+      ? `ui-touch-editable w-full min-w-0 rounded-[var(--ui-radius-input)] border border-transparent bg-transparent tabular-nums outline-none transition-colors hover:bg-[var(--ui-input-hover-bg)] focus:border-[color:var(--ui-input-focus-border)] focus:bg-[var(--ui-input-focus-bg)] disabled:cursor-not-allowed disabled:opacity-55 read-only:cursor-default ${errorClass} ${inputClassName ?? ''}`
       : `${inputCls('md')} w-full min-w-0 tabular-nums disabled:cursor-not-allowed disabled:opacity-55 read-only:cursor-default ${errorClass} ${inputClassName ?? ''}`;
   const inputStyles: React.CSSProperties = resolvedVariant === 'bare'
     ? {
@@ -324,15 +321,15 @@ export function DateTimeEntryField<T>({
       border: 0,
       outline: 'none',
       background: 'transparent',
-      fontSize: tokens.coarse ? TOUCH_EDITABLE_FONT : 'inherit',
-      lineHeight: tokens.coarse ? `${Math.max(20, tokens.input.sm.lineHeight)}px` : '16px',
+      fontSize: touchFloor ? TOUCH_EDITABLE_FONT : 'inherit',
+      lineHeight: touchFloor ? `${Math.max(20, tokens.input.sm.lineHeight)}px` : '16px',
       fontFamily: 'inherit',
       color: 'var(--gdg-text-dark, var(--ui-input-text, #18181b))',
       caretColor: 'var(--gdg-text-dark, var(--ui-input-text, #18181b))',
       ...inputStyle,
     }
     : {
-      ...(resolvedVariant === 'field' ? inputMd : coarseTypography),
+      ...(resolvedVariant === 'field' ? inputMd : inputSm),
       fontVariantNumeric: 'tabular-nums',
       ...(disabled ? { opacity: 0.55, cursor: 'not-allowed' } : {}),
       ...(readOnly && !disabled ? { cursor: 'default' } : {}),

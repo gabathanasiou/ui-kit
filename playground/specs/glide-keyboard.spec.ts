@@ -167,12 +167,20 @@ async function placeNativeRow(page: Page, row: number, colKey: string, targetTop
 /* ── #glide: long document-scrolled page, content-height Gallery grid ───── */
 /* Gallery columns start kind(110) editable(150)…; header 32, row height 34;
    editable cell is column 1, last row 4. */
-const GALLERY_CELL = { x: 110, top: 32 + 4 * 34, width: 150, height: 34 };
+const GALLERY_CELL = { x: 110, width: 150 };
 
 async function galleryCell(page: Page): Promise<Bounds> {
   const box = await page.locator('[data-glide-gallery-sheet]').boundingBox();
   if (!box) throw new Error('gallery sheet not visible');
-  return { x: box.x + GALLERY_CELL.x, y: box.y + GALLERY_CELL.top, width: GALLERY_CELL.width, height: GALLERY_CELL.height };
+  const g = await page.evaluate(() => {
+    const cs = getComputedStyle(document.documentElement);
+    const num = (name: string, fallback: number) => {
+      const v = parseFloat(cs.getPropertyValue(name));
+      return Number.isFinite(v) && v > 0 ? v : fallback;
+    };
+    return { row: Math.max(34, num('--ui-glide-row-height', 28)), header: Math.max(32, num('--ui-glide-header-height', 30)) };
+  });
+  return { x: box.x + GALLERY_CELL.x, y: box.y + g.header + 4 * g.row, width: GALLERY_CELL.width, height: g.row };
 }
 
 async function placeGalleryCell(page: Page, targetTop: number): Promise<Bounds> {
@@ -351,7 +359,7 @@ test.describe('Glide keyboard reveal', () => {
 
     // Editor/cell bottom 20px below the future keyboard top, last row of the
     // content-height gallery grid, page scrolled far down the long demo page.
-    const placed = await placeGalleryCell(page, kbTop + 20 - GALLERY_CELL.height);
+    const placed = await placeGalleryCell(page, kbTop + 20 - (await galleryCell(page)).height);
     await openGalleryEditor(page);
     const beforeDoc = await docScrollTop(page);
     expect(beforeDoc).toBeGreaterThan(kbTop * 2);
@@ -394,7 +402,7 @@ test.describe('Glide keyboard reveal', () => {
     await expect(page.locator('[data-glide-gallery-sheet] canvas').first()).toBeVisible();
     const { kbTop } = await keyboardGeometry(page);
 
-    await placeGalleryCell(page, kbTop - 140 - GALLERY_CELL.height);
+    await placeGalleryCell(page, kbTop - 140 - (await galleryCell(page)).height);
     await openGalleryEditor(page);
     const beforeDoc = await docScrollTop(page);
     const beforeGrid = await page.locator('[data-glide-gallery-sheet] .dvn-scroller').evaluate(el => el.scrollTop);

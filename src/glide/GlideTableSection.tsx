@@ -1,6 +1,7 @@
 import React, { useLayoutEffect, useRef } from 'react';
 import type { TableOutline, Theme } from '@glideapps/glide-data-grid';
 import { useKitTheme } from '../ThemeScope';
+import { useCoarseTokens } from '../coarseTokens';
 import {
   glideChromeCssVars,
   glideHexIsDark,
@@ -93,6 +94,8 @@ export const GlideTableSection: React.FC<GlideTableSectionProps> = ({
   const hasHeader = header?.start != null || header?.end != null;
   const hasFooter = footer?.start != null || footer?.end != null;
   const kit = useKitTheme();
+  const { glide: glideTokens } = useCoarseTokens();
+  const bandStyle: React.CSSProperties = { padding: glideTokens.sectionPad, columnGap: glideTokens.sectionGap };
   const mode: GlideMode = kit?.mode ?? 'light';
   const chrome = resolveGlideChrome({ mode, accent: kit?.accent ?? 'zinc', overrides: themeOverrides });
   const headerMode: GlideMode = (glideHexIsDark(chrome.header.bgHeader) ?? mode === 'dark') ? 'dark' : 'light';
@@ -167,7 +170,7 @@ export const GlideTableSection: React.FC<GlideTableSectionProps> = ({
         <div
           {...headerTokenAttrs}
           data-glide-table-section-band="header"
-          className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-[color:var(--ui-border)] bg-[var(--glide-header-bg)] px-1.5 py-1.5 text-[color:var(--glide-header-fg)]"
+          style={bandStyle} className="flex flex-wrap items-center gap-y-1.5 border-b border-[color:var(--ui-border)] bg-[var(--glide-header-bg)] text-[color:var(--glide-header-fg)]"
         >
           {header?.start != null && <div className={BAND_CLASS}>{header.start}</div>}
           {header?.end != null && (
@@ -181,7 +184,7 @@ export const GlideTableSection: React.FC<GlideTableSectionProps> = ({
       {hasFooter && (
         <div
           data-glide-table-section-band="footer"
-          className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-[color:var(--ui-border)] bg-[var(--ui-panel-bg)] px-1.5 py-1.5"
+          style={bandStyle} className="flex flex-wrap items-center gap-y-1.5 border-t border-[color:var(--ui-border)] bg-[var(--ui-panel-bg)]"
         >
           {footer?.start != null && (
             <div ref={footerStartRef} className={BAND_CLASS}>{footer.start}</div>

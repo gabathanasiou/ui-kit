@@ -79,15 +79,15 @@ describe('getDropdownClasses compatibility keys', () => {
     }
   });
 
-  it('defines every semantic dropdown class once with fine + coarse rules', () => {
+  it('drives every legacy dropdown class from the published token variables (no coarse media table)', () => {
     const selectors = ['ui-dd-header-pad', 'ui-dd-header-text', 'ui-dd-item-pad', 'ui-dd-input', 'ui-dd-btn', 'ui-dd-btn-icon'];
     for (const name of selectors) {
       expect(css, `${name} in tokens.css`).toContain(`.${name} {`);
     }
-    expect(css).toMatch(/\.ui-dd-header-text \{ padding: 8px 12px 4px; font-size: 10px; line-height: 14px; \}/);
-    expect(css).toMatch(/\.ui-dd-header-pad \{ padding: 12px 12px 8px; \}/);
-    expect(css).toMatch(/\.ui-dd-item-pad \{ padding: 12px 16px; font-size: 14px; line-height: 22px; \}/);
-    expect(css).toMatch(/\.ui-dd-btn \{ width: 32px; height: 32px; \}/);
+    expect(css).toContain('.ui-dd-header-text { padding: var(--ui-menu-header-py-top, 8px) var(--ui-menu-header-px, 12px) var(--ui-menu-header-py-bottom, 4px); font-size: var(--ui-menu-header-fs, 10px); line-height: var(--ui-menu-header-line-height, 14px); }');
+    expect(css).toContain('.ui-dd-item-pad { padding: var(--ui-menu-row-py, 8px) var(--ui-menu-row-px, 12px); font-size: var(--ui-menu-row-fs, 12px); line-height: var(--ui-menu-row-line-height, 18px); }');
+    expect(css).toContain('.ui-dd-btn { width: var(--ui-menu-action-button-box, 24px); height: var(--ui-menu-action-button-box, 24px); }');
+    expect(css).not.toContain('/* Dropdown/menu legacy keys — full coarse endpoints. */');
   });
 });
 
@@ -109,25 +109,18 @@ describe('TB_* compatibility sizing', () => {
     expect(chrome.TB_DANGER).toContain('hover:bg-[var(--ui-danger-hover-bg)]');
   });
 
-  it('tokens.css defines desktop and full-coarse sizing for every TB semantic class', () => {
-    const specs: Array<[string, RegExp, RegExp]> = [
-      ['ui-tb-row-label', /\.ui-tb-row-label \{ font-size: 9px; width: 64px; \}/, /\.ui-tb-row-label \{ font-size: 12px; width: 96px; line-height: 16px; \}/],
-      ['ui-tb-btn', /\.ui-tb-btn \{ height: 28px; padding: 0 10px; font-size: 10px; gap: 6px; \}/, /\.ui-tb-btn \{ height: 40px; padding: 0 14px; font-size: 14px; gap: 8px; line-height: 20px; \}/],
-      ['ui-tb-btn-icon', /\.ui-tb-btn-icon \{ height: 28px; padding: 0 8px; font-size: 10px; gap: 2px; \}/, /\.ui-tb-btn-icon \{ height: 40px; padding: 0 12px; font-size: 14px; gap: 4px; line-height: 20px; \}/],
-      ['ui-tb-toggle', /\.ui-tb-toggle \{ width: 28px; height: 28px; \}/, /\.ui-tb-toggle \{ width: 40px; height: 40px; \}/],
-      ['ui-tb-input', /\.ui-tb-input \{ height: 28px; padding: 0 8px; font-size: 10px; \}/, /\.ui-tb-input \{ height: 40px; padding: 0 10px; font-size: 14px; line-height: 20px; \}/],
-      ['ui-tb-num', /\.ui-tb-num \{ width: 40px; height: 24px; font-size: 11px; \}/, /\.ui-tb-num \{ width: 56px; height: 36px; font-size: 14px; line-height: 20px; \}/],
-      ['ui-tb-divider', /\.ui-tb-divider \{ height: 20px; margin-left: 2px; margin-right: 2px; \}/, /\.ui-tb-divider \{ height: 28px; margin-left: 4px; margin-right: 4px; \}/],
-      ['ui-tb-picker', /\.ui-tb-picker \{ height: 28px; padding: 0 10px; font-size: 10px; gap: 4px; \}/, /\.ui-tb-picker \{ height: 40px; padding: 0 12px; font-size: 14px; gap: 4px; line-height: 20px; \}/],
-    ];
-    for (const [name, fine, coarse] of specs) {
-      expect(css, `${name} fine rule`).toMatch(fine);
-      expect(css, `${name} coarse rule`).toMatch(coarse);
+  it('tokens.css defines token-variable sizing for every TB semantic class (knob-driven)', () => {
+    const names = ['ui-tb-row-label', 'ui-tb-btn', 'ui-tb-btn-icon', 'ui-tb-toggle', 'ui-tb-input', 'ui-tb-num', 'ui-tb-divider', 'ui-tb-picker'];
+    for (const name of names) {
+      expect(css, `${name} rule`).toContain(`.${name} {`);
     }
-    // The coarse block is unlayered media so it wins over utility overrides
-    // (and `.ui-input`'s later touch-floor rule still floors menu inputs).
-    const coarseIndex = css.indexOf('@media (pointer: coarse) {\n  /* Dropdown/menu legacy keys');
-    expect(coarseIndex).toBeGreaterThan(css.indexOf('@layer components {\n  /* Dropdown/menu legacy keys'));
+    expect(css).toContain('.ui-tb-btn { height: var(--ui-toolbar-control-height, 28px); padding: 0 var(--ui-toolbar-control-px, 10px); font-size: var(--ui-toolbar-control-fs, 10px); gap: var(--ui-toolbar-btn-gap, 6px); }');
+    expect(css).toContain('.ui-tb-input { height: var(--ui-toolbar-control-height, 28px); padding: 0 var(--ui-toolbar-input-px, 8px); font-size: var(--ui-toolbar-input-fs, 10px); }');
+    expect(css).toContain('.ui-tb-num { width: var(--ui-toolbar-num-w, 40px); height: var(--ui-toolbar-num-h, 24px); font-size: var(--ui-toolbar-num-fs, 11px); }');
+    // No hardcoded full-coarse legacy table: only the variable-driven unlayered
+    // overlay for coarse pointers remains (font floors live behind data-ui-touch-floor).
+    expect(css).not.toContain('.ui-tb-btn { height: 40px;');
+    expect(css).toContain(':root[data-ui-touch-floor] .ui-input');
   });
 
   it('useToolbarChrome returns inline sizing that reacts to live coarseScale', async () => {

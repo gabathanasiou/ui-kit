@@ -203,6 +203,27 @@ content keeps the natural page height, so toolbar and grid scroll together.
 Pure pinch-zoom and modals never activate it. No separate grid keyboard-reveal
 hook is needed: the bridge derives its target from the live cell rect.
 
+### Responsive Glide theme (`useGlideTheme`)
+
+`useGlideTheme(fontSize, overrides)` returns `{ theme, cellColors, mode,
+fontSize, bumped }`. On a coarse pointer with `coarseScale > 0` it sets the
+canonical Glide track: effective type `max(hostFontSize, glide.fontSize)`,
+`glideControlLane = menu.touchTarget` (24→44), `glideAnnotationLane`
+(26→46), `glideGlyphSize` (14→18), `glideMetaFontSize` (10→12),
+`glideSmallFontSize` (9→11) and cell padding 8/4→10/6. At scale 0 and on fine
+pointers the host's `fontSize` and padding are untouched. `GlideSheet` passes
+`tokens.glide.rowHeight`/`headerHeight` as metric floors only while bumped, so
+host font scaling never compounds with the coarse track.
+
+`createGlideTheme(options)` accepts the same explicit options (`fontSize`,
+`mode`, `accent`, `controlLane`, `annotationLane`, `glyphSize`,
+`metaFontSize`, `smallFontSize`, `cellHorizontalPadding`, `cellVerticalPadding`,
+`overrides`). Hosts that call `createGlideTheme` directly should pass
+`controlLane: menu.touchTarget` (or use `useGlideTheme`) — `resolveControlLane`
+only scales lanes that are `undefined` or equal the factory fallback.
+`glideVerticalMetrics` accepts optional `minRowHeight`/`minHeaderHeight`
+floors (omit for pure font/height scaling).
+
 ### Published `@gabriel/ui-kit/glide-sheet` entry (RM-465)
 
 Exports `GlideSheet`, `GlideTableSection` (optional header/footer embedded card

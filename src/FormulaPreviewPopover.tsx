@@ -7,6 +7,7 @@ import { useFloatingEngineMode, useFloatingSurface, getFloatingLayer } from './f
 import { useOverlayMorph } from './overlayMorph';
 import { useCurrentDocument, usePortalTarget } from './popout';
 import { useKitTheme } from './ThemeScope';
+import { useCoarseTokens } from './coarseTokens';
 import type { FormulaPreview, FormulaPreviewPlacement } from './formulaInputModel';
 import type { RefObject } from 'react';
 
@@ -20,13 +21,15 @@ export interface FormulaPreviewContentProps {
 /** Shared preview body for the inline below row and the anchored popover. */
 export function FormulaPreviewContent({ preview, errorId, errorIsResult, placement }: FormulaPreviewContentProps) {
   const error = preview.error;
+  const { formulaBrowser: fb } = useCoarseTokens();
   return (
     <div
       data-formula-preview
       data-formula-error={error ? 'true' : 'false'}
+      style={{ fontSize: fb.detailFs }}
       className={placement === 'below'
-        ? 'flex flex-wrap items-baseline gap-x-2 gap-y-0.5 px-0.5 text-xs leading-snug'
-        : 'flex flex-wrap items-baseline gap-x-2 gap-y-0.5 px-2 py-1 text-xs leading-snug'}
+        ? 'flex flex-wrap items-baseline gap-x-2 gap-y-0.5 px-0.5 leading-snug'
+        : 'flex flex-wrap items-baseline gap-x-2 gap-y-0.5 px-2 py-1 leading-snug'}
     >
       {preview.equation && (
         <span className="min-w-0 break-words tabular-nums text-[color:var(--ui-text-muted)]" data-formula-equation>
@@ -74,6 +77,8 @@ export function FormulaPreviewPopover({ open, anchorRef, preview, errorId, error
     ? floatingLayer
     : (popoutPortalTarget ?? currentDocument?.body ?? null);
   const theme = useKitTheme();
+  const { formulaBrowser: fb } = useCoarseTokens();
+  const maxH = fb.previewMaxHeight;
 
   useEffect(() => {
     if (!open) setPos(null);
@@ -83,7 +88,7 @@ export function FormulaPreviewPopover({ open, anchorRef, preview, errorId, error
     anchorRef,
     panelRef,
     open: open && engineMode === 'legacy',
-    maxHeight: 220,
+    maxHeight: maxH,
     gap: 10,
     onPosition: setPos,
   });
@@ -92,7 +97,7 @@ export function FormulaPreviewPopover({ open, anchorRef, preview, errorId, error
     panelRef,
     layer: floatingLayer,
     open: open && preview !== null && engineMode === 'next',
-    maxHeight: 220,
+    maxHeight: maxH,
     gap: 10,
     onPosition: next => setPos({
       top: next.top,
@@ -129,7 +134,7 @@ export function FormulaPreviewPopover({ open, anchorRef, preview, errorId, error
         left: pos?.left ?? 8,
         width: 'max-content',
         maxWidth: 'min(320px, calc(100vw - 16px))',
-        maxHeight: pos?.maxH ?? 220,
+        maxHeight: pos?.maxH ?? maxH,
         zIndex: 10001,
         pointerEvents: 'auto',
         visibility: pos?.ready ? 'visible' : 'hidden',

@@ -57,7 +57,7 @@ export const TokenChipView: React.FC<NodeViewProps> = ({ node, selected, extensi
         background: color.text,
         color: '#fff',
         borderRadius: 10,
-        padding: '0 6px',
+        padding: '0 var(--ui-editor-token-pad-x, 6px)',
         margin: '0 2px',
         fontWeight: 600,
         whiteSpace: 'nowrap',

@@ -9,6 +9,7 @@ import { MenuHighlightContext, useMenuHighlightState, useHighlightRow, getDropdo
 import { revealRowInScroller } from './revealInScroller';
 import { isImeConfirm } from './ime';
 import { useMenuPointerGuard } from './menuInputGuard';
+import { useCoarseTokens } from './coarseTokens';
 import type { MenuHighlightApi } from './DropdownMenu';
 import {
   getFloatingLayer,
@@ -63,6 +64,9 @@ const TokenPopup: React.FC<{
   const nextFloating = engineMode === 'next';
   const layer = useFloatingLayer(nextFloating ? doc : null);
   const panelRef = useRef<HTMLDivElement>(null);
+  const { editor: ed } = useCoarseTokens();
+  const popupW = ed.suggestionW;
+  const popupMaxH = ed.suggestionH;
   const propsRef = useRef(props);
   propsRef.current = props;
   const [pos, setPos] = useState<FloatingSurfacePosition | null>(null);
@@ -87,7 +91,7 @@ const TokenPopup: React.FC<{
     layer: nextFloating ? layer : null,
     placement: (props.placement ?? 'bottom-start') as Placement,
     gap: props.offset?.mainAxis ?? 4,
-    maxHeight: MAX_H,
+    maxHeight: popupMaxH,
     refreshKey: revision,
     onPosition: setPos,
   });
@@ -127,10 +131,10 @@ const TokenPopup: React.FC<{
         top: pos?.top ?? 0,
         visibility: pos ? 'visible' : 'hidden',
         pointerEvents: 'auto',
-        width: W,
-        maxHeight: pos?.maxH ?? MAX_H,
+        width: popupW,
+        maxHeight: pos?.maxH ?? popupMaxH,
       }
-    : { width: W, maxHeight: MAX_H };
+    : { width: popupW, maxHeight: popupMaxH };
   return (
     <MenuHighlightContext.Provider value={api}>
       <div
@@ -164,6 +168,7 @@ const AutocompleteRow: React.FC<{ item: TokenItem; d: ReturnType<typeof getDropd
     activate: () => commandRef.current(),
   });
   const rowStyle = useItemSize();
+  const { meta, menu } = useCoarseTokens();
   return (
     <div
       role="option"
@@ -176,11 +181,11 @@ const AutocompleteRow: React.FC<{ item: TokenItem; d: ReturnType<typeof getDropd
       <span className={`${d.icon} shrink-0 flex items-center`}>
         {/* block — the dot is NOT a flex item itself (it's inside the icon
             wrapper), so w-2 h-2 need a display mode to size */}
-        <span className="block w-2 h-2 rounded-full" style={{ background: f.color.text }} />
+        <span className="block rounded-full" style={{ width: meta.gap, height: meta.gap, background: f.color.text }} />
       </span>
       <span className="flex-1 truncate">{f.label}</span>
       {f.group && (
-        <span className="shrink-0 text-[9px] uppercase tracking-wider" style={{ color: f.color.text }}>{f.group}</span>
+        <span style={{ fontSize: menu.group.fs, color: f.color.text }} className="shrink-0 uppercase tracking-wider">{f.group}</span>
       )}
     </div>
   );

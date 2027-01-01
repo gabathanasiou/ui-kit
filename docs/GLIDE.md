@@ -22,9 +22,13 @@ tarball).
 subtree in `MenuDensityProvider density="compact"` so every picker/menu opened
 from a cell (SearchMenu/PickerField, DropdownMenu, ItemManager, submenu,
 ContextMenu, FormulaInput suggestions) uses compact tokens on fine pointers
-through the portal. Coarse pointers keep the canonical coarse tokens. Painted
-control lanes follow `theme.glideControlLane` (`menu.touchTarget`: 24px
-desktop → 44px coarse).
+through the portal. Coarse pointers with `coarseScale > 0` get the canonical
+Glide coarse track (type 12→14, rows 28→34, headers 30→36, cell padding 8/4→
+10/6, glyph 14→18, meta 10→12) via `useGlideTheme`; at scale 0 and on fine
+pointers the host's fontSize/rows are untouched (no compounding). Painted
+control lanes follow `theme.glideControlLane` (`menu.touchTarget`, 24px
+desktop → 44px full coarse, knob-interpolated). The annotation lane follows
+`theme.glideAnnotationLane` (`glide.annotationLane`, 26→46).
 
 ## Table outline and embedded layout
 
@@ -134,7 +138,7 @@ The behavior sections below assume those shapes.
   no editor, read-only, default cursor.
 - **`kitBadgeCell`** — a drawn status pill (read-only; kit tones). Field list in
   the API reference.
-- **`kitPickerCell`** — a value + a painted 24px chevron lane. ONE click in the
+- **`kitPickerCell`** — a value + a painted chevron lane (24px desktop, knob-scaled via `glideControlLane`). ONE click in the
   LANE calls the host's `onOpen` (normally `api.openCellEditor(row, colKey)` →
   the column's `select` editor, the SAME `PickerField` a double-click opens); a
   click on the body only selects; double-click/Enter activate through Glide.

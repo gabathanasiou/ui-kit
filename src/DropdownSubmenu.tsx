@@ -6,6 +6,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useDropdownTheme, useDropdownThemeAttrs, SubmenuContext, MenuHighlightContext, useMenuHighlight, useMenuHighlightState, useMenuKeys, useMenuKeyLock, useMenuWheel, useItemSize } from './DropdownMenu';
 import type { MenuHighlightItem } from './DropdownMenu';
 import { IS_COARSE } from './device';
+import { useMenuTokens } from './menuDensity';
 import { isGhostClick } from './coarseItemTap';
 import { usePortalTarget, useCurrentDocument } from './popout';
 import { useOverlayMorph, playRectMorph, overlayMorphEnabled } from './overlayMorph';
@@ -45,6 +46,8 @@ type TouchGeom = {
 
 export default function DropdownSubmenu({ id, label, icon, width, side = 'right', children, contentClassName, touchPresentation }: DropdownSubmenuProps) {
   const { chain, setChain, morph, keyboardOpened, setKeyboardOpened } = useContext(SubmenuContext);
+  const { menu, iconButton } = useMenuTokens();
+  const menuPad = menu.pad;
   const subOpen = chain.includes(id);
   /* Coarse pointers: `replace` is the ONLY app presentation (roadmap 335);
      the accordion survives as a playground-only WIP switch. */
@@ -512,12 +515,12 @@ export default function DropdownSubmenu({ id, label, icon, width, side = 'right'
             requestClose();
           }}
         >
-        {side === 'left' && <ChevronRight className={`w-3 h-3 ui-icon rotate-180 order-first`} />}
+        {side === 'left' && <ChevronRight style={{ width: menu.icon.glyph, height: menu.icon.glyph }} className={`ui-icon shrink-0 rotate-180 order-first`} />}
         <span className="flex items-center gap-2">
           {icon && <span className={`ui-icon shrink-0`}>{icon}</span>}
           {label}
         </span>
-        {side === 'right' && <ChevronRight className={`w-3 h-3 ui-icon`} />}
+        {side === 'right' && <ChevronRight style={{ width: menu.icon.glyph, height: menu.icon.glyph }} className={`ui-icon shrink-0`} />}
       </RadixDropdownMenu.SubTrigger>
       {accordion && subOpen && (
         /* The accordion body: rendered INLINE in the parent card, below the
@@ -574,12 +577,13 @@ export default function DropdownSubmenu({ id, label, icon, width, side = 'right'
               <div
                 ref={backRef}
                 data-submenu-back
-                className="sticky -top-1 z-10 -mx-1 -mt-1 mb-1 shrink-0 border-b border-[color:var(--ui-sep)] bg-[var(--ui-menu-bg)]"
+                style={{ top: -menuPad, marginLeft: -menuPad, marginTop: -menuPad, marginBottom: menuPad, boxShadow: `0 ${menuPad}px 0 0 var(--ui-menu-bg)` }}
+                className="sticky z-10 shrink-0 border-b border-[color:var(--ui-sep)] bg-[var(--ui-menu-bg)]"
               >
                 <DropdownItem
                   keepOpen
                   onClick={requestClose}
-                  icon={<ChevronLeft className="h-3.5 w-3.5 shrink-0" />}
+                  icon={<ChevronLeft style={{ width: iconButton.icon, height: iconButton.icon }} className="shrink-0" />}
                 >
                   {label}
                 </DropdownItem>

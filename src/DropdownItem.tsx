@@ -6,6 +6,7 @@ import { useSelectionContext } from './selection';
 import { SelectionCheck } from './SelectionControls';
 import { useCoarseItemTap } from './coarseItemTap';
 import TouchButton from './TouchButton';
+import { useMenuTokens } from './menuDensity';
 
 // typeahead label extractor — shared with ContextMenuItem
 import { menuItemLabel as itemLabel } from './DropdownMenu';
@@ -63,6 +64,9 @@ export default function DropdownItem({
   const d = getDropdownClasses(theme);
   const itemSize = useItemSize();
   const groupSize = useMenuGroupSize();
+  const tokens = useMenuTokens();
+  const { menu } = tokens;
+  const groupCheckSize = Math.min(tokens.check.selectionCheck, menu.group.lineHeight);
   const skipClickRef = useRef(false);
   const itemRef = useRef<HTMLDivElement>(null);
   /* Multi-select mode: the nearest menu owns the draft; this row only toggles
@@ -142,6 +146,7 @@ export default function DropdownItem({
                     checked={groupState === 'all'}
                     indeterminate={groupState === 'some'}
                     indicator={selection.indicator}
+                    size={groupCheckSize}
                   />
                 </TouchButton>
                 <span className="flex-1 truncate">{groupLabel}</span>
@@ -188,12 +193,20 @@ export default function DropdownItem({
         disabled={rowDisabled}
       >
         {inSelection && <SelectionCheck checked={checked} disabled={rowDisabled} indicator={selection.indicator} />}
-        {icon && <span className={`${d.icon} shrink-0`}>{icon}</span>}
+        {icon && (
+          <span
+            className={`${d.icon} shrink-0 inline-flex items-center justify-center [&>svg]:h-full [&>svg]:w-full`}
+            style={{ width: menu.icon.glyph, height: menu.icon.glyph }}
+          >
+            {icon}
+          </span>
+        )}
         <span className="flex-1 truncate">{children}</span>
         {trailing && <span className="shrink-0 ml-1 flex items-center">{trailing}</span>}
         {rightAction && (
           <span
-            className={`shrink-0 ml-1 p-0.5 rounded ${d.rightAction}`}
+            className={`shrink-0 ml-1 rounded flex items-center justify-center ${d.rightAction}`}
+            style={{ width: menu.actionButton.box, height: menu.actionButton.box }}
             title={rightAction.title}
             onPointerDown={(e) => {
               e.stopPropagation();
@@ -207,7 +220,12 @@ export default function DropdownItem({
               e.preventDefault();
             }}
           >
-            {rightAction.icon}
+            <span
+              className="inline-flex items-center justify-center [&>svg]:h-full [&>svg]:w-full"
+              style={{ width: menu.actionButton.glyph, height: menu.actionButton.glyph }}
+            >
+              {rightAction.icon}
+            </span>
           </span>
         )}
       </RadixDropdownMenu.Item>

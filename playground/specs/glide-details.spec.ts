@@ -7,11 +7,24 @@ import { test, expect, type Page } from '@playwright/test';
 const LIGHT = '[data-testid="glide-details-light"]';
 const NARROW = '[data-testid="glide-details-dark-narrow"]';
 
-/** Painted disclosure point: 32px number gutter + 40px disclosure lane, 30px
- *  header/rows. Row indexes are data-row positions. */
+/** Knob-aware Glide row/header geometry (fixture base sizes as floors). */
+async function glideGeom(page: Page, baseRow = 30, baseHeader = 30) {
+  return page.evaluate(({ baseRow, baseHeader }) => {
+    const cs = getComputedStyle(document.documentElement);
+    const num = (name: string, fallback: number) => {
+      const v = parseFloat(cs.getPropertyValue(name));
+      return Number.isFinite(v) && v > 0 ? v : fallback;
+    };
+    return { row: Math.max(baseRow, num('--ui-glide-row-height', 28)), header: Math.max(baseHeader, num('--ui-glide-header-height', 30)) };
+  }, { baseRow, baseHeader });
+}
+
+/** Painted disclosure point: 32px number gutter + 40px disclosure lane. Row
+ *  indexes are data-row positions (row/header height follows the coarse track). */
 async function disclosurePoint(page: Page, scope: string, row: number) {
   const box = (await page.locator(`${scope} canvas`).first().boundingBox())!;
-  return { x: box.x + 32 + 20, y: box.y + 30 + row * 30 + 15 };
+  const g = await glideGeom(page);
+  return { x: box.x + 32 + 20, y: box.y + g.header + row * g.row + g.row / 2 };
 }
 
 test.describe('Glide expandable row details (RM-465)', () => {
@@ -55,12 +68,13 @@ test.describe('Glide expandable row details (RM-465)', () => {
     const region = light.locator('[data-glide-detail-region="billy"]');
     const regionBox = (await region.boundingBox())!;
     const nextBox = (await light.locator('[data-glide-detail-region="mary"]').boundingBox())!;
-    // Header 30 + George row 30 + Billy row 30 → Billy's detail starts at 90.
-    const billyBodyBottom = canvasBox.y + 30 + 30 + 30;
+    const g = await glideGeom(page);
+    // Header + George row + Billy row → Billy's detail starts there.
+    const billyBodyBottom = canvasBox.y + g.header + 2 * g.row;
     expect(Math.abs(regionBox.y - billyBodyBottom)).toBeLessThanOrEqual(2);
     expect(regionBox.height).toBeGreaterThan(40);
-    // Potter's and Mary's row bodies (2 × 30px) sit between Billy's detail and Mary's detail.
-    expect(Math.abs(nextBox.y - (regionBox.y + regionBox.height + 60))).toBeLessThanOrEqual(2);
+    // Potter's and Mary's row bodies sit between Billy's detail and Mary's detail.
+    expect(Math.abs(nextBox.y - (regionBox.y + regionBox.height + 2 * g.row))).toBeLessThanOrEqual(2);
     expect(nextBox.y).toBeGreaterThan(billyBodyBottom + 40);
 
     // Narrow sheet: chips wrap, so the same detail measures taller.

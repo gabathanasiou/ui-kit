@@ -270,6 +270,11 @@ export default function DatePicker({ selected, onChange, theme: themeProp, showC
   const CELL_STYLE = { fontSize: dp.cellFs, paddingTop: dp.cellPy, paddingBottom: dp.cellPy };
   const MONTH_CELL_STYLE = { fontSize: dp.monthCellFs, paddingTop: dp.monthCellPy, paddingBottom: dp.monthCellPy };
   const CHIP_STYLE = { fontSize: dp.chipFs, padding: `${dp.chipPy}px ${dp.chipPx}px` };
+  const HEADER_STYLE = { padding: `${dp.headerPadY}px ${dp.headerPadX}px` };
+  const FOOTER_STYLE = { padding: `${dp.headerPadY}px ${dp.headerPadX}px` };
+  const MONTH_YEAR_BTN_STYLE = { fontSize: dp.monthCellFs, padding: `${dp.chipPy}px ${dp.chipPx}px` };
+  const YEAR_INPUT_STYLE = { width: dp.yearW, fontSize: dp.monthCellFs, paddingTop: dp.chipPy, paddingBottom: dp.chipPy };
+  const DOT_STYLE = { width: dp.dot, height: dp.dot };
   const yearW = dp.yearW;
 
   const selectedCls = 'bg-[var(--ui-date-selected-bg)] text-[color:var(--ui-date-selected-text)] hover:bg-[var(--ui-date-selected-hover-bg)]';
@@ -277,7 +282,7 @@ export default function DatePicker({ selected, onChange, theme: themeProp, showC
 
   return (
     <div data-mode={theme} data-accent={kit?.accent} data-surface={kit?.surface} className={`border rounded-lg overflow-hidden w-full border-[color:var(--ui-border-strong)] bg-[var(--ui-date-body-bg)] text-[color:var(--ui-text)] ${className}`}>
-      <div className="flex items-center justify-between px-3 py-2 border-b bg-[var(--ui-date-header-bg)] text-[color:var(--ui-date-header-text)] border-[color:var(--ui-border)]">
+      <div style={HEADER_STYLE} className="flex items-center justify-between border-b bg-[var(--ui-date-header-bg)] text-[color:var(--ui-date-header-text)] border-[color:var(--ui-border)]">
         <TapButton
           onClick={() => (view === 'months' ? stepYear(-1) : stepMonth(-1))}
           style={NAV_BTN_STYLE} className="rounded transition-colors text-[color:var(--ui-date-header-muted)] hover:bg-[var(--ui-date-header-hover)] hover:text-[color:var(--ui-date-header-text)]"
@@ -289,7 +294,8 @@ export default function DatePicker({ selected, onChange, theme: themeProp, showC
           <TapButton
             onClick={openMonthsView}
             aria-label={`${formatMonthYear(viewYear, viewMonth)} — select year and month`}
-            className="text-sm font-semibold rounded px-2 py-0.5 transition-colors text-[color:var(--ui-date-header-text)] hover:bg-[var(--ui-date-header-hover)]"
+            style={MONTH_YEAR_BTN_STYLE}
+            className="font-semibold rounded transition-colors text-[color:var(--ui-date-header-text)] hover:bg-[var(--ui-date-header-hover)]"
           >
             {formatMonthYear(viewYear, viewMonth)}
           </TapButton>
@@ -307,7 +313,7 @@ export default function DatePicker({ selected, onChange, theme: themeProp, showC
               if (e.key === 'Enter') { e.preventDefault(); commitYear(); }
               if (e.key === 'Escape') setYearDraft(null);
             }}
-            style={{ width: yearW }} className="text-sm text-center font-semibold rounded outline-none py-0.5 bg-[var(--ui-date-header-hover)] text-[color:var(--ui-date-header-text)] ui-touch-editable"
+            style={YEAR_INPUT_STYLE} className="text-center font-semibold rounded outline-none bg-[var(--ui-date-header-hover)] text-[color:var(--ui-date-header-text)] ui-touch-editable"
           />
         )}
         <TapButton
@@ -335,15 +341,15 @@ export default function DatePicker({ selected, onChange, theme: themeProp, showC
               >
                 {m}
                 {monthHasSelected(i) && (
-                  <span className={`absolute bottom-1 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full ${i === viewMonth ? 'bg-[var(--ui-date-selected-text)]' : 'bg-[var(--ui-accent-solid)]'}`} />
+                  <span style={DOT_STYLE} className={`absolute bottom-1 left-1/2 -translate-x-1/2 rounded-full ${i === viewMonth ? 'bg-[var(--ui-date-selected-text)]' : 'bg-[var(--ui-accent-solid)]'}`} />
                 )}
               </TapButton>
             ))}
           </div>
-          <div className="text-center border-t border-[color:var(--ui-border)]">
+          <div style={FOOTER_STYLE} className="text-center border-t border-[color:var(--ui-border)]">
             <TapButton
               onClick={jumpToday}
-              style={CELL_STYLE}
+              style={{ ...CELL_STYLE, fontSize: dp.footerFs }}
               className="px-3 font-semibold rounded transition-colors text-[color:var(--ui-text-muted)] hover:text-[color:var(--ui-text-strong)] hover:bg-[var(--ui-card-hover)]"
             >
               Today
@@ -382,8 +388,8 @@ export default function DatePicker({ selected, onChange, theme: themeProp, showC
         </div>
       )}
       {showChips && selected.length > 0 && (
-        <div className="px-3 py-2 border-t border-[color:var(--ui-border)] bg-[var(--ui-date-footer-bg)]">
-          <div className="text-[10px] uppercase font-semibold tracking-wider mb-1.5 text-[color:var(--ui-text-muted)]">
+        <div style={FOOTER_STYLE} className="border-t border-[color:var(--ui-border)] bg-[var(--ui-date-footer-bg)]">
+          <div style={{ fontSize: dp.footerFs }} className="uppercase font-semibold tracking-wider mb-1.5 text-[color:var(--ui-text-muted)]">
             {selected.length} date{selected.length !== 1 ? 's' : ''} selected
           </div>
           <div className="flex flex-wrap gap-1">

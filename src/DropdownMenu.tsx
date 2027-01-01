@@ -683,10 +683,13 @@ export default function DropdownMenu({
   /* Canonical menu tokens (reactive to the global coarse knob and
      MenuDensityProvider): the search box keeps the row's padding/font. */
   const tokens = useMenuTokens();
+  const menuInput = tokens.menu.input;
   const searchBoxStyle = {
-    padding: `${tokens.menu.row.py}px ${tokens.menu.row.px}px`,
-    fontSize: `${tokens.menu.row.fs}px`,
+    padding: `${menuInput.py}px ${menuInput.px}px`,
+    fontSize: `${menuInput.fs}px`,
+    lineHeight: `${menuInput.lineHeight}px`,
   };
+  const searchIconBtn = tokens.iconButton;
   /* The items scroller's scrollbar reserves layout width on the RIGHT (the
      kit's always-visible thin scrollbar) — so the rows are narrower than the
      full-width search box. Pad the box by the same gutter so they always line
@@ -1198,8 +1201,8 @@ export default function DropdownMenu({
 
   const searchEmptyBlock = (
     <div data-menu-search-empty className="px-3 py-3 text-center">
-      <div className="text-xs font-medium text-[color:var(--ui-text-muted)]">No matches for “{filterQuery.trim()}”</div>
-      <div className="mt-0.5 text-[10px] text-[color:var(--ui-text-faint)]">Try a different search.</div>
+      <div style={{ fontSize: tokens.menu.row.fs }} className="font-medium text-[color:var(--ui-text-muted)]">No matches for “{filterQuery.trim()}”</div>
+      <div style={{ fontSize: tokens.meta.fs }} className="mt-0.5 text-[color:var(--ui-text-faint)]">Try a different search.</div>
     </div>
   );
 
@@ -1329,7 +1332,11 @@ export default function DropdownMenu({
                     <div className="shrink-0 px-0 pt-1 pb-1" style={{ paddingRight: searchGutter }}>
                       <div data-menu-search className="ui-item ui-item-highlighted flex items-center gap-2 rounded" style={searchBoxStyle}>
                         {searchIcon !== null && (
-                          <span data-menu-search-icon className="ui-icon w-3.5 h-3.5 shrink-0 flex items-center justify-center [&>svg]:w-full [&>svg]:h-full">
+                          <span
+                            data-menu-search-icon
+                            className="ui-icon shrink-0 flex items-center justify-center [&>svg]:w-full [&>svg]:h-full"
+                            style={{ width: searchIconBtn.icon, height: searchIconBtn.icon }}
+                          >
                             {searchIcon === undefined ? <Search /> : searchIcon}
                           </span>
                         )}
@@ -1344,14 +1351,15 @@ export default function DropdownMenu({
                           <TouchButton
                             tabIndex={-1}
                             aria-label="Clear search"
-                            className="shrink-0 ui-icon-btn rounded flex items-center justify-center p-1 -m-1"
+                            className="shrink-0 ui-icon-btn rounded flex items-center justify-center"
+                            style={{ width: searchIconBtn.box, height: searchIconBtn.box }}
                             onPointerDown={e => e.stopPropagation()}
                             onClick={() => { setQuery(''); searchInputRef.current?.focus(); }}
                           >
-                            <X className="w-3.5 h-3.5" />
+                            <X style={{ width: searchIconBtn.icon, height: searchIconBtn.icon }} />
                           </TouchButton>
                         ) : (
-                          <span className="w-3.5 h-3.5 shrink-0" />
+                          <span className="shrink-0" style={{ width: searchIconBtn.icon, height: searchIconBtn.icon }} />
                         )}
                       </div>
                     </div>
@@ -1870,8 +1878,8 @@ export function ItemManagerDropdown({
           className="w-full outline-none bg-transparent placeholder:text-current placeholder:opacity-50 ui-touch-editable"
           style={{
             ...itemSize,
-            ...(isDraft && !tokens.coarse ? { lineHeight: '16px' } : null),
-            ...(tokens.coarse
+            ...(isDraft && !(tokens.coarse && tokens.scale > 0) ? { lineHeight: '16px' } : null),
+            ...(tokens.coarse && tokens.scale > 0
               ? { fontSize: TOUCH_EDITABLE_FONT, lineHeight: `${Math.max(20, tokens.menu.row.lineHeight)}px` }
               : null),
           }}
@@ -1901,7 +1909,8 @@ export function ItemManagerDropdown({
     <p
       role="alert"
       data-im-error
-      className="px-3 pb-1 text-[10px] leading-tight text-[color:var(--ui-danger-text)]"
+      style={{ fontSize: tokens.meta.xsFs }}
+      className="px-3 pb-1 leading-tight text-[color:var(--ui-danger-text)]"
     >
       {renameError}
     </p>

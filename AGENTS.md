@@ -181,7 +181,7 @@ stays mounted while the close morph plays; `onClosed` drops persisted):
   open>` mounted, so the open→closed transition clones + morphs (the same clone
   as unmount closes) — alerts fade like standalone modals. Never remove that
   open-flip clone. **Alerts are `closable={false}`** — no X/Escape/backdrop; only OK.
-  **Close is named "Close" (36/40/44px hit box desktop/default/full coarse); focus logic lives in `src/modalFocus.ts` and restores the opener or next control.**
+  **Close is named "Close" (canonical touchTarget 24/34/44px hit box desktop/default-0.5/full coarse, knob-dependent); focus logic lives in `src/modalFocus.ts` and restores the opener or next control.**
 - **iPad keyboard**: detection is dual — the keyboard either shrinks the VISUAL
   viewport (`visualViewport.height << innerHeight`) or the LAYOUT viewport
   (innerHeight drops while innerWidth stays). A settle timer keeps the flag

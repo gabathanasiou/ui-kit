@@ -183,10 +183,11 @@ function drawFace(ctx: CanvasRenderingContext2D, rect: { x: number; y: number; w
     ctx.stroke();
   }
 
-  const fontSize = Math.max(10, Math.min(12, boxH - 8));
+  const themeFont = (theme as { glideMetaFontSize?: number }).glideMetaFontSize;
+  const fontSize = Math.max(10, Math.min(themeFont ?? 12, boxH - 8));
   ctx.font = `600 ${fontSize}px ${theme.fontFamily}`;
   ctx.textBaseline = 'middle';
-  const iconSize = Math.min(14, boxH - 6);
+  const iconSize = Math.min((theme as { glideGlyphSize?: number }).glideGlyphSize ?? 14, boxH - 6);
   const gap = 5;
   const textW = ctx.measureText(opts.label).width;
   const totalW = textW + (opts.icon ? iconSize + gap : 0);
@@ -251,7 +252,7 @@ const kitBadgeRenderer: CustomRenderer<KitBadgeCell> = {
   draw: ({ ctx, rect, theme }, cell) => {
     const tone = (cell.data.tone ?? 'neutral') as NonNullable<KitBadgeCellData['tone']>;
     const palette = isDark(theme) ? DARK_BADGE_TONES[tone] : BADGE_TONES[tone];
-    const fontSize = Math.max(10, Math.min(11, rect.height - 10));
+    const fontSize = Math.max(10, Math.min((theme as { glideSmallFontSize?: number }).glideSmallFontSize ?? 11, rect.height - 10));
     ctx.save();
     ctx.font = `600 ${fontSize}px ${theme.fontFamily}`;
     const textW = ctx.measureText(cell.data.label).width;

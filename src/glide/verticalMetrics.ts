@@ -24,6 +24,9 @@ export interface GlideVerticalMetricsInput {
   baseFontSize?: number;
   /** Explicit density multiplier; wins over `baseFontSize`. */
   heightScale?: number;
+  /** Coarse track floor (only passed when coarseScale > 0). */
+  minRowHeight?: number;
+  minHeaderHeight?: number;
 }
 
 export interface GlideVerticalMetrics {
@@ -38,14 +41,18 @@ export function glideVerticalMetrics({
   fontSize = GLIDE_DEFAULT_FONT_SIZE,
   baseFontSize,
   heightScale,
+  minRowHeight,
+  minHeaderHeight,
 }: GlideVerticalMetricsInput = {}): GlideVerticalMetrics {
   const fontScale = baseFontSize !== undefined && baseFontSize > 0 ? fontSize / baseFontSize : 1;
   const scale = heightScale !== undefined && Number.isFinite(heightScale) && heightScale > 0
     ? heightScale
     : fontScale;
+  const rowHeight = Math.max(1, Math.round(baseRowHeight * scale));
+  const headerHeight = Math.max(0, Math.round(baseHeaderHeight * scale));
   return {
     scale,
-    rowHeight: Math.max(1, Math.round(baseRowHeight * scale)),
-    headerHeight: Math.max(0, Math.round(baseHeaderHeight * scale)),
+    rowHeight: minRowHeight !== undefined ? Math.max(rowHeight, minRowHeight) : rowHeight,
+    headerHeight: minHeaderHeight !== undefined ? Math.max(headerHeight, minHeaderHeight) : headerHeight,
   };
 }

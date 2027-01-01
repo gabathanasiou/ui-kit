@@ -1,5 +1,17 @@
 import { test, expect, type Page } from '@playwright/test';
 
+/** Knob-aware Glide row/header geometry (fixture base sizes as floors). */
+async function glideGeom(page: Page, baseRow = 30, baseHeader = 30) {
+  return page.evaluate(({ baseRow, baseHeader }: { baseRow: number; baseHeader: number }) => {
+    const cs = getComputedStyle(document.documentElement);
+    const num = (name: string, fallback: number) => {
+      const v = parseFloat(cs.getPropertyValue(name));
+      return Number.isFinite(v) && v > 0 ? v : fallback;
+    };
+    return { row: Math.max(baseRow, num('--ui-glide-row-height', 28)), header: Math.max(baseHeader, num('--ui-glide-header-height', 30)) };
+  }, { baseRow, baseHeader });
+}
+
 /** Contrast ratio between an element's text colour and its painted surface. */
 async function textContrast(page: Page, selector: string): Promise<number> {
   return page.evaluate(sel => {
@@ -848,7 +860,8 @@ test('inert cells and merged spans: Right/Left exit spans, vertical skips inert,
   await canvas.scrollIntoViewIfNeeded();
   const box = (await canvas.boundingBox())!;
   const clickCell = async (col: number, row: number) => {
-    await page.mouse.click(box.x + col * 100 + 50, box.y + 30 + row * 30 + 15);
+    const g = await glideGeom(page);
+    await page.mouse.click(box.x + col * 100 + 50, box.y + g.header + row * g.row + g.row / 2);
   };
   const cell = (col: number, row: number) => page.locator('[data-testid="inert-grid"]').locator(`#glide-cell-${col}-${row}`);
   const locked = () => expect(cell(0, 0)).toHaveAttribute('aria-selected', 'true');
@@ -899,7 +912,8 @@ test('inert cells ignore pointer clicks and range Delete skips them without comp
   await canvas.scrollIntoViewIfNeeded();
   const box = (await canvas.boundingBox())!;
   const clickCell = async (col: number, row: number) => {
-    await page.mouse.click(box.x + col * 100 + 50, box.y + 30 + row * 30 + 15);
+    const g = await glideGeom(page);
+    await page.mouse.click(box.x + col * 100 + 50, box.y + g.header + row * g.row + g.row / 2);
   };
   const cell = (col: number, row: number) => page.locator('[data-testid="inert-grid"]').locator(`#glide-cell-${col}-${row}`);
 
@@ -940,7 +954,8 @@ test.describe('range skip and dead-end navigation (RM-463 follow-up)', () => {
     await canvas.scrollIntoViewIfNeeded();
     const box = (await canvas.boundingBox())!;
     const clickCell = async (col: number, row: number) => {
-      await page.mouse.click(box.x + col * 100 + 50, box.y + 30 + row * 30 + 15);
+      const g = await glideGeom(page);
+    await page.mouse.click(box.x + col * 100 + 50, box.y + g.header + row * g.row + g.row / 2);
     };
     const cell = (col: number, row: number) => page.locator('[data-testid="inert-grid"]').locator(`#glide-cell-${col}-${row}`);
 
@@ -975,7 +990,8 @@ test.describe('range skip and dead-end navigation (RM-463 follow-up)', () => {
     await canvas.scrollIntoViewIfNeeded();
     const box = (await canvas.boundingBox())!;
     const clickCell = async (col: number, row: number) => {
-      await page.mouse.click(box.x + col * 100 + 50, box.y + 30 + row * 30 + 15);
+      const g = await glideGeom(page);
+    await page.mouse.click(box.x + col * 100 + 50, box.y + g.header + row * g.row + g.row / 2);
     };
     const cell = (col: number, row: number) => page.locator('[data-testid="inert-grid"]').locator(`#glide-cell-${col}-${row}`);
     const primary = process.platform === 'darwin' ? 'Meta' : 'Control';
@@ -1006,7 +1022,8 @@ test.describe('range skip and dead-end navigation (RM-463 follow-up)', () => {
     await canvas.scrollIntoViewIfNeeded();
     const box = (await canvas.boundingBox())!;
     const clickCell = async (col: number, row: number) => {
-      await page.mouse.click(box.x + col * 100 + 50, box.y + 30 + row * 30 + 15);
+      const g = await glideGeom(page);
+    await page.mouse.click(box.x + col * 100 + 50, box.y + g.header + row * g.row + g.row / 2);
     };
     const cell = (col: number, row: number) => page.locator('[data-testid="inert-grid"]').locator(`#glide-cell-${col}-${row}`);
     const bump = (dir: string) => page.locator(`[data-testid="inert-grid"] [data-glide-focus-bump="${dir}"]`);
@@ -1056,57 +1073,61 @@ test('sticky category and account ancestors pin under the headers and stay click
     const api = (window as any).__glideStickyDemo;
     return api ? api.cellBounds(r, k) as { x: number; y: number; width: number; height: number } | null : null;
   }, [row, colKey] as const);
-  const clickSecondPinned = () => page.mouse.click(box.x + 50, box.y + 30 + 30 + 15);
+  const g = await glideGeom(page);
+  const k = g.row / 30;
+  const scrollTo = (top: number) => scroller.evaluate((el, v) => { el.scrollTop = v; el.dispatchEvent(new Event('scroll')); }, top * k);
+  const clickY = (y: number) => page.mouse.click(box.x + 50, box.y + g.header + (y - 30) * k);
+  const clickSecondPinned = () => clickY(30 + 30 + 15);
 
   // 150px scroll lands inside A1 lines (before the next account reaches the
   // band): pin category 0 + account 1 fully at rest.
-  await scroller.evaluate(el => { el.scrollTop = 150; el.dispatchEvent(new Event('scroll')); });
+  await scrollTo(150);
   await expect(pinned).toHaveAttribute('data-glide-sticky-rows', '0,1');
   await clickSecondPinned();
   await expect(page.getByTestId('sticky-clicks')).toHaveText('clicked: 0:1');
 
   // 260px lands inside A2 lines: the next account replaces the pinned row.
-  await scroller.evaluate(el => { el.scrollTop = 260; el.dispatchEvent(new Event('scroll')); });
+  await scrollTo(260);
   await expect(pinned).toHaveAttribute('data-glide-sticky-rows', '0,7');
   await clickSecondPinned();
   await expect(page.getByTestId('sticky-clicks')).toHaveText('clicked: 0:7');
 
   // End of scroll lands inside Cast lines: category 13 + account 14.
-  await scroller.evaluate(el => { el.scrollTop = 450; el.dispatchEvent(new Event('scroll')); });
+  await scrollTo(450);
   await expect(pinned).toHaveAttribute('data-glide-sticky-rows', '13,14');
   await clickSecondPinned();
   await expect(page.getByTestId('sticky-clicks')).toHaveText('clicked: 0:14');
   // Smooth push-out: at 170px the pinned stack is still 0,1 but the arriving
-  // account header (row 7) sits at y=70. Account row 1 clips under category 0
-  // (visible slice 60..70); y=65 hits it, y=85 falls through to body row 7.
-  await scroller.evaluate(el => { el.scrollTop = 170; el.dispatchEvent(new Event('scroll')); });
+  // account header (row 7) sits below. Account row 1 clips under category 0;
+  // the upper point hits it, the lower falls through to body row 7.
+  await scrollTo(170);
   await expect(pinned).toHaveAttribute('data-glide-sticky-rows', '0,1');
-  await page.mouse.click(box.x + 50, box.y + 45);
+  await clickY(45);
   await expect(page.getByTestId('sticky-clicks')).toHaveText('clicked: 0:0');
-  await page.mouse.click(box.x + 50, box.y + 65);
+  await clickY(65);
   await expect(page.getByTestId('sticky-clicks')).toHaveText('clicked: 0:1');
-  await page.mouse.click(box.x + 50, box.y + 85);
+  await clickY(85);
   await expect(page.getByTestId('sticky-clicks')).toHaveText('clicked: 0:7');
   // External bounds use the painted slice, not the full pushed row: the
-  // account is clipped under category 0, so only y=60..70 is reported.
+  // account is clipped under category 0, so only the visible slice is reported.
   const partial = await cellBounds(1);
   expect(partial).not.toBeNull();
-  expect(Math.round(partial!.y - box.y)).toBe(60);
-  expect(Math.round(partial!.height)).toBe(10);
+  expect(Math.round(partial!.y - box.y)).toBe(Math.round(g.header + 30 * k));
+  expect(Math.abs(partial!.height - 10 * k)).toBeLessThanOrEqual(1.5);
   // Horizontal reveal still scrolls a partially clipped pinned row into view.
-  await page.mouse.click(box.x + 50, box.y + 65);
+  await clickY(65);
   await page.keyboard.press('ArrowRight');
   await expect.poll(() => scroller.evaluate(el => el.scrollLeft)).toBeGreaterThan(0);
   await scroller.evaluate(el => { el.scrollLeft = 0; el.dispatchEvent(new Event('scroll')); });
   await expect.poll(() => scroller.evaluate(el => el.scrollLeft)).toBe(0);
   // Mid-row translateY still computes the smooth pushed geometry.
-  await scroller.evaluate(el => { el.scrollTop = 185; el.dispatchEvent(new Event('scroll')); });
+  await scrollTo(185);
   await expect(pinned).toHaveAttribute('data-glide-sticky-rows', '0,1');
-  await page.mouse.click(box.x + 50, box.y + 75);
+  await clickY(75);
   await expect(page.getByTestId('sticky-clicks')).toHaveText('clicked: 0:7');
   // Fully clipped pins are excluded from the pinned lookup: their bounds fall
   // back to the offscreen body row instead of overlapping the pinned headers.
-  await scroller.evaluate(el => { el.scrollTop = 190; el.dispatchEvent(new Event('scroll')); });
+  await scrollTo(190);
   await expect(pinned).toHaveAttribute('data-glide-sticky-rows', '0,1');
   const hidden = await cellBounds(1);
   expect(hidden).not.toBeNull();
@@ -1185,9 +1206,16 @@ test.describe('Glide pending draft rows (RM-467)', () => {
       return { pt: cs.paddingTop, pl: cs.paddingLeft, fs: cs.fontSize, lh: cs.lineHeight };
     });
     const coarse = test.info().project.name === 'ipad';
-    expect(optStyle).toEqual(coarse
-      ? { pt: '10px', pl: '14px', fs: '13px', lh: '20px' }
-      : { pt: '5px', pl: '10px', fs: '11px', lh: '16px' });
+    if (coarse) {
+      const row = await page.evaluate(() => {
+        const cs = getComputedStyle(document.documentElement);
+        const px = (name: string) => `${parseFloat(cs.getPropertyValue(name))}px`;
+        return { pt: px('--ui-menu-row-py'), pl: px('--ui-menu-row-px'), fs: px('--ui-menu-row-fs'), lh: px('--ui-menu-row-line-height') };
+      });
+      expect(optStyle).toEqual(row);
+    } else {
+      expect(optStyle).toEqual({ pt: '5px', pl: '10px', fs: '11px', lh: '16px' });
+    }
     await panel.getByText(option, { exact: true }).first().click();
     await expect(page.locator('[data-glide-overlay-layer] [data-picker-field]')).toHaveCount(0);
   }

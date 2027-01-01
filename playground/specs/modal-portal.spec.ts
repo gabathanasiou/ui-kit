@@ -163,9 +163,12 @@ test('modal close: named hit target restores focus after every dismissal', async
       offIcon: { x: r.left + 4, y: r.top + r.height / 2 },
     };
   });
-  const minHit = coarse ? 40 : 30;
-  expect(metrics.box.width).toBeGreaterThanOrEqual(minHit);
-  expect(metrics.box.height).toBeGreaterThanOrEqual(minHit);
+  const minHit = await page.evaluate(() => {
+    const v = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ui-menu-touch-target'));
+    return Number.isFinite(v) && v > 0 ? v : 24;
+  });
+  expect(metrics.box.width).toBeGreaterThanOrEqual(minHit - 0.5);
+  expect(metrics.box.height).toBeGreaterThanOrEqual(minHit - 0.5);
   expect(metrics.icon).not.toBeNull();
   expect(metrics.icon!.width).toBeLessThan(metrics.box.width - 8);
   expect(metrics.hits.every(Boolean)).toBe(true);
@@ -358,10 +361,13 @@ test('modal Close stays clear of Reset with a usable target', async ({ page }) =
   await expect(close).toHaveAccessibleName('Close');
   const resetBox = (await reset.boundingBox())!;
   const closeBox = (await close.boundingBox())!;
-  const coarse = await page.evaluate(() => matchMedia('(pointer: coarse)').matches);
+  const minHit = await page.evaluate(() => {
+    const v = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ui-menu-touch-target'));
+    return Number.isFinite(v) && v > 0 ? v : 24;
+  });
   expect(closeBox.x).toBeGreaterThanOrEqual(resetBox.x + resetBox.width + 4);
-  expect(closeBox.width).toBeGreaterThanOrEqual(coarse ? 40 : 30);
-  expect(closeBox.height).toBeGreaterThanOrEqual(coarse ? 40 : 30);
+  expect(closeBox.width).toBeGreaterThanOrEqual(minHit - 0.5);
+  expect(closeBox.height).toBeGreaterThanOrEqual(minHit - 0.5);
 
   await dialog.getByTestId('kb-input').fill('typing');
   await reset.click();

@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { Check, Copy } from 'lucide-react';
-import { useIconButtonSize } from '../device';
+import { useIconButtonSize } from '../menuDensity';
 import {
   computeSelectionStats,
   computeSelectionStatsChunked,

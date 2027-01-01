@@ -209,7 +209,7 @@ export function FormulaBrowserDialog({
           </ModalFooter>
         }
       >
-        <div className="flex flex-col gap-3 p-4" data-formula-browser data-formula-browser-variant="simple">
+        <div className="flex flex-col gap-3" style={{ padding: fb.panePad }} data-formula-browser data-formula-browser-variant="simple">
           <input
             type="text"
             value={query}
@@ -223,14 +223,14 @@ export function FormulaBrowserDialog({
             data-formula-browser-search
           />
           {groups.length === 0 ? (
-            <p className="py-6 text-center text-xs text-[color:var(--ui-text-muted)]" role="status">
+            <p style={{ fontSize: fb.detailFs }} className="py-6 text-center text-[color:var(--ui-text-muted)]" role="status">
               {emptyLabel}
             </p>
           ) : (
             <div className="flex max-h-[55vh] flex-col gap-4 overflow-y-auto pr-1" data-formula-browser-results>
               {groups.map(group => (
                 <section key={group.key} data-formula-browser-group={group.key} className="flex flex-col gap-1">
-                  <h3 className="px-1 text-[11px] font-semibold uppercase tracking-wide text-[color:var(--ui-text-muted)]">
+                  <h3 style={{ fontSize: fb.metaFs }} className="px-1 font-semibold uppercase tracking-wide text-[color:var(--ui-text-muted)]">
                     {group.label}
                   </h3>
                   <ul role="list" className="flex flex-col gap-0.5">
@@ -244,14 +244,14 @@ export function FormulaBrowserDialog({
                           className="flex w-full items-start gap-3 rounded-[var(--ui-radius-btn)] text-left transition-colors hover:bg-[var(--ui-item-hover-bg)] disabled:opacity-40 disabled:pointer-events-none"
                         >
                           <span className="min-w-0 flex-1">
-                            <span className="block truncate text-xs font-semibold text-[color:var(--ui-text-strong)]">
+                            <span style={{ fontSize: fb.rowFs }} className="block truncate font-semibold text-[color:var(--ui-text-strong)]">
                               {entry.label}
                             </span>
                             {entry.detail && (
-                              <span className="block text-xs text-[color:var(--ui-text-muted)]">{entry.detail}</span>
+                              <span style={{ fontSize: fb.detailFs }} className="block text-[color:var(--ui-text-muted)]">{entry.detail}</span>
                             )}
                             {entry.example && (
-                              <code className="mt-0.5 block break-words text-[11px] text-[color:var(--ui-text-faint)]">
+                              <code style={{ fontSize: fb.metaFs }} className="mt-0.5 block break-words text-[color:var(--ui-text-faint)]">
                                 {entry.example}
                               </code>
                             )}
@@ -379,25 +379,26 @@ export function FormulaBrowserDialog({
 
   const detailsPane = selected ? (
     <div
-      className="flex min-h-0 flex-col overflow-y-auto scrollbar-custom border-t border-[color:var(--ui-border)] p-4 md:w-[260px] md:shrink-0 md:border-l md:border-t-0"
+      className="flex min-h-0 flex-col overflow-y-auto scrollbar-custom border-t border-[color:var(--ui-border)] md:w-[var(--ui-formula-browser-details-width)] md:shrink-0 md:border-l md:border-t-0" style={{ padding: fb.panePad }}
       data-formula-browser-details
     >
-      <div className="text-[10px] font-semibold uppercase tracking-wider text-[color:var(--ui-text-faint)]">
+      <div style={{ fontSize: fb.metaFs }} className="font-semibold uppercase tracking-wider text-[color:var(--ui-text-faint)]">
         {categoryLabelOf(selected)}
       </div>
-      <h3 className="mt-1 break-words font-mono text-[13px] font-semibold leading-snug text-[color:var(--ui-text-strong)]">
+      <h3 style={{ fontSize: fb.titleFs }} className="mt-1 break-words font-mono font-semibold leading-snug text-[color:var(--ui-text-strong)]">
         {selected.label}
       </h3>
       {selected.result && (
         <p
-          className={`mt-1 break-words text-[11.5px] leading-snug tabular-nums ${resultToneClass(selected.result.tone)}`}
+          style={{ fontSize: fb.detailFs }}
+          className={`mt-1 break-words leading-snug tabular-nums ${resultToneClass(selected.result.tone)}`}
           data-formula-browser-result
         >
           {selected.result.text}
         </p>
       )}
       {selected.detail && (
-        <p className="mt-2 break-words text-[12px] leading-relaxed text-[color:var(--ui-text-muted)]">
+        <p style={{ fontSize: fb.detailFs }} className="mt-2 break-words leading-relaxed text-[color:var(--ui-text-muted)]">
           {selected.detail}
         </p>
       )}
@@ -406,10 +407,10 @@ export function FormulaBrowserDialog({
           className="mt-3 rounded-md border border-[color:var(--ui-border)] bg-[var(--ui-card-bg)] px-2.5 py-2"
           data-formula-browser-example
         >
-          <div className="text-[9.5px] font-semibold uppercase tracking-wider text-[color:var(--ui-text-faint)]">
+          <div style={{ fontSize: fb.metaFs }} className="font-semibold uppercase tracking-wider text-[color:var(--ui-text-faint)]">
             Example
           </div>
-          <code className="mt-1 block whitespace-pre-wrap break-words font-mono text-[11.5px] leading-snug text-[color:var(--ui-text-strong)]">
+          <code style={{ fontSize: fb.detailFs }} className="mt-1 block whitespace-pre-wrap break-words font-mono leading-snug text-[color:var(--ui-text-strong)]">
             {selected.example}
           </code>
         </div>
@@ -417,10 +418,10 @@ export function FormulaBrowserDialog({
     </div>
   ) : (
     <div
-      className="flex min-h-0 flex-col items-center justify-center overflow-y-auto border-t border-[color:var(--ui-border)] p-4 text-center md:w-[260px] md:shrink-0 md:border-l md:border-t-0"
+      className="flex min-h-0 flex-col items-center justify-center overflow-y-auto border-t border-[color:var(--ui-border)] text-center md:w-[var(--ui-formula-browser-details-width)] md:shrink-0 md:border-l md:border-t-0" style={{ padding: fb.panePad }}
       data-formula-browser-details
     >
-      <p className="text-[11.5px] text-[color:var(--ui-text-faint)]">Select an entry to see details.</p>
+      <p style={{ fontSize: fb.detailFs }} className="text-[color:var(--ui-text-faint)]">Select an entry to see details.</p>
     </div>
   );
 
@@ -434,7 +435,7 @@ export function FormulaBrowserDialog({
       footer={(
         <ModalFooter>
           <div className="flex w-full items-center gap-2" data-formula-browser-footer>
-            <div className="hidden min-w-0 flex-1 items-center gap-3 text-[10.5px] text-[color:var(--ui-text-faint)] sm:flex">
+            <div style={{ fontSize: fb.metaFs }} className="hidden min-w-0 flex-1 items-center gap-3 text-[color:var(--ui-text-faint)] sm:flex">
               <span><kbd className="font-sans">↑↓</kbd> Select</span>
               <span><kbd className="font-sans">↵</kbd> {showInsert ? 'Insert' : 'Copy'}</span>
               <span><kbd className="font-sans">Esc</kbd> Close</span>
@@ -462,7 +463,7 @@ export function FormulaBrowserDialog({
         data-formula-browser-variant="book"
         onKeyDown={onRootKeyDown}
       >
-        <div className="shrink-0 border-b border-[color:var(--ui-border)] px-4 py-3">
+        <div style={{ padding: `${fb.simpleRowPadY}px ${fb.panePad}px` }} className="shrink-0 border-b border-[color:var(--ui-border)]">
           <input
             ref={inputRef}
             style={inputMd}
@@ -508,7 +509,7 @@ export function FormulaBrowserDialog({
         </div>
         <div className="flex min-h-0 flex-1 flex-col md:flex-row">
           <nav
-            className="hidden w-[150px] shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-[color:var(--ui-border)] p-2 md:flex"
+            className="hidden w-[var(--ui-formula-browser-rail-width)] shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-[color:var(--ui-border)] p-2 md:flex"
             aria-label="Formula browser categories"
             data-formula-browser-categories
           >
@@ -520,15 +521,14 @@ export function FormulaBrowserDialog({
                   onClick={() => setCategory(item.key)}
                   aria-pressed={active}
                   data-formula-browser-category={item.key}
-                  style={{ height: fb.categoryHeight }}
-                  className={`flex shrink-0 items-center justify-between gap-2 rounded-md px-2.5 text-left text-[11.5px] ${
+                  style={{ height: fb.categoryHeight, fontSize: fb.categoryFs }} className={`flex shrink-0 items-center justify-between gap-2 rounded-md px-2.5 text-left ${
                     active
                       ? 'bg-[var(--ui-item-hover-bg)] font-medium text-[color:var(--ui-text-strong)]'
                       : 'text-[color:var(--ui-text-muted)] hover:bg-[var(--ui-item-hover-bg)] hover:text-[color:var(--ui-text-strong)]'
                   }`}
                 >
                   <span className="truncate">{item.label}</span>
-                  <span className="shrink-0 text-[10px] tabular-nums text-[color:var(--ui-text-faint)]">
+                  <span style={{ fontSize: fb.metaFs }} className="shrink-0 tabular-nums text-[color:var(--ui-text-faint)]">
                     {counts[item.key] ?? 0}
                   </span>
                 </TapButton>
@@ -545,7 +545,7 @@ export function FormulaBrowserDialog({
           >
             {visible.length === 0 ? (
               <div className="flex flex-col items-center gap-2.5 px-3 py-8 text-center" data-formula-browser-empty>
-                <p className="text-[12px] leading-relaxed text-[color:var(--ui-text-faint)]">
+                <p style={{ fontSize: fb.detailFs }} className="leading-relaxed text-[color:var(--ui-text-faint)]">
                   {query.trim() ? `No matches for “${query.trim()}”.` : emptyLabel}
                 </p>
                 {query.trim() && (
@@ -557,7 +557,7 @@ export function FormulaBrowserDialog({
                       setCopiedId(null);
                       focusInput();
                     }}
-                    className="rounded-md border border-[color:var(--ui-border)] px-2.5 py-1 text-[11px] font-medium text-[color:var(--ui-text-strong)] hover:bg-[var(--ui-item-hover-bg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-accent-focus)]"
+                    style={{ fontSize: fb.metaFs }} className="rounded-md border border-[color:var(--ui-border)] px-2.5 py-1 font-medium text-[color:var(--ui-text-strong)] hover:bg-[var(--ui-item-hover-bg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ui-accent-focus)]"
                   >
                     Clear search
                   </TapButton>
@@ -585,14 +585,14 @@ export function FormulaBrowserDialog({
                   }`}
                 >
                   <span
-                    className="min-w-0 flex-1 truncate font-mono text-[12px] text-[color:var(--ui-text-strong)]"
+                    style={{ fontSize: fb.rowFs }} className="min-w-0 flex-1 truncate font-mono text-[color:var(--ui-text-strong)]"
                     title={entry.label}
                   >
                     {entry.label}
                   </span>
                   {summary && (
                     <span
-                      className={`max-w-[46%] shrink-0 truncate text-[11px] tabular-nums ${toneClass(summaryTone)}`}
+                      style={{ fontSize: fb.metaFs }} className={`max-w-[46%] shrink-0 truncate tabular-nums ${toneClass(summaryTone)}`}
                       title={summary}
                     >
                       {summary}

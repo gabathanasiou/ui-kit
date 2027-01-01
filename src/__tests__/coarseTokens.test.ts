@@ -121,7 +121,7 @@ describe('coarse tokens — pure resolution', () => {
     expect(zero.menu.input).toEqual({ px: 6, py: 2, fs: 12, lineHeight: 16 });
     expect(full.menu.input).toEqual({ px: 12, py: 8, fs: 14, lineHeight: 20 });
     expect(zero.menu.actionButton).toEqual({ box: 24, glyph: 14 });
-    expect(full.menu.actionButton).toEqual({ box: 32, glyph: 14 });
+    expect(full.menu.actionButton).toEqual({ box: 32, glyph: 20 });
     expect(zero.menu.editLane).toEqual({ box: 20, glyph: 14 });
     expect(half.menu.editLane).toEqual({ box: 32, glyph: 17 });
     expect(full.menu.editLane).toEqual({ box: 44, glyph: 20 });
@@ -168,6 +168,29 @@ describe('coarse tokens — pure resolution', () => {
     const defaultCoarse = tokens.resolveCoarseTokens(0.5, { coarse: true });
     expect(compactCoarse.compact).toBe(false);
     expect(compactCoarse).toEqual(defaultCoarse);
+
+    /* Scale 0 coarse parity: compact stays honoured (same as fine) and no floor. */
+    const zeroCoarse = tokens.resolveCoarseTokens(0, { coarse: true, compact: true });
+    expect(zeroCoarse.compact).toBe(true);
+    expect(zeroCoarse.menu.row).toEqual(compactFine.menu.row);
+    expect(zeroCoarse.input.sm).toEqual(compactFine.input.sm);
+  });
+
+  it('publishes native CSS variables for app consumers (scale 0 desktop parity + floor flag)', async () => {
+    const { device, tokens } = await load(true);
+    device.setCoarseScale(0);
+    expect(tokens.coarseTokenCssVars(0, { coarse: true })['--ui-menu-row-px']).toBe('12px');
+    expect(tokens.coarseTokenCssVars(1, { coarse: true })['--ui-menu-row-px']).toBe('16px');
+    expect(tokens.coarseTokenCssVars(0.5, { coarse: true })['--ui-toolbar-control-height']).toBe('34px');
+    expect(tokens.coarseCssVar('menu.row.lineHeight')).toBe('--ui-menu-row-line-height');
+    expect(document.documentElement.style.getPropertyValue('--ui-menu-row-px').trim()).toBe('12px');
+    expect(document.documentElement.hasAttribute('data-ui-touch-floor')).toBe(false);
+    device.setCoarseScale(0.5);
+    expect(document.documentElement.style.getPropertyValue('--ui-menu-row-px').trim()).toBe('14px');
+    expect(document.documentElement.hasAttribute('data-ui-touch-floor')).toBe(true);
+    device.setCoarseScale(0);
+    expect(document.documentElement.hasAttribute('data-ui-touch-floor')).toBe(false);
+    device.setCoarseScale(0.5);
   });
 });
 
@@ -202,7 +225,9 @@ describe('coarse tokens — reactive hooks', () => {
     expect(probe().getAttribute('data-btn-min')).toBe('6');
     expect(probe().getAttribute('data-toolbar')).toBe('28');
     expect(probe().getAttribute('data-padding')).toBe('6px 12px');
-    expect(probe().getAttribute('data-lh')).toBe('20px');
+    /* Compact / desktop parity at scale 0: NO forced 16px floor or 20px leading. */
+    expect(probe().getAttribute('data-font')).toBe('12px');
+    expect(probe().getAttribute('data-lh')).toBe('16px');
 
     await act(async () => { device.setCoarseScale(1); });
     expect(probe().getAttribute('data-px')).toBe('16');
@@ -331,7 +356,7 @@ describe('inputCls static helper', () => {
     const fineSm = fine.input.inputCls('sm');
     expect(fineMd).toContain('px-3 py-1.5 text-xs leading-4');
     expect(fineMd).toContain('ui-input ui-touch-editable');
-    expect(fineMd).toContain('[@media(pointer:coarse)]:leading-5');
+    expect(fineMd).not.toContain('leading-5');
     expect(fineSm).toContain('px-2 py-1.5 text-xs leading-4');
 
     const coarse = await load(true);
