@@ -441,6 +441,9 @@ const kitPickerRenderer: CustomRenderer<KitPickerCell> = {
   isMatch: isKitPickerCell,
   needsHover: true,
   needsHoverPosition: true,
+  getControlRects: (_cell, bounds, theme) => bounds.width > 0 && bounds.height > 0
+    ? [controlRect(bounds, resolveControlLane(undefined, CONTROL_LANE, theme))]
+    : [],
   draw: (args, cell) => {
     const { ctx, rect, theme, hoverX } = args;
     const data = cell.data;
@@ -503,6 +506,9 @@ const kitGlyphRenderer: CustomRenderer<KitGlyphCell> = {
   isMatch: isKitGlyphCell,
   needsHover: true,
   needsHoverPosition: true,
+  getControlRects: (cell, bounds, theme) => bounds.width > 0 && bounds.height > 0
+    ? [controlRect(bounds, resolveControlLane(cell.data.lane ?? 'full', GLYPH_LANE, theme))]
+    : [],
   draw: (args, cell) => {
     const { ctx, rect, theme, hoverX } = args;
     const data = cell.data;
@@ -570,6 +576,26 @@ function actionFieldText(data: KitActionFieldCellData): string {
   return painted || data.placeholder || '';
 }
 
+/** Painted action lane rect (cell-local) from the same geometry helper the
+ *  renderer draws and click-tests; also feeds touch-handle hit carving. */
+function actionFieldControlRects(
+  data: KitActionFieldCellData,
+  bounds: Rect,
+  theme: Theme & { baseFontFull?: string },
+): Rect[] {
+  if (!data.action || !(bounds.width > 0) || !(bounds.height > 0)) return [];
+  const laneSpec = resolveControlLane(data.lane ?? ACTION_LANE, ACTION_LANE, theme);
+  const placement = data.actionPlacement ?? 'trailing';
+  const textWidth = placement === 'after-text' ? measureActionFieldText(theme, actionFieldText(data)) : 0;
+  const geometry = actionFieldLaneGeometry(bounds.width, laneSpec, placement, textWidth, {
+    padding: theme.cellHorizontalPadding ?? 8,
+    gap: ACTION_LANE_GAP,
+  });
+  return geometry.laneWidth > 0
+    ? [{ x: bounds.x + geometry.laneStart, y: bounds.y, width: geometry.laneWidth, height: bounds.height }]
+    : [];
+}
+
 /** Ellipsize a painted action-field label so long text clips with `…` before
  *  the lane instead of cutting mid-word (geometry/hit-test unchanged). */
 function fitActionFieldText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string {
@@ -592,6 +618,7 @@ const kitActionFieldRenderer: CustomRenderer<KitActionFieldCell> = {
   isMatch: isKitActionFieldCell,
   needsHover: true,
   needsHoverPosition: true,
+  getControlRects: (cell, bounds, theme) => actionFieldControlRects(cell.data, bounds, theme),
   draw: (args, cell) => {
     const { ctx, rect, theme, hoverX } = args;
     const data = cell.data;
@@ -706,6 +733,9 @@ const kitGlyphGroupRenderer: CustomRenderer<KitGlyphGroupCell> = {
   isMatch: isKitGlyphGroupCell,
   needsHover: true,
   needsHoverPosition: true,
+  getControlRects: (cell, bounds, theme) => bounds.width > 0 && bounds.height > 0
+    ? [controlRect(bounds, resolveControlLane(cell.data.lane ?? 'full', GLYPH_LANE, theme))]
+    : [],
   draw: (args, cell) => {
     const { ctx, rect, theme, hoverX } = args;
     const data = cell.data;

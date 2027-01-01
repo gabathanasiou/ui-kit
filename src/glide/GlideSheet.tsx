@@ -11,10 +11,11 @@ import DataEditor, {
   type GridColumn,
   type GridSelection,
   type Item,
+  type PickerInputMode,
   type TableOutline,
   type Theme,
 } from '@glideapps/glide-data-grid';
-import { DataEditorWithDomCells } from '@glideapps/glide-data-grid';
+import { DataEditorWithRowDetails } from '@glideapps/glide-data-grid';
 import { ClipboardPaste, Copy, Eye, Scissors, Trash2 } from 'lucide-react';
 import { ContextMenu, ContextMenuDivider, ContextMenuItem } from '../ContextMenu';
 import { MenuDensityProvider } from '../menuDensity';
@@ -96,10 +97,10 @@ import {
  *    as tall as its rows (no vertical scroll / wheel trapping);
  *  - per-cell read-only is the CELL's own `readonly` flag — the host mixes
  *    locked and editable cells freely;
- *  - interactive controls are REAL DOM mounted over the cell (`domCells`) —
- *    buttons, morph fields, compound layouts — or kit panels opened from the
- *    overlay editor; simple affordances are PAINTED control cells
- *    (`controlCells.tsx`: picker chevron + glyph buttons) with no DOM box;
+ *  - interactive controls are PAINTED control cells (`controlCells.tsx`:
+ *    picker chevron + glyph buttons) or kit panels opened from the overlay
+ *    editor; expandable row details mount in the fork's separate detail band
+ *    below their rows (never over a cell);
  *  - selection, fill-down, copy/cut/paste/clear each commit ONCE through
  *    `onCommit`, so the host stores one undo entry per operation;
  *  - editable cells get the light-blue "type here" wash (deepening on the
@@ -109,25 +110,6 @@ import {
  * per-cell tab order, and native text selection. Open an overlay editor for
  * anything interactive.
  */
-
-/** A REAL React control pinned over one cell.
- *
- *  Glide paints on a canvas, so a DOM control can never live *inside* a cell —
- *  but it can be mounted in a transparent layer pinned to the cell's rect,
- *  which is indistinguishable in use and gives native focus, hover, CSS
- *  animation and tab order. The canvas cell underneath should return an empty
- *  cell so nothing paints behind the control. */
-export interface GlideDomCellSpec {
-  row: number;
-  colKey: string;
-  node: React.ReactNode;
-  /** Click-through box: only the node's own `pointer-events: auto`
-   *  descendants capture, so the canvas cell stays selectable. */
-  passthrough?: boolean;
-  /** Edge-to-edge: the node fills the whole cell (no 4px inset, no vertical
-   *  centring) — a full-cell button. */
-  bleed?: boolean;
-}
 
 
 /** The numbered gutter at the grid's left edge (Glide's `rowMarkers`).
@@ -228,12 +210,6 @@ export interface GlideSheetProps {
   /** Disable the host's clipboard shortcuts/paste interception (a grid inside
    *  another grid's editor, for example). */
   disableClipboard?: boolean;
-  /** Real kit controls mounted over specific cells (see `GlideDomCellSpec`).
-   *  The grid re-positions them on scroll, resize and re-render. */
-  domCells?: GlideDomCellSpec[];
-  /** Real kit controls for the HEADER row, keyed by column key (a sort button,
-   *  a menu…). Headers without an entry keep Glide's painted header. */
-  headerCells?: Record<string, React.ReactNode>;
   /** Optional header column-drag commit (enables dragging headers): called
    *  ONCE on drop with the source/target `GlideSheetColumn.key` (row-marker
    *  gutter excluded). Wire to `reorderColumn(fromKey, toKey)` to persist the
@@ -292,11 +268,33 @@ export interface GlideSheetProps {
   /** Drop the selection when focus leaves this sheet (another card/page
    *  control). The grid's selection is otherwise sticky on purpose. */
   deselectOnBlur?: boolean;
+  /** Clear the whole selection when a primary tap/click lands outside the
+   *  grid surface. `true` (default) clears on every outside gesture; `false`
+   *  retains it; a predicate receives the outside pointer target and returns
+   *  whether that gesture clears (e.g. retain for an inspector). While an
+   *  overlay editor is open, clearing waits until the editor actually closes. */
+  clearSelectionOnOutsideClick?: boolean | ((target: Element) => boolean);
+  /** Emitted whenever the grid clears its selection (Escape/clear key,
+   *  out-of-bounds click, outside tap/click, `api.clearSelection` or
+   *  `deselectOnBlur`). */
+  onSelectionCleared?: () => void;
   /** Decorative hover policy: `none` | `cell` | `row` (default `cell`). Off
    *  removes only hover paint — focus, clicks, tooltips and touch keep working. */
   hoverMode?: GlideHoverMode;
-  /** Expandable row details (RM-465): stable key per data row. Defaults to the
-   *  row index. Expansion state follows keys through sort/filter. */
+  /** Input mode for kit select editors (default `search`): `search` keeps the
+   *  searchable field (typing searches/creates); `select-only` opens the panel
+   *  on the first tap with no text entry, search or new entries — existing
+   *  values still select/commit/cancel and Escape + keyboard navigation work.
+   *  Forwarded to Glide and custom editors as `pickerInputMode`; unrelated
+   *  text editors and read-only/locked rules are unchanged. */
+  pickerInputMode?: PickerInputMode;
+  /** Native staggered change flash for externally/derived updated visible
+   *  values (default true). Direct user edits and cells with an explicit
+   *  `lastUpdated` are not double-flashed; `false` opts out. */
+  flashOnChange?: boolean;
+  /** Expandable row details (RM-465) and native change flash: stable key per
+   *  data row. Defaults to the row index. Expansion state follows keys through
+   *  sort/filter and flashes follow the same row identity. */
   getRowKey?: (row: number) => string;
   /** Host-owned set of expanded row keys (empty/undefined = no details). */
   expandedRowKeys?: ReadonlySet<string>;
@@ -463,8 +461,6 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
   onCellKeyDown,
   fillHandle = true,
   disableClipboard,
-  domCells,
-  headerCells,
   onColumnMoved,
   onColumnProposeMove,
   onColumnResize,
@@ -482,7 +478,11 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
   addRowSticky = false,
   smoothScroll,
   deselectOnBlur = false,
+  clearSelectionOnOutsideClick = true,
+  onSelectionCleared,
   hoverMode = DEFAULT_GLIDE_HOVER_MODE,
+  pickerInputMode = 'search',
+  flashOnChange = true,
   getRowKey,
   expandedRowKeys,
   renderRowDetail,
@@ -500,6 +500,11 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
   rowsRef.current = rows;
   const readOnlyRef = useRef(!!readOnly);
   readOnlyRef.current = !!readOnly;
+  const onSelectionClearedRef = useRef(onSelectionCleared);
+  onSelectionClearedRef.current = onSelectionCleared;
+  const notifySelectionCleared = useCallback(() => {
+    onSelectionClearedRef.current?.();
+  }, []);
   const kit = useKitTheme();
   const { theme } = useGlideTheme(fontSize, themeOverrides);
   const mode: 'light' | 'dark' = canvasThemeIsDark(theme) ? 'dark' : (kit?.mode ?? 'light');
@@ -535,6 +540,7 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
 
   const glideColumns: GridColumn[] = useMemo(
     () => COLUMNS.map(c => ({
+      id: c.key,
       title: c.label.toUpperCase(),
       width: c.width,
       ...(c.role ? { glideRole: c.role } : {}),
@@ -959,23 +965,16 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
     }
   }, [peekState, measureCellBounds, closePeek]);
 
-  /* ── DOM cells ────────────────────────────────────────────────────────────
-     Real controls live in the FORK's DOM layer: `getDomCell` is called per
-     visible cell and the wrapper pins its own boxes (see
-     vendor/glide-data-grid/dist/esm/dom-cells). The host only names the cells. */
-  const domCellMap = useMemo(() => {
-    const map = new Map<string, { node: React.ReactNode; passthrough?: boolean; bleed?: boolean }>();
-    for (const spec of domCells ?? []) {
-      const col = COLUMNS.findIndex(c => c.key === spec.colKey);
-      if (col >= 0) map.set(`${col}:${spec.row}`, { node: spec.node, passthrough: spec.passthrough, bleed: spec.bleed });
-    }
-    return map;
-  }, [domCells, COLUMNS]);
   const clearSelection = useCallback(() => {
+    const previous = gridSelectionRef.current;
+    const hadSelection = previous.current !== undefined
+      || previous.rows.length > 0
+      || previous.columns.length > 0;
     gridSelectionRef.current = EMPTY_SELECTION;
     setGridSelection(EMPTY_SELECTION);
     if (selectionKey) SELECTION_CACHE.delete(selectionKey);
-  }, [selectionKey]);
+    if (hadSelection) notifySelectionCleared();
+  }, [selectionKey, notifySelectionCleared]);
 
   const selectCell = useCallback((row: number, colKey: string) => {
     const col = COLUMNS.findIndex(c => c.key === colKey);
@@ -1013,24 +1012,6 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
     };
     return () => { apiRef.current = null; };
   }, [apiRef, COLUMNS, selectCell, clearSelection, openPeekAt, closePeek]);
-
-  const getDomCell = useCallback(
-    (col: number, row: number) => domCellMap.get(`${col}:${row}`) ?? null,
-    [domCellMap],
-  );
-
-  const headerCellMap = useMemo(() => {
-    const map = new Map<number, React.ReactNode>();
-    for (const [key, node] of Object.entries(headerCells ?? {})) {
-      const col = COLUMNS.findIndex(c => c.key === key);
-      if (col >= 0) map.set(col, node);
-    }
-    return map;
-  }, [headerCells, COLUMNS]);
-  const getDomHeaderCell = useCallback(
-    (col: number) => headerCellMap.get(col) ?? null,
-    [headerCellMap],
-  );
 
   /* Glide's header drag reports DATA column indices (row-marker gutter
      already subtracted); expose stable column keys so hosts can wire the
@@ -1362,10 +1343,7 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
     const align = colDef.align ?? 'left';
     const centered = align === 'center';
     const right = align === 'right';
-    // A column with a real header control keeps its title on the canvas but
-    // reserves the control's lane on the right (never an overlap).
-    const hasControl = headerCellMap.has(columnIndex);
-    const custom = centered || right || wrapHeaders || hasControl;
+    const custom = centered || right || wrapHeaders;
     // The fork paints the full header surface + hover background (including
     // the leading column edge) before this callback; plain left headers only
     // need the default painted title.
@@ -1379,7 +1357,6 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
       ctx.fillRect(rect.x, rect.y, rect.width, rect.height);
     }
     ctx.globalAlpha = prevAlpha;
-    const reserve = hasControl ? 18 : 0;
     ctx.save();
     ctx.fillStyle = args.isSelected || args.hasSelectedCell
       ? headerTheme.textDark
@@ -1387,16 +1364,16 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
     ctx.textAlign = centered ? 'center' : right ? 'right' : 'left';
     ctx.textBaseline = 'middle';
     ctx.beginPath();
-    ctx.rect(rect.x, rect.y, rect.width - reserve, rect.height);
+    ctx.rect(rect.x, rect.y, rect.width, rect.height);
     ctx.clip();
-    const x = centered ? rect.x + (rect.width - reserve) / 2 : right ? rect.x + rect.width - reserve - 6 : rect.x + 6;
+    const x = centered ? rect.x + rect.width / 2 : right ? rect.x + rect.width - 6 : rect.x + 6;
     const title = String(column.title);
     if (!wrapHeaders) {
       ctx.fillText(title, x, rect.y + rect.height / 2);
     } else {
       const lines: string[] = [];
       let line = '';
-      const maxW = rect.width - 8 - reserve;
+      const maxW = rect.width - 8;
       for (const word of title.split(/\s+/)) {
         const next = line ? `${line} ${word}` : word;
         if (ctx.measureText(next).width <= maxW) { line = next; continue; }
@@ -1414,7 +1391,7 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
       lines.forEach((l, i) => ctx.fillText(l, x, startY + i * lh));
     }
     ctx.restore();
-  }, [COLUMNS, wrapHeaders, headerCellMap]);
+  }, [COLUMNS, wrapHeaders]);
 
   const onCellClicked = useCallback((cell: Item, event: CellClickedEventArgs) => {
     onCellClick?.(cell, event);
@@ -1706,21 +1683,20 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
       {...(heightMode !== 'fill' && !scrollableY ? { 'data-glide-fit': '' } : {})}
       style={{
         ...(fills ? { display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 } : null),
-        '--glide-dom-hover-bg': cellColors.readonlyHoverBg,
         // Shared canvas chrome tokens: the header face + accent for DOM chrome
-        // (header bands, real DOM header controls that cover the canvas).
+        // (header bands and section frames around the canvas).
         ...glideChromeCssVars(theme, theme.accentColor),
       } as React.CSSProperties}
       onClickCapture={e => {
         /* Glide focuses its canvas on the next animation frame; on WebKit a
          * click followed immediately by an arrow key can deliver that key to
          * the body first. Focus the canvas synchronously for grid-surface
-         * clicks only (never DOM controls/inputs inside the sheet), so the
+         * clicks only (never controls/inputs inside the sheet), so the
          * first key of the action-focus model lands on the grid. */
         const target = e.target as Element | null;
         if (!target || typeof target.closest !== 'function') return;
         if (!target.closest('[data-testid="data-grid-canvas"], .dvn-scroller')) return;
-        if (target.closest('input, textarea, select, button, a, [contenteditable="true"], [contenteditable=""], [role="button"], [data-glide-dom-cell]')) return;
+        if (target.closest('input, textarea, select, button, a, [contenteditable="true"], [contenteditable=""], [role="button"]')) return;
         const active = target.ownerDocument.activeElement as HTMLElement | null;
         if (active && typeof active.matches === 'function'
           && active.matches('input, textarea, select, [contenteditable="true"], [contenteditable=""]')) return;
@@ -1788,7 +1764,7 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
         // action, Escape resets only when active > 0. Tab is never touched.
         {
           const target = e.target as HTMLElement | null;
-          const inControl = target?.closest?.('input, textarea, select, button, a, [contenteditable="true"], [contenteditable=""], [role="menu"], [role="dialog"], [role="listbox"], [role="option"], [data-glide-dom-cell]');
+          const inControl = target?.closest?.('input, textarea, select, button, a, [contenteditable="true"], [contenteditable=""], [role="menu"], [role="dialog"], [role="listbox"], [role="option"]');
           if (!inControl && actionLabels.length > 1 && actionFocus.handleKeyDown(e)) {
             e.preventDefault();
             e.stopPropagation();
@@ -1800,7 +1776,7 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
         // or menu keys. Document-capture Esc/Space release closes it.
         if (e.key === ' ' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) {
           const target = e.target as HTMLElement | null;
-          if (target?.closest('input, textarea, select, button, a, [contenteditable="true"], [role="menu"], [role="dialog"], [role="listbox"], [role="option"], [data-glide-dom-cell]')) {
+          if (target?.closest('input, textarea, select, button, a, [contenteditable="true"], [role="menu"], [role="dialog"], [role="listbox"], [role="option"]')) {
             // interactive control / editor owns Space
           } else if (!peekStateRef.current) {
             const selection = gridSelectionRef.current?.current?.cell;
@@ -1848,21 +1824,26 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
     >
       <div
         ref={sizeRef}
+        /* Native touch pan/pinch stays with the browser; selection handles
+           override with their own touch-action. */
         style={{
-          touchAction: 'none',
+          touchAction: 'manipulation',
           ...(fills ? { flex: '1 1 0%', minHeight: 0 } : null),
         }}
       >
         {rows.length === 0 && emptyLabel && !onAddRow ? (
           <div className="px-2.5 py-6 text-center text-xs text-[color:var(--ui-text-faint)]">{emptyLabel}</div>
         ) : gridWidth > 0 ? (
-          <DataEditorWithDomCells
+          <DataEditorWithRowDetails
             ref={gridRef}
-            getDomCell={domCells && domCells.length > 0 ? getDomCell : undefined}
-            getDomHeaderCell={headerCells && Object.keys(headerCells).length > 0 ? getDomHeaderCell : undefined}
-            // A STICKY trailing add-row paints over the rows behind it; hide
-            // the DOM boxes it covers (they live above the canvas).
-            domCellBottomInset={onAddRow && addRowSticky ? rowH : 0}
+            // A sticky trailing add-row paints over the rows behind it: end
+            // the row-detail band above it so details never render under it.
+            rowDetailBottomInset={onAddRow && addRowSticky ? rowH : 0}
+            clearSelectionOnOutsideClick={clearSelectionOnOutsideClick}
+            onSelectionCleared={notifySelectionCleared}
+            pickerInputMode={pickerInputMode}
+            flashOnChange={flashOnChange}
+            getRowKey={rowKeyOf}
             width={Math.max(120, Math.floor(gridWidth) - 1)}
             height={gridHeight}
             columns={glideColumns}

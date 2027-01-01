@@ -1,5 +1,5 @@
 import React from 'react';
-import { type CellActivatedEventArgs, type CellClickedEventArgs, type CustomRenderer, type GridCell, type Item, type TableOutline, type Theme } from '@glideapps/glide-data-grid';
+import { type CellActivatedEventArgs, type CellClickedEventArgs, type CustomRenderer, type GridCell, type Item, type PickerInputMode, type TableOutline, type Theme } from '@glideapps/glide-data-grid';
 import { type GlideCellAnnotation } from './annotations';
 import { type GlideColumnEditor } from './editors';
 import type { GlideSheetColumn, GlideSheetEdit } from './types';
@@ -15,10 +15,10 @@ import { type GlideHoverMode } from './roles';
  *    as tall as its rows (no vertical scroll / wheel trapping);
  *  - per-cell read-only is the CELL's own `readonly` flag — the host mixes
  *    locked and editable cells freely;
- *  - interactive controls are REAL DOM mounted over the cell (`domCells`) —
- *    buttons, morph fields, compound layouts — or kit panels opened from the
- *    overlay editor; simple affordances are PAINTED control cells
- *    (`controlCells.tsx`: picker chevron + glyph buttons) with no DOM box;
+ *  - interactive controls are PAINTED control cells (`controlCells.tsx`:
+ *    picker chevron + glyph buttons) or kit panels opened from the overlay
+ *    editor; expandable row details mount in the fork's separate detail band
+ *    below their rows (never over a cell);
  *  - selection, fill-down, copy/cut/paste/clear each commit ONCE through
  *    `onCommit`, so the host stores one undo entry per operation;
  *  - editable cells get the light-blue "type here" wash (deepening on the
@@ -28,24 +28,6 @@ import { type GlideHoverMode } from './roles';
  * per-cell tab order, and native text selection. Open an overlay editor for
  * anything interactive.
  */
-/** A REAL React control pinned over one cell.
- *
- *  Glide paints on a canvas, so a DOM control can never live *inside* a cell —
- *  but it can be mounted in a transparent layer pinned to the cell's rect,
- *  which is indistinguishable in use and gives native focus, hover, CSS
- *  animation and tab order. The canvas cell underneath should return an empty
- *  cell so nothing paints behind the control. */
-export interface GlideDomCellSpec {
-    row: number;
-    colKey: string;
-    node: React.ReactNode;
-    /** Click-through box: only the node's own `pointer-events: auto`
-     *  descendants capture, so the canvas cell stays selectable. */
-    passthrough?: boolean;
-    /** Edge-to-edge: the node fills the whole cell (no 4px inset, no vertical
-     *  centring) — a full-cell button. */
-    bleed?: boolean;
-}
 /** The numbered gutter at the grid's left edge (Glide's `rowMarkers`).
  *  `clickable-number` selects the row when the number is clicked. */
 export interface GlideRowMarkers {
@@ -147,12 +129,6 @@ export interface GlideSheetProps {
     /** Disable the host's clipboard shortcuts/paste interception (a grid inside
      *  another grid's editor, for example). */
     disableClipboard?: boolean;
-    /** Real kit controls mounted over specific cells (see `GlideDomCellSpec`).
-     *  The grid re-positions them on scroll, resize and re-render. */
-    domCells?: GlideDomCellSpec[];
-    /** Real kit controls for the HEADER row, keyed by column key (a sort button,
-     *  a menu…). Headers without an entry keep Glide's painted header. */
-    headerCells?: Record<string, React.ReactNode>;
     /** Optional header column-drag commit (enables dragging headers): called
      *  ONCE on drop with the source/target `GlideSheetColumn.key` (row-marker
      *  gutter excluded). Wire to `reorderColumn(fromKey, toKey)` to persist the
@@ -211,11 +187,33 @@ export interface GlideSheetProps {
     /** Drop the selection when focus leaves this sheet (another card/page
      *  control). The grid's selection is otherwise sticky on purpose. */
     deselectOnBlur?: boolean;
+    /** Clear the whole selection when a primary tap/click lands outside the
+     *  grid surface. `true` (default) clears on every outside gesture; `false`
+     *  retains it; a predicate receives the outside pointer target and returns
+     *  whether that gesture clears (e.g. retain for an inspector). While an
+     *  overlay editor is open, clearing waits until the editor actually closes. */
+    clearSelectionOnOutsideClick?: boolean | ((target: Element) => boolean);
+    /** Emitted whenever the grid clears its selection (Escape/clear key,
+     *  out-of-bounds click, outside tap/click, `api.clearSelection` or
+     *  `deselectOnBlur`). */
+    onSelectionCleared?: () => void;
     /** Decorative hover policy: `none` | `cell` | `row` (default `cell`). Off
      *  removes only hover paint — focus, clicks, tooltips and touch keep working. */
     hoverMode?: GlideHoverMode;
-    /** Expandable row details (RM-465): stable key per data row. Defaults to the
-     *  row index. Expansion state follows keys through sort/filter. */
+    /** Input mode for kit select editors (default `search`): `search` keeps the
+     *  searchable field (typing searches/creates); `select-only` opens the panel
+     *  on the first tap with no text entry, search or new entries — existing
+     *  values still select/commit/cancel and Escape + keyboard navigation work.
+     *  Forwarded to Glide and custom editors as `pickerInputMode`; unrelated
+     *  text editors and read-only/locked rules are unchanged. */
+    pickerInputMode?: PickerInputMode;
+    /** Native staggered change flash for externally/derived updated visible
+     *  values (default true). Direct user edits and cells with an explicit
+     *  `lastUpdated` are not double-flashed; `false` opts out. */
+    flashOnChange?: boolean;
+    /** Expandable row details (RM-465) and native change flash: stable key per
+     *  data row. Defaults to the row index. Expansion state follows keys through
+     *  sort/filter and flashes follow the same row identity. */
     getRowKey?: (row: number) => string;
     /** Host-owned set of expanded row keys (empty/undefined = no details). */
     expandedRowKeys?: ReadonlySet<string>;

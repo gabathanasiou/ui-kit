@@ -57,8 +57,8 @@ per-column hint on the trailing add row.
 | `fontSize` | `12` | Canvas font size. |
 | `baseFontSize` | — | Opt-in font-tracked vertical spacing: rows/headers scale by `fontSize / baseFontSize` (rounded px). Omit to keep base heights unchanged. |
 | `heightScale` | — | Explicit vertical density multiplier for `baseRowHeight` / `baseHeaderHeight` (e.g. `0.9` tighter, `1.15` roomier); wins over `baseFontSize`. Use `glideVerticalMetrics()` for host-side layout maths. |
-| `heightMode` | `'content'` | `content` fits all rows. `fill` measures its flex/definite-height parent and scrolls rows inside Glide with the header pinned (set a height on the parent; explicit `height` / `visibleRows` win). |
-| `visibleRows` | — | Row cap: exactly header + N complete rows (scaled by vertical metrics), remaining rows scroll inside Glide; exposes full rows only. |
+| `heightMode` | `'content'` | `content` fits all rows. `fill` measures its flex/definite-height parent and scrolls rows inside Glide with the header pinned (set a height on the parent; explicit `height` / `visibleRows` win); exposes `data-glide-height-mode`. |
+| `visibleRows` | — | Row cap: exactly header + N complete rows (scaled by vertical metrics), remaining rows scroll inside Glide; takes precedence over `heightMode="fill"` and exposes full rows only. |
 | `wrapHeaders` | `false` | Wraps header titles inside their column. |
 | `dataAttr` | — | Sets an empty DOM attribute on the wrapper (specs/scoping), e.g. `data-glide-single-text`. |
 | `className` | `''` | Extra wrapper classes. |
@@ -72,16 +72,15 @@ per-column hint on the trailing add row.
 | `getRowThemeOverride(row)` | — | `Partial<Theme>` row band (`bgCell`, `bgCellMedium`, `textDark`, …) merged over the row's DATA cells; return `undefined` for off / out-of-range / trailing add-row. Applied per cell (not Glide's native prop) so the numbered row-marker gutter stays neutral; the hovered cell uses `bgCellMedium` when present, an explicit cell background wins, and `glideRowTheme({ background, color })` maps a scene style to the three keys. |
 | `fillHandle` | `true` | Drag-fill handle; always off when `readOnly`. |
 | `disableClipboard` | `false` | Disables paste interception + Cmd/Ctrl C/X/V shortcuts (a grid inside another grid's editor). Context-menu Paste is disabled too; Copy/Cut stay available. |
-| `domCells` | — | `GlideDomCellSpec[]`; real controls pinned over cells. |
-| `headerCells` | — | Column key → real control pinned over the painted header. |
+| `clearSelectionOnOutsideClick` | `true` | `boolean \| ((target: Element) => boolean)`. Default clears the whole selection on a primary tap/click outside the grid surface (and fires `onSelectionCleared`); `false` retains it for an inspector; a predicate receives the pressed target and returns whether that target clears. Owned menus/overlays/editors and the grid itself never clear; an outside gesture while an editor is open defers until the editor closes. |
+| `onSelectionCleared` | — | Fires whenever the grid clears its selection (outside tap/click, Escape/clear key, out-of-bounds click, `api.clearSelection()`, `deselectOnBlur`). |
 | `onColumnProposeMove(fromKey, toKey)` | — | Optional header-drag guard: return `false` to reject the proposed drop (e.g. locked/frozen boundary). Receives stable `GlideSheetColumn.key` values. |
 | `onColumnMoved(fromKey, toKey)` | — | Optional header-drag commit; setting it enables dragging column headers. Called ONCE on drop with the source/target `GlideSheetColumn.key` (row-marker gutter excluded) — wire to `reorderColumn(fromKey, toKey)`. The grid repaints when the host returns reordered `columns`. |
 | `overscrollY` | — | Extra scrollable space past the last row (see Bottom space). |
 | `apiRef` | — | Receives the `GlideSheetApi`. |
 | `height` | content height | Fixed px viewport → vertical scroll; omit for a content-height sheet (`data-glide-fit`) or `heightMode="fill"`. |
-| `heightMode` | `'content'` | Native vertical sizing: `content` or `fill` (see vertical spacing rows above); exposes `data-glide-height-mode`. |
 | `scrollable` | `false` | Keep declared widths + scroll horizontally. |
-| `freezeColumns` | `0` | Leading DATA columns to pin (the row-marker gutter counts separately). |
+| `freezeColumns` | `0` | Requested leading data columns. A narrow grid releases pins from the right until the next column has room to scroll. Row markers stay pinned. The requested count returns when space permits. |
 | `rowMarkers` | — | `{ kind: 'number' \| 'clickable-number' \| 'both', width?, startIndex? }`. |
 | `onAddRow` | — | Enables Glide's trailing add row; the host appends the row. |
 | `addRowHint` | `'Add row'` | Global hint; a column's `trailingRowOptions.hint` overrides its cell. |
@@ -89,10 +88,12 @@ per-column hint on the trailing add row.
 | `smoothScroll` | `false` | Glide's `smoothScrollX/Y` (pixel, not cell-snap). |
 | `deselectOnBlur` | `false` | Drop the selection when focus leaves the sheet; the overlay editor counts as inside. |
 | `hoverMode` | `cell` | Decorative hover policy: `none` \| `cell` \| `row` (`DEFAULT_GLIDE_HOVER_MODE = 'cell'`; `row`/`none` are opt-ins). Off removes hover paint only — focus, click, tooltips and touch keep working. |
+| `pickerInputMode` | `'search'` | `'search' \| 'select-only'` (fork patch 23). Forwarded to Glide/custom editors as `pickerInputMode`: `select-only` opens the picker panel with a read-only input — no text entry, search or create-from-typed, while existing values select/commit/cancel and Escape + keyboard navigation keep working. Unrelated text editors and read-only/locked cells are unchanged; hosts with a keyboard-off toggle use `select-only`. |
+| `flashOnChange` | `true` | Native staggered change flash (also on fork `DataEditor`) for visible values updated by external/peer/derived changes: observes cells on the render path (no extra host `getCellContent` calls), stamps `lastUpdated`/`flashDuration` in 60ms-decayed waves across visible cells, excludes direct edits from `onCellsEdited`/`onCellEdited`, preserves explicit host `lastUpdated` without double-stamping, re-baselines on scroll/resize and uses stable row keys + column ids through reorder, and collapses to one immediate wave under `prefers-reduced-motion`. `false` opts out; intended for raw `DataEditor`/`GlideSheet` hosts that want native flash without Lemon's app-level flash map. |
 | `stickyRowAncestors(topRow, totalRows)` | — | Ordered sticky ancestor row indexes pinned under the column headers (fork patch 15): capped to half the body height, hit-tests/focuses/actions the real rows, mirrors focus/range outlines + dead-end bump, exposes `data-glide-sticky-rows`. |
 | `stickyRowPush(pinnedRow, topRow, totalRows)` | — | Sibling push-out lookup for sticky ancestors (RM-472): return the next sibling row index that pushes `pinnedRow` up as it reaches the band (clamped bottom, earlier pinned rows clip over it, visible-slice hit testing falls through to body rows); omit/null keeps it pinned. External bounds of a clipped pin use its visible slice, and a fully hidden pin falls back to its body row. |
 | `onColumnResize(colKey, width)` | — | Native header-edge resize hook (RM-465): receive the stable column key + new rendered width and persist it in the host's width map. |
-| `getRowKey(row)` | row index | Stable key per data row (RM-465); expansion + measured detail heights follow keys through sort/filter. |
+| `getRowKey(row)` | row index | Stable key per data row (RM-465); expansion + measured detail heights and native `flashOnChange` identity follow keys through sort/filter/reorder. |
 | `expandedRowKeys` | — | `ReadonlySet<string>` of open row keys (host-owned). Enables row-detail geometry when `renderRowDetail` is also set and at least one row is open (collapsed sheets keep numeric fast paths). |
 | `renderRowDetail(row, key)` | — | Returns the controlled detail node for an expanded row (`null` = none). Wrap it in the host's `role="region"` + id/`aria-labelledby` element. |
 | `rowDetailEstimate` | `56` | Detail height (px) used until ResizeObserver measures the content. |
@@ -107,28 +108,130 @@ path), `getCellBounds(row, colKey)` (viewport rect for lane clicks/anchors),
 
 `GlideSheetColumn` also accepts `role?: GlideCellRole` (`calculated` paints the header `ƒ` cue and adds the ARIA description). `align: 'right'` right-aligns the painted header title (the host still sets per-cell `contentAlign`).
 
+### Native touch (fork patch 22)
+
+The fork owns the touch gesture contract in `touch-gesture.js`,
+`touch-selection-handles.js` (`-geometry.js`) and `use-outside-selection.js`;
+`GlideSheet` inherits it with no host wiring. A pen contact (including
+Apple Pencil) follows the finger path for taps, holds and range handles.
+
+- **One finger, stationary:** a touch gesture qualifies only when one finger
+  stays within the 10px movement threshold and has not been cancelled. Native
+  scrolling and pinch stay with the browser (`touchmove` is never prevented);
+  movement past the threshold, a second finger/pinch, `pointercancel`/
+  `touchcancel`, Escape, blur or scroll takes over abort with no selection,
+  activation, menu or hover callbacks. A qualified tap is delivered as a
+  synchronous down/up pair at release.
+- **Tap selects, re-tap edits:** the first tap selects the cell; tapping the
+  same selected cell edits it — whether the second tap is slow or a fast
+  double-tap — and opens the editor synchronously inside the release gesture
+  (patch 21). A fast double-tap on a different cell selects and edits that
+  cell once; a single tap on a different cell never activates it. A painted
+  button/picker lane activates on the first tap (selection runs before the
+  click/activation handler).
+- **Hold:** holding a selected cell or any cell inside the selected range for
+  500ms opens its context menu once while the finger is still down, preserving
+  the current selection; late native `contextmenu`/click events are
+  suppressed. Holding an unselected cell releases as an ordinary tap.
+- **Range handles:** handles render only for a touch-originated selection and
+  only in directions where the range can still extend: left when `range.x >
+  minCol`, right when the range's right edge is before `maxCol`, top when
+  `range.y > 0`, bottom when its bottom edge is before `maxRow`. The first cell
+  therefore shows only right/bottom, an interior cell shows all four, and once
+  a drag reaches a logical limit that edge's handle disappears while the
+  opposite edge remains available (and can be dragged back or extended).
+  Trailing action-only columns are excluded from range resizing (the right
+  edge stops at the last real data column), and tapping a single action-only
+  glyph cell runs its action once without selecting or showing handles; a
+  normal data body — including a painted picker's value area — selects and
+  shows them. At rest each
+  `[data-glide-touch-handle="top|right|bottom|left"]` visual is a short rounded
+  translucent stroke parallel to its edge (horizontal for top/bottom, vertical
+  for left/right); on press/drag it morphs to a larger opaque circle offset
+  outward from the resting position with a short connecting stem (clear of the
+  finger) and returns to the stroke on release. The hit target is a generous
+  ~44×22px band (11px outward plus a corner-trimmed 11px inner tab) and stays
+  stable independently of the resting/active visual (the visual may live in a
+  child element or pseudo-element); a grip anywhere in the band — not only on
+  the stroke — starts the drag, while tapping a neighbouring cell body still
+  selects that cell normally. Only the outside hit bands start a resize;
+  dragging an edge resizes the current range through the normal selection
+  callback (the opposite edge anchors; crossing flips the range), while a
+  second finger/pinch, Escape, `touchcancel` or blur cancels and restores the
+  original range. Handles are hidden while an editor is open and after
+  mouse or keyboard input. During a real scroll — including momentum —
+  handles are hidden/inert and reappear aligned to the selected cell's new
+  bounds once scrolling settles. On WebKit the grid scroll surface and the
+  selected ARIA mirror compute `user-select: none` (no blue text selection
+  during touch); a context hold leaves no document selection, while overlay
+  editor text remains selectable.
+- **Outside clear:** `clearSelectionOnOutsideClick` defaults to `true` and
+  accepts `false` or a predicate (`target => …`). Taps/clicks outside the grid
+  surface clear the selection and fire `onSelectionCleared`; owned menus,
+  popovers, dialogs and editors do not. A predicate lets a host retain the
+  selection for its toolbar/inspector controls (Lemon uses this for the
+  Breakdown toolbar, Budget rail/inspector and GlideShell toolbar).
+
+### Overlay bridge and `KeyboardViewportPage` (patch 20)
+
+`GlideSheet` mounts its own `[data-glide-overlay-layer]` and creates
+`createGlideOverlayBridge(layer, wrapperRef)` for its overlay editor by
+default; raw `DataEditor` callers that omit `overlayBridge` get the same
+default bridge from the pure `@gabriel/ui-kit/glide-overlay` entry when the
+portal is a connected element in the grid's document (the scroller ref is the
+owner host, so the grid's `.dvn-scroller` is never scrolled). An explicit
+`overlayBridge` prop wins; invalid/disconnected/cross-document portals and
+explicit `null` keep patch 18's padding-box placement.
+
+The bridge is the single active-editor coordinator: while the keyboard
+viewport is unsettled it follows the live cell; at the quiet settle it
+reconciles only the page's own scroll container (nearest scrollable page
+container up to a modal boundary, otherwise the document scroller; never
+`.dvn-scroller`) by the minimal upward shortfall, remeasures the live cell and
+applies the residual above-keyboard clamp with one 12px gap. Hosts wrap a
+full-screen editable page in the root-exported `KeyboardViewportPage` — at
+rest it is the ordinary full-viewport shell; while the keyboard actually
+occludes the active editor its outer `[data-keyboard-viewport-page]` box
+becomes a real scrollport sized to the visible viewport while inner content
+keeps the natural page height, so toolbar and grid scroll as one real page.
+Pure pinch-zoom and modals never activate it. No separate grid keyboard-reveal
+hook is needed: the bridge derives its target from the live cell rect.
+
 ### Published `@gabriel/ui-kit/glide-sheet` entry (RM-465)
 
-Exports `GlideSheet`, `GlideTableSection` (optional header/footer embedded card with one native frame; `themeOverrides?: Partial<Theme>` keeps its band on the same resolved canvas header as the sheet), `glideHeaderChrome` (+ `GlideHeaderChrome`; also on the root and `glide-controls` entries), `glideVerticalMetrics` + `GLIDE_DEFAULT_ROW_HEIGHT`/`GLIDE_DEFAULT_HEADER_HEIGHT`/`GLIDE_DEFAULT_FONT_SIZE`, `RowDisclosureButton` (`{ expanded, controlsId, label, onToggle, id?, testId?, buttonRef?, className? }` — `aria-label="Expand|Collapse <label>"`, `aria-expanded`, `aria-controls`), `textCell`/`staticCell`/`seededTextCell`/`withGlideCellTint`/`withGlideCellSelectable`, `GridCellKind`, the Glide cell/grid types and `GlideSheetColumn`/`GlideSheetEdit`/`GlideRange`/`GlideSheetProps`/`GlideDomCellSpec`/`GlideSheetApi`. RM-467 adds the pure `createPendingDraftRows` controller + `composePendingDraftRows`/`summarizePendingDraftIssues`/`pendingDraftRowPalette` and the `pendingDraftTextCell`/`pendingDraftActionCell`/`pendingDraftRowTheme` helpers (also on `glide-controls` where applicable). Painted-action keyboard focus helpers (`glideCellActionLabels`, `resolveGlideActionKey`, `withGlideActionFocus`, `useGlideCellActionFocus`, `wrapGlyphGroupActivation` + types) are exported from this entry too (and root/`glide-controls`). `@glideapps/glide-data-grid` stays external — the host's fork is the one runtime.
+Exports `GlideSheet`, `GlideTableSection` (optional header/footer embedded card
+with one native frame; `themeOverrides?: Partial<Theme>` keeps its band on the
+same resolved canvas header as the sheet), `glideHeaderChrome` (+
+`GlideHeaderChrome`; also on root and `glide-controls`), `glideRowCap` +
+`glideVerticalMetrics` + `GLIDE_DEFAULT_ROW_HEIGHT`/`GLIDE_DEFAULT_HEADER_HEIGHT`/`GLIDE_DEFAULT_FONT_SIZE`,
+`RowDisclosureButton` (`{ expanded, controlsId, label, onToggle, id?, testId?,
+buttonRef?, className? }` — `aria-label="Expand|Collapse <label>"`,
+`aria-expanded`, `aria-controls`), `textCell`/`staticCell`/`seededTextCell`/
+`withGlideCellTint`/`withGlideCellSelectable`, `GridCellKind`, the Glide
+cell/grid types and `GlideSheetColumn`/`GlideSheetEdit`/`GlideRange`/
+`GlideSheetProps`/`GlideSheetApi`. RM-467 adds the pure
+`createPendingDraftRows` controller + `composePendingDraftRows`/
+`summarizePendingDraftIssues`/`pendingDraftRowPalette` and the
+`pendingDraftTextCell`/`pendingDraftActionCell`/`pendingDraftRowTheme` helpers
+(also on `glide-controls`). Painted-action keyboard focus helpers
+(`glideCellActionLabels`, `resolveGlideActionKey`, `withGlideActionFocus`,
+`useGlideCellActionFocus`, `wrapGlyphGroupActivation` + types) and the
+annotation/peek helpers are exported too. `@glideapps/glide-data-grid` stays
+external — the host's fork is the one runtime.
 
-### Fork prop: `getRowDetailHeight(row)` (patch 16)
+### Fork prop: row details (`DataEditorWithRowDetails`, patch 16)
 
-Optional callback on `DataEditor` (and `DataEditorWithDomCells`): measured
-detail height below a row body. Geometry walks by body + detail; body paint,
-selection, hit tests, `getBounds`/`getContentBounds`, overlays and fill/copy
-rectangles stay body-only. `DataEditorWithDomCells` adds
-`renderRowDetail(row)` (visible rows + overscan, full-width band, no horizontal
-scroll, clipped below headers/pinned band, wheel/touch scroll forwarded to the
-scroller), `getRowDetailKey(row)` (stable React key for the detail node;
-`GlideSheet` passes `getRowKey`), and reports batched heights; the host
-supplies the same function as measured geometry. See `GLIDE.md`
-§Expandable row details.
-
-`GlideDomCellSpec` = `{ row, colKey, node, passthrough?, bleed? }`. `colKey`
-must match a real column; an unknown key is ignored. `passthrough` makes the
-box click-through (only the node's `pointer-events: auto` children capture);
-`bleed` removes the 4px inset + vertical centring so the node fills the cell
-edge to edge.
+`DataEditor` accepts optional `getRowDetailHeight(row)` (measured detail height
+below a row body; geometry walks by body + detail while body paint, selection,
+hit tests, `getBounds`/`getContentBounds`, overlays and fill/copy rectangles
+stay body-only). The fork's `DataEditorWithRowDetails` (`dom-cells/index.js`)
+adds `renderRowDetail(row)` (visible rows + overscan, full-width band, no
+horizontal scroll, clipped below headers and any pinned sticky band,
+`rowDetailBottomInset` above a sticky trailing add-row; wheel/touch gestures
+forward to the scroller), `getRowDetailKey(row)` (stable React key; `GlideSheet`
+passes `getRowKey`), `onRowDetailHeights` and `detailLayoutRevision`.
+There are **no DOM cell or header APIs**; the row-detail band is the only DOM
+overlay. See `GLIDE.md` §Expandable row details.
 
 `GlideSheetEdit` = `{ row, colKey, value }`; `GlideRange` = `{ x, y, width,
 height }`; `GlideSheetColumn` = `{ key, label, width, align?,
@@ -163,37 +266,17 @@ Glide still creates at that height (vendor patch 7).
 - Playground: the **Single cells** tab of `#glide-native-cells`, plus the
   hidden `#glide-single-cell` pop-out route (`PLAYGROUND.md`).
 
-## Real DOM headers (`headerCells`)
+## Native controls, no DOM overlays
 
-Glide paints headers on the canvas too. `headerCells` pins a real control over
-each named column's header (the fork's `getDomHeaderCell`, measured with
-`getBounds(col, -1)` — frozen and scrolled columns included):
-
-```tsx
-<GlideSheet
-  headerCells={{ pages: <SortHeader label="Pages" … /> }}
-/>
-```
-
-- The header box is **click-through** (`pointer-events: none`): the canvas keeps
-  owning header clicks/selection. The node's own `pointer-events: auto` child
-  is the only thing that captures — the same contract as `pickerDomCell`.
-- The host node sits over the painted header; `GlideSheet` publishes the canvas
-  chrome as CSS variables so it matches: `--glide-header-bg`,
-  `--glide-header-fg`, `--glide-header-fg-selected`,
-  `--glide-header-hover-bg`, `--glide-header-focus-bg`.
-- Each header box carries `group`, `data-glide-header-focused` when the
-  selection covers its column (the whole RANGE, not just the current cell) and
-  `data-glide-header-selected` when the column itself is selected, so
-  `group-data-[…]:…` mirrors the canvas tint/text.
-- `drawHeader` reserves the control's lane (18px) when it repaints a title, so
-  a header with a button never draws its text underneath it.
-- Columns without an entry keep Glide's painted header (the row-marker gutter
-  and the action lane in the Breakdown).
-
-The Breakdown demo pins a small sort affordance at each header's right edge
-(the picker-chevron recipe): the label stays canvas-painted, the icon cycles
-none → ascending → descending.
+Glide cells and headers are canvas-painted. There are no DOM cell or header
+controls; use painted `kitPickerCell`, `kitGlyphCell`, `kitGlyphGroupCell` and
+`kitFieldCell`/`kitActionFieldCell`.
+The one DOM band over the canvas is `DataEditorWithRowDetails`' row-detail
+region below expanded rows (see above). A host that needs a real button belongs
+in page chrome outside the grid. `GlideSheet` publishes canvas chrome CSS
+variables (`--glide-header-bg`, `--glide-header-fg`, `--glide-header-fg-selected`,
+`--glide-header-hover-bg`, `--glide-header-focus-bg`, `--glide-dom-accent`)
+for `GlideTableSection` and host chrome.
 
 ## Cell factories
 
@@ -386,6 +469,27 @@ it remounts the open editor and drops keystrokes.
 `useGlideEscapeCancel()` returns `{ onCellActivated, onFinishedEditing }` for
 the Escape-cancel guard.
 
+**Picker input mode (fork patch 23).** Both `GlideSheet` and the fork's
+`DataEditor` accept `pickerInputMode?: 'search' | 'select-only'` (default
+`'search'`) and pass it unchanged through the overlay editor to custom editor
+components as the typed `pickerInputMode` prop (`PickerInputMode` in the fork
+types). In `select-only`, the kit's `select` editor opens the picker panel on
+the first tap with `inputReadOnly`: no text entry, search filtering or
+create-from-typed (`createLabel`/`onCreateItem` suppressed); existing values
+still select, commit or cancel, and Escape/arrow/Enter keyboard navigation
+works. Text-only editors keep normal editability, and read-only/locked rules
+are unchanged. Lemon hosts pass `select-only` when the coarse keyboard toggle
+is off (see `GLIDE-BREAKDOWN.md`).
+
+**Native change flash (`flashOnChange`).** Both `GlideSheet` and the fork's
+`DataEditor` accept `flashOnChange?: boolean` (default `true`). Visible value
+changes arriving through external/derived renders flash natively in staggered
+waves using the existing `lastUpdated`/`flashDuration` renderer fade; direct
+edits from `onCellsEdited`/`onCellEdited` are excluded, explicit host
+`lastUpdated` cells win without double-stamping, and hosts with their own flash
+engine can pass `false`. Pair with stable column `id`s and `getRowKey(row)`
+(`GlideSheet` forwards its row key and sets column ids from column keys).
+
 ## Bottom space (add row + overscroll)
 
 Three separate things live below the last data row; do not confuse them:
@@ -396,9 +500,9 @@ Three separate things live below the last data row; do not confuse them:
   `trailingRowOptions.hint` labels that column's cell.
 - **`addRowSticky`** (default `false`) — pins the trailing add-row to the
   viewport bottom instead of leaving it at the end of the scroll. A sticky row
-  paints OVER the rows behind it, so the fork hides the DOM boxes it covers
-  (`domCellBottomInset = rowHeight`) — otherwise a trash button would float on
-  the add row.
+  paints OVER the rows behind it; the row-detail band stops above it via
+  `rowDetailBottomInset = rowHeight` (painted controls scroll under the sticky
+  row with the cells, so nothing floats on top of it).
 - **`overscrollY`** — extra scrollable space past the last row, so the final
   rows can scroll up off the bottom edge. The fork flattens that band to the
   cell background: stock paints full-height grid lines there, which reads as
@@ -431,7 +535,7 @@ subpath):
 
 | Export | Use |
 | --- | --- |
-| `GlideSheet` + `GlideSheetProps` / `GlideSheetApi` / `GlideDomCellSpec` / `GlideSheetColumn` / `GlideSheetEdit` / `GlideRange` | the wrapper + its public types |
+| `GlideSheet` + `GlideSheetProps` / `GlideSheetApi` / `GlideSheetColumn` / `GlideSheetEdit` / `GlideRange` | the wrapper + its public types |
 | `textCell`, `seededTextCell`, `staticCell`, `actionGlyphCell`, `isSeededNoop` | cell factories + the seeded-commit guard |
 | `buildCopyText`, `buildCutPlan` | TSV copy / cut plans |
 | `withGlideCellTint`, `withGlideRoleSurface`, `glideSelectionWash`, `GLIDE_SELECTION_WASH_ALPHA` + `GlideCellTint` / `GlideCellTintOptions` | colour-aware cell API (same as `glide-controls`) |
@@ -441,7 +545,8 @@ subpath):
 | `glideCellActionLabels`, `resolveGlideActionKey`, `withGlideActionFocus`, `useGlideCellActionFocus`, `wrapGlyphGroupActivation` (+ action-focus types) | painted-action keyboard focus model (also published via `glide-controls`, `glide-sheet` and root) |
 | `kitBadgeCell`, `kitFieldCell`, `kitCellRenderers` (`KIT_GLIDE_RENDERERS`) | the badge + morph-face cells |
 | `createGlideCellEditor`, `useGlideEscapeCancel` + `GlideColumnEditor` / `GlideTextEditor` / `GlideSelectEditor` / `GlideEditorOptions` | the overlay editor factory |
-| `PickerChevron`, `pickerDomCell` | the legacy passthrough chevron |
+| `createGlideOverlayBridge`, `scrollPageToReveal` (+ `GlideOverlayBridge` / `GlideOverlayPlacement` / `GlideClientRect`) | the overlay editor's shared floating-engine coordinator (also `@gabriel/ui-kit/glide-overlay` pure leaf entry and root export) |
+| `GlideTableSection`, `glideRowCap`, `glideVerticalMetrics` (+ `GlideHeightMode` / `GlideVerticalMetrics`) | embedded native-frame section and vertical sizing helpers |
 | `createGlideTheme`, `useGlideTheme`, `glideCellColors`, `readGlideAccent`, `glideHeaderChrome`, `resolveGlideChrome`, `glideChromeCssVars`, `glideHexIsDark` | canvas theme + shared header chrome helpers (canvas cannot read CSS vars; `useGlideTheme` follows the kit ThemeScope; `glideHeaderChrome` is the one header palette shared with `GlideTableSection` and host adapters) |
 | `GridCellKind` + `GridCell` / `GridSelection` / `EditableGridCell` / `Item` / `Theme` / `CustomCell` / `CustomRenderer` | re-exported Glide types so hosts do not deep-import |
 

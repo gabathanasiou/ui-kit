@@ -14,7 +14,7 @@ import { canvasSurfaceMetrics } from "../internal/data-grid/render/data-grid-tab
 import { browserIsOSX } from "../common/browser-detect.js";
 import { getDataEditorTheme, makeCSSStyle, ThemeContext, mergeAndRealizeTheme, } from "../common/styles.js";
 import { getScrollBarWidth, useEventListener, whenDefined } from "../common/utils.js";
-import { isGroupEqual, itemsAreEqual, itemIsInRect, gridSelectionHasItem, getFreezeTrailingHeight, } from "../internal/data-grid/render/data-grid-lib.js";
+import { isGroupEqual, itemsAreEqual, itemIsInRect, gridSelectionHasItem, } from "../internal/data-grid/render/data-grid-lib.js";
 import { GroupRename } from "./group-rename.js";
 import { measureColumn, useColumnSizer } from "./use-column-sizer.js";
 import { isHotkey } from "../common/is-hotkey.js";
@@ -32,6 +32,13 @@ import { useKeybindingsWithDefaults } from "./data-editor-keybindings.js";
 import { useRowGroupingInner } from "./row-grouping.js";
 import { useRowGrouping } from "./row-grouping-api.js";
 import { useInitialScrollOffset } from "./use-initial-scroll-offset.js";
+import { resolveAdaptiveFreezeColumns, resolveAdaptiveStickyRows } from "./adaptive-pins.js";
+/* fork (RM-550): native touch selection — outside-tap clearing and the
+   draggable circular range handles live in peer modules beside the editor. */
+import { useOutsideSelection } from './use-outside-selection.js';
+import { TouchSelectionHandles } from './touch-selection-handles.js';
+/* fork (RM-550): native staggered change flash for externally/derived updated cells. */
+import { createFlashOnChangeController, flashColumnKey } from './flash-on-change.js';
 /* fork: eager overlay-editor preload — start the lazy chunk when the grid
    module loads so the first double-tap can open the editor synchronously
    inside the tap gesture (no Suspense delay that drops the iOS keyboard). */
@@ -46,6 +53,41 @@ const overlayEditorReady = overlayEditorModule.then((mod) => {
     return mod;
 });
 const DataGridOverlayEditor = React.lazy(async () => await overlayEditorReady);
+/* fork (RM-550): painted-control hit geometry comes from the cell's custom
+   renderer through its optional getControlRects hook, in cell-local coords.
+   The grid knows no custom cell kinds/lane sizes; action-only cells without a
+   hook keep the generic full-cell control fallback. */
+function touchControlRectsForCell(cell, getCellRenderer, width, height, theme) {
+    if (!(width > 0) || !(height > 0) || cell === null || cell === undefined)
+        return [];
+    if (cell.kind === GridCellKind.Custom) {
+        const renderer = getCellRenderer(cell);
+        const getControlRects = renderer !== undefined && renderer !== null && typeof renderer.getControlRects === "function"
+            ? renderer.getControlRects
+            : null;
+        if (getControlRects !== null) {
+            const rects = getControlRects(cell, { x: 0, y: 0, width, height }, theme);
+            if (Array.isArray(rects)) {
+                const local = [];
+                for (const rect of rects) {
+                    if (!rect || ![rect.x, rect.y, rect.width, rect.height].every(n => typeof n === "number" && Number.isFinite(n)))
+                        continue;
+                    const x0 = Math.max(0, Math.min(width, rect.x));
+                    const x1 = Math.max(x0, Math.min(width, rect.x + rect.width));
+                    const y0 = Math.max(0, Math.min(height, rect.y));
+                    const y1 = Math.max(y0, Math.min(height, rect.y + rect.height));
+                    if (x1 > x0 && y1 > y0)
+                        local.push({ x: x0, y: y0, width: x1 - x0, height: y1 - y0 });
+                }
+                if (local.length > 0)
+                    return local;
+            }
+        }
+    }
+    if (cell.glideRole === "action")
+        return [{ x: 0, y: 0, width, height }];
+    return [];
+}
 // There must be a better way
 let idCounter = 0;
 function getSpanStops(cells) {
@@ -105,11 +147,29 @@ const DataEditorImpl = (p, forwardedRef) => {
     const searchInputRef = React.useRef(null);
     const canvasRef = React.useRef(null);
     const [mouseState, setMouseState] = React.useState();
+    /* fork (RM-550): touch down/up can be delivered together at a qualified
+       release, so the pointerdown snapshot is mirrored in a ref the release
+       handler reading the same render can see synchronously. */
+    const mouseStateRef = React.useRef(undefined);
     /* fork: previous pointerup cell — fresh double-tap requires the SAME cell. */
     const lastUpCellRef = React.useRef(undefined);
+    /* fork (RM-550): last context-menu dispatch + latest handler. Touch holds
+       route through the same onContextMenu handler the grid calls; the stamp
+       keeps a late pointerup from dispatching the same hold twice. */
+    const lastContextRef = React.useRef(undefined);
+    const contextMenuRef = React.useRef(undefined);
+    /* fork (RM-550): start of the current touch gesture (set by the touch
+       pointerdown) so a context dispatch that lands during the gesture is
+       recognised as this gesture's hold, never a later tap's. */
+    const touchDownAtRef = React.useRef(0);
+    /* fork (RM-550): a pointer/touch/pen gesture that focuses the canvas must
+       NEVER let onCanvasFocused auto-select the phantom first cell ([0,0] /
+       [rowMarkerOffset, 0]) — the gesture selects its real cell or activates
+       its action itself. Keyboard focus still auto-selects as before. */
+    const pointerFocusGuardRef = React.useRef(false);
     const lastSent = React.useRef();
     const safeWindow = typeof window === "undefined" ? null : window;
-    const { imageEditorOverride, getRowThemeOverride: getRowThemeOverrideIn, markdownDivCreateNode, width, height, columns: columnsIn, rows: rowsIn, getCellContent, onCellClicked, onCellActivated, onFillPattern, onFinishedEditing, coercePasteValue, drawHeader: drawHeaderIn, drawCell: drawCellIn, editorBloom, onHeaderClicked, onColumnProposeMove, rangeSelectionColumnSpanning = true, spanRangeBehavior = "default", onGroupHeaderClicked, onCellContextMenu, className, onHeaderContextMenu, getCellsForSelection: getCellsForSelectionIn, getStickyRowAncestors, getStickyRowPush, getRowDetailHeight, onGroupHeaderContextMenu, onGroupHeaderRenamed, onCellEdited, onCellsEdited, onSearchResultsChanged: onSearchResultsChangedIn, searchResults, onSearchValueChange, searchValue, onKeyDown: onKeyDownIn, onKeyUp: onKeyUpIn, keybindings: keybindingsIn, editOnType = true, onRowAppended, onColumnAppended, onColumnMoved, validateCell: validateCellIn, highlightRegions: highlightRegionsIn, rangeSelect = "rect", columnSelect = "multi", rowSelect = "multi", rangeSelectionBlending = "exclusive", columnSelectionBlending = "exclusive", rowSelectionBlending = "exclusive", onDelete: onDeleteIn, onDragStart, onMouseMove, onPaste, copyHeaders = false, freezeColumns = 0, cellActivationBehavior = "second-click", rowSelectionMode = "auto", columnSelectionMode = "auto", onHeaderMenuClick, onHeaderIndicatorClick, getGroupDetails, rowGrouping, onSearchClose: onSearchCloseIn, onItemHovered, onSelectionCleared, showSearch: showSearchIn, onVisibleRegionChanged, gridSelection: gridSelectionOuter, onGridSelectionChange, minColumnWidth: minColumnWidthIn = 50, maxColumnWidth: maxColumnWidthIn = 500, maxColumnAutoWidth: maxColumnAutoWidthIn, provideEditor, trailingRowOptions, freezeTrailingRows = 0, allowedFillDirections = "orthogonal", scrollOffsetX, scrollOffsetY, verticalBorder, onDragOverCell, onDrop, onColumnResize: onColumnResizeIn, onColumnResizeEnd: onColumnResizeEndIn, onColumnResizeStart: onColumnResizeStartIn, customRenderers: additionalRenderers, fillHandle, experimental, fixedShadowX, fixedShadowY, headerIcons, imageWindowLoader, initialSize, isDraggable, onDragLeave, onRowMoved, overscrollX: overscrollXIn, overscrollY: overscrollYIn, preventDiagonalScrolling, rightElement, rightElementProps, trapFocus = false, smoothScrollX, smoothScrollY, scaleToRem = false, rowHeight: rowHeightIn = 34, headerHeight: headerHeightIn = 36, groupHeaderHeight: groupHeaderHeightIn = headerHeightIn, theme: themeIn, isOutsideClick, renderers, resizeIndicator, scrollToActiveCell = true, drawFocusRing: drawFocusRingIn = true, portalElementRef, overlayBridge, tableOutline, } = p;
+    const { imageEditorOverride, getRowThemeOverride: getRowThemeOverrideIn, markdownDivCreateNode, width, height, columns: columnsIn, rows: rowsIn, getCellContent, onCellClicked, onCellActivated, onFillPattern, onFinishedEditing, coercePasteValue, drawHeader: drawHeaderIn, drawCell: drawCellIn, editorBloom, onHeaderClicked, onColumnProposeMove, rangeSelectionColumnSpanning = true, spanRangeBehavior = "default", onGroupHeaderClicked, onCellContextMenu, className, onHeaderContextMenu, getCellsForSelection: getCellsForSelectionIn, getStickyRowAncestors, getStickyRowPush, getRowDetailHeight, onGroupHeaderContextMenu, onGroupHeaderRenamed, onCellEdited, onCellsEdited, onSearchResultsChanged: onSearchResultsChangedIn, searchResults, onSearchValueChange, searchValue, onKeyDown: onKeyDownIn, onKeyUp: onKeyUpIn, keybindings: keybindingsIn, editOnType = true, onRowAppended, onColumnAppended, onColumnMoved, validateCell: validateCellIn, highlightRegions: highlightRegionsIn, rangeSelect = "rect", columnSelect = "multi", rowSelect = "multi", rangeSelectionBlending = "exclusive", columnSelectionBlending = "exclusive", rowSelectionBlending = "exclusive", onDelete: onDeleteIn, onDragStart, onMouseMove, onPaste, copyHeaders = false, freezeColumns = 0, cellActivationBehavior = "second-click", rowSelectionMode = "auto", columnSelectionMode = "auto", onHeaderMenuClick, onHeaderIndicatorClick, getGroupDetails, rowGrouping, onSearchClose: onSearchCloseIn, onItemHovered, onSelectionCleared, clearSelectionOnOutsideClick = true, pickerInputMode = "search", flashOnChange = true, getRowKey, showSearch: showSearchIn, onVisibleRegionChanged, gridSelection: gridSelectionOuter, onGridSelectionChange, minColumnWidth: minColumnWidthIn = 50, maxColumnWidth: maxColumnWidthIn = 500, maxColumnAutoWidth: maxColumnAutoWidthIn, provideEditor, trailingRowOptions, freezeTrailingRows = 0, allowedFillDirections = "orthogonal", scrollOffsetX, scrollOffsetY, verticalBorder, onDragOverCell, onDrop, onColumnResize: onColumnResizeIn, onColumnResizeEnd: onColumnResizeEndIn, onColumnResizeStart: onColumnResizeStartIn, customRenderers: additionalRenderers, fillHandle, experimental, fixedShadowX, fixedShadowY, headerIcons, imageWindowLoader, initialSize, isDraggable, onDragLeave, onRowMoved, overscrollX: overscrollXIn, overscrollY: overscrollYIn, preventDiagonalScrolling, rightElement, rightElementProps, trapFocus = false, smoothScrollX, smoothScrollY, scaleToRem = false, rowHeight: rowHeightIn = 34, headerHeight: headerHeightIn = 36, groupHeaderHeight: groupHeaderHeightIn = headerHeightIn, theme: themeIn, isOutsideClick, renderers, resizeIndicator, scrollToActiveCell = true, drawFocusRing: drawFocusRingIn = true, portalElementRef, overlayBridge, tableOutline, } = p;
     const drawFocusRing = drawFocusRingIn === "no-editor" ? overlay === undefined : drawFocusRingIn;
     const rowMarkersObj = typeof p.rowMarkers === "string" ? undefined : p.rowMarkers;
     const rowMarkers = rowMarkersObj?.kind ?? p.rowMarkers ?? "none";
@@ -179,6 +239,24 @@ const DataEditorImpl = (p, forwardedRef) => {
     if (abortControllerRef.current === undefined)
         abortControllerRef.current = new AbortController();
     React.useEffect(() => () => abortControllerRef?.current.abort(), []);
+    /* fork (RM-550): track the input modality so onCanvasFocused never turns a
+       pointer/touch/pen focus into a phantom first-cell selection (the
+       pointerdown can focus the canvas before the buffered touch down/up is
+       delivered). Keyboard input re-enables the stock first-cell auto-select;
+       a blur clears a pointer guard left on an already-focused canvas. */
+    React.useEffect(() => {
+        const doc = canvasRef.current?.ownerDocument ?? (typeof document !== "undefined" ? document : null);
+        if (doc === null)
+            return undefined;
+        const markPointer = () => { pointerFocusGuardRef.current = true; };
+        const markKeyboard = () => { pointerFocusGuardRef.current = false; };
+        doc.addEventListener("pointerdown", markPointer, true);
+        doc.addEventListener("keydown", markKeyboard, true);
+        return () => {
+            doc.removeEventListener("pointerdown", markPointer, true);
+            doc.removeEventListener("keydown", markKeyboard, true);
+        };
+    }, []);
     const [getCellsForSelection, getCellsForSeletionDirect] = useCellsForSelection(getCellsForSelectionIn, getCellContent, rowMarkerOffset, abortControllerRef.current, rows);
     const validateCell = React.useCallback((cell, newValue, prevValue) => {
         if (validateCellIn === undefined)
@@ -296,6 +374,19 @@ const DataEditorImpl = (p, forwardedRef) => {
     visibleRegionRef.current = visibleRegion;
     const cellXOffset = visibleRegion.x + rowMarkerOffset;
     const cellYOffset = visibleRegion.y;
+    /* fork: adaptive sticky columns/rows (native pins). The freeze props are
+       preferences; the measured grid body and actual column widths / row
+       heights decide the effective pins per render so narrow viewports keep
+       unfrozen navigation room and small heights keep a body row. Nothing is
+       written back to the host, so larger viewports restore the request. */
+    const adaptiveColumnFreeze = React.useMemo(() => resolveAdaptiveFreezeColumns({
+        requestedFreezeColumns: freezeColumns,
+        columnWidths: columns.map(column => column.width),
+        rowMarkerWidth: hasRowMarkers ? rowMarkerWidth : 0,
+        clientWidth: clientSize[0],
+        rightWidth: clientSize[2],
+    }), [freezeColumns, columns, hasRowMarkers, rowMarkerWidth, clientSize[0], clientSize[2]]);
+    const effectiveFreezeColumns = adaptiveColumnFreeze.freezeColumns;
     /* fork: sticky ancestor rows (RM-472). The host returns stable row indexes
        to pin under the column headers for the current top visible row; the
        band caps at half the body height and never duplicates row data. Ask
@@ -308,15 +399,55 @@ const DataEditorImpl = (p, forwardedRef) => {
         : getStickyRowAncestors(cellYOffset, rows);
     const stickyRequestedKey = Array.isArray(stickyRequested) ? stickyRequested.join(",") : "";
     const stickyTranslateY = visibleRegion.ty ?? 0;
+    const stickyCandidates = React.useMemo(() => {
+        if (getStickyRowAncestors === undefined || rows <= 0 || !Array.isArray(stickyRequested))
+            return [];
+        const candidates = [];
+        const seen = new Set();
+        for (const candidate of stickyRequested) {
+            const row = Math.trunc(Number(candidate));
+            if (!Number.isFinite(row) || row < 0 || row >= rows || seen.has(row))
+                continue;
+            const height = rowBodyOf(row);
+            if (!(height > 0))
+                continue;
+            seen.add(row);
+            candidates.push({ row, height });
+        }
+        return candidates;
+    }, [getStickyRowAncestors, rows, stickyRequestedKey, rowBodyOf]);
+    const adaptiveRowSlotCount = rows + (showTrailingBlankRow ? 1 : 0);
+    const requestedDataTrailingRows = Math.min(rows, Math.max(0, Math.trunc(Number(freezeTrailingRows) || 0)));
+    const requestedStickyAddRow = showTrailingBlankRow && lastRowSticky ? 1 : 0;
+    const requestedTrailingRows = Math.min(adaptiveRowSlotCount, requestedDataTrailingRows + requestedStickyAddRow);
+    const adaptiveTrailingRowHeights = React.useMemo(() => {
+        if (requestedTrailingRows <= 0)
+            return [];
+        const heights = [];
+        for (let row = adaptiveRowSlotCount - requestedTrailingRows; row < adaptiveRowSlotCount; row++) {
+            heights.push(row < rows ? rowSpanOf(row) : rowBodyOf(row));
+        }
+        return heights;
+    }, [requestedTrailingRows, adaptiveRowSlotCount, rows, rowSpanOf, rowBodyOf]);
+    const adaptiveMinBodyRowHeight = rows > 0
+        ? rowBodyOf(Math.max(0, Math.min(rows - 1, cellYOffset)))
+        : 0;
+    const adaptiveRowFreeze = React.useMemo(() => resolveAdaptiveStickyRows({
+        stickyAncestors: stickyCandidates,
+        trailingRowHeights: adaptiveTrailingRowHeights,
+        clientHeight: clientSize[1],
+        headerHeight: totalHeaderHeight,
+        minBodyRowHeight: adaptiveMinBodyRowHeight,
+    }), [stickyCandidates, adaptiveTrailingRowHeights, clientSize[1], totalHeaderHeight, adaptiveMinBodyRowHeight]);
+    const effectiveFreezeTrailingRows = adaptiveRowFreeze.freezeTrailingRows;
+    const effectiveStickyAddRow = requestedStickyAddRow === 1 && effectiveFreezeTrailingRows > 0;
+    const effectiveDataFreezeTrailingRows = Math.max(0, effectiveFreezeTrailingRows - (effectiveStickyAddRow ? 1 : 0));
     const stickyBand = React.useMemo(() => {
         if (getStickyRowAncestors === undefined || rows <= 0)
             return undefined;
-        const requested = stickyRequested;
-        if (!Array.isArray(requested) || requested.length === 0)
+        const selected = adaptiveRowFreeze.stickyAncestors;
+        if (!Array.isArray(selected) || selected.length === 0)
             return undefined;
-        const measuredBody = clientSize[1] || height || 0;
-        const bodyHeight = Math.max(0, measuredBody - totalHeaderHeight);
-        const cap = bodyHeight > 0 ? Math.max(0, Math.floor(bodyHeight * 0.5)) : Number.POSITIVE_INFINITY;
         const bodyRowTop = (targetRow) => {
             let top = totalHeaderHeight + stickyTranslateY;
             if (typeof rowHeight === "number" && getRowDetailHeight === undefined)
@@ -334,15 +465,7 @@ const DataEditorImpl = (p, forwardedRef) => {
         const pinned = [];
         let y = totalHeaderHeight;
         let prevBottom = totalHeaderHeight;
-        for (const candidate of requested) {
-            const row = Math.trunc(Number(candidate));
-            if (!Number.isFinite(row) || row < 0 || row >= rows || pinned.some(p => p.row === row))
-                continue;
-            const rh = rowBodyOf(row);
-            if (!(rh > 0))
-                continue;
-            if (y + rh - totalHeaderHeight > cap)
-                break;
+        for (const { row, height: rh } of selected) {
             let pinnedY = y;
             if (getStickyRowPush !== undefined) {
                 const replacement = getStickyRowPush(row, cellYOffset, rows);
@@ -362,11 +485,44 @@ const DataEditorImpl = (p, forwardedRef) => {
         if (pinned.length === 0)
             return undefined;
         return { rows: pinned, height: y - totalHeaderHeight, top: totalHeaderHeight };
-    }, [getStickyRowAncestors, getStickyRowPush, cellYOffset, rows, stickyRequestedKey, clientSize, height, totalHeaderHeight, rowHeight, rowBodyOf, rowSpanOf, getRowDetailHeight, stickyTranslateY]);
+    }, [getStickyRowAncestors, getStickyRowPush, cellYOffset, rows, adaptiveRowFreeze, totalHeaderHeight, rowHeight, rowSpanOf, getRowDetailHeight, stickyTranslateY]);
     const paintedTheme = React.useMemo(() => {
         return stickyBand === undefined ? mergedTheme : { ...mergedTheme, glideStickyRows: stickyBand };
     }, [mergedTheme, stickyBand]);
     const gridRef = React.useRef(null);
+    /* fork (RM-550): native staggered change flash. Observe only cells the
+       render path already requested (no extra getCellContent calls); clear the
+       baseline on scroll/resize; direct edits are excluded in mangledOnCellsEdited. */
+    const flashRowKeyOf = React.useCallback((row) => getRowKey !== undefined ? getRowKey(row) : String(row), [getRowKey]);
+    const flashColKeyOf = React.useCallback((col) => flashColumnKey(columnsIn, col), [columnsIn]);
+    const flashControllerRef = React.useRef(null);
+    const flashRowMarkerOffsetRef = React.useRef(rowMarkerOffset);
+    flashRowMarkerOffsetRef.current = rowMarkerOffset;
+    const ensureFlashController = React.useCallback(() => {
+        if (flashOnChange !== true)
+            return null;
+        if (flashControllerRef.current === null) {
+            flashControllerRef.current = createFlashOnChangeController({
+                onWave: (cells) => {
+                    if (gridRef.current === null || cells.length === 0)
+                        return;
+                    const offset = flashRowMarkerOffsetRef.current;
+                    gridRef.current.damage(cells.map(cell => ({ cell: [cell.col + offset, cell.row] })));
+                },
+            });
+        }
+        return flashControllerRef.current;
+    }, [flashOnChange]);
+    React.useEffect(() => {
+        if (flashOnChange !== true)
+            return undefined;
+        const controller = ensureFlashController();
+        return () => {
+            if (flashControllerRef.current === controller)
+                flashControllerRef.current = null;
+            controller?.dispose();
+        };
+    }, [flashOnChange, ensureFlashController]);
     const focusFrame = React.useRef(0);
     const focus = React.useCallback((immediate) => {
         /* fork: one pending deferred canvas focus only; activation cancels it so
@@ -393,13 +549,30 @@ const DataEditorImpl = (p, forwardedRef) => {
                 ...x,
                 location: [x.location[0] - rowMarkerOffset, x.location[1]],
             }));
+        const flashController = ensureFlashController();
+        if (flashController !== null) {
+            const directCells = [];
+            for (const item of mangledItems) {
+                const [col, row] = item.location;
+                if (col < 0 || col >= columnsIn.length || row < 0 || row >= rows)
+                    continue;
+                directCells.push({
+                    row,
+                    col,
+                    rowKey: flashRowKeyOf(row),
+                    colKey: flashColKeyOf(col),
+                });
+            }
+            if (directCells.length > 0)
+                flashController.markDirectBatch(directCells);
+        }
         const r = onCellsEdited?.(mangledItems);
         if (r !== true) {
             for (const i of mangledItems)
                 onCellEdited?.(i.location, i.value);
         }
         return r;
-    }, [onCellEdited, onCellsEdited, rowMarkerOffset]);
+    }, [onCellEdited, onCellsEdited, rowMarkerOffset, ensureFlashController, flashRowKeyOf, flashColKeyOf, columnsIn.length, rows]);
     const [fillHighlightRegion, setFillHighlightRegion] = React.useState();
     /* fork: directional focus/range ring bump at a navigation dead end
        (RM-463 follow-up). Proves the grid owns the key instead of the page
@@ -645,6 +818,30 @@ const DataEditorImpl = (p, forwardedRef) => {
         experimental?.strict,
         getCellContent,
     ]);
+    /* fork (RM-550): render-facing wrapper for native change flash. It observes
+       only cells already requested by the grid draw/a11y path — no extra host
+       getCellContent calls — and skips the marker/trailing synthetic cells. */
+    const getFlashCellContent = React.useCallback((cell, forceStrict = false) => {
+        const value = getMangledCellContent(cell, forceStrict);
+        const controller = ensureFlashController();
+        if (controller === null)
+            return value;
+        const [rawCol, row] = cell;
+        const isMarker = hasRowMarkers && rawCol === 0;
+        const isTrailing = showTrailingBlankRow && row === mangledRows - 1;
+        if (isMarker || isTrailing || row < 0 || row >= rows)
+            return value;
+        const col = rawCol - rowMarkerOffset;
+        if (col < 0 || col >= columnsIn.length)
+            return value;
+        return controller.observe({
+            row,
+            col,
+            rowKey: flashRowKeyOf(row),
+            colKey: flashColKeyOf(col),
+            cell: value,
+        });
+    }, [getMangledCellContent, ensureFlashController, hasRowMarkers, showTrailingBlankRow, mangledRows, rows, rowMarkerOffset, columnsIn.length, flashRowKeyOf, flashColKeyOf]);
     /* fork: selectable cells + merged-span navigation (roadmap 463).
        `selectable: false` marks a cell inert: display only, never an active
        stop. Right/Left exit a merged span at its edge; incoming spans anchor
@@ -818,15 +1015,21 @@ const DataEditorImpl = (p, forwardedRef) => {
         const selectedCell = explicitCell ?? gridSelection.current?.cell;
         if (selectedCell === undefined)
             return;
-        /* Opening an overlay owns focus — cancel a deferred canvas focus that
-           a pointerdown selection may have queued for the next frame. */
-        if (focusFrame.current) {
-            cancelAnimationFrame(focusFrame.current);
-            focusFrame.current = 0;
-        }
         const [col, row] = selectedCell;
         const c = getMangledCellContent([col, row]);
+        /* An inert (selectable:false) cell never opens an editor. */
+        if (c.selectable === false)
+            return;
         if (c.kind !== GridCellKind.Boolean && c.allowOverlay) {
+            /* Opening an overlay owns focus — cancel a deferred canvas focus
+               that a pointerdown selection may have queued for the next frame.
+               Only when an overlay actually opens: a readonly/non-overlay cell
+               leaves the deferred canvas focus running so the grid keeps focus
+               without any host focus workaround. */
+            if (focusFrame.current) {
+                cancelAnimationFrame(focusFrame.current);
+                focusFrame.current = 0;
+            }
             let content = c;
             if (initialValue !== undefined) {
                 switch (content.kind) {
@@ -940,14 +1143,10 @@ const DataEditorImpl = (p, forwardedRef) => {
                         height: targetRect.height + 2 * paddingY,
                     };
                     let frozenWidth = 0;
-                    for (let i = 0; i < freezeColumns; i++) {
+                    for (let i = 0; i < effectiveFreezeColumns; i++) {
                         frozenWidth += columns[i].width;
                     }
-                    let trailingRowHeight = 0;
-                    const freezeTrailingRowsEffective = freezeTrailingRows + (lastRowSticky ? 1 : 0);
-                    if (freezeTrailingRowsEffective > 0) {
-                        trailingRowHeight = getFreezeTrailingHeight(mangledRows, freezeTrailingRowsEffective, rowHeight);
-                    }
+                    const trailingRowHeight = adaptiveRowFreeze.trailingHeight;
                     // surface metrics are already scaled; use the grid bounds
                     let sLeft = frozenWidth * scale + surfaceMetrics.left + rowMarkerOffset * rowMarkerWidth * scale;
                     let sRight = surfaceMetrics.left + surfaceMetrics.width;
@@ -991,11 +1190,11 @@ const DataEditorImpl = (p, forwardedRef) => {
                     else if (sBottom < bounds.y + bounds.height) {
                         scrollY = bounds.y + bounds.height - sBottom;
                     }
-                    if (dir === "vertical" || (typeof col === "number" && col < freezeColumns)) {
+                    if (dir === "vertical" || (typeof col === "number" && col < effectiveFreezeColumns)) {
                         scrollX = 0;
                     }
                     else if (dir === "horizontal" ||
-                        (typeof row === "number" && row >= mangledRows - freezeTrailingRowsEffective)) {
+                        (typeof row === "number" && row >= mangledRows - effectiveFreezeTrailingRows)) {
                         scrollY = 0;
                     }
                     if (scrollX !== 0 || scrollY !== 0) {
@@ -1015,15 +1214,14 @@ const DataEditorImpl = (p, forwardedRef) => {
         }
     }, [
         rowMarkerOffset,
-        freezeTrailingRows,
+        effectiveFreezeTrailingRows,
         rowMarkerWidth,
         scrollRef,
         totalHeaderHeight,
-        freezeColumns,
+        effectiveFreezeColumns,
         columns,
         mangledRows,
-        lastRowSticky,
-        rowHeight,
+        adaptiveRowFreeze,
         stickyBand,
     ]);
     const focusCallback = React.useRef(focusOnRowFromTrailingBlankRow);
@@ -1137,6 +1335,30 @@ const DataEditorImpl = (p, forwardedRef) => {
     }, [columns, columnsIn, hasRowMarkers, trailingRowOptions?.targetColumn]);
     const lastSelectedRowRef = React.useRef();
     const lastSelectedColRef = React.useRef();
+    /* fork (RM-550): an outside tap/click clears the whole selection through
+       the native setter (controlled or uncontrolled) and fires the normal
+       selection-cleared notification. `clearSelectionOnOutsideClick` false
+       disables it; a predicate decides per outside target so host tools can
+       retain the selection. While an editor is open the gesture belongs to
+       that editor — the hook clears once the editor has actually closed. */
+    const clearSelectionFromOutside = React.useCallback(() => {
+        if (gridSelection.current === undefined && gridSelection.rows.length === 0 && gridSelection.columns.length === 0)
+            return;
+        lastUpCellRef.current = undefined;
+        lastSelectedRowRef.current = undefined;
+        lastSelectedColRef.current = undefined;
+        setGridSelection(emptyGridSelection, false);
+        onSelectionCleared?.();
+    }, [gridSelection, setGridSelection, onSelectionCleared]);
+    useOutsideSelection({
+        canvasRef,
+        /* No idle document listeners while the grid has nothing selected. */
+        enabled: (gridSelection.current !== undefined || gridSelection.rows.length > 0 || gridSelection.columns.length > 0)
+            ? clearSelectionOnOutsideClick
+            : false,
+        onClear: clearSelectionFromOutside,
+        editorOpen: overlay !== undefined,
+    });
     const themeForCell = React.useCallback((cell, pos) => {
         const [col, row] = pos;
         return mergeAndRealizeTheme(mergedTheme, mangledCols[col]?.themeOverride, getRowThemeOverride?.(row), cell.themeOverride);
@@ -1220,7 +1442,7 @@ const DataEditorImpl = (p, forwardedRef) => {
                 const isSelected = selectedRows.hasIndex(row);
                 const lastHighlighted = lastSelectedRowRef.current;
                 if (rowSelect === "multi" &&
-                    (args.shiftKey || args.isLongTouch === true) &&
+                    args.shiftKey &&
                     lastHighlighted !== undefined &&
                     selectedRows.hasIndex(lastHighlighted)) {
                     const newSlice = [Math.min(lastHighlighted, row), Math.max(lastHighlighted, row) + 1];
@@ -1277,9 +1499,12 @@ const DataEditorImpl = (p, forwardedRef) => {
                     if (rowGroupingNavBehavior === "block" && mapper(row).isGroupHeader) {
                         return;
                     }
-                    const isLastStickyRow = lastRowSticky && row === rows;
-                    const startedFromLastSticky = lastRowSticky && gridSelection !== undefined && gridSelection.current?.cell[1] === rows;
-                    if ((args.shiftKey || args.isLongTouch === true) &&
+                    const isLastStickyRow = effectiveStickyAddRow && row === rows;
+                    const startedFromLastSticky = effectiveStickyAddRow && gridSelection !== undefined && gridSelection.current?.cell[1] === rows;
+                    /* fork (RM-550): a touch hold is a context gesture, never a
+                       shift-style range extension — it must preserve the selected
+                       range. Only Shift extends pointer selections. */
+                    if (args.shiftKey &&
                         cellCol !== undefined &&
                         cellRow !== undefined &&
                         gridSelection.current !== undefined &&
@@ -1344,7 +1569,7 @@ const DataEditorImpl = (p, forwardedRef) => {
             else {
                 const lastCol = lastSelectedColRef.current;
                 if (columnSelect === "multi" &&
-                    (args.shiftKey || args.isLongTouch === true) &&
+                    args.shiftKey &&
                     lastCol !== undefined &&
                     selectedColumns.hasIndex(lastCol)) {
                     // Support for selecting a slice of columns:
@@ -1414,7 +1639,7 @@ const DataEditorImpl = (p, forwardedRef) => {
         appendRow,
         rowGroupingNavBehavior,
         mapper,
-        lastRowSticky,
+        effectiveStickyAddRow,
         setCurrent,
         headerRowMarkerDisabled,
         setSelectedColumns,
@@ -1429,12 +1654,18 @@ const DataEditorImpl = (p, forwardedRef) => {
     const mouseDownData = React.useRef();
     const onMouseDown = React.useCallback((args) => {
         isPrevented.current = false;
+        /* Any pointer activation owns its own selection/action — suppress the
+           focus-driven phantom selection for the focus it causes. */
+        pointerFocusGuardRef.current = true;
         touchDownArgs.current = visibleRegionRef.current;
         if (args.button !== 0 && args.button !== 1) {
             mouseDownData.current = undefined;
             return;
         }
         const time = performance.now();
+        if (args.isTouch) {
+            touchDownAtRef.current = time;
+        }
         mouseDownData.current = {
             button: args.button,
             time,
@@ -1455,10 +1686,12 @@ const DataEditorImpl = (p, forwardedRef) => {
         const fh = args.kind === "cell" && args.isFillHandle;
         if (!fh && args.kind !== "cell" && args.isEdge)
             return;
-        setMouseState({
+        const nextMouseState = {
             previousSelection: gridSelection,
             fillHandle: fh,
-        });
+        };
+        mouseStateRef.current = nextMouseState;
+        setMouseState(nextMouseState);
         lastMouseSelectLocation.current = undefined;
         if (!args.isTouch && args.button === 0 && !fh) {
             handleSelect(args);
@@ -1628,14 +1861,21 @@ const DataEditorImpl = (p, forwardedRef) => {
     }, [fillPattern, gridSelection]);
     const onMouseUp = React.useCallback((args, isOutside) => {
         const previousUpCell = lastUpCellRef.current;
-        lastUpCellRef.current = !isOutside && args.kind === "cell" ? [args.location[0], args.location[1]] : undefined;
-        const mouse = mouseState;
+        /* fork (RM-550): read the synchronous snapshot so a touch down/up pair
+           delivered together at release still sees this gesture's state. */
+        const mouse = mouseStateRef.current ?? mouseState;
+        mouseStateRef.current = undefined;
         setMouseState(undefined);
         setFillHighlightRegion(undefined);
         setScrollDir(undefined);
         isActivelyDraggingHeader.current = false;
-        if (isOutside)
+        if (isOutside) {
+                lastUpCellRef.current = undefined;
             return;
+        }
+        if (!args.isTouch) {
+            lastUpCellRef.current = args.kind === "cell" ? [args.location[0], args.location[1]] : undefined;
+        }
         if (mouse?.fillHandle === true &&
             gridSelection.current !== undefined &&
             mouse.previousSelection?.current !== undefined) {
@@ -1702,6 +1942,7 @@ const DataEditorImpl = (p, forwardedRef) => {
                 const isTrailingCell = col >= rowMarkerOffset && showTrailingBlankRow && row === rows;
                 const fieldCell = args.kind === "cell" && !isMarkerCell && !isTrailingCell;
                 let shouldActivate = false;
+                let isValidDoubleClick = false;
                 switch (c.activationBehaviorOverride ?? cellActivationBehavior) {
                     case "double-click":
                     case "second-click": {
@@ -1717,10 +1958,24 @@ const DataEditorImpl = (p, forwardedRef) => {
                            right after another tap must not open). */
                         const sameCellAsPreviousUp = previousUpCell !== undefined
                             && previousUpCell[0] === col && previousUpCell[1] === row;
-                        const isFreshDoubleTap = a.isDoubleClick === true && fieldCell && sameCellAsPreviousUp;
+                        /* fork (RM-550): the grid's double-click flag is a raw
+                           500ms timer across ALL pointerups (including outside
+                           clicks and other cells) — trust it only when the
+                           previous qualified pointerup was on THIS same cell.
+                           A stale flag must never activate a single click on an
+                           already-selected cell. */
+                        isValidDoubleClick = a.isDoubleClick === true && sameCellAsPreviousUp;
+                        const isFreshDoubleTap = isValidDoubleClick && fieldCell;
+                        /* fork (RM-550): native touch — the second tap on the
+                           SAME selected cell opens regardless of how long after
+                           the first tap it lands (no double-click timer) and
+                           opens synchronously inside the release gesture. */
+                        const isTouchSecondTap = a.isTouch === true && fieldCell && sameCellAsPreviousUp
+                            && selectedCol === col && selectedRow === row;
                         shouldActivate =
                             isFreshDoubleTap ||
-                            (isClickOnSelected && (a.isDoubleClick === true || cellActivationBehavior === "second-click"));
+                            isTouchSecondTap ||
+                            (isClickOnSelected && (isValidDoubleClick || cellActivationBehavior === "second-click"));
                         break;
                     }
                     case "single-click": {
@@ -1729,7 +1984,7 @@ const DataEditorImpl = (p, forwardedRef) => {
                     }
                 }
                 if (shouldActivate) {
-                    const act = a.isDoubleClick === true
+                    const act = isValidDoubleClick
                         ? "double-click"
                         : (c.activationBehaviorOverride ?? cellActivationBehavior);
                     const activationEvent = {
@@ -1764,30 +2019,36 @@ const DataEditorImpl = (p, forwardedRef) => {
             const vr = visibleRegionRef.current;
             const touchVr = touchDownArgs.current;
             if (vr.x !== touchVr.x || vr.y !== touchVr.y) {
-                // we scrolled, abort
+                // we scrolled, abort — not a qualified tap, keep the tap chain
                 return;
             }
-            // take care of context menus first if long pressed item is already selected
+            /* fork (RM-550): a hold is a CONTEXT gesture. It must preserve the
+               currently selected cell/range (never shift-extend or collapse
+               it) and the context menu itself travels through the same
+               onContextMenu handler the grid calls (the data-grid owner routes
+               holds there). If the grid instead hands a long pointerup without
+               a prior onContextMenu call, dispatch that same handler once. */
+            const lastCtx = lastContextRef.current;
+            const contextDispatchedThisGesture = lastCtx !== undefined &&
+                lastCtx.kind === args.kind &&
+                lastCtx.location[0] === args.location[0] &&
+                lastCtx.location[1] === args.location[1] &&
+                lastCtx.time >= touchDownAtRef.current;
             if (args.isLongTouch === true) {
-                if (args.kind === "cell" && itemsAreEqual(gridSelection.current?.cell, args.location)) {
-                    onCellContextMenu?.([clickLocation, args.location[1]], {
-                        ...args,
-                        preventDefault,
-                    });
-                    return;
+                lastUpCellRef.current = undefined;
+                if (!contextDispatchedThisGesture) {
+                    contextMenuRef.current?.(args, preventDefault);
                 }
-                else if (args.kind === "header" && gridSelection.columns.hasIndex(col)) {
-                    onHeaderContextMenu?.(clickLocation, { ...args, preventDefault });
-                    return;
-                }
-                else if (args.kind === groupHeaderKind) {
-                    if (clickLocation < 0) {
-                        return;
-                    }
-                    onGroupHeaderContextMenu?.(clickLocation, { ...args, preventDefault });
-                    return;
-                }
+                return;
             }
+            /* fork (RM-550): a hold that already opened its context menu this
+               gesture releases as a context release — never a tap, so the
+               selected range stays intact and no editor opens. */
+            if (contextDispatchedThisGesture) {
+                lastUpCellRef.current = undefined;
+                return;
+            }
+            lastUpCellRef.current = args.kind === "cell" ? [col, row] : undefined;
             if (args.kind === "cell") {
                 /* fork: touch selection first, then click/activation handlers —
                    same order as mouse pointerdown-select/pointerup-click. A
@@ -1875,6 +2136,7 @@ const DataEditorImpl = (p, forwardedRef) => {
         };
         onMouseMove?.(a);
         if (mouseState !== undefined && args.buttons === 0) {
+            mouseStateRef.current = undefined;
             setMouseState(undefined);
             setFillHighlightRegion(undefined);
             setScrollDir(undefined);
@@ -1898,35 +2160,38 @@ const DataEditorImpl = (p, forwardedRef) => {
     }, [onHeaderIndicatorClick, rowMarkerOffset]);
     const currentCell = gridSelection?.current?.cell;
     const onVisibleRegionChangedImpl = React.useCallback((region, clientWidth, clientHeight, rightElWidth, tx, ty) => {
+        /* fork (RM-550): scrolling/resizing re-baselines visible values so
+           off-screen changes never flash when rows/columns scroll back in. */
+        flashControllerRef.current?.clearViewport();
         hasJustScrolled.current = false;
         let selected = currentCell;
         if (selected !== undefined) {
             selected = [selected[0] - rowMarkerOffset, selected[1]];
         }
-        const freezeRegion = freezeColumns === 0
+        const freezeRegion = effectiveFreezeColumns === 0
             ? undefined
             : {
                 x: 0,
                 y: region.y,
-                width: freezeColumns,
+                width: effectiveFreezeColumns,
                 height: region.height,
             };
         const freezeRegions = [];
         if (freezeRegion !== undefined)
             freezeRegions.push(freezeRegion);
-        if (freezeTrailingRows > 0) {
+        if (effectiveDataFreezeTrailingRows > 0) {
             freezeRegions.push({
                 x: region.x - rowMarkerOffset,
-                y: rows - freezeTrailingRows,
+                y: rows - effectiveDataFreezeTrailingRows,
                 width: region.width,
-                height: freezeTrailingRows,
+                height: effectiveDataFreezeTrailingRows,
             });
-            if (freezeColumns > 0) {
+            if (effectiveFreezeColumns > 0) {
                 freezeRegions.push({
                     x: 0,
-                    y: rows - freezeTrailingRows,
-                    width: freezeColumns,
-                    height: freezeTrailingRows,
+                    y: rows - effectiveDataFreezeTrailingRows,
+                    width: effectiveFreezeColumns,
+                    height: effectiveDataFreezeTrailingRows,
                 });
             }
         }
@@ -1952,8 +2217,8 @@ const DataEditorImpl = (p, forwardedRef) => {
         rowMarkerOffset,
         showTrailingBlankRow,
         rows,
-        freezeColumns,
-        freezeTrailingRows,
+        effectiveFreezeColumns,
+        effectiveDataFreezeTrailingRows,
         setVisibleRegion,
         onVisibleRegionChanged,
     ]);
@@ -1983,6 +2248,7 @@ const DataEditorImpl = (p, forwardedRef) => {
         if (!args.defaultPrevented()) {
             isActivelyDragging.current = true;
         }
+        mouseStateRef.current = undefined;
         setMouseState(undefined);
     }, [onDragStart, rowMarkerOffset]);
     const onDragEnd = React.useCallback(() => {
@@ -2472,6 +2738,7 @@ const DataEditorImpl = (p, forwardedRef) => {
         const selectedRows = gridSelection.rows;
         const keys = keybindings;
         if (!overlayOpen && isHotkey(keys.clear, event, details)) {
+            lastUpCellRef.current = undefined;
             setGridSelection(emptyGridSelection, false);
             onSelectionCleared?.();
         }
@@ -2826,6 +3093,9 @@ const DataEditorImpl = (p, forwardedRef) => {
         triggerFocusBump,
     ]);
     const onKeyDown = React.useCallback((event) => {
+        /* Keyboard focus/navigation is not a pointer gesture: allow the
+           onCanvasFocused first-cell auto-select again. */
+        pointerFocusGuardRef.current = false;
         let cancelled = false;
         if (onKeyDownIn !== undefined) {
             onKeyDownIn({
@@ -2881,6 +3151,14 @@ const DataEditorImpl = (p, forwardedRef) => {
         reselect,
     ]);
     const onContextMenu = React.useCallback((args, preventDefault) => {
+        /* fork (RM-550): one context dispatch for mouse right-click and touch
+           hold. A cell inside the current selection (single cell or range)
+           keeps that selection; pressing another cell selects it first. */
+        lastContextRef.current = {
+            kind: args.kind,
+            location: [args.location[0], args.location[1]],
+            time: performance.now(),
+        };
         const adjustedCol = args.location[0] - rowMarkerOffset;
         if (args.kind === "header") {
             onHeaderContextMenu?.(adjustedCol, { ...args, preventDefault });
@@ -2909,6 +3187,8 @@ const DataEditorImpl = (p, forwardedRef) => {
         rowMarkerOffset,
         updateSelectedCell,
     ]);
+    /* fork (RM-550): latest context handler for the touch hold fallback path. */
+    contextMenuRef.current = onContextMenu;
     const onPasteInternal = React.useCallback(async (e) => {
         if (!keybindings.paste)
             return;
@@ -3246,6 +3526,82 @@ const DataEditorImpl = (p, forwardedRef) => {
             ? verticalBorder
             : (verticalBorder?.(col - rowMarkerOffset) ?? true);
     }, [rowMarkerOffset, verticalBorder]);
+    /* fork (RM-550): touch selection-handle wiring. The handles read and write
+       the SAME internal marker-inclusive GridSelection through the native
+       setter (controlled or uncontrolled, no span expansion), position their
+       circles from raw viewport bounds, and re-measure whenever the visible
+       region changes (scroll / resize / page reveal). `rows` is the data-row
+       count — the trailing add row is never part of a selection range. */
+    const handleTouchSelectionChange = React.useCallback((nextSelection) => {
+        setGridSelection(nextSelection, false);
+    }, [setGridSelection]);
+    const getTouchHandleBounds = React.useCallback((col, row) => {
+        return gridRef.current?.getBounds(col, row);
+    }, []);
+    const getTouchControlRects = React.useCallback((col, row) => {
+        const bounds = gridRef.current?.getBounds(col, row);
+        if (bounds === undefined || bounds === null || !(bounds.width > 0) || !(bounds.height > 0))
+            return [];
+        const cell = getMangledCellContent([col, row]);
+        const colWidth = mangledCols[col]?.width;
+        const scale = typeof colWidth === "number" && colWidth > 0 ? bounds.width / (colWidth + 1) : 1;
+        if (!(scale > 0) || !Number.isFinite(scale))
+            return [];
+        const localWidth = typeof colWidth === "number" && colWidth > 0
+            ? colWidth
+            : Math.max(0, (bounds.width - scale) / scale);
+        const localHeight = Math.max(0, (bounds.height - scale) / scale);
+        const local = touchControlRectsForCell(cell, getCellRenderer, localWidth, localHeight, mergedTheme);
+        if (local.length === 0)
+            return [];
+        return local.map(rect => ({
+            x: bounds.x + rect.x * scale,
+            y: bounds.y + rect.y * scale,
+            width: rect.width * scale,
+            height: rect.height * scale,
+        }));
+    }, [getCellRenderer, getMangledCellContent, mangledCols, mergedTheme]);
+    /* fork (RM-550): trailing action-only columns (column.glideRole ===
+       "action") are not resizable data — the right handle must not appear on
+       the last real data column to stretch the range over buttons. Internal
+       marker-inclusive indexes are preserved; only the count shrinks. */
+    const touchHandleColumns = React.useMemo(() => {
+        let count = mangledCols.length;
+        while (count > rowMarkerOffset && mangledCols[count - 1]?.glideRole === "action")
+            count--;
+        return count;
+    }, [mangledCols, rowMarkerOffset]);
+    /* fork (RM-550): handles exist to resize a range. A single logical
+       action-only cell (painted glyph, glyph group, or one merged span whose
+       cell glideRole is "action") has nothing to resize, so hide the handles
+       there. Ordinary data cells, data-bearing picker/action fields (non-action
+       glideRole) and true multi-cell ranges keep them. At most ONE cell lookup,
+       only when the current range can be one logical cell — never a grid scan,
+       and normal focus/action activation stays untouched. */
+    const currentTouchRange = gridSelection.current?.range;
+    const touchRangeX = currentTouchRange !== undefined ? currentTouchRange.x : undefined;
+    const touchRangeY = currentTouchRange !== undefined ? currentTouchRange.y : undefined;
+    const touchRangeWidth = currentTouchRange !== undefined ? currentTouchRange.width : undefined;
+    const touchRangeHeight = currentTouchRange !== undefined ? currentTouchRange.height : undefined;
+    const hasStackedTouchRanges = (gridSelection.current?.rangeStack.length ?? 0) > 0;
+    const touchHandlesHideForSingleAction = React.useMemo(() => {
+        if (touchRangeHeight !== 1 || touchRangeWidth === undefined || hasStackedTouchRanges)
+            return false;
+        if (touchRangeX === undefined || touchRangeY === undefined)
+            return false;
+        const width = Math.max(1, Math.round(touchRangeWidth));
+        const first = getMangledCellContent([touchRangeX, touchRangeY]);
+        if (first == null)
+            return false;
+        if (width > 1) {
+            /* A multi-column selection is ONE logical cell only when a merged
+               span covers the whole range; otherwise it is a true range. */
+            const span = first.span;
+            if (span === undefined || span[0] > touchRangeX || span[1] < touchRangeX + width - 1)
+                return false;
+        }
+        return first.glideRole === "action";
+    }, [touchRangeX, touchRangeY, touchRangeWidth, touchRangeHeight, hasStackedTouchRanges, getMangledCellContent]);
     const renameGroupNode = React.useMemo(() => {
         if (renameGroup === undefined || canvasRef.current === null)
             return null;
@@ -3257,7 +3613,7 @@ const DataEditorImpl = (p, forwardedRef) => {
                 onGroupHeaderRenamed?.(group, newVal);
             } }));
     }, [onGroupHeaderRenamed, renameGroup]);
-    const mangledFreezeColumns = Math.min(mangledCols.length, freezeColumns + (hasRowMarkers ? 1 : 0));
+    const mangledFreezeColumns = Math.min(mangledCols.length, effectiveFreezeColumns + (hasRowMarkers ? 1 : 0));
     React.useImperativeHandle(forwardedRef, () => ({
         appendRow: (col, openOverlay) => appendRow(col + rowMarkerOffset, openOverlay),
         appendColumn: (row, openOverlay) => appendColumn(row, openOverlay),
@@ -3303,7 +3659,9 @@ const DataEditorImpl = (p, forwardedRef) => {
             // clicked cell's box (the DOM picker columns never hit it).
             const rawCol = col + rowMarkerOffset;
             const content = getMangledCellContent([rawCol, row]);
-            if (content == null || !content.allowOverlay) return;
+            /* Inert (selectable:false) cells stay inert even through the
+               imperative API. */
+            if (content == null || !content.allowOverlay || content.selectable === false) return;
             const bounds = gridRef.current?.getBounds(rawCol, row);
             if (bounds == null) return;
             /* The chevron/arrow tap runs inside pointerup after touch selection
@@ -3435,6 +3793,17 @@ const DataEditorImpl = (p, forwardedRef) => {
     }, 5));
     const onCanvasFocused = React.useCallback(() => {
         setIsFocusedDebounced.current(true);
+        /* fork (RM-550): a pointer/touch/pen focus never auto-selects the
+           phantom first cell. Touch delivers down+up together at release, so
+           the `mouseState` state is already cleared when the click/capture
+           focus lands; the ref guard (set by the pointerdown) covers it, and
+           `mouseStateRef` covers an in-flight pointer drag. Consume the guard
+           on the focus event it was armed for so a later keyboard Tab focus
+           still auto-selects the first cell. */
+        const pointerFocus = pointerFocusGuardRef.current;
+        pointerFocusGuardRef.current = false;
+        if (pointerFocus || mouseStateRef.current !== undefined)
+            return;
         // check for mouse state, don't do anything if the user is clicked to focus.
         if (gridSelection.current === undefined &&
             gridSelection.columns.length === 0 &&
@@ -3452,6 +3821,10 @@ const DataEditorImpl = (p, forwardedRef) => {
         }
     }, [cellYOffset, gridSelection, mouseState, rowMarkerOffset, setCurrent]);
     const onFocusOut = React.useCallback(() => {
+        /* A blur ends any pointer-focus guard left over from a click on an
+           already-focused canvas, so the next keyboard Tab focus still
+           auto-selects the first cell. */
+        pointerFocusGuardRef.current = false;
         setIsFocusedDebounced.current(false);
     }, []);
     const [idealWidth, idealHeight] = React.useMemo(() => {
@@ -3479,10 +3852,23 @@ const DataEditorImpl = (p, forwardedRef) => {
     }, [mergedTheme]);
     return (React.createElement(ThemeContext.Provider, { value: mergedTheme },
         React.createElement(DataEditorContainer, { style: cssStyle, className: className, inWidth: width ?? idealWidth, inHeight: height ?? idealHeight, "data-glide-focus-bump": focusBump?.dir, "data-glide-sticky-rows": stickyBand?.rows.map(p => p.row).join(","), "data-glide-sticky-band": stickyBand !== undefined ? String(stickyBand.height) : undefined, "data-glide-outline": tableOutline !== undefined ? "" : undefined },
-            React.createElement(DataGridSearch, { fillHandle: fillHandle, drawFocusRing: drawFocusRing, experimental: experimental, fixedShadowX: fixedShadowX, fixedShadowY: fixedShadowY, getRowThemeOverride: getRowThemeOverride, headerIcons: headerIcons, imageWindowLoader: imageWindowLoader, initialSize: initialSize, isDraggable: isDraggable, onDragLeave: onDragLeave, onRowMoved: onRowMoved, overscrollX: overscrollX, overscrollY: overscrollY, preventDiagonalScrolling: preventDiagonalScrolling, rightElement: rightElement, rightElementProps: rightElementProps, smoothScrollX: smoothScrollX, smoothScrollY: smoothScrollY, className: className, enableGroups: enableGroups, onCanvasFocused: onCanvasFocused, onCanvasBlur: onFocusOut, canvasRef: canvasRef, onContextMenu: onContextMenu, theme: paintedTheme, cellXOffset: cellXOffset, cellYOffset: cellYOffset, accessibilityHeight: visibleRegion.height, onDragEnd: onDragEnd, columns: mangledCols, nonGrowWidth: nonGrowWidth, drawHeader: drawHeader, onColumnProposeMove: onColumnProposeMoveImpl, drawCell: drawCell, disabledRows: disabledRows, freezeColumns: mangledFreezeColumns, lockColumns: rowMarkerOffset, firstColAccessible: rowMarkerOffset === 0, getCellContent: getMangledCellContent, minColumnWidth: minColumnWidth, maxColumnWidth: maxColumnWidth, searchInputRef: searchInputRef, showSearch: showSearch, onSearchClose: onSearchClose, highlightRegions: highlightRegions, getCellsForSelection: getCellsForSelection, getGroupDetails: mangledGetGroupDetails, headerHeight: headerHeight, isFocused: isFocused, groupHeaderHeight: enableGroups ? groupHeaderHeight : 0, freezeTrailingRows: freezeTrailingRows + (showTrailingBlankRow && trailingRowOptions?.sticky === true ? 1 : 0), hasAppendRow: showTrailingBlankRow, onColumnResize: onColumnResize, onColumnResizeEnd: onColumnResizeEnd, onColumnResizeStart: onColumnResizeStart, onCellFocused: onCellFocused, onColumnMoved: onColumnMovedImpl, onDragStart: onDragStartImpl, onHeaderMenuClick: onHeaderMenuClickInner, onHeaderIndicatorClick: onHeaderIndicatorClickInner, onItemHovered: onItemHoveredImpl, isFilling: mouseState?.fillHandle === true, onMouseMove: onMouseMoveImpl, onKeyDown: onKeyDown, onKeyUp: onKeyUpIn, onMouseDown: onMouseDown, onMouseUp: onMouseUp, onDragOverCell: onDragOverCell, onDrop: onDrop, onSearchResultsChanged: onSearchResultsChanged, onVisibleRegionChanged: onVisibleRegionChangedImpl, clientSize: clientSize, rowHeight: rowHeight, getRowDetailHeight: safeRowDetailHeight, searchResults: searchResults, searchValue: searchValue, onSearchValueChange: onSearchValueChange, rows: mangledRows, scrollRef: scrollRef, selection: gridSelection, translateX: visibleRegion.tx, translateY: visibleRegion.ty, verticalBorder: mangledVerticalBorder, gridRef: gridRef, getCellRenderer: getCellRenderer, resizeIndicator: resizeIndicator }),
+            React.createElement(DataGridSearch, { fillHandle: fillHandle, drawFocusRing: drawFocusRing, experimental: experimental, fixedShadowX: fixedShadowX, fixedShadowY: fixedShadowY, getRowThemeOverride: getRowThemeOverride, headerIcons: headerIcons, imageWindowLoader: imageWindowLoader, initialSize: initialSize, isDraggable: isDraggable, onDragLeave: onDragLeave, onRowMoved: onRowMoved, overscrollX: overscrollX, overscrollY: overscrollY, preventDiagonalScrolling: preventDiagonalScrolling, rightElement: rightElement, rightElementProps: rightElementProps, smoothScrollX: smoothScrollX, smoothScrollY: smoothScrollY, className: className, enableGroups: enableGroups, onCanvasFocused: onCanvasFocused, onCanvasBlur: onFocusOut, canvasRef: canvasRef, onContextMenu: onContextMenu, theme: paintedTheme, cellXOffset: cellXOffset, cellYOffset: cellYOffset, accessibilityHeight: visibleRegion.height, onDragEnd: onDragEnd, columns: mangledCols, nonGrowWidth: nonGrowWidth, drawHeader: drawHeader, onColumnProposeMove: onColumnProposeMoveImpl, drawCell: drawCell, disabledRows: disabledRows, freezeColumns: mangledFreezeColumns, lockColumns: rowMarkerOffset, firstColAccessible: rowMarkerOffset === 0, getCellContent: getFlashCellContent, minColumnWidth: minColumnWidth, maxColumnWidth: maxColumnWidth, searchInputRef: searchInputRef, showSearch: showSearch, onSearchClose: onSearchClose, highlightRegions: highlightRegions, getCellsForSelection: getCellsForSelection, getGroupDetails: mangledGetGroupDetails, headerHeight: headerHeight, isFocused: isFocused, groupHeaderHeight: enableGroups ? groupHeaderHeight : 0, freezeTrailingRows: effectiveFreezeTrailingRows, hasAppendRow: showTrailingBlankRow, onColumnResize: onColumnResize, onColumnResizeEnd: onColumnResizeEnd, onColumnResizeStart: onColumnResizeStart, onCellFocused: onCellFocused, onColumnMoved: onColumnMovedImpl, onDragStart: onDragStartImpl, onHeaderMenuClick: onHeaderMenuClickInner, onHeaderIndicatorClick: onHeaderIndicatorClickInner, onItemHovered: onItemHoveredImpl, isFilling: mouseState?.fillHandle === true, onMouseMove: onMouseMoveImpl, onKeyDown: onKeyDown, onKeyUp: onKeyUpIn, onMouseDown: onMouseDown, onMouseUp: onMouseUp, onDragOverCell: onDragOverCell, onDrop: onDrop, onSearchResultsChanged: onSearchResultsChanged, onVisibleRegionChanged: onVisibleRegionChangedImpl, clientSize: clientSize, rowHeight: rowHeight, getRowDetailHeight: safeRowDetailHeight, searchResults: searchResults, searchValue: searchValue, onSearchValueChange: onSearchValueChange, rows: mangledRows, scrollRef: scrollRef, selection: gridSelection, translateX: visibleRegion.tx, translateY: visibleRegion.ty, verticalBorder: mangledVerticalBorder, gridRef: gridRef, getCellRenderer: getCellRenderer, resizeIndicator: resizeIndicator }),
+            React.createElement(TouchSelectionHandles, {
+                canvasRef: canvasRef,
+                selection: gridSelection,
+                onChange: handleTouchSelectionChange,
+                columns: touchHandleColumns,
+                rows: rows,
+                getBounds: getTouchHandleBounds,
+                getControlRects: getTouchControlRects,
+                rangeSelect: rangeSelect,
+                markerOffset: rowMarkerOffset,
+                visibleRegion: visibleRegion,
+                hidden: overlay !== undefined || touchHandlesHideForSingleAction,
+            }),
             renameGroupNode,
             overlay !== undefined && (React.createElement(React.Suspense, { fallback: null },
-                React.createElement(ResolvedDataGridOverlayEditor ?? DataGridOverlayEditor, { ...overlay, validateCell: validateCell, bloom: editorBloom, id: overlayID, getCellRenderer: getCellRenderer, className: experimental?.isSubGrid === true ? "click-outside-ignore" : undefined, provideEditor: provideEditor, imageEditorOverride: imageEditorOverride, portalElementRef: portalElementRef, overlayBridge: effectiveOverlayBridge, getOverlayTarget: getOverlayTarget, onFinishEditing: onFinishEditing, markdownDivCreateNode: markdownDivCreateNode, isOutsideClick: isOutsideClick, customEventTarget: experimental?.eventTarget }))))));
+                React.createElement(ResolvedDataGridOverlayEditor ?? DataGridOverlayEditor, { ...overlay, validateCell: validateCell, bloom: editorBloom, id: overlayID, getCellRenderer: getCellRenderer, className: experimental?.isSubGrid === true ? "click-outside-ignore" : undefined, provideEditor: provideEditor, imageEditorOverride: imageEditorOverride, portalElementRef: portalElementRef, overlayBridge: effectiveOverlayBridge, getOverlayTarget: getOverlayTarget, onFinishEditing: onFinishEditing, markdownDivCreateNode: markdownDivCreateNode, isOutsideClick: isOutsideClick, pickerInputMode: pickerInputMode, customEventTarget: experimental?.eventTarget }))))));
 };
 /**
  * The primary component of Glide Data Grid.

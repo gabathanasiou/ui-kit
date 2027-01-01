@@ -569,7 +569,6 @@ describe('useKeyboardReveal — managed surface guard', () => {
     ['Glide overlay layer', 'div', { 'data-glide-overlay-layer': '' }],
     ['Glide sheet', 'div', { 'data-glide-sheet': 'dark' }],
     ['Glide cell rect', 'div', { 'data-glide-cell-rect': '0,0,10,10' }],
-    ['Glide DOM cell', 'div', { 'data-glide-dom-cell': '0:0' }],
     ['kit modal stack', 'div', { 'data-modal-stack': '' }],
     ['dialog role', 'div', { role: 'dialog' }],
     ['aria-modal dialog', 'div', { 'aria-modal': 'true' }],

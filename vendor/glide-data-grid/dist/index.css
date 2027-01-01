@@ -13,6 +13,12 @@
 @import "./esm/internal/markdown-div/private/markdown-container.css";
 @import "./esm/internal/growing-entry/growing-entry-style.css";
 
+/* fork: the cell's text origin (matches the canvas fillText inset) — one
+   layout token shared by padded, unpadded and picker overlay faces. */
+.gdg-d19meir1 {
+    --fork-cell-text-inset: calc(var(--gdg-cell-horizontal-padding) + 0.5px);
+}
+
 /* fork: the overlay editor must look like the cell it replaces ---------------
    Glide's stock editor is a raised card (2px radius, accent ring, drop shadow,
    8.5/3 padding, 16px line-height) — it reads as a different surface. Here it
@@ -30,7 +36,7 @@
        (+0.5px, where the canvas draws it) and is centred vertically on the
        theme line rhythm — no stock 8.5/3 card padding. */
     padding: var(--fork-editor-top, var(--gdg-cell-vertical-padding))
-             calc(var(--gdg-cell-horizontal-padding) + 0.5px);
+             var(--fork-cell-text-inset);
 }
 .gdg-d19meir1.gdg-pad .gdg-clip-region {
     /* A padded editor is exactly one cell tall: never scroll. The line box can
@@ -49,8 +55,6 @@
 }
 /* Dropdown/entity editors (disablePadding) fill the cell box: the kit
    PickerField is height:100% of it, so the field is the cell's height. */
-/* fork: a DOM cell under the grid's selection rectangle shows the hover wash
-   (its controls are DOM, so the canvas hover tint would otherwise be hidden). */
 /* fork: a content-height sheet (no fixed `height`) fits its rows exactly, so it
    can never legitimately scroll VERTICALLY. Safari with always-visible
    scrollbars latches both bars on after a content change — the vertical bar
@@ -60,28 +64,35 @@
 [data-glide-fit] .dvn-scroller {
     overflow-y: hidden !important;
 }
-/* The canvas selection border sits UNDER an opaque DOM box, so those cells
-   repaint it (same 1px accent rectangle the grid draws). Passthrough boxes are
-   transparent over a NATIVE cell — the grid's own border shows through, so they
-   must not paint a second one. */
-[data-glide-dom-cell][data-glide-dom-focused]:not([data-glide-dom-passthrough])::after {
-    /* An overlay, not a box-shadow: a full-bleed child (the trash button)
-       paints over an inset shadow — the rectangle must stay on top. */
-    content: "";
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    box-shadow: inset 0 0 0 1px var(--glide-dom-accent, var(--gdg-accent-color, #2563eb));
-}
-/* BUTTON-ONLY cells (one real button, not a chevron affordance) also show the
-   grid's OWN hover tint (set by GlideSheet), exactly like hovering the row. */
-[data-glide-dom-cell][data-glide-dom-focused][data-glide-dom-button="true"]:not([data-glide-dom-passthrough]) {
-    background: var(--glide-dom-hover-bg, var(--gdg-bg-cell-medium));
-}
 .gdg-d19meir1:not(.gdg-pad) .gdg-clip-region {
     height: 100%;
     /* Same text origin as the painted cell (the stock card had none). */
-    padding: 0 calc(var(--gdg-cell-horizontal-padding) + 0.5px);
+    padding: 0 var(--fork-cell-text-inset);
+}
+/* fork: picker overlays fill the cell box. A picker field paints inside the
+   cell, so edge taps must land on its input, not on the overlay padding (which
+   blurred the focused field and dismissed the editor). The input carries the
+   cell's own text inset from the native grid spacing token. */
+.gdg-d19meir1:has([data-picker-field]) {
+    padding: 0;
+}
+.gdg-d19meir1:has([data-picker-field]) .gdg-clip-region {
+    height: 100%;
+    padding: 0;
+}
+.gdg-d19meir1 .gdg-clip-region [data-picker-field] {
+    width: 100%;
+    max-width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+}
+.gdg-d19meir1 .gdg-clip-region [data-picker-field] > :is(input, textarea),
+.gdg-d19meir1 .gdg-clip-region [data-picker-field] > span.absolute {
+    padding-inline: var(--fork-cell-text-inset);
+}
+.gdg-d19meir1 .gdg-clip-region [data-picker-field] > :is(input, textarea) {
+    height: 100%;
 }
 .gdg-d19meir1 .gdg-clip-region .gdg-growing-entry {
     line-height: var(--gdg-line-height, 1.4);
@@ -95,6 +106,23 @@
     font-size: var(--gdg-editor-font-size);
 }
 
+/* fork: coarse-pointers keep the 16px native input focus floor (no WebKit
+   focus zoom) while zooming ONLY the cell editor's own fields back to the
+   canvas font size. Portalled picker/menu surfaces stay at their own touch
+   tokens; fine pointers and large user font sizes are untouched. */
+@media (pointer: coarse) {
+    .gdg-d19meir1 .gdg-clip-region :is(input, textarea, .ui-touch-editable):not([data-search-panel] *, [role="menu"] *) {
+        font-size: var(--fork-editor-native-font-size, max(16px, var(--gdg-editor-font-size))) !important;
+        zoom: var(--fork-editor-font-scale, calc(var(--gdg-editor-font-size) / max(16px, var(--gdg-editor-font-size))));
+    }
+    /* The editor field is zoomed to the canvas font scale; its text inset must
+       stay the native cell inset in visual pixels. */
+    .gdg-d19meir1 .gdg-clip-region [data-picker-field] > :is(input, textarea),
+    .gdg-d19meir1 .gdg-clip-region [data-picker-field] > span.absolute {
+        padding-inline: calc(var(--fork-cell-text-inset) / var(--fork-editor-font-scale, 1));
+    }
+}
+
 /* fork: a zero-height header (the single-cell shape) leaves a 1px header
    canvas painted over the first row; hide it. See GlideSheet data-glide-no-header. */
 [data-glide-no-header] .dvn-underlay > canvas:nth-child(2) {
@@ -106,4 +134,18 @@
    that outer band (no clipping, no pseudo border). */
 .gdg-wmyidgi[data-glide-outline] {
     overflow: visible;
+}
+
+/* fork: the grid's interaction surfaces own touch gestures and must never
+   start a blue text selection or iOS callout (which would also pull text from
+   the hidden canvas fallback accessibility table). Scoped to the canvas,
+   its accessibility mirror, the underlay and the scrolling surface so editor
+   fields, row-detail text, menus and the page keep native selection/copy. */
+.gdg-wmyidgi .dvn-scroller,
+.gdg-wmyidgi .dvn-underlay,
+.gdg-wmyidgi canvas,
+.gdg-wmyidgi canvas * {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
 }

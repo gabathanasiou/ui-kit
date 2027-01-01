@@ -21,7 +21,7 @@ export type {
   CustomCell,
   CustomRenderer,
 } from '@glideapps/glide-data-grid';
-export type { GlideSheetProps, GlideDomCellSpec, GlideSheetApi } from './GlideSheet';
+export type { GlideSheetProps, GlideSheetApi } from './GlideSheet';
 export type { GlideTableSectionProps, GlideTableSectionBand } from './GlideTableSection';
 export type {
   GlideSheetColumn,
@@ -126,7 +126,6 @@ export {
 } from './controlGeometry';
 export type { ActionFieldLaneGeometry, ActionFieldPlacement, ControlLane } from './controlGeometry';
 export { createGlideCellEditor, useGlideEscapeCancel } from './editors';
-export { PickerChevron, pickerDomCell } from './pickerCell';
 export { RowDisclosureButton } from './RowDisclosure';
 export type { RowDisclosureButtonProps } from './RowDisclosure';
 export {
@@ -166,7 +165,6 @@ export type {
   GlideAnnotationSummaryProps,
   GlidePeekOverlayProps,
 } from './GlideInteractions';
-export type { PickerDomCellOptions } from './pickerCell';
 export type {
   GlideColumnEditor,
   GlideEditorOptions,

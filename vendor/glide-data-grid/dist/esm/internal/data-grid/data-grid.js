@@ -18,6 +18,7 @@ import { OutOfBoundsRegionAxis, outOfBoundsKind, groupHeaderKind, headerKind, mo
 import { pointInRect } from "../../common/math.js";
 import { drawCell, } from "./render/data-grid-render.cells.js";
 import { getActionBoundsForGroup, drawHeader, computeHeaderLayout } from "./render/data-grid-render.header.js";
+import { createStylusPanScroll, createTouchGesture, isTouchHandleTarget, isTouchPointerEvent, isTouchSelectedLocation } from "./touch-gesture.js";
 const getRowData = (cell, getCellRenderer) => {
     if (cell.kind === GridCellKind.Custom)
         return cell.copyData;
@@ -62,6 +63,23 @@ const getVisiblePinnedSticky = (band, row) => {
         return undefined;
     const slice = getPinnedStickySlice(band, pin);
     return slice.bottom > slice.top ? { pin, slice } : undefined;
+};
+/* fork: the real Glide scroll surface (dvn-scroller) for the pen pan fallback
+   (RM-550). eventTargetRef is the scroller; fall back to the underlay's
+   sibling only when a custom event target is configured. */
+const findScrollScroller = (canvas, eventTarget) => {
+    if (eventTarget !== null && eventTarget !== undefined &&
+        typeof eventTarget.scrollLeft === "number" && typeof eventTarget.scrollTop === "number")
+        return eventTarget;
+    if (canvas === null || canvas === undefined || typeof canvas.closest !== "function")
+        return null;
+    const underlay = canvas.closest(".dvn-underlay");
+    const root = underlay?.parentElement ?? canvas.parentElement;
+    const found = root?.querySelector?.(".dvn-scroller");
+    if (found !== null && found !== undefined)
+        return found;
+    const direct = canvas.closest(".dvn-scroller");
+    return direct !== null && direct !== undefined ? direct : null;
 };
 const DataGrid = (p, forwardedRef) => {
     const { width, height, accessibilityHeight, columns, cellXOffset: cellXOffsetReal, cellYOffset, headerHeight, fillHandle = false, groupHeaderHeight, rowHeight, rows, getCellContent, getRowThemeOverride, onHeaderMenuClick, onHeaderIndicatorClick, enableGroups, isFilling, onCanvasFocused, onCanvasBlur, isFocused, selection, freezeColumns, onContextMenu, freezeTrailingRows, getRowDetailHeight, fixedShadowX = true, fixedShadowY = true, drawFocusRing, onMouseDown, onMouseUp, onMouseMoveRaw, onMouseMove, onItemHovered, dragAndDropState, firstColAccessible, onKeyDown, onKeyUp, highlightRegions, canvasRef, onDragStart, onDragEnd, eventTargetRef, isResizing, resizeColumn: resizeCol, isDragging, isDraggable = false, allowResize, disabledRows, hasAppendRow, getGroupDetails, theme, prelightCells, headerIcons, verticalBorder, drawCell: drawCellCallback, drawHeader: drawHeaderCallback, onCellFocused, onDragOverCell, onDrop, onDragLeave, imageWindowLoader, smoothScrollX = false, smoothScrollY = false, experimental, getCellRenderer, resizeIndicator = "full", } = p;
@@ -254,8 +272,9 @@ const DataGrid = (p, forwardedRef) => {
         const evIsTouchEvent = evHasChangedTouches || (!!ev && typeof ev.touches !== "undefined" && typeof ev.button !== "number");
         const isMouse = evPointerType === "mouse" ||
             (evPointerType === null && !evIsTouchEvent && !!ev && typeof ev.clientX === "number" && typeof ev.button === "number");
-        const isTouch = evPointerType === "touch" ||
-            (evPointerType === null && evIsTouchEvent);
+        /* fork: pen (Apple Pencil) is touch-like — it must enter the same
+           touch path in the editor as a finger. */
+        const isTouch = isTouchPointerEvent(ev);
         if (isMouse) {
             button = ev.button;
             buttons = ev.buttons;
@@ -724,9 +743,228 @@ const DataGrid = (p, forwardedRef) => {
     const downTime = React.useRef(0);
     const downPosition = React.useRef();
     const mouseDown = React.useRef(false);
+    const lastUpTime = React.useRef(0);
+    /* fork: touch gesture lifecycle (RM-550) — native scroll/pinch, movement
+       threshold, multi-touch/cancel abort, qualified release down/up pair and
+       stationary hold → onContextMenu live in touch-gesture.js. The latest
+       geometry/callbacks are read through a ref so a gesture that spans renders
+       (or a timer-triggered hold) always sees current selection and props. */
+    const touchLatestRef = React.useRef(null);
+    touchLatestRef.current = {
+        getMouseArgsForPosition,
+        isOverHeaderElement,
+        groupHeaderActionForEvent,
+        onMouseDown,
+        onMouseUp,
+        onContextMenu,
+        selection,
+    };
+    /* fork: pen pan fallback (RM-550) — only active when the browser does not
+       pan a pen pointer natively; disabled per gesture as soon as the scroller
+       scrolls on its own. Created before the gesture so a consumed hold can
+       stop panning for that gesture. */
+    const stylusPanRef = React.useRef(null);
+    if (stylusPanRef.current === null) {
+        stylusPanRef.current = createStylusPanScroll();
+    }
+    const stylusPan = stylusPanRef.current;
+    const touchGestureRef = React.useRef(null);
+    if (touchGestureRef.current === null) {
+        touchGestureRef.current = createTouchGesture({
+            /* fork: click/contextmenu suppression belongs to THIS grid only. */
+            isOwnedTarget: (target) => {
+                const canvas = ref.current;
+                const eventTarget = eventTargetRef?.current;
+                if (canvas === null || target === null || target === undefined)
+                    return false;
+                if (target === canvas || target === eventTarget)
+                    return true;
+                return eventTarget !== null && eventTarget !== undefined &&
+                    typeof eventTarget.contains === "function" &&
+                    typeof target === "object" && eventTarget.contains(target);
+            },
+            onHold: ({ x, y, downEvent }) => {
+                const current = touchLatestRef.current;
+                const canvas = ref.current;
+                if (current === null || canvas === null)
+                    return false;
+                const raw = current.getMouseArgsForPosition(canvas, x, y, downEvent);
+                if (raw === undefined)
+                    return false;
+                const args = { ...raw, isTouch: true };
+                /* Header menu/indicator lanes and group actions own their own
+                   click path; never route a hold context menu over them. */
+                if (args.kind === headerKind &&
+                    current.isOverHeaderElement(canvas, args.location[0], x, y) !== undefined)
+                    return false;
+                if (args.kind === groupHeaderKind) {
+                    const action = current.groupHeaderActionForEvent(args.group, args.bounds, args.localEventX, args.localEventY);
+                    if (action !== undefined)
+                        return false;
+                }
+                if (!isTouchSelectedLocation(current.selection, args))
+                    return false;
+                if (lastWasTouchRef.current !== true)
+                    setLastWasTouch(true);
+                current.onContextMenu?.({ ...args, isLongTouch: true }, () => undefined);
+                /* A consumed hold is a context gesture; don't pan if the pen
+                   keeps moving while the menu is open. */
+                stylusPan.reset();
+                return true;
+            },
+            onTap: ({ startX, startY, x, y, downEvent, upEvent }) => {
+                const current = touchLatestRef.current;
+                const canvas = ref.current;
+                if (current === null || canvas === null)
+                    return;
+                const nowMs = Date.now();
+                const lastUp = lastUpTime.current;
+                lastUpTime.current = nowMs;
+                if (current.onMouseUp === undefined)
+                    return;
+                const eventTarget = eventTargetRef?.current;
+                const downRaw = current.getMouseArgsForPosition(canvas, startX, startY, downEvent);
+                const upRaw = current.getMouseArgsForPosition(canvas, x, y, upEvent);
+                if (upRaw === undefined)
+                    return;
+                const downArgs = downRaw === undefined ? undefined : { ...downRaw, isTouch: true };
+                let upArgs = { ...upRaw, isTouch: true };
+                const isOutside = upEvent.target !== canvas && upEvent.target !== eventTarget;
+                const canCancel = upEvent.pointerType === "mouse" ? upEvent.button < 3 : true;
+                if (lastUp !== 0 && nowMs - lastUp < 1000) {
+                    upArgs = { ...upArgs, isDoubleClick: true };
+                }
+                if (lastWasTouchRef.current !== true)
+                    setLastWasTouch(true);
+                if (!isOutside && upEvent.cancelable && canCancel)
+                    upEvent.preventDefault();
+                /* Mirror the pointerdown/pointerup gates without delivering a
+                   half-pair: header menu/indicator clicks and group actions own
+                   their click path and never receive the cell down/up pair. */
+                const downHeaderElement = downArgs !== undefined && downArgs.kind === headerKind &&
+                    current.isOverHeaderElement(canvas, downArgs.location[0], startX, startY) !== undefined;
+                const downGroupAction = downArgs !== undefined && downArgs.kind === groupHeaderKind
+                    ? current.groupHeaderActionForEvent(downArgs.group, downArgs.bounds, downArgs.localEventX, downArgs.localEventY)
+                    : undefined;
+                const [col] = upArgs.location;
+                const upHeaderBounds = current.isOverHeaderElement(canvas, col, x, y);
+                if (upArgs.kind === headerKind && upHeaderBounds !== undefined) {
+                    if (upArgs.button !== 0 || downPosition.current?.[0] !== col || downPosition.current?.[1] !== -1) {
+                        if (downArgs !== undefined && !downHeaderElement && downGroupAction === undefined)
+                            current.onMouseDown?.(downArgs);
+                        // force outside so that click will not process
+                        current.onMouseUp(upArgs, true);
+                    }
+                    return;
+                }
+                if (upArgs.kind === groupHeaderKind) {
+                    const action = current.groupHeaderActionForEvent(upArgs.group, upArgs.bounds, upArgs.localEventX, upArgs.localEventY);
+                    if (action !== undefined) {
+                        if (downArgs !== undefined && !downHeaderElement && downGroupAction === undefined)
+                            current.onMouseDown?.(downArgs);
+                        if (upArgs.button === 0)
+                            action.onClick(upArgs);
+                        return;
+                    }
+                }
+                if (downArgs !== undefined && !downHeaderElement && downGroupAction === undefined)
+                    current.onMouseDown?.(downArgs);
+                /* Long holds never set isLongTouch here: selected holds already
+                   routed onContextMenu while held and are consumed; an
+                   unselected hold releases as an ordinary tap, keeping the
+                   editor's unselected selection semantics. */
+                current.onMouseUp(upArgs, isOutside);
+            },
+            onAbort: () => {
+                downTime.current = 0;
+                downPosition.current = undefined;
+            },
+        });
+    }
+    const touchGesture = touchGestureRef.current;
+    React.useEffect(() => () => {
+        touchGesture.cancel();
+        stylusPan.reset();
+    }, [touchGesture, stylusPan]);
+    /* fork: terminal cleanup + pinch coverage on the owning window in CAPTURE.
+       A touch outside this grid is never tracked, and if an outside component
+       swallows pointerup/pointercancel, touchend/touchcancel (no remaining
+       touches) and blur still clear the in-flight gesture. touchstart with >1
+       contact aborts before/without relying on pointerdown propagation. */
+    React.useEffect(() => {
+        const canvas = ref.current;
+        const ownerDocument = canvas?.ownerDocument ?? (typeof document !== "undefined" ? document : null);
+        const win = ownerDocument?.defaultView ?? (typeof window !== "undefined" ? window : null);
+        if (win === null)
+            return undefined;
+        const onTouchStartMulti = (ev) => {
+            if (ev.touches !== undefined && ev.touches !== null && ev.touches.length > 1) {
+                touchGesture.abort("multi-touch", ev);
+                stylusPan.reset();
+            }
+        };
+        const onTouchEndAll = (ev) => {
+            if (ev.touches === undefined || ev.touches === null || ev.touches.length === 0) {
+                touchGesture.abort("cancel", ev, true);
+                stylusPan.reset();
+            }
+        };
+        const onWindowBlur = (ev) => {
+            /* Capture on window also sees every descendant element's `blur`
+               (canvas focus moving away). Only a real window/document blur is
+               terminal; a pen's compatibility mousedown on the scroller blurs
+               the canvas mid-gesture and must not cancel its tap. */
+            if (ev.target !== win && ev.target !== ownerDocument)
+                return;
+            touchGesture.abort("cancel", null, true);
+            stylusPan.reset();
+        };
+        win.addEventListener("touchstart", onTouchStartMulti, { capture: true, passive: true });
+        win.addEventListener("touchend", onTouchEndAll, { capture: true, passive: true });
+        win.addEventListener("touchcancel", onTouchEndAll, { capture: true, passive: true });
+        win.addEventListener("blur", onWindowBlur, { capture: true });
+        return () => {
+            win.removeEventListener("touchstart", onTouchStartMulti, { capture: true });
+            win.removeEventListener("touchend", onTouchEndAll, { capture: true });
+            win.removeEventListener("touchcancel", onTouchEndAll, { capture: true });
+            win.removeEventListener("blur", onWindowBlur, { capture: true });
+        };
+    }, [touchGesture, stylusPan]);
     const onPointerDown = React.useCallback((ev) => {
         const canvas = ref.current;
         const eventTarget = eventTargetRef?.current;
+        if (isTouchPointerEvent(ev)) {
+            let eligible = false;
+            if (canvas !== null) {
+                let inBounds = true;
+                if (ev.target === eventTarget && eventTarget !== null) {
+                    const bounds = eventTarget.getBoundingClientRect();
+                    if (ev.clientX > bounds.right || ev.clientY > bounds.bottom)
+                        inBounds = false;
+                }
+                eligible = inBounds &&
+                    (ev.target === canvas || ev.target === eventTarget) &&
+                    !isTouchHandleTarget(ev.target);
+                if (eligible) {
+                    const args = getMouseArgsForPosition(canvas, ev.clientX, ev.clientY, ev);
+                    downPosition.current = args.location;
+                }
+            }
+            /* Only an eligible primary touch/pen becomes the active gesture;
+               ineligible outside pointers are ignored (never tracked), while a
+               second finger or pointer of another type aborts a live gesture. */
+            const started = touchGesture.pointerDown(ev, eligible);
+            if (started) {
+                /* fork: pen pan fallback; start() clears any prior pan and only
+                   tracks a primary pen on the scroll surface. */
+                stylusPan.start(ev, findScrollScroller(canvas, eventTarget));
+            }
+            else if (!touchGesture.isActive()) {
+                stylusPan.reset();
+            }
+            return;
+        }
+        stylusPan.reset();
         if (canvas === null || (ev.target !== canvas && ev.target !== eventTarget))
             return;
         mouseDown.current = true;
@@ -739,9 +977,6 @@ const DataGrid = (p, forwardedRef) => {
         }
         const args = getMouseArgsForPosition(canvas, clientX, clientY, ev);
         downPosition.current = args.location;
-        if (args.isTouch) {
-            downTime.current = Date.now();
-        }
         if (lastWasTouchRef.current !== args.isTouch) {
             setLastWasTouch(args.isTouch);
         }
@@ -756,12 +991,10 @@ const DataGrid = (p, forwardedRef) => {
             }
         }
         onMouseDown?.(args);
-        if (!args.isTouch &&
-            isDraggable !== true &&
+        if (isDraggable !== true &&
             isDraggable !== args.kind &&
             args.button < 3 &&
             args.button !== 1) {
-            // preventing default in touch events stops scroll
             ev.preventDefault();
         }
     }, [
@@ -771,10 +1004,18 @@ const DataGrid = (p, forwardedRef) => {
         groupHeaderActionForEvent,
         isOverHeaderElement,
         onMouseDown,
+        touchGesture,
+        stylusPan,
     ]);
     useEventListener("pointerdown", onPointerDown, windowEventTarget, false);
-    const lastUpTime = React.useRef(0);
     const onPointerUp = React.useCallback((ev) => {
+        const pointerType = ev && typeof ev.pointerType === "string" ? ev.pointerType : null;
+        if (isTouchPointerEvent(ev) ||
+            (pointerType !== "mouse" && pointerType !== "pen" && touchGesture.isTrackedPointer(ev))) {
+            stylusPan.end(ev);
+            touchGesture.pointerUp(ev);
+            return;
+        }
         const lastUpTimeValue = lastUpTime.current;
         lastUpTime.current = Date.now();
         const canvas = ref.current;
@@ -787,13 +1028,7 @@ const DataGrid = (p, forwardedRef) => {
         const clientY = ev.clientY;
         const canCancel = ev.pointerType === "mouse" ? ev.button < 3 : true;
         let args = getMouseArgsForPosition(canvas, clientX, clientY, ev);
-        if (args.isTouch && downTime.current !== 0 && Date.now() - downTime.current > 500) {
-            args = {
-                ...args,
-                isLongTouch: true,
-            };
-        }
-        if (lastUpTimeValue !== 0 && Date.now() - lastUpTimeValue < (args.isTouch ? 1000 : 500)) {
+        if (lastUpTimeValue !== 0 && Date.now() - lastUpTimeValue < 500) {
             args = {
                 ...args,
                 isDoubleClick: true,
@@ -824,9 +1059,27 @@ const DataGrid = (p, forwardedRef) => {
             }
         }
         onMouseUp(args, isOutside);
-    }, [onMouseUp, eventTargetRef, getMouseArgsForPosition, isOverHeaderElement, groupHeaderActionForEvent]);
+    }, [onMouseUp, eventTargetRef, getMouseArgsForPosition, isOverHeaderElement, groupHeaderActionForEvent, touchGesture, stylusPan]);
     useEventListener("pointerup", onPointerUp, windowEventTarget, false);
+    const onPointerCancel = React.useCallback((ev) => {
+        const pointerType = ev && typeof ev.pointerType === "string" ? ev.pointerType : null;
+        if (isTouchPointerEvent(ev) ||
+            (pointerType !== "mouse" && pointerType !== "pen" && touchGesture.isTrackedPointer(ev))) {
+            stylusPan.cancel(ev);
+            touchGesture.pointerCancel(ev);
+        }
+    }, [touchGesture, stylusPan]);
+    useEventListener("pointercancel", onPointerCancel, windowEventTarget, false);
     const onClickImpl = React.useCallback((ev) => {
+        if (isTouchHandleTarget(ev.target))
+            return;
+        if (touchGesture.consumeClick(ev)) {
+            if (ev.cancelable)
+                ev.preventDefault();
+            if (typeof ev.stopImmediatePropagation === "function")
+                ev.stopImmediatePropagation();
+            return;
+        }
         const canvas = ref.current;
         if (canvas === null)
             return;
@@ -874,19 +1127,47 @@ const DataGrid = (p, forwardedRef) => {
                 }
             }
         }
-    }, [eventTargetRef, getMouseArgsForPosition, isOverHeaderElement, onHeaderMenuClick, onHeaderIndicatorClick]);
+    }, [eventTargetRef, getMouseArgsForPosition, isOverHeaderElement, onHeaderMenuClick, onHeaderIndicatorClick, touchGesture]);
+    /* fork: consume a suppressed click (held/aborted touch or pen) in window
+       CAPTURE before React/Radix handlers see it. The kit's pen click shim
+       dispatches a synthetic click during pointerup capture; if that click
+       reached the grid's React capture focus handler it would move focus off
+       an open context menu and dismiss it. */
+    const onClickCaptureImpl = React.useCallback((ev) => {
+        if (isTouchHandleTarget(ev.target))
+            return;
+        if (!touchGesture.consumeClick(ev))
+            return;
+        if (ev.cancelable)
+            ev.preventDefault();
+        if (typeof ev.stopImmediatePropagation === "function")
+            ev.stopImmediatePropagation();
+    }, [touchGesture]);
+    useEventListener("click", onClickCaptureImpl, windowEventTarget, false, true);
     useEventListener("click", onClickImpl, windowEventTarget, false);
     const onContextMenuImpl = React.useCallback((ev) => {
+        if (isTouchHandleTarget(ev.target))
+            return;
         const canvas = ref.current;
         const eventTarget = eventTargetRef?.current;
         if (canvas === null || (ev.target !== canvas && ev.target !== eventTarget) || onContextMenu === undefined)
             return;
+        /* fork: touch/pen holds route onContextMenu once while held; the
+           browser's native long-press contextmenu for the same gesture is a
+           duplicate (and must never fire for an unselected hold). Mouse
+           right-click keeps its native path. */
+        const pointerType = ev && typeof ev.pointerType === "string" ? ev.pointerType : "";
+        if (pointerType !== "mouse" && touchGesture.shouldSuppressContextMenu(ev)) {
+            if (ev.cancelable)
+                ev.preventDefault();
+            return;
+        }
         const args = getMouseArgsForPosition(canvas, ev.clientX, ev.clientY, ev);
         onContextMenu(args, () => {
             if (ev.cancelable)
                 ev.preventDefault();
         });
-    }, [eventTargetRef, getMouseArgsForPosition, onContextMenu]);
+    }, [eventTargetRef, getMouseArgsForPosition, onContextMenu, touchGesture]);
     useEventListener("contextmenu", onContextMenuImpl, eventTargetRef?.current ?? null, false);
     const onAnimationFrame = React.useCallback(values => {
         damageRegion.current = new CellSet(values.map(x => x.item));
@@ -976,6 +1257,13 @@ const DataGrid = (p, forwardedRef) => {
         clearHover();
     }, [scrollViewKey, clearHover]);
     const onPointerMove = React.useCallback((ev) => {
+        const pointerType = ev && typeof ev.pointerType === "string" ? ev.pointerType : null;
+        if (isTouchPointerEvent(ev) ||
+            (pointerType !== "mouse" && pointerType !== "pen" && touchGesture.isTrackedPointer(ev))) {
+            touchGesture.pointerMove(ev);
+            stylusPan.move(ev);
+            return;
+        }
         const canvas = ref.current;
         if (canvas === null)
             return;
@@ -1062,6 +1350,8 @@ const DataGrid = (p, forwardedRef) => {
         hoverAnimationEnabled,
         expandSpanHoverArgs,
         clearHover,
+        touchGesture,
+        stylusPan,
     ]);
     useEventListener("pointermove", onPointerMove, windowEventTarget, true);
     const onKeyDownImpl = React.useCallback((event) => {

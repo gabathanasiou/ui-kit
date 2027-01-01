@@ -4,7 +4,7 @@ export type { GlideHeightMode, GlideVerticalMetrics, GlideVerticalMetricsInput }
 export { GlideTableSection } from './GlideTableSection';
 export { GridCellKind } from '@glideapps/glide-data-grid';
 export type { GridCell, GridSelection, EditableGridCell, Item, Theme, TableOutline, CustomCell, CustomRenderer, } from '@glideapps/glide-data-grid';
-export type { GlideSheetProps, GlideDomCellSpec, GlideSheetApi } from './GlideSheet';
+export type { GlideSheetProps, GlideSheetApi } from './GlideSheet';
 export type { GlideTableSectionProps, GlideTableSectionBand } from './GlideTableSection';
 export type { GlideSheetColumn, GlideSheetEdit, GlideRange, } from './types';
 export { textCell, seededTextCell, staticCell, actionGlyphCell, isSeededNoop, buildCopyText, buildCutPlan, } from './cells';
@@ -24,7 +24,6 @@ export type { KitGlyphButton, KitGlyphCell, KitGlyphCellData, KitGlyphGroupCell,
 export { ACTION_LANE, ACTION_LANE_GAP, CONTROL_LANE, GLYPH_LANE, PRESS_MS, actionFieldLaneGeometry, isActionFieldLaneHit, isControlHit, } from './controlGeometry';
 export type { ActionFieldLaneGeometry, ActionFieldPlacement, ControlLane } from './controlGeometry';
 export { createGlideCellEditor, useGlideEscapeCancel } from './editors';
-export { PickerChevron, pickerDomCell } from './pickerCell';
 export { RowDisclosureButton } from './RowDisclosure';
 export type { RowDisclosureButtonProps } from './RowDisclosure';
 export { GLIDE_ANNOTATION_KINDS, GLIDE_ANNOTATION_SEVERITIES, GLIDE_ANNOTATION_LANE, GLIDE_ANNOTATION_FILL_GUARD, glideAnnotationSeverity, normalizeGlideAnnotationCount, summarizeGlideAnnotations, formatGlideAnnotationCount, glideAnnotationColor, glideAnnotationLaneGeometry, drawGlideAnnotationLane, } from './annotations';
@@ -33,7 +32,6 @@ export { GLIDE_FOCUS_QUIET_FILL, resolveGlideFocusRow, isGlideFocusQuietRow, gli
 export type { GlideFocusQuietArgs } from './focus';
 export { GlideAnnotationIcon, GlideAnnotationSummaryView, GlidePeekOverlay, } from './GlideInteractions';
 export type { GlideAnnotationSummaryProps, GlidePeekOverlayProps, } from './GlideInteractions';
-export type { PickerDomCellOptions } from './pickerCell';
 export type { GlideColumnEditor, GlideEditorOptions, GlideTextEditor, GlideSelectEditor, } from './editors';
 export { createGlideTheme, glideCellColors, useGlideTheme, } from './theme';
 export type { GlideMode, GlideCellColors, GlideThemeOptions } from './theme';

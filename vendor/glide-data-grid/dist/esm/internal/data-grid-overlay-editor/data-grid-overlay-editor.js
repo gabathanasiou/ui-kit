@@ -7,7 +7,7 @@ import { DataGridOverlayEditorStyle } from "./data-grid-overlay-editor-style.js"
 import { useStayOnScreen } from "./use-stay-on-screen.js";
 import { localOverlayPosition, portalOverlayOrigin } from "./overlay-position.js";
 const DataGridOverlayEditor = p => {
-    const { target, content, onFinishEditing: onFinishEditingIn, forceEditMode, initialValue, imageEditorOverride, markdownDivCreateNode, highlight, className, theme, id, cell, bloom, portalElementRef, overlayBridge, getOverlayTarget, validateCell, getCellRenderer, provideEditor, isOutsideClick, customEventTarget, activation, } = p;
+    const { target, content, onFinishEditing: onFinishEditingIn, forceEditMode, initialValue, imageEditorOverride, markdownDivCreateNode, highlight, className, theme, id, cell, bloom, portalElementRef, overlayBridge, getOverlayTarget, validateCell, getCellRenderer, provideEditor, isOutsideClick, customEventTarget, activation, pickerInputMode = "search", } = p;
     const portalElement = portalElementRef?.current ?? (typeof document === "undefined" ? null : document.getElementById("portal"));
     /* fork: portal-local overlay geometry — floating-engine overlay coordinator
        bridge: hosts that supply the shared floating-engine bridge delegate
@@ -195,7 +195,7 @@ const DataGridOverlayEditor = p => {
             styleOverride = editorProvider.styleOverride;
         }
         const CustomEditor = isObjectEditor ? editorProvider.editor : editorProvider;
-        editor = (React.createElement(CustomEditor, { portalElementRef: portalElementRef, isHighlighted: highlight, activation: activation, onChange: setTempValue, value: targetValue, initialValue: initialValue, onFinishedEditing: onEditorFinished, validatedSelection: isEditableGridCell(targetValue) ? targetValue.selectionRange : undefined, forceEditMode: forceEditMode, target: renderTarget, imageEditorOverride: imageEditorOverride, markdownDivCreateNode: markdownDivCreateNode, isValid: isValid, theme: theme }));
+        editor = (React.createElement(CustomEditor, { portalElementRef: portalElementRef, isHighlighted: highlight, activation: activation, onChange: setTempValue, value: targetValue, initialValue: initialValue, onFinishedEditing: onEditorFinished, validatedSelection: isEditableGridCell(targetValue) ? targetValue.selectionRange : undefined, forceEditMode: forceEditMode, target: renderTarget, imageEditorOverride: imageEditorOverride, markdownDivCreateNode: markdownDivCreateNode, isValid: isValid, theme: theme, pickerInputMode: pickerInputMode }));
     }
     styleOverride = { ...styleOverride, ...(usingBridge ? null : stayOnScreenStyle) };
     /* fork: exact vertical centring. The theme's line rhythm is known here, so
@@ -205,8 +205,20 @@ const DataGridOverlayEditor = p => {
         const _fontPx = parseFloat(theme.editorFontSize) || 12;
         const _linePx = _fontPx * (typeof theme.lineHeight === "number" ? theme.lineHeight : 1.4);
         const _padTop = Math.max(0, (renderTarget.height - _linePx) / 2);
+        /* fork: coarse-pointer editor typography vars. The native input keeps
+           the 16px focus floor (no WebKit focus zoom); coarse CSS zooms only
+           the editor field by this scale so its glyphs/caret visually match
+           the canvas font. Large user font sizes stay at scale 1. */
+        const _nativeFontPx = Math.max(16, _fontPx);
+        const _fontScale = _fontPx / _nativeFontPx;
         // The box IS the cell: same rect, same height.
-        styleOverride = { ...styleOverride, "--fork-editor-top": `${_padTop}px`, height: `${renderTarget.height}px` };
+        styleOverride = {
+            ...styleOverride,
+            "--fork-editor-top": `${_padTop}px`,
+            "--fork-editor-native-font-size": `${_nativeFontPx}px`,
+            "--fork-editor-font-scale": `${_fontScale}`,
+            height: `${renderTarget.height}px`,
+        };
     }
     // Consider imperatively creating and adding the element to the dom?
     if (portalElement === null) {

@@ -116,7 +116,7 @@ describe('smart-test selection — changed-file rules', () => {
     const result = select([file]);
     expect(result.full).toBe(false);
     expect(result.unmatched).toEqual([]);
-    expect(result.specs).toEqual(sortedSpecs([...CANARIES, 'glide', 'glide-native-cells', 'glide-editing', 'glide-details', 'glide-keyboard']));
+    expect(result.specs).toEqual(sortedSpecs([...CANARIES, 'glide', 'glide-native-cells', 'glide-editing', 'glide-details', 'glide-keyboard', 'glide-touch']));
   });
 
   it('build/config changes escalate to the full suite (including the shared glide alias)', () => {

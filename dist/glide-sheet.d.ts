@@ -9,7 +9,7 @@ export { GLIDE_DEFAULT_ROW_HEIGHT, GLIDE_DEFAULT_HEADER_HEIGHT, GLIDE_DEFAULT_FO
 export { GlideTableSection } from './glide/GlideTableSection';
 export { glideHeaderChrome } from './glide/chrome';
 export type { GlideHeaderChrome } from './glide/chrome';
-export type { GlideSheetProps, GlideDomCellSpec, GlideSheetApi } from './glide/GlideSheet';
+export type { GlideSheetProps, GlideSheetApi } from './glide/GlideSheet';
 export type { GlideHeightMode } from './glide/verticalMetrics';
 export type { GlideVerticalMetrics, GlideVerticalMetricsInput } from './glide/verticalMetrics';
 export type { GlideTableSectionProps, GlideTableSectionBand } from './glide/GlideTableSection';

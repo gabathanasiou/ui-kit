@@ -33,5 +33,5 @@ export { useRowGrouping } from "./data-editor/row-grouping-api.js";
  * @hidden
  */
 export { DataEditorAll as default } from "./data-editor-all.js";
-/* fork: DOM cells */
-export { DataEditorWithDomCells } from "./dom-cells/index.js";
+/* fork: row details */
+export { DataEditorWithRowDetails } from "./dom-cells/index.js";

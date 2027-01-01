@@ -2,13 +2,15 @@ import { type CustomCell, type CustomRenderer } from '@glideapps/glide-data-grid
 /**
  * Custom Glide cells drawn by the kit.
  *
- * Three things a plain Glide cell cannot express:
+ * Two things a plain Glide cell cannot express:
  *  - a BADGE/PILL (a drawn status label with its own colours);
- *  (Interactive buttons are NOT drawn: mount a real kit Button with `domCells`.)
  *  - a FIELD cell: one click opens a REAL kit morph control — `SearchMenu`-style
  *    search or a create/text box (`MorphSearchField` / `MorphActionField`) —
  *    in Glide's overlay editor. The animation is the kit's; the cell is only
  *    the closed trigger face.
+ *
+ * Painted action buttons live in `controlCells.tsx` (`kitGlyphCell` /
+ * `kitGlyphGroupCell`); there is no DOM cell overlay.
  *
  * All are `GridCellKind.Custom` cells resolved by `customRenderers` on the
  * DataEditor. Clicks are hit-tested by Glide and dispatched to the renderer,

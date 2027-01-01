@@ -1367,7 +1367,6 @@ const Zc = () => () => {
   "[data-glide-overlay-layer]",
   "[data-glide-sheet]",
   "[data-glide-cell-rect]",
-  "[data-glide-dom-cell]",
   "[data-modal-stack]",
   '[role="dialog"]',
   '[aria-modal="true"]',

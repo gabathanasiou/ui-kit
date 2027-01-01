@@ -111,7 +111,12 @@ columns? }` or a Glide `GridSelection`; `bounds` is `{ rowKeys, columns:
   `defaultSelectionStatView` prints raw value + unit. Copy presses keep focus
   on the host surface (`mousedown` default prevented) and announce “Copied”
   for 1.2 s. Empty stats are hidden; mixed/error states render text, not colour
-  alone.
+  alone. `SelectionStatsBar` returns `null` while `state.status === 'idle'`;
+  hosts gate the input so a **single selected cell never shows a summary**
+  (Lemon's `hasMultipleSelectedCells` requires more than one unique selected
+  cell across ranges/rows/columns). Multi-cell totals sit inline in persistent
+  chrome (a footer or status bar), never floating over the grid, and an outside
+  click clears the selection and summary.
 - Proven consumers in tests/playground: integer money in minor units formatted
   by the host (mixed GBP/EUR refuses rather than adding), elapsed minutes
   through `formatDurationValue`, valid zero vs blank vs empty, copy without

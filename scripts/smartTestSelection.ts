@@ -21,7 +21,7 @@ const GRID = ['glide'];
 const EDITING = ['glide-editing'];
 const NATIVE = ['glide-native-cells'];
 const DETAILS = ['glide-details'];
-const KEYBOARD = ['glide-keyboard'];
+const GRID_INPUT = ['glide-keyboard', 'glide-touch'];
 /* Roadmap 331/182 — the phone touch matrix. Any primitive change runs it; the
    desktop project skips it, the iPad + iphone projects run it (coarse placement). */
 const TOUCH = ['iphone-touch'];
@@ -118,7 +118,7 @@ export const RULES: Rule[] = [
   // keyboard viewport hook — consumed by the kit's input surfaces
   { g: 'src/floating/useKeyboardViewport.ts', s: ['number-input', 'datepicker', ...RICH, ...EDITING, ...SEARCH, ...MENUS, ...TOUCH] },
   // full-screen keyboard viewport page shell (Glide page scrollport)
-  { g: 'src/floating/KeyboardViewportPage.tsx', s: KEYBOARD },
+  { g: 'src/floating/KeyboardViewportPage.tsx', s: GRID_INPUT },
   // isolated layer-local floating engine — unit-tested + parity specs when wired
   { g: 'src/floating/**', s: [] },
   { g: 'src/index.ts', s: 'ALL' },
@@ -143,10 +143,10 @@ export const RULES: Rule[] = [
   // Glide data grid — the canvas wrapper + its playground section. Painted
   // control cells also drive the native-cells page; editing's inert grid uses
   // the same GlideSheet shell.
-  { g: 'src/glide/control*', s: [...GRID, ...NATIVE, ...EDITING, ...DETAILS, ...KEYBOARD] },
-  { g: 'src/glide/**', s: [...GRID, ...NATIVE, ...EDITING, ...DETAILS, ...KEYBOARD] },
+  { g: 'src/glide/control*', s: [...GRID, ...NATIVE, ...EDITING, ...DETAILS, ...GRID_INPUT] },
+  { g: 'src/glide/**', s: [...GRID, ...NATIVE, ...EDITING, ...DETAILS, ...GRID_INPUT] },
   // Vendored Glide fork runtime/types/CSS — every grid surface can regress.
-  { g: 'vendor/glide-data-grid/**', s: [...GRID, ...NATIVE, ...EDITING, ...DETAILS, ...KEYBOARD] },
+  { g: 'vendor/glide-data-grid/**', s: [...GRID, ...NATIVE, ...EDITING, ...DETAILS, ...GRID_INPUT] },
   { g: 'src/DatePicker.tsx', s: ['datepicker', ...COARSE] },
   { g: 'src/datePickerModel.ts', s: ['datepicker', ...EDITING] },
   // rich text

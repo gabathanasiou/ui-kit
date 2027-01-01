@@ -1,5 +1,24 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
+
+/* customCells pulls shared kit UI modules -> device.ts reads window.matchMedia
+   at module load; jsdom does not implement it. */
+vi.hoisted(() => {
+  const w = globalThis.window as (Window & typeof globalThis) | undefined;
+  if (w && typeof w.matchMedia !== 'function') {
+    w.matchMedia = ((query: string) => ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+    })) as typeof w.matchMedia;
+  }
+});
+
 import {
   ACTION_LANE,
   ACTION_LANE_GAP,
@@ -14,8 +33,10 @@ import {
   kitActionFieldCell,
   kitGlyphCell,
   kitGlyphGroupCell,
+  kitPickerCell,
   withGlideActionFocus,
 } from '../glide/controls';
+import { kitCellRenderers, kitFieldCell } from '../glide/customCells';
 
 /* Roadmap 330 — the lock/unlock glyph reuses the painted glyph + in-cell
    action lane (no fork patch). These tests pin the factory payload and the
@@ -362,5 +383,79 @@ describe('painted action focus wash (host-stamped active action)', () => {
     const trailingDraw = drawDetailed(trailing, { hoverMode: 'none', hoverX: 10 + 200 - 4 });
     expect(trailingDraw.fills).toEqual([]);
     expect(trailingDraw.strokes).toEqual([]);
+  });
+});
+
+/* Touch selection handles consume the custom renderer's getControlRects hook
+   (cell-local rects) — these tests pin each renderer to its shared helpers. */
+describe('touch control-rect hooks', () => {
+  const bounds = { x: 0, y: 0, width: 200, height: 30 };
+  const theme = (glideControlLane: number) => ({
+    baseFontFull: '12px sans-serif',
+    cellHorizontalPadding: 8,
+    glideControlLane,
+  } as any);
+  const hookFor = (cell: any, renderers: readonly any[] = controlCellRenderers) => {
+    const renderer = renderers.find(r => r.isMatch(cell));
+    expect(renderer).toBeDefined();
+    expect(typeof renderer.getControlRects).toBe('function');
+    return (b: { x: number; y: number; width: number; height: number }, t: any) =>
+      renderer.getControlRects(cell, b, t);
+  };
+
+  it('reports picker, glyph and glyph-group lanes using the resolved control lane', () => {
+    const picker = kitPickerCell({ value: 'Open', label: 'Status' });
+    expect(hookFor(picker)(bounds, theme(44))).toEqual([{ x: 156, y: 0, width: 44, height: 30 }]);
+
+    const glyph = kitGlyphCell({ icon: 'trash', label: 'Remove row' });
+    expect(hookFor(glyph)(bounds, theme(44))).toEqual([{ x: 156, y: 0, width: 44, height: 30 }]);
+
+    const custom = kitGlyphCell({ icon: 'trash', label: 'Remove row', lane: 40 });
+    expect(hookFor(custom)(bounds, theme(44))).toEqual([{ x: 160, y: 0, width: 40, height: 30 }]);
+
+    const full = kitGlyphCell({ icon: 'plus', label: 'Add row', lane: 'full' });
+    expect(hookFor(full)(bounds, theme(44))).toEqual([{ x: 0, y: 0, width: 200, height: 30 }]);
+
+    const group = kitGlyphGroupCell({
+      lane: 'full',
+      buttons: [{ icon: 'plus', label: 'Add' }, { icon: 'trash', label: 'Remove' }],
+    });
+    expect(hookFor(group)(bounds, theme(44))).toEqual([{ x: 0, y: 0, width: 200, height: 30 }]);
+  });
+
+  it('reports action-field lanes using the same lane geometry and empty when there is no action', () => {
+    const trailing = kitActionFieldCell({
+      value: 'Line description',
+      action: { icon: 'info', label: 'Details' },
+    });
+    expect(hookFor(trailing)(bounds, theme(44))).toEqual([{ x: 156, y: 0, width: 44, height: 30 }]);
+
+    const full = kitActionFieldCell({
+      value: 'Line description',
+      action: { icon: 'info', label: 'Details' },
+      lane: 'full',
+    });
+    expect(hookFor(full)(bounds, theme(44))).toEqual([{ x: 0, y: 0, width: 200, height: 30 }]);
+
+    // Empty structural label: padding 8 + text 0 + gap 4 = laneStart 12.
+    const afterText = kitActionFieldCell({
+      value: '',
+      role: 'structural',
+      action: { icon: 'info', label: 'Heading details' },
+    });
+    expect(hookFor(afterText)(bounds, theme(44))).toEqual([{ x: 12, y: 0, width: 44, height: 30 }]);
+
+    const noAction = kitActionFieldCell({ value: 'Plain text' });
+    expect(hookFor(noAction)(bounds, theme(24))).toEqual([]);
+  });
+
+  it('reports the field face box from the shared face geometry', () => {
+    const field = kitFieldCell({ mode: 'search', label: 'Find' });
+    const renderer: any = kitCellRenderers.find(r => (r as any).isMatch(field));
+    expect(renderer).toBeDefined();
+    expect(renderer.getControlRects(field, bounds, theme(24))).toEqual([
+      { x: 4, y: 4, width: 192, height: 22 },
+    ]);
+    expect(renderer.getControlRects(field, { x: 0, y: 0, width: 6, height: 30 }, theme(24))).toEqual([]);
   });
 });

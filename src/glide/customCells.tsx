@@ -9,13 +9,15 @@ import type { GlideCellRole } from './roles';
 /**
  * Custom Glide cells drawn by the kit.
  *
- * Three things a plain Glide cell cannot express:
+ * Two things a plain Glide cell cannot express:
  *  - a BADGE/PILL (a drawn status label with its own colours);
- *  (Interactive buttons are NOT drawn: mount a real kit Button with `domCells`.)
  *  - a FIELD cell: one click opens a REAL kit morph control — `SearchMenu`-style
  *    search or a create/text box (`MorphSearchField` / `MorphActionField`) —
  *    in Glide's overlay editor. The animation is the kit's; the cell is only
  *    the closed trigger face.
+ *
+ * Painted action buttons live in `controlCells.tsx` (`kitGlyphCell` /
+ * `kitGlyphGroupCell`); there is no DOM cell overlay.
  *
  * All are `GridCellKind.Custom` cells resolved by `customRenderers` on the
  * DataEditor. Clicks are hit-tested by Glide and dispatched to the renderer,
@@ -117,16 +119,26 @@ interface FaceOptions {
   highlighted: boolean;
 }
 
+/** Painted button-face box inside a cell rect — shared by draw and the
+ *  touch-handle control-rect hook so the face owns exactly what it paints. */
+function faceGeometry(rect: { x: number; y: number; width: number; height: number }): {
+  boxX: number; boxY: number; boxW: number; boxH: number;
+} {
+  const boxH = Math.max(14, rect.height - 8);
+  return {
+    boxX: rect.x + 4,
+    boxY: rect.y + (rect.height - boxH) / 2,
+    boxW: rect.width - 8,
+    boxH,
+  };
+}
+
 /** Paints a kit-button face inside a cell rect. Shared by the button and field
  *  cells so both look identical at rest. */
 function drawFace(ctx: CanvasRenderingContext2D, rect: { x: number; y: number; width: number; height: number }, theme: Theme, opts: FaceOptions): void {
   const dark = isDark(theme);
   const variant = opts.variant ?? 'subtle';
-  const insetY = 4;
-  const boxH = Math.max(14, rect.height - insetY * 2);
-  const boxY = rect.y + (rect.height - boxH) / 2;
-  const boxX = rect.x + 4;
-  const boxW = rect.width - 8;
+  const { boxX, boxY, boxW, boxH } = faceGeometry(rect);
   if (boxW <= 0) return;
 
   let bg: string | null = null;
@@ -269,6 +281,13 @@ const kitFieldRenderer: CustomRenderer<KitFieldCell> = {
       highlighted: args.highlighted,
     });
   }),
+  getControlRects: (_cell, bounds) => {
+    if (!(bounds.width > 0) || !(bounds.height > 0)) return [];
+    const { boxX, boxY, boxW, boxH } = faceGeometry(bounds);
+    return boxW > 0 && boxH > 0
+      ? [{ x: boxX, y: boxY, width: boxW, height: boxH }]
+      : [];
+  },
   provideEditor: () => ({ editor: KitFieldEditor, disablePadding: true, styleOverride: { overflow: 'visible' } }),
 };
 

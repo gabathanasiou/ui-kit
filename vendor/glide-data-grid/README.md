@@ -57,27 +57,11 @@ Each patch carries `// fork:` / `/* fork:` markers in the vendored files; the
 manifest verifies those markers and every file hash. Patch numbers are stable
 (docs reference patches 7 and 8).
 
-1. **`dom-cells` layer + overscroll flattening** — `dist/esm/dom-cells/index.js`
-   (new) and `dist/dts/dom-cells/index.d.ts` (new), exported from
-   `dist/esm/index.js` + `dist/dts/index.d.ts`; overscroll flattening in
-   `dist/esm/internal/data-grid/render/data-grid-render.js`.
-   `DataEditorWithDomCells` (+ `GetDomCell`/`DomCellEditorProps`/`DomCellEntry`)
-   mounts a click-through DOM layer over the canvas and keeps one box glued to
-   each requested cell. Boxes are positioned in CONTENT space (`getContentBounds`)
-   and scrolling moves four clipped bands (frozen headers / headers / frozen
-   cells / body cells) with one compositor `translate3d` each, so controls track
-   the canvas on both axes with no scroll heuristic. Frozen columns, the
-   row-marker gutter and headers pin per axis; the sticky trailing add row is a
-   band inset (`domCellBottomInset`). Boxes are inset by the cell padding and
-   vertically centred; `bleed` drops both so a full-cell control fills the rect
-   edge to edge. Enter/Space on the selected cell activates its control when the
-   DOM cell holds exactly one focusable element. `getDomHeaderCell` pins real
-   controls over column headers; headers expose `data-glide-header-focused` when
-   the selection range covers their column and `data-glide-header-selected` when
-   the column itself is selected. The overscroll band past the last row is
-   flattened to the cell background (stock painted phantom row lines there).
-   Markers: `/* fork: DOM cells`, `/* fork: OVERSCROLL BAND`. (The render patch
-   retains the opt-in `window.__glideBandDebug` console hook.)
+1. **Overscroll flattening** — `dist/esm/internal/data-grid/render/data-grid-render.js`
+   fills the band past the last row with the cell background to avoid phantom
+   row lines. RM-550 retired the original per-cell and header overlay layer.
+   Render controls on the canvas. Expanded detail rows retain a separate
+   measured band (patch 16).
 2. **Scroll pass paints the grid + Safari `overflow: auto`** —
    `dist/esm/internal/scrolling-data-grid/infinite-scroller.js` and the
    `[data-glide-fit]` rule in `dist/index.css`. The visible-region update is
@@ -409,7 +393,7 @@ Vendored edits are part of our code review. Do not add `.map` files.
    use the body height only; detail space hits nothing. `scrolling-data-grid.js`
    caches prefix row offsets per geometry so scroll events binary-search and
    scan only the visible band. `data-grid-render.blit.js` compares the callback
-   so settled heights repaint. `DataEditorWithDomCells` (`dom-cells/index.js`)
+   so settled heights repaint. `DataEditorWithRowDetails` (`dom-cells/index.js`)
    renders `renderRowDetail(row)` for visible rows + overscan in a full-width
    React detail band below the body mover (vertical scroll only, clipped below
    headers + pinned sticky band), keyed by `getRowDetailKey(row)` when supplied
@@ -544,3 +528,56 @@ Vendored edits are part of our code review. Do not add `.map` files.
     `/* fork: double-tapping an unselected/other cell selects it and`,
     `/* fork: focus synchronously in the commit + preventScroll`. Files and
     exact markers: `FORK-MANIFEST.json` patch 21.
+
+22. **Touch selection and outside clicks** — the grid qualifies a stationary
+    finger or pen tap before delivering activation. Scrolling, cancellation and
+    a second contact disarm the gesture. A tap selects; tapping the selected
+    cell edits it. A painted button handles the first tap. Holding within the
+    selection opens its context menu. A translucent stroke marks each edge
+    where the selection can expand. Pressing it shows a circle during drag.
+    Button-only cells have no handles. Range changes use the same selection
+    callback as keyboard navigation.
+    `clearSelectionOnOutsideClick` defaults to true. Set it to false to keep a
+    selection while inspecting it, or supply a predicate returning false for
+    controls that belong to the grid.
+
+    Custom renderers can return cell-local rectangles from
+    `getControlRects(cell, bounds, theme)`. Use the same geometry as the
+    renderer's hit test so grips leave painted controls tappable. Action-only
+    cells reserve their entire area by default.
+
+    `dist/esm/internal/data-grid/touch-gesture.js` (`createTouchGesture`,
+    `isTouchSelectedLocation`, `isTouchHandleTarget`, `isTouchPointerEvent`)
+    owns the gesture lifecycle for `data-grid.js`: one stationary contact within
+    the 10px movement threshold, 500ms hold, native scroll/pinch untouched,
+    multi-touch (`pointerdown` or `touchstart`) and cancel abort with no
+    callbacks/hover/selection, a synchronous down/up pair delivered only at a
+    qualified release, a hold on a selected cell/range calling the existing
+    `onContextMenu` once while held with late native `contextmenu`/click
+    suppression, unselected holds releasing as ordinary taps, and
+    `[data-glide-touch-handle]` targets ignored for the separate handle owner.
+    Markers: `/* fork: touch gesture lifecycle (RM-550)`,
+    `export function createTouchGesture`. Files and exact markers:
+    `FORK-MANIFEST.json` patch 22.
+
+23. **Picker input mode** — `DataEditor` passes `pickerInputMode` through the
+    overlay to custom editors. The default is `search`. In `select-only` mode,
+    a picker opens its choices with a read-only input. Keep the selection and
+    commit handlers active; locking the cell itself would disable picking.
+    Text-only editors retain their own editability rules.
+
+24. **Coarse editor typography** — the overlay supplies a native input font
+    of at least 16px and scales the field to the theme's editor size. This
+    keeps small cell text consistent while editing. Larger type, picker
+    panels and page pinch zoom retain their usual behaviour.
+
+25. **Change flash** — `flash-on-change.js` compares values requested by the
+    grid and repaints changed cells in waves. Direct edits stay quiet.
+    Supply stable column ids and `getRowKey` for sortable data. Explicit
+    `lastUpdated` stamps take precedence. Hosts coordinating their own
+    feedback across multiple grids can set `flashOnChange={false}`.
+
+26. **Adaptive pinning** — `adaptive-pins.js` uses the measured grid space
+    and column and row sizes to reduce frozen columns, sticky ancestors and
+    trailing rows when they crowd out the scrolling area. Resizing restores
+    the requested pins without changing the host's saved preferences.

@@ -78,6 +78,9 @@ interface EditorBox {
   activation: number;
   /** The first key was typed into the grid, not this field — do not select. */
   selectAllOnOpen: boolean;
+  /** The host's stored value before any typed-key seed — select-only pickers
+   *  must open on this actual value (never the typed character). */
+  originalValue: string;
   portal: HTMLElement | null;
 }
 
@@ -95,9 +98,10 @@ export function createGlideCellEditor(getOpts: () => GlideEditorOptions | null) 
     let Editor = components.get(colKey);
     if (!Editor) {
       Editor = (props: any) => {
-        const { value: cellValue, onChange, onFinishedEditing, isHighlighted, validatedSelection, initialValue } = props;
+        const { value: cellValue, onChange, onFinishedEditing, isHighlighted, validatedSelection, initialValue, pickerInputMode } = props;
+        const selectOnly = pickerInputMode === 'select-only';
         const current = box!.current as EditorBox;
-        const { cfg, align, activation, selectAllOnOpen, portal } = current;
+        const { cfg, align, activation, selectAllOnOpen, originalValue, portal } = current;
         const latestRef = useRef(cellValue);
         const committedRef = useRef(false);
         const inputRef = useRef<HTMLInputElement>(null);
@@ -129,7 +133,18 @@ export function createGlideCellEditor(getOpts: () => GlideEditorOptions | null) 
 
         useLayoutEffect(() => {
           if (activation < 0) return;
-          if (isActionField && initialValue !== undefined) push(initialValue);
+          const selectEditor = cfg?.kind === 'select';
+          const selectOnlySelect = selectOnly && selectEditor;
+          if (initialValue !== undefined) {
+            /* Select-only pickers never seed from the typed key: an action
+               field keeps its actual original value, and a raw Text cell (whose
+               overlay content reselect seeded with the typed character) is
+               restored to the host's stored value so nothing mutates it. */
+            if (isActionField && !selectOnlySelect) push(initialValue);
+            else if (selectOnlySelect && !isActionField && cellValue?.kind === GridCellKind.Text && cellValue.data !== originalValue) {
+              push(originalValue);
+            }
+          }
           const el = inputRef.current;
           if (!el) return;
           /* Focus synchronously in the commit (inside the tap/click gesture)
@@ -209,7 +224,9 @@ export function createGlideCellEditor(getOpts: () => GlideEditorOptions | null) 
         const custom = cellValue?.kind === GridCellKind.Custom
           ? (cellValue.data as { seedValue?: string; value?: string } | undefined)
           : undefined;
-        const seed = cfg.seedValue ?? (custom ? custom.seedValue ?? custom.value ?? '' : cellValue?.data ?? '');
+        const seed = cfg.seedValue ?? (custom
+          ? custom.seedValue ?? custom.value ?? ''
+          : selectOnly ? originalValue : cellValue?.data ?? '');
         const handleChange = (values: string[]) => {
           committedRef.current = true;
           push(values[0] ?? '');
@@ -237,12 +254,16 @@ export function createGlideCellEditor(getOpts: () => GlideEditorOptions | null) 
               style={{ height: '100%' }}
               defaultOpen
               autoFocus
-              initialQuery={initialValue}
+              /* Select-only (RM-550): open the panel on the first tap with no
+                 text entry/search/new entry or soft keyboard; existing values
+                 still select/commit/cancel and Escape + arrows/Enter navigate. */
+              inputReadOnly={selectOnly}
+              initialQuery={selectOnly ? undefined : initialValue}
               selectAllOnOpen={selectAllOnOpen}
               browse={cfg.browse}
               panelMinWidth={cfg.panelMinWidth}
-              createLabel={cfg.createLabel}
-              onCreateItem={cfg.onCreateItem}
+              createLabel={selectOnly ? undefined : cfg.createLabel}
+              onCreateItem={selectOnly ? undefined : cfg.onCreateItem}
               portalTarget={portal}
               allowFreeText={false}
             />
@@ -299,6 +320,7 @@ export function createGlideCellEditor(getOpts: () => GlideEditorOptions | null) 
       align: colDef.align,
       activation: ++activationCounter,
       selectAllOnOpen,
+      originalValue: stored,
       portal: portalRef.current,
     };
     if (!cfg || cfg.kind === 'text') return { editor: Editor };

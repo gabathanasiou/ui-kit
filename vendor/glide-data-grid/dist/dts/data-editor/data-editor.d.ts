@@ -1,5 +1,5 @@
 import * as React from "react";
-import { type EditableGridCell, type GridCell, type GridSelection, type Rectangle, type InnerGridCell, CompactSelection, type ProvideEditorCallback, type GridColumn, type Item, type ValidatedGridCell, type ImageEditorType, type FillHandleDirection, type EditListItem, type CellActivationBehavior } from "../internal/data-grid/data-grid-types.js";
+import { type EditableGridCell, type GridCell, type GridSelection, type Rectangle, type InnerGridCell, CompactSelection, type ProvideEditorCallback, type GridColumn, type Item, type ValidatedGridCell, type ImageEditorType, type FillHandleDirection, type EditListItem, type CellActivationBehavior, type PickerInputMode } from "../internal/data-grid/data-grid-types.js";
 import { type DataGridSearchProps } from "../internal/data-grid-search/data-grid-search.js";
 import { type Theme, type TableOutline } from "../common/styles.js";
 import type { DataGridRef } from "../internal/data-grid/data-grid.js";
@@ -459,6 +459,42 @@ export interface DataEditorProps extends Props, Pick<DataGridSearchProps, "image
      * If this function is supplied and returns false, the click event is ignored
      */
     readonly isOutsideClick?: (e: MouseEvent | TouchEvent) => boolean;
+    /**
+     * fork (RM-550): clear the whole grid selection when a primary tap/click
+     * lands outside the grid surface. The cleared selection goes through the
+     * normal selection path (controlled `onGridSelectionChange` or internal
+     * state) and fires `onSelectionCleared`. `false` keeps the selection on
+     * every outside gesture; a predicate receives the outside pointer target
+     * and returns whether that gesture clears it (`false` retains the
+     * selection for a host tool/inspector). While an overlay editor is open
+     * the outside gesture belongs to that editor; clearing happens only once
+     * the editor has closed. Default `true`.
+     */
+    readonly clearSelectionOnOutsideClick?: boolean | ((target: Element) => boolean);
+    /**
+     * fork (RM-550): input mode for cell picker/select editors. `search`
+     * (default) keeps the searchable field (typing searches/creates);
+     * `select-only` opens the panel without text entry, search or new entries
+     * while existing values still select/commit/cancel and Escape + keyboard
+     * navigation work. Forwarded to custom editors as the typed
+     * `pickerInputMode` prop through the overlay editor. Unrelated text
+     * editors and read-only/locked rules are unchanged.
+     */
+    readonly pickerInputMode?: PickerInputMode;
+    /**
+     * fork (RM-550): native staggered change flash for values updated by
+     * something other than the user's direct edit (external/peer/derived
+     * changes). Uses `lastUpdated`/`flashDuration` on changed visible cells;
+     * cells carrying an explicit `lastUpdated` are never double-stamped.
+     * Default true.
+     */
+    readonly flashOnChange?: boolean;
+    /**
+     * fork (RM-550): stable row identity for change-flash diffing (defaults to
+     * the row index). Pair with stable column `id`s so reorder/filter never
+     * flashes a different row or column.
+     */
+    readonly getRowKey?: (row: number) => string;
     /**
      * Controls which directions fill is allowed in.
      */

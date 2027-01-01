@@ -274,6 +274,15 @@ export interface BubbleCell extends BaseGridCell {
 }
 /** @category Renderers */
 export type SelectionRange = number | readonly [number, number];
+/**
+ * fork (RM-550): how cell picker/select editors accept input. `search` (the
+ * default) keeps the searchable field (typing searches and can create); with
+ * `select-only` the select editor opens the panel without text entry, search
+ * or new entries while existing values still select/commit/cancel and Escape
+ * plus keyboard navigation keep working. Forwarded to custom editors through
+ * the overlay editor as `pickerInputMode`.
+ */
+export type PickerInputMode = "search" | "select-only";
 /** @category Renderers */
 export type ProvideEditorComponent<T extends InnerGridCell> = React.FunctionComponent<{
     readonly onChange: (newValue: T) => void;
@@ -282,6 +291,7 @@ export type ProvideEditorComponent<T extends InnerGridCell> = React.FunctionComp
     readonly value: T;
     readonly initialValue?: string;
     readonly validatedSelection?: SelectionRange;
+    readonly pickerInputMode?: PickerInputMode;
     readonly imageEditorOverride?: ImageEditorType;
     readonly markdownDivCreateNode?: (content: string) => DocumentFragment;
     readonly target: Rectangle;

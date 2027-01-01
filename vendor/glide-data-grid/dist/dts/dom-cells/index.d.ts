@@ -2,29 +2,7 @@ import * as React from "react";
 import type { DataEditorRef } from "../data-editor/data-editor.js";
 import type { DataEditorAllProps } from "../data-editor-all.js";
 
-export interface DomCellEntry {
-    node: React.ReactNode;
-    /** The box is click-through: only the node's own pointer-events:auto
-     *  descendants capture (keeps the canvas selectable underneath). */
-    passthrough?: boolean;
-    /** Edge-to-edge: no 4px inset, no vertical centring — the node fills the
-     *  whole cell (a full-cell button / hit target). */
-    bleed?: boolean;
-}
-
-export type GetDomCell = (col: number, row: number) => DomCellEntry | React.ReactNode | null | false;
-
-export interface DomCellEditorProps extends DataEditorAllProps {
-    /** Real React control to mount over a cell; null/false = none. */
-    getDomCell?: GetDomCell;
-    /** Real React control to mount over a column HEADER; null/false = none.
-     *  `col` is the data column (row-marker excluded). */
-    getDomHeaderCell?: (col: number) => React.ReactNode | null | false;
-    /** Extra class on each pinned box. */
-    domCellClassName?: string;
-    /** Px at the bottom covered by a sticky row (the trailing add row): the
-     *  body bands end there, so boxes never float on the add row. */
-    domCellBottomInset?: number;
+export interface RowDetailsEditorProps extends DataEditorAllProps {
     /** fork: expanding row details (RM-465). Render a full-width React detail
      *  region below an expanded row (return null/false when collapsed). The
      *  region mounts only for visible rows plus overscan and scrolls with the
@@ -40,9 +18,12 @@ export interface DomCellEditorProps extends DataEditorAllProps {
     /** Change this string when the row→detail mapping changes (sort/filter/
      *  content revision) so cached per-row measurements refresh. */
     detailLayoutRevision?: string;
+    /** Px at the bottom covered by a sticky row (the trailing add row): the
+     *  detail band ends there so details never render under the add row. */
+    rowDetailBottomInset?: number;
 }
 
-/** DataEditor + a real DOM layer pinned over requested cells. */
-export declare const DataEditorWithDomCells: React.ForwardRefExoticComponent<
-    DomCellEditorProps & React.RefAttributes<DataEditorRef>
+/** DataEditor + a full-width DOM row-detail band below expanded rows. */
+export declare const DataEditorWithRowDetails: React.ForwardRefExoticComponent<
+    RowDetailsEditorProps & React.RefAttributes<DataEditorRef>
 >;

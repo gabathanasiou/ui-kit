@@ -80,6 +80,11 @@ export interface InternalCellRenderer<T extends InnerGridCell> extends BaseCellR
 export interface CustomRenderer<T extends CustomCell = CustomCell> extends BaseCellRenderer<T> {
     readonly isMatch: (cell: CustomCell) => cell is T;
     readonly onPaste?: (val: string, cellData: T["data"]) => T["data"] | undefined;
+    /** Optional painted-control rectangles (cell-local) that touch selection
+     *  handles must not intercept. `bounds` is the cell-local box
+     *  `{ x: 0, y: 0, width, height }`; return rects in that same local space.
+     *  Omit (or return undefined) for cells without painted controls. */
+    readonly getControlRects?: (cell: T, bounds: Rectangle, theme: FullTheme) => readonly Rectangle[] | undefined;
 }
 /** @category Renderers */
 export type CellRenderer<T extends InnerGridCell> = [T] extends [CustomCell<infer DataType>] ? CustomRenderer<CustomCell<DataType>> : InternalCellRenderer<T>;
