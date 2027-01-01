@@ -24,10 +24,15 @@ export const CELL_ID = /^glide-cell-(\d+)-(\d+)$/;
 
 export const isChromium = (page: Page) => page.context().browser()?.browserType().name() === 'chromium';
 
-export async function openFixture(page: Page, opts: { retain?: boolean; pin?: boolean } = {}) {
+export async function openFixture(
+  page: Page,
+  opts: { retain?: boolean; pin?: boolean; markers?: boolean; theme?: 'light' | 'dark' } = {},
+) {
   const params = new URLSearchParams();
   if (opts.retain) params.set('retain', '1');
   if (opts.pin) params.set('pin', '1');
+  if (opts.markers) params.set('markers', '1');
+  if (opts.theme === 'dark') params.set('theme', 'dark');
   const query = params.toString();
   await page.goto(`${FIXTURE}${query ? `?${query}` : ''}`);
   await expect(page.getByTestId('glide-touch-fixture')).toBeVisible();
@@ -359,6 +364,47 @@ export async function stablePickerPoint(page: Page, row: number, colKey: string)
   }, { timeout: 3000 }).toBe(true);
   if (!result) throw new Error(`no stable picker point for ${row}:${colKey}`);
   return result;
+}
+
+type FixturePointMethod = 'headerPoint' | 'markerPoint' | 'cornerPoint';
+
+async function stableFixturePoint(page: Page, method: FixturePointMethod, arg?: string | number): Promise<Point> {
+  let previous = '';
+  let result: Point | null = null;
+  await expect.poll(async () => {
+    const next = await page.evaluate(({ method, arg }) => {
+      const api = (window as unknown as {
+        __glideTouchFixture?: {
+          headerPoint?: (c: string) => Point | null;
+          markerPoint?: (r: number) => Point | null;
+          cornerPoint?: () => Point | null;
+        };
+      }).__glideTouchFixture;
+      if (!api) return null;
+      if (method === 'headerPoint') return api.headerPoint?.(String(arg)) ?? null;
+      if (method === 'markerPoint') return api.markerPoint?.(Number(arg)) ?? null;
+      return api.cornerPoint?.() ?? null;
+    }, { method, arg });
+    if (!next || !Number.isFinite(next.x) || !Number.isFinite(next.y)) return false;
+    const key = `${next.x},${next.y}`;
+    const stable = key === previous;
+    previous = key;
+    result = next;
+    return stable;
+  }, { timeout: 3000 }).toBe(true);
+  if (!result) throw new Error(`no stable ${method}${arg === undefined ? '' : `(${arg})`}`);
+  return result;
+}
+
+export const stableHeaderPoint = (page: Page, colKey: string) => stableFixturePoint(page, 'headerPoint', colKey);
+export const stableMarkerPoint = (page: Page, row: number) => stableFixturePoint(page, 'markerPoint', row);
+export const stableCornerPoint = (page: Page) => stableFixturePoint(page, 'cornerPoint');
+
+export async function fixtureRowCount(page: Page): Promise<number> {
+  return page.evaluate(() => {
+    const api = (window as unknown as { __glideTouchFixture?: { rowCount?: () => number } }).__glideTouchFixture;
+    return api?.rowCount?.() ?? 0;
+  });
 }
 
 export async function tapCell(page: Page, row: number, colKey: string) {

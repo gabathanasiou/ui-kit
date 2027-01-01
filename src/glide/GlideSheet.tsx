@@ -1509,11 +1509,20 @@ export const GlideSheet: React.FC<GlideSheetProps> = ({
         }
       }
     }
-    applyEdits(edits.map(edit => ({
-      row: edit.location[1],
-      colKey: COLUMNS[edit.location[0]]?.key ?? '',
-      val: editText(edit.value) ?? '',
-    })));
+    const planned: { row: number; colKey: string; val: string }[] = [];
+    for (const edit of edits) {
+      const text = editText(edit.value);
+      // Unhandled cell kinds can be an editor returning its unchanged custom
+      // cell (e.g. an imperative picker dismissed untouched). They are never
+      // a clear: only text/boolean/action-field shapes carry editable text.
+      if (text === null) continue;
+      planned.push({
+        row: edit.location[1],
+        colKey: COLUMNS[edit.location[0]]?.key ?? '',
+        val: text,
+      });
+    }
+    applyEdits(planned);
     return true;
   }, [COLUMNS, applyEdits, getEffectiveRange]);
 

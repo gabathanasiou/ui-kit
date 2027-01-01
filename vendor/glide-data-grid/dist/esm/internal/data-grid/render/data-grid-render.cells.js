@@ -192,10 +192,10 @@ export function drawCells(ctx, effectiveColumns, allColumns, height, totalHeader
                 selection.columns.some(index => cell.span !== undefined && index >= cell.span[0] && index <= cell.span[1] //alloc
                 );
             if (!glideInert) {
-                if (isSelected && !isFocused && drawFocus) {
-                    accentCount = 0;
-                }
-                else if (isSelected && drawFocus) {
+                /* fork: the current cell keeps its selection paint when DOM
+                   focus moves to a context menu, overlay editor or another
+                   control; focus stays carried by the focus outline. */
+                if (isSelected && drawFocus) {
                     accentCount = Math.max(accentCount, 1);
                 }
                 if (spanIsHighlighted) {

@@ -7,7 +7,7 @@ follow-up fix only needs affected test cases rerun.
 
 Status: **runtime, experimental wrapper.** The kit owns the grid runtime — a
 vendored fork of Glide Data Grid (`vendor/glide-data-grid/README.md`, patches
-1–23) — and publishes the painted control cells as
+1–26) — and publishes the painted control cells as
 `@gabriel/ui-kit/glide-controls`, the full-page entry
 `@gabriel/ui-kit/glide-sheet` (RM-465: `GlideSheet`, `GlideTableSection`,
 `RowDisclosureButton`, `textCell`/`staticCell`/tint helpers,
@@ -509,32 +509,35 @@ The fork owns touch gestures with no host wiring (`touch-gesture.js`,
   and edits that cell once. Painted buttons/picker lanes activate on the first
   tap. The overlay editor is eagerly preloaded and focused inside the gesture
   with `preventScroll` (patch 21).
-- **Hold:** 500ms on a selected cell or any cell in the selected range opens the
-  context menu once while held, preserving the selection; late native
-  `contextmenu`/click is suppressed. An unselected hold releases as an ordinary
-  tap.
-- **Range handles:** touch-originated selections show handles only on edges
-  where the range can still extend — left when `x > minCol`, right when right
-  `< maxCol`, top when `y > 0`, bottom when bottom `< maxRow`. A first cell
-  shows only right/bottom, an interior cell all four; at a logical limit that
-  handle disappears while the opposite edge stays available. At rest the
+- **Hold:** 500ms on a data cell opens the context menu once while held; late
+  native `contextmenu`/click is suppressed. An unselected cell is selected
+  first; holding inside an existing selection preserves focus and range.
+- **Range handles:** touch- or pen-originated selections show handles only on
+  edges where the range can still extend — left when `x > minCol`, right when
+  right `< maxCol`, top when `y > 0`, bottom when bottom `< maxRow`. A first
+  cell shows only right/bottom, an interior cell all four; at a logical limit
+  that handle disappears while the opposite edge stays available. A whole row
+  selected via the row marker gets vertical grips (top/bottom), a whole column
+  selected via the header gets horizontal grips (left/right), and corner
+  select-all gets none. At rest the
   `[data-glide-touch-handle="top|right|bottom|left"]` visual is a short rounded
   translucent stroke parallel to its edge (horizontal top/bottom, vertical
-  left/right); pressing/dragging morphs it into a larger opaque circle offset
-  outward with a short stem, then back to the stroke. The hit target is a
-  generous ~44×22px band (11px outward + a trimmed 11px inner tab) independent
-  of that visual (child or pseudo-element): non-centre grips start the drag,
-  and neighbouring cells still select normally. Trailing action-only columns
-  are excluded from range resizing; action-only glyph taps never select or
-  pull handles, while normal data bodies and painted picker values do.
-  Dragging an edge
-  resizes through the normal selection callback (opposite edge anchors, crossing
-  flips); pinch/second finger, Escape, `touchcancel` or blur cancels and restores
-  the original range; handles hide while an editor is open, during real scroll
-  (returning aligned at settle) and after mouse or keyboard input. Apple
-  Pencil uses the same handles and gestures as touch. On WebKit
-  the scroll surface and selected ARIA mirror are `user-select: none`; a hold
-  leaves no document selection and overlay editor text stays selectable.
+  left/right); pressing/dragging turns it into a solid dot in place (no stem or
+  offset), then back to the stroke. The hit target is a generous ~44×22px band
+  (11px outward + a trimmed 11px inner tab) independent of that visual (child
+  or pseudo-element), carved around painted control rects (`getControlRects`)
+  and action-only cells so their taps stay live: non-centre grips in the
+  remaining band start the drag, and neighbouring cells still select normally.
+  Trailing action-only columns are excluded from range resizing; action-only
+  glyph taps never select or pull handles, while normal data bodies and painted
+  picker values do. Dragging an edge resizes through the normal selection
+  callback (opposite edge anchors, crossing flips); pinch/second finger, Escape,
+  `touchcancel` or blur cancels and restores the original range; handles hide
+  while an editor is open, during real scroll (returning aligned at settle) and
+  after mouse or keyboard input. Apple Pencil uses the same handles and
+  gestures as touch. On WebKit the scroll surface and selected ARIA mirror are
+  `user-select: none`; a hold leaves no document selection and overlay editor
+  text stays selectable.
 - **Outside clear:** `clearSelectionOnOutsideClick` (default `true`) accepts
   `false` or a predicate `target => boolean`; outside primary taps/clicks clear
   the selection and fire `onSelectionCleared`, while owned menus/overlays/editors
@@ -605,7 +608,9 @@ them. The opt-ins, all on `GlideSheet`:
 - **`freezeColumns={n}`** — pin the first **n DATA columns**. Glide counts the
   row-marker gutter on its own (`freezeColumns + rowMarkerOffset`), so `1`
   freezes `Scene #`, not the gutter; the wrapper forwards `freezeColumns` to
-  the inner editor and frozen panes paint in every body pass.
+  the inner editor and frozen panes paint in every body pass. A narrow grid
+  releases pins from the right until the next column has room to scroll, and
+  restores the requested count when space permits (patch 26).
 - **The card width is the LAYOUT width** (`offsetWidth`), never the transformed
   rect: a kit Modal opens with a scale morph (0.94 → 1), and measuring
   `getBoundingClientRect()` mid-morph locked the grid to ~94% of its card — the
@@ -659,7 +664,7 @@ caveats: **`GLIDE-API.md` §Single-cell shape**.
 ## The fork (we own the code now)
 
 - **Authoritative baseline:** `vendor/glide-data-grid` — pinned
-  `6.0.4-alpha24` (readable ESM + types + CSS + patches 1–23; manifest
+  `6.0.4-alpha24` (readable ESM + types + CSS + patches 1–26; manifest
   `FORK-MANIFEST.json`). `../glide-data-grid` is stock upstream alpha25, NOT
   rebuild-equivalent; never overwrite the vendored baseline with its build.
 - **Wiring:** `scripts/glide-fork.mjs` aliases the specifier to the vendored

@@ -371,7 +371,9 @@ cell options (`textCell({ selectable })`, `kitActionFieldCell`,
   clipped visible slice and falls fully hidden pins back to their body row,
   counts pinned-row damage as in view for immediate flashes, and clears the
   band when revealing body rows. Pinned rows still horizontally reveal via
-  `scrollTo`.
+  `scrollTo`. Patch 26 applies adaptive pinning here too: a constrained grid
+  releases sticky ancestors and trailing rows to reserve a body row and
+  restores the requested pins on resize.
   Optional `stickyRowPush(pinnedRow, topRow, totalRows)` (same prop on
   `GlideSheet` / `getStickyRowPush` on the fork) returns the next sibling row
   that pushes a pinned row up as it reaches the band: the pinned row's bottom

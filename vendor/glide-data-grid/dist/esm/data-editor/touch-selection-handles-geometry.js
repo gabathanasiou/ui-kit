@@ -11,9 +11,11 @@ export const TOUCH_HANDLE_DIRECTIONS = ["top", "right", "bottom", "left"];
 /* Resting grip is a short rounded stroke parallel to the edge. */
 export const TOUCH_HANDLE_LONG = 16;
 export const TOUCH_HANDLE_THICK = 3;
-/* Pressed/dragging feedback: solid dot extended away from the fingertip. */
+/* Pressed/dragging feedback: solid dot morphing in place from the stroke
+   (no stem or outward offset). ACTIVE_DISTANCE stays exported at 0 for API
+   compatibility. */
 export const TOUCH_HANDLE_ACTIVE_SIZE = 20;
-export const TOUCH_HANDLE_ACTIVE_DISTANCE = 30;
+export const TOUCH_HANDLE_ACTIVE_DISTANCE = 0;
 export const TOUCH_HANDLE_GAP = 4;
 /* Generous hit band (max 44 x 22): 11px inward tolerance + 11px outward.
    Painted control lanes/controls are carved out by the owner per cell; the
@@ -63,6 +65,82 @@ export function normalizeSelectionRange(selection, options) {
     const bottom = Math.min(y + h - 1, o.maxRow);
     if (right < left || bottom < top) return null;
     return { x: left, y: top, width: right - left + 1, height: bottom - top + 1 };
+}
+
+function compactSelectionItems(compact) {
+    if (compact == null || !Array.isArray(compact.items)) return [];
+    const items = [];
+    for (const item of compact.items) {
+        if (!Array.isArray(item) || item.length < 2) continue;
+        const start = Math.floor(Number(item[0]));
+        const end = Math.floor(Number(item[1]));
+        if (Number.isFinite(start) && Number.isFinite(end) && end > start) items.push([start, end]);
+    }
+    return items;
+}
+function hasInRangeItem(items, min, max) {
+    if (!(max >= min)) return false;
+    return items.some(([start, end]) => Math.max(min, start) < Math.min(max + 1, end));
+}
+/* One contiguous selected slice clipped to [min, max] inclusive; null for gaps/outside. */
+function contiguousCompactSpan(items, min, max) {
+    if (!(max >= min)) return null;
+    const clipped = [];
+    for (const [start, end] of items) {
+        const a = Math.max(min, start);
+        const b = Math.min(max + 1, end);
+        if (b > a) clipped.push([a, b]);
+    }
+    if (clipped.length === 0) return null;
+    clipped.sort((a, b) => a[0] - b[0]);
+    let spanEnd = clipped[0][1];
+    for (let i = 1; i < clipped.length; i++) {
+        if (clipped[i][0] > spanEnd) return null;
+        spanEnd = Math.max(spanEnd, clipped[i][1]);
+    }
+    return { start: clipped[0][0], end: spanEnd };
+}
+
+/**
+ * Resolve the active selection shape into a marker-inclusive data rect plus
+ * its interaction mode: a cell range (`current`), or a native contiguous
+ * whole-row / whole-column selection (no `current`). Row selections span the
+ * real data columns; column selections span the real data rows. Marker gutter,
+ * trailing action columns and the synthetic add row are excluded by the
+ * options' column/row bounds.
+ */
+export function normalizeHandleSelection(selection, options) {
+    const o = normalizeHandleOptions(options);
+    if (selection == null || o.columns <= o.markerOffset || o.rows <= 0) return null;
+    if (selection.current != null) {
+        if (!isResizableRangeSelect(o.rangeSelect)) return null;
+        const range = normalizeSelectionRange(selection, o);
+        return range ? { mode: "range", range } : null;
+    }
+    const rowItems = compactSelectionItems(selection.rows);
+    const colItems = compactSelectionItems(selection.columns);
+    const rowHas = hasInRangeItem(rowItems, 0, o.maxRow);
+    const colHas = hasInRangeItem(colItems, o.minCol, o.maxCol);
+    if (rowHas && colHas) return null;
+    if (rowHas) {
+        const span = contiguousCompactSpan(rowItems, 0, o.maxRow);
+        if (span == null) return null;
+        return {
+            mode: "rows",
+            span,
+            range: { x: o.minCol, y: span.start, width: o.maxCol - o.minCol + 1, height: span.end - span.start },
+        };
+    }
+    if (colHas) {
+        const span = contiguousCompactSpan(colItems, o.minCol, o.maxCol);
+        if (span == null) return null;
+        return {
+            mode: "columns",
+            span,
+            range: { x: span.start, y: 0, width: span.end - span.start, height: o.rows },
+        };
+    }
+    return null;
 }
 
 /** Client rect of a range (first-cell top-left to last-cell bottom-right). */
@@ -141,13 +219,19 @@ export function clipFrozenSelection(rect, frozenBoundary) {
  * way. Full-grid selections yield no handles; corners/single rows/cols keep
  * only their extendable edges.
  */
-export function handleEligibility(range, options) {
+export function handleEligibility(range, options, mode = "range") {
     const o = normalizeHandleOptions(options);
     const none = { top: false, right: false, bottom: false, left: false };
-    if (!isResizableRangeSelect(o.rangeSelect) || range == null) return none;
-    if (o.columns <= o.markerOffset || o.rows <= 0) return none;
+    if (range == null || o.columns <= o.markerOffset || o.rows <= 0) return none;
+    if (mode !== "rows" && mode !== "columns" && !isResizableRangeSelect(o.rangeSelect)) return none;
     const right = range.x + range.width - 1;
     const bottom = range.y + range.height - 1;
+    if (mode === "rows") {
+        return { top: range.y > 0, right: false, bottom: bottom < o.maxRow, left: false };
+    }
+    if (mode === "columns") {
+        return { top: false, right: right < o.maxCol, bottom: false, left: range.x > o.minCol };
+    }
     return {
         top: range.y > 0,
         right: right < o.maxCol,
@@ -157,11 +241,11 @@ export function handleEligibility(range, options) {
 }
 
 /**
- * Resting strokes at the edge midpoints; the active grip is a 20px dot pulled
- * outward ~30px with a 2px stem, clamped into the visible viewport (`viewport`
- * is the visible rect in layer-local coordinates) so it stays on screen near
- * viewport edges. For every direction the resting/active visuals keep the
- * SAME hit geometry (see handleHitRects).
+ * Resting strokes at the edge midpoints; the active grip is a 20px solid dot
+ * centered on the SAME point (morph in place, no stem/outward offset),
+ * clamped only if needed to keep it inside the visible viewport (`viewport`
+ * is the visible rect in layer-local coordinates). For every direction the
+ * resting/active visuals keep the SAME hit geometry (see handleHitRects).
  */
 export function handleLayout(rect, activeHandle, eligibility, viewport) {
     if (rect == null) return null;
@@ -172,26 +256,16 @@ export function handleLayout(rect, activeHandle, eligibility, viewport) {
     const right = rect.x + rect.width;
     const bottom = rect.y + rect.height;
     const radius = TOUCH_HANDLE_ACTIVE_SIZE / 2;
-    const clampActive = (dir) => {
-        const edge = dir === "top" || dir === "bottom" ? rect.y : rect.x;
-        if (dir === "top") {
-            const desired = rect.y - TOUCH_HANDLE_ACTIVE_DISTANCE;
-            const y = viewport ? Math.max(desired, viewport.y + radius + TOUCH_HANDLE_VIEW_MARGIN) : desired;
-            return { x: midX, y, stem: { x: midX - 1, y: Math.min(y, rect.y), width: 2, height: Math.abs(rect.y - y) } };
-        }
-        if (dir === "bottom") {
-            const desired = bottom + TOUCH_HANDLE_ACTIVE_DISTANCE;
-            const y = viewport ? Math.min(desired, viewport.y + viewport.height - radius - TOUCH_HANDLE_VIEW_MARGIN) : desired;
-            return { x: midX, y, stem: { x: midX - 1, y: Math.min(y, bottom), width: 2, height: Math.abs(y - bottom) } };
-        }
-        if (dir === "left") {
-            const desired = rect.x - TOUCH_HANDLE_ACTIVE_DISTANCE;
-            const x = viewport ? Math.max(desired, viewport.x + radius + TOUCH_HANDLE_VIEW_MARGIN) : desired;
-            return { x, y: midY, stem: { x: Math.min(x, rect.x), y: midY - 1, width: Math.abs(rect.x - x), height: 2 } };
-        }
-        const desired = right + TOUCH_HANDLE_ACTIVE_DISTANCE;
-        const x = viewport ? Math.min(desired, viewport.x + viewport.width - radius - TOUCH_HANDLE_VIEW_MARGIN) : desired;
-        return { x, y: midY, stem: { x: Math.min(x, right), y: midY - 1, width: Math.abs(x - right), height: 2 } };
+    const clampActive = (x, y) => {
+        if (!viewport) return { x, y };
+        const minX = viewport.x + radius + TOUCH_HANDLE_VIEW_MARGIN;
+        const maxX = viewport.x + viewport.width - radius - TOUCH_HANDLE_VIEW_MARGIN;
+        const minY = viewport.y + radius + TOUCH_HANDLE_VIEW_MARGIN;
+        const maxY = viewport.y + viewport.height - radius - TOUCH_HANDLE_VIEW_MARGIN;
+        return {
+            x: minX <= maxX ? clamp(x, minX, maxX) : x,
+            y: minY <= maxY ? clamp(y, minY, maxY) : y,
+        };
     };
     const rest = {
         top: [midX, rect.y - offset],
@@ -205,8 +279,8 @@ export function handleLayout(rect, activeHandle, eligibility, viewport) {
         const eligible = eligibility == null || eligibility[dir] !== false;
         if (!eligible && !isActive) continue;
         if (isActive) {
-            const c = clampActive(dir);
-            out[dir] = { x: c.x, y: c.y, width: TOUCH_HANDLE_ACTIVE_SIZE, height: TOUCH_HANDLE_ACTIVE_SIZE, active: true, stem: c.stem };
+            const c = clampActive(rest[dir][0], rest[dir][1]);
+            out[dir] = { x: c.x, y: c.y, width: TOUCH_HANDLE_ACTIVE_SIZE, height: TOUCH_HANDLE_ACTIVE_SIZE, active: true };
         }
         else {
             const horizontal = dir === "top" || dir === "bottom";
@@ -544,6 +618,60 @@ export function resizeRangeByDrag(params) {
         height = Math.abs(anchor - target) + 1;
     }
     return { x, y, width, height };
+}
+
+/**
+ * Resize an inclusive-start/exclusive-end row or column span by dragging an
+ * edge handle. The opposite edge anchors; crossing reverses around it, and a
+ * clipped edge moves by finger delta from the visible edge instead of jumping.
+ */
+export function resizeSpanByDrag(params) {
+    const { start, end, min, max, handle, finger, startFinger, clipped } = params;
+    if (![start, end, min, max].every(n => typeof n === "number" && Number.isFinite(n))) return null;
+    if (!(end > start) || !(max >= min)) return null;
+    const isStart = handle === "top" || handle === "left";
+    if (!isStart && handle !== "bottom" && handle !== "right") return null;
+    const anchor = isStart ? end - 1 : start;
+    const edge = isStart ? start : end - 1;
+    const fallback = Number.isFinite(finger) ? finger : edge;
+    const raw = clipped
+        ? edge + fallback - (Number.isFinite(startFinger) ? startFinger : edge)
+        : fallback;
+    const target = clamp(raw, min, max);
+    const a = Math.min(anchor, target);
+    const b = Math.max(anchor, target);
+    return { start: a, end: b + 1 };
+}
+
+export function spansEqual(a, b) {
+    return a === b || (a != null && b != null && a.start === b.start && a.end === b.end);
+}
+
+function replaceCompactSpan(compact, span) {
+    if (compact == null || span == null) return compact;
+    let next = compact;
+    const items = compactSelectionItems(compact);
+    for (const item of items) {
+        if (next && typeof next.remove === "function") next = next.remove(item);
+    }
+    if (next && typeof next.add === "function") return next.add([span.start, span.end]);
+    const Ctor = compact.constructor;
+    if (Ctor && typeof Ctor.fromSingleSelection === "function") {
+        return Ctor.fromSingleSelection([span.start, span.end]);
+    }
+    return compact;
+}
+
+/** Clone selection with updated contiguous rows (CompactSelection semantics). */
+export function selectionWithRowSpan(selection, span) {
+    if (selection == null || span == null) return selection;
+    return { ...selection, rows: replaceCompactSpan(selection.rows, span) };
+}
+
+/** Clone selection with updated contiguous columns (CompactSelection semantics). */
+export function selectionWithColumnSpan(selection, span) {
+    if (selection == null || span == null) return selection;
+    return { ...selection, columns: replaceCompactSpan(selection.columns, span) };
 }
 
 /** Clone selection with a resized current range; active cell stays inside it. */

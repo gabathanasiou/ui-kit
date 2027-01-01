@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
 // @ts-expect-error Vendored JS geometry helper has no declaration file in the kit TS graph.
-import { TOUCH_HANDLE_ACTIVE_DISTANCE, TOUCH_HANDLE_ACTIVE_SIZE, TOUCH_HANDLE_GAP, TOUCH_HANDLE_HIT_DEPTH, TOUCH_HANDLE_HIT_IN, TOUCH_HANDLE_HIT_LENGTH, TOUCH_HANDLE_HIT_OUT, TOUCH_HANDLE_LONG, TOUCH_HANDLE_THICK, TOUCH_HANDLE_VIEW_MARGIN, cellColumnAtX, cellRowAtY, clipFrozenSelection, handleEligibility, handleHitRects, handleLayout, intersectRects, normalizeSelectionRange, rangesEqual, resizeRangeByDrag, selectionRectFromBounds, selectionWithRange, subtractRects } from '../../vendor/glide-data-grid/dist/esm/data-editor/touch-selection-handles-geometry.js';
+import { TOUCH_HANDLE_ACTIVE_SIZE, TOUCH_HANDLE_GAP, TOUCH_HANDLE_HIT_DEPTH, TOUCH_HANDLE_HIT_IN, TOUCH_HANDLE_HIT_LENGTH, TOUCH_HANDLE_HIT_OUT, TOUCH_HANDLE_LONG, TOUCH_HANDLE_THICK, TOUCH_HANDLE_VIEW_MARGIN, cellColumnAtX, cellRowAtY, clipFrozenSelection, handleEligibility, handleHitRects, handleLayout, intersectRects, normalizeHandleSelection, normalizeSelectionRange, rangesEqual, resizeRangeByDrag, resizeSpanByDrag, selectionRectFromBounds, selectionWithColumnSpan, selectionWithRange, selectionWithRowSpan, spansEqual, subtractRects } from '../../vendor/glide-data-grid/dist/esm/data-editor/touch-selection-handles-geometry.js';
+// @ts-expect-error Vendored JS class used to verify CompactSelection update semantics.
+import { CompactSelection } from '../../vendor/glide-data-grid/dist/esm/internal/data-grid/data-grid-types.js';
 
 /* RM-534 touch selection handles — pure geometry regressions. */
 
@@ -24,6 +26,103 @@ describe('normalizeSelectionRange', () => {
   it('accepts no-markers coordinates and a range already in bounds', () => {
     expect(normalizeSelectionRange({ current: { range: { x: 0, y: 0, width: 1, height: 1 } } }, { columns: 4, rows: 4, markerOffset: 0 }))
       .toEqual({ x: 0, y: 0, width: 1, height: 1 });
+  });
+});
+
+describe('normalizeHandleSelection', () => {
+  const empty = () => CompactSelection.empty();
+  const rows = (slices: Array<[number, number]>) => CompactSelection.create(slices);
+  const selectRows = (slices: Array<[number, number]>, extra: Record<string, unknown> = {}) =>
+    ({ current: undefined, rows: rows(slices), columns: empty(), ...extra });
+  const selectCols = (slices: Array<[number, number]>, extra: Record<string, unknown> = {}) =>
+    ({ current: undefined, rows: empty(), columns: rows(slices), ...extra });
+
+  it('keeps current-range mode, gated by rangeSelect', () => {
+    const selection = {
+      current: { range: RANGE, cell: [2, 2], rangeStack: [] },
+      rows: rows([[2, 4]]),
+      columns: rows([[2, 4]]),
+    };
+    expect(normalizeHandleSelection(selection, OPTS)).toEqual({ mode: 'range', range: RANGE });
+    expect(normalizeHandleSelection(selection, { ...OPTS, rangeSelect: 'none' })).toBeNull();
+  });
+
+  it('resolves contiguous whole-row and whole-column selections into real data spans', () => {
+    expect(normalizeHandleSelection(selectRows([[2, 5]]), OPTS)).toEqual({
+      mode: 'rows', span: { start: 2, end: 5 }, range: { x: 1, y: 2, width: 7, height: 3 },
+    });
+    expect(normalizeHandleSelection(selectCols([[2, 5]]), OPTS)).toEqual({
+      mode: 'columns', span: { start: 2, end: 5 }, range: { x: 2, y: 0, width: 3, height: 10 },
+    });
+    expect(normalizeHandleSelection(selectRows([[2, 5]]), { ...OPTS, rangeSelect: 'none' }))
+      .not.toBeNull();
+  });
+
+  it('excludes markers, the synthetic add row and out-of-range action columns', () => {
+    // Rows 8..11 clipped to real data rows 8..9 (rows 10/11 are add-row space).
+    expect(normalizeHandleSelection(selectRows([[8, 12]]), OPTS)).toEqual({
+      mode: 'rows', span: { start: 8, end: 10 }, range: { x: 1, y: 8, width: 7, height: 2 },
+    });
+    expect(normalizeHandleSelection(selectRows([[10, 12]]), OPTS)).toBeNull();
+    // Marker column 0 is excluded; trailing columns after maxCol are excluded.
+    expect(normalizeHandleSelection(selectCols([[0, 3]]), OPTS)).toEqual({
+      mode: 'columns',
+      span: { start: 1, end: 3 },
+      range: { x: 1, y: 0, width: 2, height: 10 },
+    });
+    expect(normalizeHandleSelection(selectCols([[0, 1]]), OPTS)).toBeNull();
+    expect(normalizeHandleSelection(selectCols([[8, 12]]), OPTS)).toBeNull();
+    expect(normalizeHandleSelection(selectCols([[1, 12]]), OPTS)).toEqual({
+      mode: 'columns',
+      span: { start: 1, end: 8 },
+      range: { x: 1, y: 0, width: 7, height: 10 },
+    });
+  });
+
+  it('requires one contiguous slice and ignores mixed row+column selections', () => {
+    expect(normalizeHandleSelection(selectRows([[2, 3], [5, 6]]), OPTS)).toBeNull();
+    expect(normalizeHandleSelection(selectCols([[2, 3], [5, 6]]), OPTS)).toBeNull();
+    expect(normalizeHandleSelection({
+      current: undefined,
+      rows: rows([[2, 4]]),
+      columns: rows([[2, 4]]),
+    }, OPTS)).toBeNull();
+    expect(normalizeHandleSelection({ current: undefined, rows: empty(), columns: empty() }, OPTS)).toBeNull();
+  });
+
+  it('classifies select-all selections without edge handles', () => {
+    const allRows = normalizeHandleSelection(selectRows([[0, 10]]), OPTS)!;
+    expect(allRows.mode).toBe('rows');
+    expect(handleEligibility(allRows.range, OPTS, allRows.mode))
+      .toEqual({ top: false, right: false, bottom: false, left: false });
+    const allCols = normalizeHandleSelection(selectCols([[1, 8]]), OPTS)!;
+    expect(allCols.mode).toBe('columns');
+    expect(handleEligibility(allCols.range, OPTS, allCols.mode))
+      .toEqual({ top: false, right: false, bottom: false, left: false });
+    expect(normalizeHandleSelection({
+      current: undefined,
+      rows: rows([[0, 10]]),
+      columns: rows([[1, 8]]),
+    }, OPTS)).toBeNull();
+  });
+});
+
+describe('handleEligibility row/column modes', () => {
+  const rowRange = (start: number, end: number) => ({ x: 1, y: start, width: 7, height: end - start });
+  const colRange = (start: number, end: number) => ({ x: start, y: 0, width: end - start, height: 10 });
+
+  it('shows only top/bottom for row selections, hiding reaching edges', () => {
+    expect(handleEligibility(rowRange(2, 5), OPTS, 'rows')).toEqual({ top: true, right: false, bottom: true, left: false });
+    expect(handleEligibility(rowRange(0, 3), OPTS, 'rows')).toEqual({ top: false, right: false, bottom: true, left: false });
+    expect(handleEligibility(rowRange(7, 10), OPTS, 'rows')).toEqual({ top: true, right: false, bottom: false, left: false });
+    expect(handleEligibility(rowRange(0, 10), OPTS, 'rows')).toEqual({ top: false, right: false, bottom: false, left: false });
+  });
+
+  it('shows only left/right for column selections, hiding reaching edges', () => {
+    expect(handleEligibility(colRange(2, 5), OPTS, 'columns')).toEqual({ top: false, right: true, bottom: false, left: true });
+    expect(handleEligibility(colRange(1, 3), OPTS, 'columns')).toEqual({ top: false, right: true, bottom: false, left: false });
+    expect(handleEligibility(colRange(6, 8), OPTS, 'columns')).toEqual({ top: false, right: false, bottom: false, left: true });
+    expect(handleEligibility(colRange(1, 8), OPTS, 'columns')).toEqual({ top: false, right: false, bottom: false, left: false });
   });
 });
 
@@ -142,38 +241,44 @@ describe('handleLayout', () => {
     expect(layout.right).toMatchObject({ x: 110 + offset, y: 50, width: TOUCH_HANDLE_THICK, height: TOUCH_HANDLE_LONG });
   });
 
-  it('extends the active dot ~30px outward with a fine connecting stem', () => {
+  it('morphs the active dot on the resting midpoint in place with no stem or outward offset', () => {
     const rect = { x: 10, y: 20, width: 100, height: 60 };
     const rest = handleLayout(rect, null, null)!;
+    const center = (h: { x: number; y: number }) => ({ x: h.x, y: h.y });
+    for (const dir of ['top', 'right', 'bottom', 'left'] as const) {
+      const active = handleLayout(rect, dir, null)!;
+      expect(active[dir]).toMatchObject({
+        width: TOUCH_HANDLE_ACTIVE_SIZE,
+        height: TOUCH_HANDLE_ACTIVE_SIZE,
+        active: true,
+      });
+      expect(center(active[dir]!)).toEqual(center(rest[dir]!));
+      expect((active[dir] as { stem?: unknown }).stem).toBeUndefined();
+      expect(active[dir]!.x).toBe(rest[dir]!.x);
+      expect(active[dir]!.y).toBe(rest[dir]!.y);
+    }
     const active = handleLayout(rect, 'left', null)!;
-    expect(active.left).toMatchObject({
-      width: TOUCH_HANDLE_ACTIVE_SIZE,
-      height: TOUCH_HANDLE_ACTIVE_SIZE,
-      active: true,
-      x: rect.x - TOUCH_HANDLE_ACTIVE_DISTANCE,
-      y: 50,
-      stem: { x: rect.x - TOUCH_HANDLE_ACTIVE_DISTANCE, y: 49, width: TOUCH_HANDLE_ACTIVE_DISTANCE, height: 2 },
-    });
     expect(active.top).toMatchObject({ width: TOUCH_HANDLE_LONG, height: TOUCH_HANDLE_THICK, active: false });
     expect(rest.left.width).toBe(TOUCH_HANDLE_THICK);
   });
 
-  it('clamps the extended dot inside the visible viewport near edges', () => {
+  it('clamps the in-place dot inside the visible viewport only near edges', () => {
     const viewport = { x: 0, y: 0, width: 500, height: 500 };
     const radius = TOUCH_HANDLE_ACTIVE_SIZE / 2;
     const nearTop = { x: 100, y: 4, width: 50, height: 30 };
     const top = handleLayout(nearTop, 'top', null, viewport)!.top!;
     expect(top.y).toBe(radius + TOUCH_HANDLE_VIEW_MARGIN);
     expect(top.y - radius).toBeGreaterThanOrEqual(0);
-    expect(top.stem.width).toBe(2);
-    expect(top.stem.height).toBeGreaterThan(0);
+    expect((top as { stem?: unknown }).stem).toBeUndefined();
     const nearRight = { x: 470, y: 100, width: 30, height: 40 };
     const right = handleLayout(nearRight, 'right', null, viewport)!.right!;
     expect(right.x).toBe(viewport.width - radius - TOUCH_HANDLE_VIEW_MARGIN);
     expect(right.x + radius).toBeLessThanOrEqual(viewport.width);
-    // Far from edges keeps the full ~30px extension.
-    const interior = handleLayout({ x: 200, y: 200, width: 50, height: 40 }, 'bottom', null, viewport)!.bottom!;
-    expect(interior.y).toBe(240 + TOUCH_HANDLE_ACTIVE_DISTANCE);
+    // Interior selections keep the exact resting midpoint (in-place morph).
+    const interiorRect = { x: 200, y: 200, width: 50, height: 40 };
+    const interiorRest = handleLayout(interiorRect, null, null)!.bottom!;
+    const interior = handleLayout(interiorRect, 'bottom', null, viewport)!.bottom!;
+    expect(interior.y).toBe(interiorRest.y);
   });
 
   it('skips ineligible directions but keeps the grabbed handle mounted during a drag', () => {
@@ -402,6 +507,64 @@ describe('resizeRangeByDrag', () => {
   });
 });
 
+describe('resizeSpanByDrag', () => {
+  const drag = (overrides: Record<string, unknown> = {}) => resizeSpanByDrag({
+    start: 2,
+    end: 5,
+    min: 0,
+    max: 9,
+    handle: 'bottom',
+    finger: 5,
+    startFinger: 5,
+    clipped: false,
+    ...overrides,
+  });
+
+  it('snaps whole rows from the anchored opposite edge, including crossing', () => {
+    expect(drag({ finger: 6 })).toEqual({ start: 2, end: 7 });
+    expect(drag({ finger: 0 })).toEqual({ start: 0, end: 3 });
+    expect(drag({ handle: 'top', finger: 0 })).toEqual({ start: 0, end: 5 });
+    expect(drag({ handle: 'top', finger: 8 })).toEqual({ start: 4, end: 9 });
+    expect(drag({ finger: 99 })).toEqual({ start: 2, end: 10 });
+    expect(drag({ handle: 'top', finger: -4 })).toEqual({ start: 0, end: 5 });
+  });
+
+  it('snaps whole columns and clamps to the data-column bounds', () => {
+    expect(drag({ start: 3, end: 6, min: 1, max: 7, handle: 'right', finger: 7 }))
+      .toEqual({ start: 3, end: 8 });
+    expect(drag({ start: 3, end: 6, min: 1, max: 7, handle: 'left', finger: 1 }))
+      .toEqual({ start: 1, end: 6 });
+    expect(drag({ start: 3, end: 6, min: 1, max: 7, handle: 'left', finger: 8 }))
+      .toEqual({ start: 5, end: 8 });
+    expect(drag({ start: 3, end: 6, min: 1, max: 7, handle: 'right', finger: 99 }))
+      .toEqual({ start: 3, end: 8 });
+    expect(drag({ start: 3, end: 6, min: 1, max: 7, handle: 'left', finger: -10 }))
+      .toEqual({ start: 1, end: 6 });
+  });
+
+  it('moves a clipped edge by finger delta instead of jumping to the visible cell', () => {
+    expect(drag({ end: 10, clipped: true, startFinger: 9, finger: 9 })).toEqual({ start: 2, end: 10 });
+    expect(drag({ end: 10, clipped: true, startFinger: 9, finger: 7 })).toEqual({ start: 2, end: 8 });
+    expect(drag({ end: 10, handle: 'top', clipped: true, startFinger: 2, finger: 3 }))
+      .toEqual({ start: 3, end: 10 });
+    expect(drag({ start: 1, end: 7, min: 1, max: 7, handle: 'right', clipped: true, startFinger: 6, finger: 5 }))
+      .toEqual({ start: 1, end: 6 });
+  });
+
+  it('rejects invalid spans and handles', () => {
+    expect(drag({ start: 5, end: 5 })).toBeNull();
+    expect(drag({ handle: 'left' })).toEqual({ start: 4, end: 6 });
+    expect(drag({ handle: 'middle' })).toBeNull();
+    expect(drag({ start: Number.NaN })).toBeNull();
+  });
+
+  it('compares spans geometrically', () => {
+    expect(spansEqual({ start: 1, end: 4 }, { start: 1, end: 4 })).toBe(true);
+    expect(spansEqual({ start: 1, end: 4 }, { start: 2, end: 4 })).toBe(false);
+    expect(spansEqual(null, { start: 1, end: 4 })).toBe(false);
+  });
+});
+
 describe('selectionWithRange', () => {
   it('preserves rows/columns selections and rangeStack, and keeps the active cell inside', () => {
     const rows = { kind: 'rows' };
@@ -429,6 +592,39 @@ describe('selectionWithRange', () => {
   it('rangesEqual compares geometry fields', () => {
     expect(rangesEqual(RANGE, { ...RANGE })).toBe(true);
     expect(rangesEqual(RANGE, { ...RANGE, width: 3 })).toBe(false);
+  });
+});
+
+describe('selectionWithRowSpan / selectionWithColumnSpan', () => {
+  it('replaces only the target axis with one CompactSelection slice, preserving the rest', () => {
+    const rows = CompactSelection.create([[1, 2], [7, 9]]);
+    const columns = CompactSelection.create([[4, 6]]);
+    const current = { cell: [3, 2] as [number, number], range: RANGE, rangeStack: [] };
+    const selection = { rows, columns, current };
+    const nextRows = selectionWithRowSpan(selection, { start: 3, end: 6 });
+    expect(nextRows.rows.equals(CompactSelection.fromSingleSelection([3, 6]))).toBe(true);
+    expect(nextRows.rows.items).toEqual([[3, 6]]);
+    expect(nextRows.columns).toBe(columns);
+    expect(nextRows.current).toBe(current);
+    expect(rows.items).toEqual([[1, 2], [7, 9]]);
+
+    const nextCols = selectionWithColumnSpan(selection, { start: 2, end: 5 });
+    expect(nextCols.columns.equals(CompactSelection.fromSingleSelection([2, 5]))).toBe(true);
+    expect(nextCols.columns.items).toEqual([[2, 5]]);
+    expect(nextCols.rows).toBe(rows);
+    expect(nextCols.current).toBe(current);
+    expect(columns.items).toEqual([[4, 6]]);
+  });
+
+  it('leaves inputs alone for null spans and supports no-current row/column selections', () => {
+    const rows = CompactSelection.fromSingleSelection([2, 4]);
+    const selection = { rows, columns: CompactSelection.empty(), current: undefined };
+    expect(selectionWithRowSpan(selection, null)).toBe(selection);
+    expect(selectionWithColumnSpan(null, { start: 1, end: 2 })).toBeNull();
+    const next = selectionWithRowSpan(selection, { start: 1, end: 3 });
+    expect(next.current).toBeUndefined();
+    expect(next.columns.length).toBe(0);
+    expect(next.rows.items).toEqual([[1, 3]]);
   });
 });
 

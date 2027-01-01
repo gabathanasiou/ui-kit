@@ -20,7 +20,10 @@ import {
    without the showroom so the spec drives real touch gestures on one grid.
 
    `?retain=1` passes `clearSelectionOnOutsideClick={false}` — the host keeps
-   the selection for an inspector; the default clears it on outside taps. */
+   the selection for an inspector; the default clears it on outside taps.
+   `?markers=1` adds the numbered row-marker gutter (with its select-all
+   corner) and opens tall enough to render every row; `?theme=dark` switches
+   the ambient kit theme. */
 
 interface TouchRow {
   id: string;
@@ -56,6 +59,8 @@ const EDITABLE = new Set(['name', 'status', 'pick', 'note']);
 const PARAMS = new URLSearchParams(window.location.search);
 const RETAIN_OUTSIDE = PARAMS.get('retain') === '1';
 const PIN_MODE = PARAMS.get('pin') === '1';
+const MARKERS = PARAMS.get('markers') === '1';
+const THEME_MODE = PARAMS.get('theme') === 'dark' ? 'dark' : 'light';
 const PINNED_FIRST_ROWS = () => [0, 1];
 
 declare global {
@@ -64,6 +69,13 @@ declare global {
       bounds: (row: number, colKey: string) => { x: number; y: number; width: number; height: number } | null;
       /** Center of the painted picker's chevron lane (the lane owns onOpen). */
       pickerPoint: (row: number, colKey: string) => { x: number; y: number } | null;
+      /** Center of a painted column header (column selection). */
+      headerPoint: (colKey: string) => { x: number; y: number } | null;
+      /** Center of a numbered row-marker gutter cell (row selection). */
+      markerPoint: (row: number) => { x: number; y: number } | null;
+      /** Center of the top-left select-all corner (markers + header). */
+      cornerPoint: () => { x: number; y: number } | null;
+      rowCount: () => number;
       /** Resize the fixture's grid viewport (responsive pinning check). */
       setLayout: (next: { width?: number; height?: number }) => void;
     };
@@ -72,7 +84,7 @@ declare global {
 
 function GlideTouchFixture() {
   const [rows, setRows] = useState<TouchRow[]>(() => makeRows());
-  const [layout, setLayout] = useState({ width: 620, height: 320 });
+  const [layout, setLayout] = useState(() => (MARKERS ? { width: 680, height: 620 } : { width: 620, height: 320 }));
   const [current, setCurrent] = useState<string>('—');
   const [commits, setCommits] = useState(0);
   const [lastCommit, setLastCommit] = useState('—');
@@ -89,6 +101,14 @@ function GlideTouchFixture() {
   })), [rows]);
 
   useEffect(() => {
+    const gridGeometry = () => {
+      const root = document.querySelector<HTMLElement>('[data-glide-touch-grid]')?.getBoundingClientRect();
+      const firstCell = apiRef.current?.getCellBounds(0, 'name');
+      if (!root || !firstCell) return null;
+      const headerHeight = Math.max(0, firstCell.y - root.top);
+      const markerWidth = MARKERS ? Math.max(0, firstCell.x - root.left) : 0;
+      return { root, headerHeight, markerWidth };
+    };
     window.__glideTouchFixture = {
       bounds: (row, colKey) => apiRef.current?.getCellBounds(row, colKey) ?? null,
       pickerPoint: (row, colKey) => {
@@ -97,10 +117,33 @@ function GlideTouchFixture() {
         const lane = Math.min(CONTROL_LANE, b.width);
         return { x: b.x + b.width - lane / 2, y: b.y + b.height / 2 };
       },
+      headerPoint: colKey => {
+        const b = apiRef.current?.getCellBounds(0, colKey);
+        const grid = gridGeometry();
+        if (!b || !grid) return null;
+        return { x: b.x + b.width / 2, y: grid.root.top + grid.headerHeight / 2 };
+      },
+      markerPoint: row => {
+        if (!MARKERS) return null;
+        const b = apiRef.current?.getCellBounds(row, 'name');
+        const grid = gridGeometry();
+        if (!b || !grid) return null;
+        return { x: grid.root.left + grid.markerWidth / 2, y: b.y + b.height / 2 };
+      },
+      cornerPoint: () => {
+        if (!MARKERS) return null;
+        const grid = gridGeometry();
+        if (!grid) return null;
+        return {
+          x: grid.root.left + grid.markerWidth / 2,
+          y: grid.root.top + grid.headerHeight / 2,
+        };
+      },
+      rowCount: () => rows.length,
       setLayout: next => setLayout(prev => ({ ...prev, ...next })),
     };
     return () => { delete window.__glideTouchFixture; };
-  }, []);
+  }, [rows.length]);
 
   const openPicker = useCallback((rowIndex: number) => {
     apiRef.current?.openCellEditor(rowIndex, 'pick');
@@ -190,6 +233,7 @@ function GlideTouchFixture() {
           baseRowHeight={36}
           baseHeaderHeight={34}
           fontSize={13}
+          rowMarkers={MARKERS ? { kind: 'clickable-number', width: 44, startIndex: 1 } : undefined}
           freezeColumns={PIN_MODE ? 2 : 0}
           stickyRowAncestors={PIN_MODE ? PINNED_FIRST_ROWS : undefined}
           clearSelectionOnOutsideClick={!RETAIN_OUTSIDE}
@@ -207,7 +251,7 @@ function GlideTouchFixture() {
 
 createRoot(document.getElementById('glide-touch-fixture-root')!).render(
   <React.StrictMode>
-    <ThemeScope mode="light" accent="emerald" surface="accent">
+    <ThemeScope mode={THEME_MODE} accent="emerald" surface="accent">
       <GlideTouchFixture />
     </ThemeScope>
   </React.StrictMode>,

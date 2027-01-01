@@ -207,6 +207,42 @@ test('Chromium CDP pen follows the touch path without changing mouse input', asy
   await expect(editorFields(page)).toHaveCount(0);
   await expectFourHandles(page);
 
+  // Contact-less pen hover follows the normal hover path (Pencil hover), paints
+  // the hovered cell, keeps selection handles visible and clears when the pen
+  // leaves the grid. Light fixture: editable rest #eff6ff, hover #dbeafe.
+  await test.step('contact-less pen hover paints and clears without touching handles', async () => {
+    const hoverCdp = await page.context().newCDPSession(page);
+    const penHover = async (point: { x: number; y: number }) => {
+      for (const x of [point.x - 2, point.x]) {
+        await hoverCdp.send('Input.dispatchMouseEvent', {
+          type: 'mouseMoved', x, y: point.y, button: 'none', buttons: 0, pointerType: 'pen', force: 0,
+        });
+      }
+    };
+    const pixelAt = async (point: { x: number; y: number }) => page.evaluate(({ x, y }) => {
+      const canvas = document.querySelector('[data-glide-touch-grid] .dvn-underlay canvas') as HTMLCanvasElement;
+      const rect = canvas.getBoundingClientRect();
+      const d = canvas.getContext('2d')!.getImageData(
+        Math.round((x - rect.left) * (canvas.width / rect.width)),
+        Math.round((y - rect.top) * (canvas.height / rect.height)), 1, 1,
+      ).data;
+      return `rgb(${d[0]},${d[1]},${d[2]})`;
+    }, point);
+    const note = await stableBounds(page, 6, 'note');
+    const sample = { x: note.x + note.width - 12, y: note.y + note.height - 8 };
+    await expect.poll(() => pixelAt(sample)).toBe('rgb(239,246,255)');
+    await penHover(sample);
+    await expect.poll(() => pixelAt(sample)).toBe('rgb(219,234,254)');
+    await expectSelected(page, ['1:2']);
+    await expect(page.getByTestId('glide-touch-current')).toHaveText('current: 2:status');
+    await expectFourHandles(page);
+    await penHover({ x: 4, y: 4 });
+    await expect.poll(() => pixelAt(sample)).toBe('rgb(239,246,255)');
+    await expectSelected(page, ['1:2']);
+    await expectFourHandles(page);
+    await hoverCdp.detach();
+  });
+
   // A delayed second pen tap on the selected cell opens its editor.
   await pace(page, 1150);
   await penTap(2, 'status');
@@ -215,18 +251,18 @@ test('Chromium CDP pen follows the touch path without changing mouse input', asy
   await page.keyboard.press('Escape');
   await expect(editorFields(page)).toHaveCount(0);
 
-  // A stationary pen hold on a selected cell opens its context menu once.
-  await penTap(3, 'status');
-  await expectSelected(page, ['1:3']);
-  await expect(page.getByTestId('glide-touch-current')).toHaveText('current: 3:status');
-  await expectFourHandles(page);
+  // A stationary pen hold on an unselected cell selects it and opens its
+  // context menu once while held (same one-hold contract as touch).
   const holdAt = await penPoint(3, 'status');
   await pen.start([{ id: 1, ...holdAt }]);
   await pace(page, 750);
-  await pen.end([1]);
   const menu = page.getByRole('menu');
   await expect(menu).toBeVisible();
   await expect(menu.getByRole('menuitem', { name: 'Copy', exact: true })).toBeVisible();
+  await expectSelected(page, ['1:3']);
+  await expect(page.getByTestId('glide-touch-current')).toHaveText('current: 3:status');
+  await pen.end();
+  await expect(menu).toBeVisible();
   await expectNoDocumentSelection(page);
   await expectSelected(page, ['1:3']);
   await page.keyboard.press('Escape');
@@ -310,7 +346,7 @@ test('a painted picker cell activates on the first tap and commits the pick', as
   await expect(page.getByTestId('glide-touch-last-commit')).toHaveText('last: 1:pick=Hold');
 });
 
-test('long hold on a selected range opens its context menu', async ({ page }) => {
+test('long hold on a selected range preserves the range and opens its context menu', async ({ page }) => {
   await openFixture(page);
   await tapCell(page, 1, 'status');
   await expectSelected(page, ['1:1']);
@@ -334,18 +370,25 @@ test('long hold on a selected range opens its context menu', async ({ page }) =>
   const target = await stableBounds(page, 2, 'pick');
   const holdAt = centerOf(target);
   const touch = await touchDriver(page);
+  const menu = page.getByRole('menu');
+  const currentBefore = await page.getByTestId('glide-touch-current').innerText();
   await test.step(isChromium(page) ? 'native CDP long hold' : 'synthetic WebKit long hold (deterministic timer)', async () => {
     await touch.start([{ id: 1, x: holdAt.x, y: holdAt.y }]);
     await pace(page, 750);
+    // The context opens while the finger is still down and the range stays put.
+    await expect(menu).toBeVisible();
+    await expect(menu.getByRole('menuitem', { name: 'Copy', exact: true })).toBeVisible();
+    await expectSelected(page, ['1:1', '2:1', '1:2', '2:2']);
+    await expect(page.getByTestId('glide-touch-current')).toHaveText(currentBefore);
     await touch.end([1]);
   });
 
-  const menu = page.getByRole('menu');
   await expect(menu).toBeVisible();
   await expect(menu.getByRole('menuitem', { name: 'Copy', exact: true })).toBeVisible();
   // A context hold must not leave a blue document text selection behind.
   await expectNoDocumentSelection(page);
   await expectSelected(page, ['1:1', '2:1', '1:2', '2:2']);
+  await expect(page.getByTestId('glide-touch-current')).toHaveText(currentBefore);
   await page.keyboard.press('Escape');
   await expect(menu).toHaveCount(0);
 
@@ -470,7 +513,7 @@ test('pinch cancels activation and cancels a pending long hold', async ({ page }
   await expect(editorFields(page)).toHaveCount(0);
 });
 
-test('edge handles are resting strokes that morph to circles while dragging and resize the range', async ({ page }) => {
+test('edge handles rest as strokes, press to centered dots without stems, and resize the range', async ({ page }) => {
   await openFixture(page);
   await tapCell(page, 1, 'status');
   await expectSelected(page, ['1:1']);
@@ -483,8 +526,8 @@ test('edge handles are resting strokes that morph to circles while dragging and 
 
   // Right (vertical stroke) → one column right: grip a few px beyond the
   // stroke (not its centre) inside the generous hit band; resting stroke →
-  // active circle offset outward with a stable hit box → resting stroke at
-  // the new edge.
+  // centered pressed dot with no stem and a stable hit box → resting stroke
+  // at the new edge.
   const pick = await stableBounds(page, 1, 'pick');
   await test.step(driverLabel, async () => {
     await dragHandle(page, 'right', { x: pick.x + pick.width * 0.65, y: centerOf(pick).y }, { steps: 6, restAfter: true, grip: 'non-center' });

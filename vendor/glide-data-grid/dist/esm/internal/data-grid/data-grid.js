@@ -18,7 +18,7 @@ import { OutOfBoundsRegionAxis, outOfBoundsKind, groupHeaderKind, headerKind, mo
 import { pointInRect } from "../../common/math.js";
 import { drawCell, } from "./render/data-grid-render.cells.js";
 import { getActionBoundsForGroup, drawHeader, computeHeaderLayout } from "./render/data-grid-render.header.js";
-import { createStylusPanScroll, createTouchGesture, isTouchHandleTarget, isTouchPointerEvent, isTouchSelectedLocation } from "./touch-gesture.js";
+import { createStylusPanScroll, createTouchGesture, isTouchHandleTarget, isTouchPointerEvent } from "./touch-gesture.js";
 const getRowData = (cell, getCellRenderer) => {
     if (cell.kind === GridCellKind.Custom)
         return cell.copyData;
@@ -748,7 +748,7 @@ const DataGrid = (p, forwardedRef) => {
        threshold, multi-touch/cancel abort, qualified release down/up pair and
        stationary hold → onContextMenu live in touch-gesture.js. The latest
        geometry/callbacks are read through a ref so a gesture that spans renders
-       (or a timer-triggered hold) always sees current selection and props. */
+       (or a timer-triggered hold) always sees current props. */
     const touchLatestRef = React.useRef(null);
     touchLatestRef.current = {
         getMouseArgsForPosition,
@@ -757,7 +757,6 @@ const DataGrid = (p, forwardedRef) => {
         onMouseDown,
         onMouseUp,
         onContextMenu,
-        selection,
     };
     /* fork: pen pan fallback (RM-550) — only active when the browser does not
        pan a pen pointer natively; disabled per gesture as soon as the scroller
@@ -792,8 +791,12 @@ const DataGrid = (p, forwardedRef) => {
                 if (raw === undefined)
                     return false;
                 const args = { ...raw, isTouch: true };
-                /* Header menu/indicator lanes and group actions own their own
-                   click path; never route a hold context menu over them. */
+                /* Only grid cells, row markers, headers and group headers can
+                   open a hold context; out-of-bounds/scrollbar holds fall
+                   through. Header menu/indicator lanes and group actions own
+                   their own click path; never route a hold over them. */
+                if (args.kind !== "cell" && args.kind !== headerKind && args.kind !== groupHeaderKind)
+                    return false;
                 if (args.kind === headerKind &&
                     current.isOverHeaderElement(canvas, args.location[0], x, y) !== undefined)
                     return false;
@@ -802,8 +805,6 @@ const DataGrid = (p, forwardedRef) => {
                     if (action !== undefined)
                         return false;
                 }
-                if (!isTouchSelectedLocation(current.selection, args))
-                    return false;
                 if (lastWasTouchRef.current !== true)
                     setLastWasTouch(true);
                 current.onContextMenu?.({ ...args, isLongTouch: true }, () => undefined);
@@ -869,10 +870,8 @@ const DataGrid = (p, forwardedRef) => {
                 }
                 if (downArgs !== undefined && !downHeaderElement && downGroupAction === undefined)
                     current.onMouseDown?.(downArgs);
-                /* Long holds never set isLongTouch here: selected holds already
-                   routed onContextMenu while held and are consumed; an
-                   unselected hold releases as an ordinary tap, keeping the
-                   editor's unselected selection semantics. */
+                /* A consumed hold released as a context gesture in
+                   touch-gesture.js; only unconsumed taps reach onMouseUp. */
                 current.onMouseUp(upArgs, isOutside);
             },
             onAbort: () => {
@@ -1258,7 +1257,14 @@ const DataGrid = (p, forwardedRef) => {
     }, [scrollViewKey, clearHover]);
     const onPointerMove = React.useCallback((ev) => {
         const pointerType = ev && typeof ev.pointerType === "string" ? ev.pointerType : null;
-        if (isTouchPointerEvent(ev) ||
+        /* fork (RM-550): contact-less pen hover is a true hover (Pencil
+           hover/caret); only an active/tracked pen contact or stylus pan
+           stays on the touch gesture path. */
+        const isPen = pointerType === "pen";
+        const penContact = isPen && ((ev && typeof ev.buttons === "number" && ev.buttons > 0)
+            || touchGesture.isTrackedPointer(ev)
+            || stylusPan.isTracking());
+        if ((isTouchPointerEvent(ev) && !(isPen && !penContact)) ||
             (pointerType !== "mouse" && pointerType !== "pen" && touchGesture.isTrackedPointer(ev))) {
             touchGesture.pointerMove(ev);
             stylusPan.move(ev);

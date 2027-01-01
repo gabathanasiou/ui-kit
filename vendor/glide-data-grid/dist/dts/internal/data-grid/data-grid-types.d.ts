@@ -286,6 +286,15 @@ export type PickerInputMode = "search" | "select-only";
 /** @category Renderers */
 export type ProvideEditorComponent<T extends InnerGridCell> = React.FunctionComponent<{
     readonly onChange: (newValue: T) => void;
+    /**
+     * fork (RM-550): restore a displayed/seed value WITHOUT reporting an edit.
+     * A type-to-open select/picker editor calls this when Glide seeded the
+     * overlay with the opening search key but the stored value is still shown.
+     * Dismissing untouched then commits nothing; a later `onChange` (choice,
+     * typed edit or clear) and an explicit different `onFinishedEditing`
+     * payload still commit normally. Ignored once `onChange` has been called.
+     */
+    readonly onBaselineChange?: (newValue: T) => void;
     readonly onFinishedEditing: (newValue?: T, movement?: readonly [-1 | 0 | 1, -1 | 0 | 1]) => void;
     readonly isHighlighted: boolean;
     readonly value: T;

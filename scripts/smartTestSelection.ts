@@ -21,7 +21,7 @@ const GRID = ['glide'];
 const EDITING = ['glide-editing'];
 const NATIVE = ['glide-native-cells'];
 const DETAILS = ['glide-details'];
-const GRID_INPUT = ['glide-keyboard', 'glide-touch'];
+const GRID_INPUT = ['glide-keyboard', 'glide-touch', 'glide-touch-selection'];
 /* Roadmap 331/182 — the phone touch matrix. Any primitive change runs it; the
    desktop project skips it, the iPad + iphone projects run it (coarse placement). */
 const TOUCH = ['iphone-touch'];

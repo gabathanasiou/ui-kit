@@ -107,6 +107,20 @@ const DataGridOverlayEditor = p => {
         ? { x: bridgeState.x, y: bridgeState.y }
         : localOverlayPosition(target, portalOrigin ?? { x: 0, y: 0 });
     const [tempValue, setTempValueRaw] = React.useState(forceEditMode ? content : undefined);
+    /* fork: a forceEditMode open seeds tempValue with content. Track where the
+       live value came from instead of guessing from it:
+       - "seed": the opening seed — a typed opening key for a text editor, or
+         the trailing blank row's content;
+       - "baseline": the editor restored the stored value via onBaselineChange
+         without reporting an edit (type-to-open pickers);
+       - "edited": the editor called onChange (a pick, typed edit or clear).
+       Dismissing untouched commits nothing only for a seed that is not a
+       value: a blank-row open (no initialValue) or a restored baseline. A
+       typed key on a text editor (still "seed") commits as before. Explicit
+       onFinishedEditing values that differ from content always pass through. */
+    const seedStateRef = React.useRef("seed");
+    const skipSeededCommit = () => forceEditMode && seedStateRef.current !== "edited"
+        && (initialValue === undefined || seedStateRef.current === "baseline");
     const lastValueRef = React.useRef(tempValue ?? content);
     lastValueRef.current = tempValue ?? content;
     const [isValid, setIsValid] = React.useState(() => {
@@ -118,6 +132,7 @@ const DataGridOverlayEditor = p => {
         onFinishEditingIn(isValid ? newCell : undefined, movement);
     }, [isValid, onFinishEditingIn]);
     const setTempValue = React.useCallback((newVal) => {
+        seedStateRef.current = "edited";
         if (validateCell !== undefined && newVal !== undefined && isEditableGridCell(newVal)) {
             const validResult = validateCell(cell, newVal, lastValueRef.current);
             if (validResult === false) {
@@ -133,16 +148,33 @@ const DataGridOverlayEditor = p => {
         }
         setTempValueRaw(newVal);
     }, [cell, validateCell]);
+    /* Editors call onBaselineChange to restore a stored/display value without
+       reporting an edit (the opening key stayed only a search query). It is
+       honoured before any real onChange; after onChange it is ignored so a
+       late baseline can never clobber a user edit or controlled clear. */
+    const setBaselineValue = React.useCallback((newVal) => {
+        if (seedStateRef.current === "edited")
+            return;
+        seedStateRef.current = "baseline";
+        setTempValueRaw(newVal);
+    }, []);
     const finished = React.useRef(false);
     const customMotion = React.useRef(undefined);
     const onClickOutside = React.useCallback(() => {
-        onFinishEditing(tempValue, [0, 0]);
+        onFinishEditing(skipSeededCommit() ? undefined : tempValue, [0, 0]);
         finished.current = true;
-    }, [tempValue, onFinishEditing]);
+    }, [tempValue, onFinishEditing, forceEditMode, initialValue]);
     const onEditorFinished = React.useCallback((newValue, movement) => {
-        onFinishEditing(newValue, movement ?? customMotion.current ?? [0, 0]);
+        /* An explicit finish keeps its payload even without onChange (custom
+           commit cells, direct clears). Only the unchanged opening content is
+           suppressed while the opening seed is not an edit; a different value
+           (including an empty cleared cell) always commits. */
+        const value = newValue !== undefined && skipSeededCommit() && newValue === content
+            ? undefined
+            : newValue;
+        onFinishEditing(value, movement ?? customMotion.current ?? [0, 0]);
         finished.current = true;
-    }, [onFinishEditing]);
+    }, [onFinishEditing, content, forceEditMode, initialValue]);
     const onKeyDown = React.useCallback(async (event) => {
         let save = false;
         if (event.key === "Escape") {
@@ -167,11 +199,11 @@ const DataGridOverlayEditor = p => {
         }
         window.setTimeout(() => {
             if (!finished.current && customMotion.current !== undefined) {
-                onFinishEditing(save ? tempValue : undefined, customMotion.current);
+                onFinishEditing(save && !skipSeededCommit() ? tempValue : undefined, customMotion.current);
                 finished.current = true;
             }
         }, 0);
-    }, [onFinishEditing, tempValue]);
+    }, [onFinishEditing, tempValue, forceEditMode, initialValue]);
     const targetValue = tempValue ?? content;
     const [editorProvider, useLabel] = React.useMemo(() => {
         if (isInnerOnlyCell(content))
@@ -195,7 +227,7 @@ const DataGridOverlayEditor = p => {
             styleOverride = editorProvider.styleOverride;
         }
         const CustomEditor = isObjectEditor ? editorProvider.editor : editorProvider;
-        editor = (React.createElement(CustomEditor, { portalElementRef: portalElementRef, isHighlighted: highlight, activation: activation, onChange: setTempValue, value: targetValue, initialValue: initialValue, onFinishedEditing: onEditorFinished, validatedSelection: isEditableGridCell(targetValue) ? targetValue.selectionRange : undefined, forceEditMode: forceEditMode, target: renderTarget, imageEditorOverride: imageEditorOverride, markdownDivCreateNode: markdownDivCreateNode, isValid: isValid, theme: theme, pickerInputMode: pickerInputMode }));
+        editor = (React.createElement(CustomEditor, { portalElementRef: portalElementRef, isHighlighted: highlight, activation: activation, onChange: setTempValue, onBaselineChange: setBaselineValue, value: targetValue, initialValue: initialValue, onFinishedEditing: onEditorFinished, validatedSelection: isEditableGridCell(targetValue) ? targetValue.selectionRange : undefined, forceEditMode: forceEditMode, target: renderTarget, imageEditorOverride: imageEditorOverride, markdownDivCreateNode: markdownDivCreateNode, isValid: isValid, theme: theme, pickerInputMode: pickerInputMode }));
     }
     styleOverride = { ...styleOverride, ...(usingBridge ? null : stayOnScreenStyle) };
     /* fork: exact vertical centring. The theme's line rhythm is known here, so

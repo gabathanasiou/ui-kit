@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 // @ts-expect-error Vendored JS gesture helper has no declaration file in the kit TS graph.
-import { createStylusPanScroll, createTouchGesture, isStylusPanActive, isTouchHandleTarget, isTouchPointerEvent, isTouchSelectedLocation, TOUCH_CLICK_SUPPRESS_MS, TOUCH_CONTEXT_SUPPRESS_MS, TOUCH_HOLD_MS, TOUCH_MOVE_THRESHOLD } from '../../vendor/glide-data-grid/dist/esm/internal/data-grid/touch-gesture.js';
+import { createStylusPanScroll, createTouchGesture, isStylusPanActive, isTouchHandleTarget, isTouchPointerEvent, TOUCH_CLICK_SUPPRESS_MS, TOUCH_CONTEXT_SUPPRESS_MS, TOUCH_HOLD_MS, TOUCH_MOVE_THRESHOLD } from '../../vendor/glide-data-grid/dist/esm/internal/data-grid/touch-gesture.js';
 
 interface PointerLike {
   clientX: number;
@@ -17,7 +17,7 @@ const otherTarget = { name: 'other-grid-or-menu' };
 
 function makeHarness(
   opts: {
-    holdSelected?: boolean;
+    consumeHold?: boolean;
     owns?: (target: unknown) => boolean;
   } = {},
 ) {
@@ -42,7 +42,7 @@ function makeHarness(
     isOwnedTarget: opts.owns,
     onHold: (detail: { x: number; y: number; elapsed: number }) => {
       calls.holds.push(detail);
-      return opts.holdSelected ?? true;
+      return opts.consumeHold ?? true;
     },
     onTap: (detail: { startX: number; startY: number; x: number; y: number; holdFired: boolean }) => {
       calls.taps.push(detail);
@@ -111,31 +111,11 @@ describe('touch gesture guards', () => {
     expect(isTouchHandleTarget(null)).toBe(false);
   });
 
-  it('matches only a selected cell, range, range stack or selected header column', () => {
-    const selection = {
-      current: {
-        cell: [2, 1],
-        range: { x: 1, y: 1, width: 2, height: 1 },
-        rangeStack: [{ x: 4, y: 4, width: 1, height: 1 }],
-      },
-      columns: { hasIndex: (idx: number) => idx === 0 },
-      rows: { hasIndex: () => false },
-    };
-    expect(isTouchSelectedLocation(selection, { kind: 'cell', location: [2, 1] })).toBe(true);
-    expect(isTouchSelectedLocation(selection, { kind: 'cell', location: [1, 1] })).toBe(true);
-    expect(isTouchSelectedLocation(selection, { kind: 'cell', location: [3, 1] })).toBe(false);
-    expect(isTouchSelectedLocation(selection, { kind: 'cell', location: [4, 4] })).toBe(true);
-    expect(isTouchSelectedLocation(selection, { kind: 'header', location: [0, -1] })).toBe(true);
-    expect(isTouchSelectedLocation(selection, { kind: 'header', location: [1, -1] })).toBe(false);
-    // A selected row/column is not a selected cell/range for touch holds.
-    expect(isTouchSelectedLocation(selection, { kind: 'cell', location: [0, 0] })).toBe(false);
-    expect(isTouchSelectedLocation(null, { kind: 'cell', location: [0, 0] })).toBe(false);
-  });
 });
 
 describe('touch gesture timing', () => {
   it('delivers one synchronous tap within the movement threshold and cancels the hold timer', () => {
-    const { g, calls, advance, ev } = makeHarness({ holdSelected: true });
+    const { g, calls, advance, ev } = makeHarness({ consumeHold: true });
     expect(g.pointerDown(ev(), true)).toBe(true);
     advance(TOUCH_MOVE_THRESHOLD - 1);
     g.pointerMove(ev(10 + TOUCH_MOVE_THRESHOLD - 1, 10));
@@ -156,7 +136,7 @@ describe('touch gesture timing', () => {
   });
 
   it('aborts past the movement threshold and clears the pending hold', () => {
-    const { g, calls, advance, ev } = makeHarness({ holdSelected: true });
+    const { g, calls, advance, ev } = makeHarness({ consumeHold: true });
     g.pointerDown(ev(), true);
     advance(300);
     g.pointerMove(ev(10 + TOUCH_MOVE_THRESHOLD + 0.1, 10));
@@ -169,7 +149,7 @@ describe('touch gesture timing', () => {
   });
 
   it('allows a threshold-length tap jiggle with fractional viewport coordinates (no floating-point abort)', () => {
-    const { g, calls, ev } = makeHarness({ holdSelected: true });
+    const { g, calls, ev } = makeHarness({ consumeHold: true });
     // 12.5px text scale puts Description at a fractional x; x+10 subtracts to
     // 10.000000000000114 in binary floating point (the Lemon jiggly-tap regression).
     const x = 1 + 900 * (12.5 / 11);
@@ -193,9 +173,9 @@ describe('touch gesture timing', () => {
     expect(calls.aborts.map(a => a.reason)).toEqual(['move']);
   });
 
-  it('fires a selected hold exactly at the threshold, consumes the release and preserves chained suppression across touchend cleanup', () => {
+  it('fires a hold exactly at the threshold without requiring a prior selection, consumes the release and preserves chained suppression across touchend cleanup', () => {
     const { g, calls, advance, ev, click } = makeHarness({
-      holdSelected: true,
+      consumeHold: true,
       owns: target => target === gridTarget,
     });
     g.pointerDown(ev(100, 200), true);
@@ -211,6 +191,10 @@ describe('touch gesture timing', () => {
     expect(g.pointerUp(ev(100, 200)).type).toBe('consumed');
     expect(calls.holds).toHaveLength(1);
     expect(calls.taps).toHaveLength(0);
+    // A duplicate release never re-fires the menu or turns into activation.
+    expect(g.pointerUp(ev(100, 200)).type).toBe('ignored');
+    expect(calls.holds).toHaveLength(1);
+    expect(calls.taps).toHaveLength(0);
     // Browser order is pointerup → touchend → click. Touchend cleanup must NOT
     // clear the click suppression set by the consumed hold.
     expect(g.abort('cancel', null, true)).toBe(false);
@@ -224,8 +208,8 @@ describe('touch gesture timing', () => {
   });
 
   it('keeps suppression bounded to the owning grid', () => {
-    const a = makeHarness({ holdSelected: true, owns: target => target === gridTarget });
-    const b = makeHarness({ holdSelected: true, owns: target => target === otherTarget });
+    const a = makeHarness({ consumeHold: true, owns: target => target === gridTarget });
+    const b = makeHarness({ consumeHold: true, owns: target => target === otherTarget });
     a.g.pointerDown(a.ev(50, 60), true);
     a.advance(TOUCH_HOLD_MS);
     a.g.pointerUp(a.ev(50, 60));
@@ -236,8 +220,8 @@ describe('touch gesture timing', () => {
     expect(a.g.consumeClick(a.click(50, 60, gridTarget))).toBe(true);
   });
 
-  it('treats an unselected hold as an ordinary tap with only late native-context suppression', () => {
-    const { g, calls, advance, ev, click } = makeHarness({ holdSelected: false });
+  it('releases a host-declined hold as an ordinary tap with only late native-context suppression', () => {
+    const { g, calls, advance, ev, click } = makeHarness({ consumeHold: false });
     g.pointerDown(ev(40, 80), true);
     advance(TOUCH_HOLD_MS);
     expect(calls.holds).toHaveLength(1);
@@ -251,7 +235,7 @@ describe('touch gesture timing', () => {
   });
 
   it('clears suppression after its window and on a fresh eligible primary touch', () => {
-    const { g, advance, ev, click } = makeHarness({ holdSelected: true, owns: target => target === gridTarget });
+    const { g, advance, ev, click } = makeHarness({ consumeHold: true, owns: target => target === gridTarget });
     g.pointerDown(ev(70, 70), true);
     advance(TOUCH_HOLD_MS);
     g.pointerUp(ev(70, 70));
@@ -269,7 +253,7 @@ describe('touch gesture timing', () => {
   });
 
   it('syncs a hold that becomes due at release when the timer was delayed', () => {
-    const { g, calls, jumpClock, ev } = makeHarness({ holdSelected: true });
+    const { g, calls, jumpClock, ev } = makeHarness({ consumeHold: true });
     g.pointerDown(ev(5, 5), true);
     // Advance the injected clock without firing timers (background-throttled timer).
     jumpClock(TOUCH_HOLD_MS + 50);
@@ -282,7 +266,7 @@ describe('touch gesture timing', () => {
 describe('pen gesture parity', () => {
   it('gives pen the same qualified tap, movement threshold, hold and context suppression as touch', () => {
     const { g, calls, advance, ev, click } = makeHarness({
-      holdSelected: true,
+      consumeHold: true,
       owns: target => target === gridTarget,
     });
     const pen = (x = 10, y = 10, pointerId = 1, extra: Partial<PointerLike> = {}) =>
@@ -306,7 +290,7 @@ describe('pen gesture parity', () => {
     expect(g.pointerUp(pen(60, 40, 8)).type).toBe('ignored');
     expect(calls.taps).toHaveLength(1);
 
-    // Stationary pen hold on a selected cell routes context once and consumes release.
+    // Stationary pen hold on a data cell (selected or not) routes context once and consumes release.
     g.pointerDown(pen(100, 200, 9), true);
     advance(TOUCH_HOLD_MS);
     expect(calls.holds).toHaveLength(1);
@@ -322,7 +306,7 @@ describe('pen gesture parity', () => {
   });
 
   it('cancels a pen gesture on pointercancel, a mixed pen+finger pointer, or a pinch, then recovers', () => {
-    const cancel = makeHarness({ holdSelected: true });
+    const cancel = makeHarness({ consumeHold: true });
     cancel.g.pointerDown(cancel.ev(20, 20, 1, { pointerType: 'pen' }), true);
     cancel.advance(200);
     expect(cancel.g.pointerCancel(cancel.ev(20, 20, 1, { pointerType: 'pen' }))).toBe(true);
@@ -333,7 +317,7 @@ describe('pen gesture parity', () => {
 
     // A finger arriving during a pen gesture is a multi-pointer gesture:
     // abort the pen, do not start a tap from the finger.
-    const mixed = makeHarness({ holdSelected: true });
+    const mixed = makeHarness({ consumeHold: true });
     expect(mixed.g.pointerDown(mixed.ev(10, 10, 2, { pointerType: 'pen' }), true)).toBe(true);
     mixed.advance(150);
     expect(mixed.g.pointerDown(mixed.ev(40, 40, 3, { pointerType: 'touch' }), true)).toBe(false);
@@ -348,7 +332,7 @@ describe('pen gesture parity', () => {
     expect(mixed.calls.taps).toHaveLength(1);
 
     // Passive multi-touch abort also cancels a pending pen hold.
-    const pinch = makeHarness({ holdSelected: true });
+    const pinch = makeHarness({ consumeHold: true });
     pinch.g.pointerDown(pinch.ev(15, 15, 5, { pointerType: 'pen' }), true);
     pinch.advance(100);
     expect(pinch.g.abort('multi-touch', { touches: { length: 2 } })).toBe(true);
@@ -506,7 +490,7 @@ describe('stylus pan fallback', () => {
 
 describe('touch gesture cancellation and recovery', () => {
   it('aborts a pending hold on pointercancel, does not fire it later, and aborts the whole release', () => {
-    const { g, calls, advance, ev } = makeHarness({ holdSelected: true });
+    const { g, calls, advance, ev } = makeHarness({ consumeHold: true });
     g.pointerDown(ev(20, 20), true);
     advance(200);
     expect(g.pointerCancel(ev(20, 20))).toBe(true);
@@ -528,7 +512,7 @@ describe('touch gesture cancellation and recovery', () => {
   });
 
   it('aborts a pending hold on a second finger (isPrimary false) and on a passive touchstart pinch', () => {
-    const pinch = makeHarness({ holdSelected: true });
+    const pinch = makeHarness({ consumeHold: true });
     pinch.g.pointerDown(pinch.ev(30, 30, 1), true);
     pinch.advance(180);
     expect(pinch.g.pointerDown(pinch.ev(60, 40, 2, { isPrimary: false }), true)).toBe(false);
@@ -537,7 +521,7 @@ describe('touch gesture cancellation and recovery', () => {
     expect(pinch.calls.holds).toHaveLength(0);
     expect(pinch.g.pointerUp(pinch.ev(30, 30, 1)).type).toBe('ignored');
 
-    const touchstart = makeHarness({ holdSelected: true });
+    const touchstart = makeHarness({ consumeHold: true });
     touchstart.g.pointerDown(touchstart.ev(30, 30, 1), true);
     touchstart.advance(100);
     expect(touchstart.g.abort('multi-touch', { touches: { length: 2 } })).toBe(true);
@@ -551,7 +535,7 @@ describe('touch gesture cancellation and recovery', () => {
   });
 
   it('regression: an ineligible outside pointer whose pointerup is stopped never wedges future taps', () => {
-    const { g, calls, ev } = makeHarness({ holdSelected: true });
+    const { g, calls, ev } = makeHarness({ consumeHold: true });
     const outside = ev(400, 300, 7, { target: otherTarget });
     expect(g.pointerDown(outside, false)).toBe(false);
     expect(g.isActive()).toBe(false);
@@ -567,7 +551,7 @@ describe('touch gesture cancellation and recovery', () => {
   });
 
   it('regression: a lost eligible pointerup recovers via terminal abort (touchend/blur) or a fresh primary touch', () => {
-    const viaTerminal = makeHarness({ holdSelected: true });
+    const viaTerminal = makeHarness({ consumeHold: true });
     viaTerminal.g.pointerDown(viaTerminal.ev(15, 15, 1), true);
     viaTerminal.advance(200);
     // Data-grid calls abort on passive capture touchend (no remaining touches) / blur.
@@ -578,7 +562,7 @@ describe('touch gesture cancellation and recovery', () => {
     expect(viaTerminal.g.pointerUp(viaTerminal.ev(16, 16, 2)).type).toBe('tap');
     expect(viaTerminal.calls.taps).toHaveLength(1);
 
-    const viaFresh = makeHarness({ holdSelected: true });
+    const viaFresh = makeHarness({ consumeHold: true });
     viaFresh.g.pointerDown(viaFresh.ev(15, 15, 1), true);
     viaFresh.advance(150);
     // A fresh eligible primary touch supersedes the stale gesture instead of being blocked.

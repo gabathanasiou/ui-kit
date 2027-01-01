@@ -77,20 +77,20 @@ manifest verifies those markers and every file hash. Patch numbers are stable
    `dist/dts/internal/data-grid/data-grid.d.ts`, exposed through the editor ref
    (`dist/esm/data-editor/data-editor.js` +
    `dist/dts/data-editor/data-editor.d.ts`). A cell's rect in content space
-   (canvas-relative, scroll independent). The DOM-cell layer pins from this;
+   (canvas-relative, scroll independent). The row-detail band uses this;
    `getBounds` answers with the last PAINTED offsets and is stale for a frame
    during a scroll. Markers: `/* fork: a cell's rect in CONTENT space`,
    `/** fork: content-space bounds`, `/* fork: content-space geometry`,
    `* fork: gets the CONTENT-space bounds`.
 4. **Editor chrome** — `dist/index.css` ("fork: the overlay editor must look
-   like the cell it replaces" + DOM-cell focused/button rules) and
+   like the cell it replaces") and
    `dist/esm/internal/data-grid-overlay-editor/data-grid-overlay-editor.js`.
    Square corners, a crisp 1px inset accent rectangle, no drop shadow/fade, the
    cell's exact box/height/padding/font/line rhythm, vertical centring computed
    from the theme line rhythm, exact cell rect (no bloom offset), and no inner
    scrollbar (stock's growing-entry top margin + sub-pixel rounding). Markers:
    `/* fork: the overlay editor must look like the cell it replaces`,
-   `/* fork: a DOM cell`, `/* fork: exact vertical centring`,
+   `/* fork: exact vertical centring`,
    `/* fork: exactly the cell rect`.
 5. **Header selection range** — `dist/esm/internal/data-grid/render/data-grid-render.header.js`.
    Stock tinted only the focused cell's column header; every column covered by
@@ -532,9 +532,12 @@ Vendored edits are part of our code review. Do not add `.map` files.
 22. **Touch selection and outside clicks** — the grid qualifies a stationary
     finger or pen tap before delivering activation. Scrolling, cancellation and
     a second contact disarm the gesture. A tap selects; tapping the selected
-    cell edits it. A painted button handles the first tap. Holding within the
-    selection opens its context menu. A translucent stroke marks each edge
-    where the selection can expand. Pressing it shows a circle during drag.
+    cell edits it. A painted button handles the first tap. Holding inside the
+    selection preserves focus and range; holding an unselected data cell selects
+    it, then opens its context menu. A translucent stroke marks each extendable
+    edge: a whole row via the row marker shows vertical grips, a whole column
+    via the header shows horizontal grips, and corner select-all shows none.
+    Pressing a grip turns it into a solid dot in place (no stem or offset).
     Button-only cells have no handles. Range changes use the same selection
     callback as keyboard navigation.
     `clearSelectionOnOutsideClick` defaults to true. Set it to false to keep a
@@ -547,14 +550,14 @@ Vendored edits are part of our code review. Do not add `.map` files.
     cells reserve their entire area by default.
 
     `dist/esm/internal/data-grid/touch-gesture.js` (`createTouchGesture`,
-    `isTouchSelectedLocation`, `isTouchHandleTarget`, `isTouchPointerEvent`)
+    `isTouchHandleTarget`, `isTouchPointerEvent`)
     owns the gesture lifecycle for `data-grid.js`: one stationary contact within
     the 10px movement threshold, 500ms hold, native scroll/pinch untouched,
     multi-touch (`pointerdown` or `touchstart`) and cancel abort with no
     callbacks/hover/selection, a synchronous down/up pair delivered only at a
-    qualified release, a hold on a selected cell/range calling the existing
-    `onContextMenu` once while held with late native `contextmenu`/click
-    suppression, unselected holds releasing as ordinary taps, and
+    qualified release, a hold inside the selection preserving focus/range or on
+    an unselected data cell selecting it, calling the existing `onContextMenu`
+    once while held with late native `contextmenu`/click suppression, and
     `[data-glide-touch-handle]` targets ignored for the separate handle owner.
     Markers: `/* fork: touch gesture lifecycle (RM-550)`,
     `export function createTouchGesture`. Files and exact markers:

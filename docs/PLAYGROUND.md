@@ -315,12 +315,12 @@ finite 14×5 sheet — Name, Status, Pick, action-only Run glyph, Note — with
 `freezeColumns={2}` plus sticky ancestor rows 0,1, resizeable through
 `window.__glideTouchFixture.setLayout({ width, height })`). It covers tap select,
 delayed/double edit, first-tap painted picker, action-only glyph tap without
-handles, data/picker-value handles, range hold, outside clear, pinch
+handles, data/picker-value handles, hold menu, outside clear, pinch
 cancellation, directional handles (first cell right/bottom only, interior all
 four, logical-limit disappearance with the opposite edge usable), resting
-edge strokes that morph to offset-outward opaque circles on press/drag, a
-non-centre grip inside the ~44×22px hit band, neighbour-cell activation,
-handles hidden during real scroll and realigned at settle, WebKit
+edge strokes that become solid dots in place on press/drag, a non-centre grip
+inside the ~44×22px hit band (carved around painted controls), neighbour-cell
+activation, handles hidden during real scroll and realigned at settle, WebKit
 `user-select: none` on the scroll surface/selected mirror, no document
 selection after a hold, selectable editor text, and responsive pinning
 (columns and sticky rows progressively release as the viewport shrinks and

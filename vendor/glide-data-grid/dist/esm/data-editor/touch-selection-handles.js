@@ -1,13 +1,17 @@
 /* fork: touch selection handles ------------------------------------------------
-   Touch-only range resizing for Glide's canvas selection. Resting strokes
-   (16x3, translucent) sit just outside the edges; pressing immediately shows
-   a solid 20px dot ~30px outward with a 2px stem (clamped into the visible
-   viewport), restored on release/cancel. No per-cell DOM or document styles.
+   Touch-only resizing for Glide's canvas selection. Resting strokes (16x3,
+   translucent) sit just outside the edges; pressing immediately morphs the
+   stroke into a solid 20px dot in place (no stem or outward offset, clamped
+   into the visible viewport), restored on release/cancel. No per-cell DOM or
+   document styles.
 
    Visibility: ONLY a touch-originated selection on this grid (touch tap on its
    own container); mouse/pen/keyboard hide handles. Desktop mouse selection has
-   zero handle DOM/geometry/listeners; hybrid iPads switch naturally. Edges are
-   gated by true logical bounds (marker gutter included, data rows only).
+   zero handle DOM/geometry/listeners; hybrid iPads switch naturally. Cell
+   ranges use all four edges; native contiguous whole-row selections use only
+   top/bottom, whole-column selections only left/right, and select-all none.
+   Edges are gated by true logical bounds (marker gutter/action columns/add row
+   excluded).
 
    Pipeline: real pointer targets in the grid container (fixed, inherits
    `--gdg-*` vars), one Pointer Events pipeline (`touch-action: pinch-zoom` +
@@ -29,18 +33,21 @@ import { isStylusPanActive, isTouchPointerEvent } from "../internal/data-grid/to
 import {
     TOUCH_HANDLE_DIRECTIONS,
     normalizeHandleOptions,
-    normalizeSelectionRange,
+    normalizeHandleSelection,
     selectionRectFromBounds,
     clipFrozenSelection,
     intersectRects,
     handleEligibility,
-    isResizableRangeSelect,
     handleHitRects,
     handleLayout,
     cellColumnAtX,
     cellRowAtY,
     resizeRangeByDrag,
+    resizeSpanByDrag,
+    spansEqual,
     selectionWithRange,
+    selectionWithRowSpan,
+    selectionWithColumnSpan,
     rangesEqual,
 } from "./touch-selection-handles-geometry.js";
 import { gridScroller, gridBodyRect, frozenPaneInfo, viewportLocalRect, measureTouchControlRects } from "./touch-selection-handles-dom.js";
@@ -96,7 +103,7 @@ export function TouchSelectionHandles(props) {
             }
         };
         /* Desktop/mouse selection: no DOM reads, no getBounds calls. */
-        if (!touchActiveRef.current || latest.hidden || !isResizableRangeSelect(latest.rangeSelect)) return reset();
+        if (!touchActiveRef.current || latest.hidden) return reset();
         /* While the grid scrolls (incl. momentum), keep the layer faded out
            and re-measure once, fresh, at settle. */
         if (scrollingRef.current) return;
@@ -106,8 +113,10 @@ export function TouchSelectionHandles(props) {
         const opts = normalizeHandleOptions(latest);
         if (opts.columns <= opts.markerOffset || opts.rows <= 0) return reset();
         const activeSelection = pendingRef.current || latest.selection;
-        const range = normalizeSelectionRange(activeSelection, opts);
-        const rawRect = range ? selectionRectFromBounds(range, latest.getBounds) : null;
+        const resolved = normalizeHandleSelection(activeSelection, latest);
+        if (!resolved) return reset();
+        const { mode, range } = resolved;
+        const rawRect = selectionRectFromBounds(range, latest.getBounds);
         const frozen = range ? frozenPaneInfo(latest.getBounds, latest.visibleRegion, latest.markerOffset, clamp(range.y, 0, opts.maxRow)) : null;
         const paneRect = rawRect && frozen && range.x > frozen.frozenEndCol
             ? clipFrozenSelection(rawRect, frozen.boundary)
@@ -130,7 +139,7 @@ export function TouchSelectionHandles(props) {
         const docWin = (canvas.ownerDocument && canvas.ownerDocument.defaultView) || (typeof window !== "undefined" ? window : null);
         const viewportLocal = viewportLocalRect(docWin, layerRect, sx, sy);
         const active = dragRef.current ? dragRef.current.handle : null;
-        const handles = handleLayout(localRect, active, handleEligibility(range, opts), viewportLocal);
+        const handles = handleLayout(localRect, active, handleEligibility(range, opts, mode), viewportLocal);
         if (TOUCH_HANDLE_DIRECTIONS.every((dir) => handles[dir] == null)) return reset();
         const r = (n) => Math.round(n * 100) / 100;
         const controlRects = measureTouchControlRects({
@@ -169,7 +178,8 @@ export function TouchSelectionHandles(props) {
 
     /* Scroll / viewport / resize invalidation only while touch handles are
        live — zero listeners and zero geometry work for mouse-only grids. */
-    const invalidate = touchActive && !hidden && isResizableRangeSelect(rangeSelect);
+    const handleSelectionAvailable = normalizeHandleSelection(selection, { rangeSelect, columns, rows, markerOffset }) != null;
+    const invalidate = touchActive && !hidden && handleSelectionAvailable;
     React.useEffect(() => {
         if (!invalidate) return undefined;
         const canvas = latestRef.current.canvasRef && latestRef.current.canvasRef.current;
@@ -352,6 +362,32 @@ export function TouchSelectionHandles(props) {
         const cell = cellAtPoint(clientX, clientY, drag, latest);
         drag.fingerCol = cell.col;
         drag.fingerRow = cell.row;
+        const opts = normalizeHandleOptions(latest);
+        const commit = (nextSelection) => {
+            drag.changed = true;
+            pendingRef.current = nextSelection;
+            setPendingSelection(nextSelection);
+            if (typeof latest.onChange === "function") latest.onChange(nextSelection);
+        };
+        if (drag.mode === "rows" || drag.mode === "columns") {
+            const rows = drag.mode === "rows";
+            const nextSpan = resizeSpanByDrag({
+                start: drag.startSpan.start,
+                end: drag.startSpan.end,
+                min: rows ? 0 : opts.markerOffset,
+                max: rows ? opts.maxRow : opts.maxCol,
+                handle: drag.handle,
+                finger: rows ? cell.row : cell.col,
+                startFinger: rows ? drag.startFingerRow : drag.startFingerCol,
+                clipped: drag.clipped,
+            });
+            if (!nextSpan || spansEqual(nextSpan, drag.lastSpan)) return;
+            drag.lastSpan = nextSpan;
+            commit(rows
+                ? selectionWithRowSpan(drag.startSelection, nextSpan)
+                : selectionWithColumnSpan(drag.startSelection, nextSpan));
+            return;
+        }
         const nextRange = resizeRangeByDrag({
             startRange: drag.startRange,
             handle: drag.handle,
@@ -364,11 +400,7 @@ export function TouchSelectionHandles(props) {
         });
         if (!nextRange || rangesEqual(nextRange, drag.lastRange)) return;
         drag.lastRange = nextRange;
-        const nextSelection = selectionWithRange(drag.startSelection, nextRange);
-        drag.changed = true;
-        pendingRef.current = nextSelection;
-        setPendingSelection(nextSelection);
-        if (typeof latest.onChange === "function") latest.onChange(nextSelection);
+        commit(selectionWithRange(drag.startSelection, nextRange));
     }, [cellAtPoint, finishDrag]);
 
     const activateTouch = React.useCallback(() => {
@@ -461,13 +493,14 @@ export function TouchSelectionHandles(props) {
             return;
         }
         const latest = latestRef.current;
-        if (latest.hidden || !isResizableRangeSelect(latest.rangeSelect)) return;
+        if (latest.hidden) return;
         const sel = latest.selection;
-        if (sel == null || sel.current == null) return;
+        if (sel == null) return;
         const opts = normalizeHandleOptions(latest);
         if (opts.columns <= opts.markerOffset || opts.rows <= 0) return;
-        const startRange = normalizeSelectionRange(sel, opts);
-        if (!startRange) return;
+        const resolved = normalizeHandleSelection(sel, latest);
+        if (!resolved) return;
+        const startRange = resolved.range;
         const canvas = latest.canvasRef && latest.canvasRef.current ? latest.canvasRef.current : null;
         const body = gridBodyRect(canvas);
         const rawRect = selectionRectFromBounds(startRange, latest.getBounds);
@@ -484,15 +517,18 @@ export function TouchSelectionHandles(props) {
         }
         const drag = {
             handle,
+            mode: resolved.mode,
             pointerId: event.pointerId,
             startSelection: sel,
             startRange,
+            startSpan: resolved.span ?? null,
             clipped,
             startFingerCol: null,
             startFingerRow: null,
             fingerCol: null,
             fingerRow: null,
             lastRange: startRange,
+            lastSpan: resolved.span ?? null,
             changed: false,
             captureEl: event.currentTarget,
             detach: null,
@@ -562,7 +598,7 @@ export function TouchSelectionHandles(props) {
         finishDrag("cancel");
     }, [finishDrag]);
 
-    const resizable = !hidden && isResizableRangeSelect(rangeSelect);
+    const resizable = !hidden && normalizeHandleSelection(selection, { rangeSelect, columns, rows, markerOffset }) != null;
     React.useEffect(() => {
         if (!resizable && dragRef.current) finishDrag("cancel");
     }, [resizable, finishDrag]);
@@ -581,28 +617,11 @@ export function TouchSelectionHandles(props) {
         || (typeof window !== "undefined" ? window : null);
     const reducedMotion = !!(viewWin && typeof viewWin.matchMedia === "function"
         && viewWin.matchMedia("(prefers-reduced-motion: reduce)").matches);
-    const stemNodes = [], handleNodes = [];
+    const handleNodes = [];
     if (handles && rect) {
         for (const dir of TOUCH_HANDLE_DIRECTIONS) {
             const h = handles[dir];
             if (!h) continue;
-            if (h.active && h.stem && (h.stem.width > 0 || h.stem.height > 0)) {
-                stemNodes.push(React.createElement("div", {
-                    key: `stem-${dir}`,
-                    "data-glide-touch-stem": dir,
-                    "aria-hidden": "true",
-                    style: {
-                        position: "absolute",
-                        left: `${h.stem.x}px`,
-                        top: `${h.stem.y}px`,
-                        width: `${h.stem.width}px`,
-                        height: `${h.stem.height}px`,
-                        borderRadius: "1px",
-                        background: "var(--gdg-accent-color, #2563eb)",
-                        pointerEvents: "none",
-                    },
-                }));
-            }
             const parentLeft = h.x - h.width / 2;
             const parentTop = h.y - h.height / 2;
             const hitNodes = handleHitRects(dir, rect, geometry.controlRects).map((hit, index) => React.createElement("div", {
@@ -667,5 +686,5 @@ export function TouchSelectionHandles(props) {
             opacity: scrolling ? 0 : 1,
             transition: reducedMotion ? "none" : `opacity ${SCROLL_FADE_MS}ms ease`,
         },
-    }, stemNodes, handleNodes);
+    }, handleNodes);
 }

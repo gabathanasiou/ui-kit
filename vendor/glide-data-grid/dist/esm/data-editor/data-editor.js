@@ -116,6 +116,21 @@ function shiftSelection(input, offset) {
         columns: input.columns.offset(offset),
     };
 }
+/* fork (RM-550): contiguous CompactSelection runs clipped to an inclusive-
+   start/exclusive-end data range. Whole-row/column selection outlines paint
+   one border per run; marker/add/action bounds are supplied by the caller. */
+function compactSelectionRuns(selection, min, maxExclusive) {
+    if (selection == null || !Array.isArray(selection.items) || maxExclusive <= min)
+        return [];
+    const runs = [];
+    for (const [start, end] of selection.items) {
+        const a = Math.max(min, start);
+        const b = Math.min(maxExclusive, end);
+        if (b > a)
+            runs.push([a, b]);
+    }
+    return runs;
+}
 /* fork: default overlay bridge portal resolution — a connected element in the
    grid's own document is required; disconnected/cross-document portals keep
    the legacy overlay placement. */
@@ -363,6 +378,16 @@ const DataEditorImpl = (p, forwardedRef) => {
         headerRowMarkerAlwaysVisible,
         headerRowMarkerDisabled,
     ]);
+    /* fork (RM-550): trailing action-only columns (column.glideRole ===
+       "action") are grid metadata, not data columns. Whole-row/column
+       selections, outlines and touch handles share this data bound; the row
+       marker gutter and synthetic add row are excluded by markerOffset/rows. */
+    const axisColumnCount = React.useMemo(() => {
+        let count = mangledCols.length;
+        while (count > rowMarkerOffset && mangledCols[count - 1]?.glideRole === "action")
+            count--;
+        return count;
+    }, [mangledCols, rowMarkerOffset]);
     const visibleRegionRef = React.useRef({
         height: 1,
         width: 1,
@@ -631,8 +656,13 @@ const DataEditorImpl = (p, forwardedRef) => {
     const highlightFocusCol = highlightFocus?.[0];
     const highlightFocusRow = highlightFocus?.[1];
     const highlightRegions = React.useMemo(() => {
+        const axisRows = gridSelection.rows;
+        const axisColumns = gridSelection.columns;
+        const hasAxisSelection = rows > 0 && axisColumnCount > rowMarkerOffset &&
+            (axisRows.length > 0 || axisColumns.length > 0);
         if ((highlightRegionsIn === undefined || highlightRegionsIn.length === 0) &&
-            (highlightRange ?? highlightFocusCol ?? highlightFocusRow ?? fillHighlightRegion) === undefined)
+            (highlightRange ?? highlightFocusCol ?? highlightFocusRow ?? fillHighlightRegion) === undefined &&
+            !hasAxisSelection)
             return undefined;
         const regions = [];
         if (highlightRegionsIn !== undefined) {
@@ -657,6 +687,41 @@ const DataEditorImpl = (p, forwardedRef) => {
                 range: fillHighlightRegion,
                 style: "dashed",
             });
+        }
+        /* fork (RM-550): native CompactSelection axis selections paint the
+           same solid range outline as a cell range. Marker gutter, trailing
+           action-only columns and the synthetic add row stay outside the data
+           rect; identical row/column bounds (corner select-all) collapse. */
+        if (rows > 0 && axisColumnCount > rowMarkerOffset) {
+            const seenAxis = new Set();
+            const addAxisOutline = (range) => {
+                const key = `${range.x}:${range.y}:${range.width}:${range.height}`;
+                if (seenAxis.has(key))
+                    return;
+                seenAxis.add(key);
+                regions.push({
+                    color: mergedTheme.accentColor,
+                    range,
+                    style: "solid-outline",
+                });
+            };
+            const dataWidth = axisColumnCount - rowMarkerOffset;
+            for (const [start, end] of compactSelectionRuns(axisRows, 0, rows)) {
+                addAxisOutline({
+                    x: rowMarkerOffset,
+                    y: start,
+                    width: dataWidth,
+                    height: end - start,
+                });
+            }
+            for (const [start, end] of compactSelectionRuns(axisColumns, rowMarkerOffset, axisColumnCount)) {
+                addAxisOutline({
+                    x: start,
+                    y: 0,
+                    width: end - start,
+                    height: rows,
+                });
+            }
         }
         /* fork: role-aware focus + range outline. Look up the focused cell's
            semantic Glide role (and span): read-only/calculated/structural and
@@ -720,6 +785,9 @@ const DataEditorImpl = (p, forwardedRef) => {
         highlightFocusCol,
         highlightFocusRow,
         highlightRegionsIn,
+        axisColumnCount,
+        gridSelection.columns,
+        gridSelection.rows,
         mangledCols.length,
         mergedTheme.accentColor,
         mergedTheme.glideMutedFocusColor,
@@ -1392,6 +1460,18 @@ const DataEditorImpl = (p, forwardedRef) => {
             localEventX: localX + before,
         };
     }, [mangledCols]);
+    /* fork (RM-550): corner select-all selects every data row through the
+       native CompactSelection rows axis (all data cells; marker gutter,
+       trailing action-only columns and the synthetic add row excluded). Rows
+       only keeps column headers unselected and gives touch handles no edge. */
+    const allDataSelected = gridSelection.rows.length === rows && rows > 0 &&
+        gridSelection.rows.hasAll([0, rows]);
+    const selectAllData = React.useCallback(() => {
+        const nextRows = rows > 0
+            ? CompactSelection.fromSingleSelection([0, rows])
+            : CompactSelection.empty();
+        setSelectedRows(nextRows, undefined, false);
+    }, [rows, setSelectedRows]);
     const { mapper } = useRowGrouping(rowGrouping, rowsIn);
     const rowGroupingNavBehavior = rowGrouping?.navigationBehavior;
     const handleSelect = React.useCallback((args) => {
@@ -1557,16 +1637,23 @@ const DataEditorImpl = (p, forwardedRef) => {
                 lastSelectedRowRef.current = undefined;
                 lastSelectedColRef.current = undefined;
                 if (!headerRowMarkerDisabled && rowSelect === "multi") {
-                    if (selectedRows.length !== rows) {
-                        setSelectedRows(CompactSelection.fromSingleSelection([0, rows]), undefined, isMultiKey);
+                    if (!allDataSelected) {
+                        selectAllData();
                     }
                     else {
-                        setSelectedRows(CompactSelection.empty(), undefined, isMultiKey);
+                        setGridSelection(emptyGridSelection, false);
                     }
                     focus();
                 }
             }
             else {
+                /* fork (RM-550): marker gutter and trailing action-only
+                   metadata columns are not data columns — their header never
+                   starts a whole-column selection. */
+                if (col < rowMarkerOffset || col >= axisColumnCount || mangledCols[col]?.glideRole === "action") {
+                    lastSelectedRowRef.current = undefined;
+                    return;
+                }
                 const lastCol = lastSelectedColRef.current;
                 if (columnSelect === "multi" &&
                     args.shiftKey &&
@@ -1647,6 +1734,10 @@ const DataEditorImpl = (p, forwardedRef) => {
         onSelectionCleared,
         cellSelectableAt,
         anchorCellSelection,
+        axisColumnCount,
+        mangledCols,
+        allDataSelected,
+        selectAllData,
     ]);
     const isActivelyDraggingHeader = React.useRef(false);
     const lastMouseSelectLocation = React.useRef();
@@ -2283,8 +2374,12 @@ const DataEditorImpl = (p, forwardedRef) => {
             mouseState.previousSelection &&
             !mouseState.previousSelection.rows.hasIndex(mouseDownData.current.location[1]) &&
             gridSelection.rows.hasIndex(mouseDownData.current.location[1])) {
-            const start = Math.min(mouseDownData.current.location[1], args.location[1]);
-            const end = Math.max(mouseDownData.current.location[1], args.location[1]) + 1;
+            /* fork (RM-550): a marker drag never selects the synthetic add
+               row; clamp the growing whole-row range to the data rows. */
+            const anchorRow = clamp(mouseDownData.current.location[1], 0, Math.max(0, rows - 1));
+            const hoverRow = clamp(args.location[1], 0, Math.max(0, rows - 1));
+            const start = Math.min(anchorRow, hoverRow);
+            const end = Math.max(anchorRow, hoverRow) + 1;
             setSelectedRows(CompactSelection.fromSingleSelection([start, end]), undefined, false);
         }
         // Only handle rect selection if not already processed by row selection:
@@ -3152,32 +3247,93 @@ const DataEditorImpl = (p, forwardedRef) => {
     ]);
     const onContextMenu = React.useCallback((args, preventDefault) => {
         /* fork (RM-550): one context dispatch for mouse right-click and touch
-           hold. A cell inside the current selection (single cell or range)
-           keeps that selection; pressing another cell selects it first. */
+           hold. An ordinary right click keeps its legacy callback-then-select
+           order; a long hold (args.isLongTouch) on an outside target selects
+           it natively BEFORE the host context menu opens so Copy/Cut/Delete
+           target the pressed cell/row/column. Targets inside the current
+           selection (including CompactSelection row/column axes) keep it.
+           Marker/header hold uses row/column axis semantics; action-only,
+           inert, disabled and synthetic add-row targets are ignored. */
         lastContextRef.current = {
             kind: args.kind,
             location: [args.location[0], args.location[1]],
             time: performance.now(),
         };
         const adjustedCol = args.location[0] - rowMarkerOffset;
+        const isLongTouch = args.isLongTouch === true;
         if (args.kind === "header") {
+            if (!isLongTouch) {
+                onHeaderContextMenu?.(adjustedCol, { ...args, preventDefault });
+                return;
+            }
+            if (hasRowMarkers && args.location[0] === 0) {
+                if (!headerRowMarkerDisabled && rowSelect === "multi" && !allDataSelected) {
+                    selectAllData();
+                }
+                onHeaderContextMenu?.(adjustedCol, { ...args, preventDefault });
+                return;
+            }
+            if (args.location[0] < rowMarkerOffset ||
+                args.location[0] >= axisColumnCount ||
+                mangledCols[args.location[0]]?.glideRole === "action") {
+                return;
+            }
+            if (columnSelect !== "none" && !gridSelection.columns.hasIndex(args.location[0])) {
+                setSelectedColumns(CompactSelection.fromSingleSelection(args.location[0]), undefined, false);
+            }
             onHeaderContextMenu?.(adjustedCol, { ...args, preventDefault });
+            return;
         }
         if (args.kind === groupHeaderKind) {
             if (adjustedCol < 0) {
                 return;
             }
             onGroupHeaderContextMenu?.(adjustedCol, { ...args, preventDefault });
+            return;
         }
         if (args.kind === "cell") {
             const [col, row] = args.location;
+            if (!isLongTouch) {
+                onCellContextMenu?.([adjustedCol, row], {
+                    ...args,
+                    preventDefault,
+                });
+                if (!gridSelectionHasItem(gridSelection, args.location)) {
+                    updateSelectedCell(col, row, false, false);
+                }
+                return;
+            }
+            /* Long hold: no selection/menu for the synthetic add row. */
+            if (showTrailingBlankRow && row === rows)
+                return;
+            const isMarker = col === 0 && hasRowMarkers;
+            if (isMarker) {
+                if (row < 0 || row >= rows || rowMarkers === "number" || rowSelect === "none")
+                    return;
+                const markerCell = getMangledCellContent([col, row]);
+                if (markerCell == null || markerCell.kind !== InnerGridCellKind.Marker)
+                    return;
+                if (!gridSelection.rows.hasIndex(row)) {
+                    setSelectedRows(CompactSelection.fromSingleSelection(row), undefined, false);
+                }
+                onCellContextMenu?.([adjustedCol, row], {
+                    ...args,
+                    preventDefault,
+                });
+                return;
+            }
+            if (row < 0 || row >= rows || col < rowMarkerOffset || col >= mangledCols.length)
+                return;
+            const cell = getMangledCellContent([col, row]);
+            if (cell == null || cell.selectable === false || cell.glideRole === "action")
+                return;
+            if (!gridSelectionHasItem(gridSelection, args.location)) {
+                updateSelectedCell(col, row, false, false);
+            }
             onCellContextMenu?.([adjustedCol, row], {
                 ...args,
                 preventDefault,
             });
-            if (!gridSelectionHasItem(gridSelection, args.location)) {
-                updateSelectedCell(col, row, false, false);
-            }
         }
     }, [
         gridSelection,
@@ -3186,6 +3342,20 @@ const DataEditorImpl = (p, forwardedRef) => {
         onHeaderContextMenu,
         rowMarkerOffset,
         updateSelectedCell,
+        allDataSelected,
+        axisColumnCount,
+        columnSelect,
+        getMangledCellContent,
+        hasRowMarkers,
+        headerRowMarkerDisabled,
+        mangledCols,
+        rowMarkers,
+        rowSelect,
+        rows,
+        selectAllData,
+        setSelectedColumns,
+        setSelectedRows,
+        showTrailingBlankRow,
     ]);
     /* fork (RM-550): latest context handler for the touch hold fallback path. */
     contextMenuRef.current = onContextMenu;
@@ -3561,16 +3731,6 @@ const DataEditorImpl = (p, forwardedRef) => {
             height: rect.height * scale,
         }));
     }, [getCellRenderer, getMangledCellContent, mangledCols, mergedTheme]);
-    /* fork (RM-550): trailing action-only columns (column.glideRole ===
-       "action") are not resizable data — the right handle must not appear on
-       the last real data column to stretch the range over buttons. Internal
-       marker-inclusive indexes are preserved; only the count shrinks. */
-    const touchHandleColumns = React.useMemo(() => {
-        let count = mangledCols.length;
-        while (count > rowMarkerOffset && mangledCols[count - 1]?.glideRole === "action")
-            count--;
-        return count;
-    }, [mangledCols, rowMarkerOffset]);
     /* fork (RM-550): handles exist to resize a range. A single logical
        action-only cell (painted glyph, glyph group, or one merged span whose
        cell glideRole is "action") has nothing to resize, so hide the handles
@@ -3677,7 +3837,9 @@ const DataEditorImpl = (p, forwardedRef) => {
                 initialValue: undefined,
                 highlight: true,
                 cell: [rawCol, row],
-                forceEditMode: true,
+                /* Normal edit mode: no seeded tempValue, so dismissing an
+                   imperative open untouched commits nothing. */
+                forceEditMode: false,
                 activation: { inputType: "keyboard", key: "Enter" },
             }));
         },
@@ -3857,7 +4019,7 @@ const DataEditorImpl = (p, forwardedRef) => {
                 canvasRef: canvasRef,
                 selection: gridSelection,
                 onChange: handleTouchSelectionChange,
-                columns: touchHandleColumns,
+                columns: axisColumnCount,
                 rows: rows,
                 getBounds: getTouchHandleBounds,
                 getControlRects: getTouchControlRects,

@@ -98,7 +98,7 @@ export function createGlideCellEditor(getOpts: () => GlideEditorOptions | null) 
     let Editor = components.get(colKey);
     if (!Editor) {
       Editor = (props: any) => {
-        const { value: cellValue, onChange, onFinishedEditing, isHighlighted, validatedSelection, initialValue, pickerInputMode } = props;
+        const { value: cellValue, onChange, onBaselineChange, onFinishedEditing, isHighlighted, validatedSelection, initialValue, pickerInputMode } = props;
         const selectOnly = pickerInputMode === 'select-only';
         const current = box!.current as EditorBox;
         const { cfg, align, activation, selectAllOnOpen, originalValue, portal } = current;
@@ -112,7 +112,7 @@ export function createGlideCellEditor(getOpts: () => GlideEditorOptions | null) 
         const isActionField = customData?.kind === 'kit-action-field';
         const fieldText = isActionField ? String(customData?.value ?? '') : String(cellValue?.data ?? '');
 
-        const push = (next: string) => {
+        const push = (next: string, asBaseline = false) => {
           // An action-field cell stays CUSTOM while typing (flipping kinds
           // mid-edit remounts the overlay); its payload carries the edited
           // value, and the host extracts it on commit.
@@ -125,24 +125,37 @@ export function createGlideCellEditor(getOpts: () => GlideEditorOptions | null) 
             ? { ...base, copyData: next, data: { ...(base.data as Record<string, unknown>), value: next, displayValue: next } }
             : { kind: GridCellKind.Text, data: next, displayData: next, allowOverlay: true };
           latestRef.current = cell;
-          onChange(cell);
+          if (asBaseline && onBaselineChange) onBaselineChange(cell);
+          else onChange(cell);
         };
-        const finish = () => onFinishedEditing(latestRef.current);
-        const finishTab = () => onFinishedEditing(latestRef.current, [1, 0] as unknown as Item);
+        const finish = () => onFinishedEditing(committedRef.current ? latestRef.current : undefined);
+        const finishTab = () => onFinishedEditing(
+          committedRef.current ? latestRef.current : undefined,
+          [1, 0] as unknown as Item,
+        );
         const cancel = () => onFinishedEditing(undefined, [0, 0] as unknown as Item);
 
         useLayoutEffect(() => {
           if (activation < 0) return;
           const selectEditor = cfg?.kind === 'select';
-          const selectOnlySelect = selectOnly && selectEditor;
           if (initialValue !== undefined) {
-            /* Select-only pickers never seed from the typed key: an action
-               field keeps its actual original value, and a raw Text cell (whose
-               overlay content reselect seeded with the typed character) is
-               restored to the host's stored value so nothing mutates it. */
-            if (isActionField && !selectOnlySelect) push(initialValue);
-            else if (selectOnlySelect && !isActionField && cellValue?.kind === GridCellKind.Text && cellValue.data !== originalValue) {
-              push(originalValue);
+            /* Select pickers never seed the typed key as a value. An
+               action-field TEXT editor still takes the typed character as its
+               opening edit; a select editor only treats the typed key as the
+               initial search query (ignored in select-only mode). A raw Text
+               cell (whose overlay content reselect seeded with the typed
+               character) is restored to the host's stored value as a baseline
+               (no edit) so nothing mutates it. A custom cell (painted picker
+               or action field) keeps its stored content and tells the overlay
+               it is only a baseline; untouched dismissal commits nothing. */
+            if (isActionField && !selectEditor) {
+              push(initialValue);
+            } else if (selectEditor) {
+              if (!isActionField && cellValue?.kind === GridCellKind.Text && cellValue.data !== originalValue) {
+                push(originalValue, true);
+              } else {
+                onBaselineChange?.(cellValue);
+              }
             }
           }
           const el = inputRef.current;
@@ -226,7 +239,7 @@ export function createGlideCellEditor(getOpts: () => GlideEditorOptions | null) 
           : undefined;
         const seed = cfg.seedValue ?? (custom
           ? custom.seedValue ?? custom.value ?? ''
-          : selectOnly ? originalValue : cellValue?.data ?? '');
+          : originalValue);
         const handleChange = (values: string[]) => {
           committedRef.current = true;
           push(values[0] ?? '');

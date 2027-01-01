@@ -21,7 +21,6 @@ export declare function isTouchPointerEvent(ev: unknown): boolean;
  *  an active pen pan fallback (cleared on all terminal paths). */
 export declare function isStylusPanActive(scroller: unknown): boolean;
 export declare function isTouchHandleTarget(target: unknown): boolean;
-export declare function isTouchSelectedLocation(selection: unknown, args: { kind?: string; location: readonly [number, number] } | null | undefined): boolean;
 export interface TouchHoldDetail {
     pointerId: number;
     x: number;

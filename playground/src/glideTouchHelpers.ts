@@ -27,6 +27,8 @@ export type HandleState = {
   /** Individual hit fragments; controls may carve a band into partial pieces. */
   hits: HitRect[];
   visual: HandleVisual | null;
+  /** Connecting-stem nodes rendered for the pressed dot (must stay 0). */
+  stems: number;
 };
 
 export const cellBox = (page: Page, side: HandleSide) =>
@@ -192,6 +194,7 @@ export async function handleState(page: Page, side: HandleSide): Promise<HandleS
         kind: chosen.kind, x: chosen.x, y: chosen.y, width: chosen.width, height: chosen.height,
         opacity: chosen.opacity, radius: chosen.radius, background: chosen.background,
       } : null,
+      stems: document.querySelectorAll('[data-glide-touch-stem]').length,
     };
   }, side);
 }
@@ -219,6 +222,7 @@ export function hitGripPoint(state: HandleState): Point {
 export function expectRestingStroke(state: HandleState, side: HandleSide) {
   const visual = state.visual;
   expect(visual, `resting ${side} handle has a visible visual`).not.toBeNull();
+  expect(state.stems, `resting ${side} handle has no connecting stem`).toBe(0);
   if (!visual) return;
   if (HORIZONTAL_HANDLE_SIDES.includes(side)) {
     expect(visual.width).toBeGreaterThan(visual.height * 1.8);
@@ -232,7 +236,7 @@ export function expectRestingStroke(state: HandleState, side: HandleSide) {
   expect(visual.opacity).toBeLessThan(0.95);
 }
 
-export function expectActiveCircle(state: HandleState, resting: HandleState, side: HandleSide) {
+export function expectActiveDot(state: HandleState, resting: HandleState, side: HandleSide) {
   const active = state.visual;
   const rest = resting.visual;
   expect(active, 'active handle has a visible visual').not.toBeNull();
@@ -243,20 +247,13 @@ export function expectActiveCircle(state: HandleState, resting: HandleState, sid
   expect(active.radius).toBeGreaterThanOrEqual(Math.min(active.width, active.height) / 2 - 1);
   expect(active.opacity).toBeGreaterThan(rest.opacity + 0.2);
   expect(active.opacity).toBeGreaterThanOrEqual(0.85);
-  // The active circle visibly moves OUTWARD from the resting stroke (stem
-  // gap), clear of the resting visual instead of sitting on the same point.
+  // The pressed dot sits exactly on the resting stroke's location — no
+  // outward offset and no connecting stem.
+  expect(state.stems, `active ${side} dot has no connecting stem`).toBe(0);
   const restCenter = { x: rest.x + rest.width / 2, y: rest.y + rest.height / 2 };
   const activeCenter = { x: active.x + active.width / 2, y: active.y + active.height / 2 };
-  const direction = side === 'top' ? { x: 0, y: -1 }
-    : side === 'bottom' ? { x: 0, y: 1 }
-      : side === 'left' ? { x: -1, y: 0 }
-        : { x: 1, y: 0 };
-  const dx = activeCenter.x - restCenter.x;
-  const dy = activeCenter.y - restCenter.y;
-  const outward = dx * direction.x + dy * direction.y;
-  const lateral = Math.abs(dx * direction.y - dy * direction.x);
-  expect(outward, `active ${side} circle sits outward of the resting stroke`).toBeGreaterThan(10);
-  expect(lateral, `active ${side} circle stays on the edge midpoint`).toBeLessThanOrEqual(3);
+  expect(Math.abs(activeCenter.x - restCenter.x), `active ${side} dot stays centered on the stroke x`).toBeLessThanOrEqual(1);
+  expect(Math.abs(activeCenter.y - restCenter.y), `active ${side} dot stays centered on the stroke y`).toBeLessThanOrEqual(1);
   // Stable hit target: only the visual morphs.
   expect(Math.abs(state.hit.width - resting.hit.width)).toBeLessThanOrEqual(1);
   expect(Math.abs(state.hit.height - resting.hit.height)).toBeLessThanOrEqual(1);
@@ -367,7 +364,7 @@ export async function dragHandle(
     return Math.abs(next.visual!.width - next.visual!.height) <= 2
       && next.visual!.opacity >= 0.85;
   }, { timeout: 2000 }).toBe(true);
-  expectActiveCircle(active!, resting, side);
+  expectActiveDot(active!, resting, side);
   await touch.move([{ id: 1, x: to.x, y: to.y }], steps);
   await touch.end([1]);
   if (restAfter) {
@@ -397,6 +394,38 @@ export async function selectedCells(page: Page): Promise<string[]> {
       const [bCol, bRow] = b.split(':').map(Number);
       return aRow - bRow || aCol - bCol;
     });
+}
+
+/** Read one painted pixel from the touch grid's body canvas at a CSS-pixel
+ *  point (viewport coordinates), for canvas-only current/selection paint. */
+export async function touchGridPixel(page: Page, point: Point): Promise<[number, number, number]> {
+  return page.evaluate(({ x, y }) => {
+    const canvas = document.querySelector('[data-glide-touch-grid] .dvn-underlay canvas') as HTMLCanvasElement | null;
+    if (!canvas) throw new Error('missing touch grid canvas');
+    const rect = canvas.getBoundingClientRect();
+    const d = canvas.getContext('2d')!.getImageData(
+      Math.round((x - rect.left) * (canvas.width / rect.width)),
+      Math.round((y - rect.top) * (canvas.height / rect.height)),
+      1,
+      1,
+    ).data;
+    return [d[0], d[1], d[2]] as [number, number, number];
+  }, point);
+}
+
+/** Genuine row-header selections (ARIA mirror rows with aria-selected). */
+export async function selectedRows(page: Page): Promise<number[]> {
+  const rows = await page.locator('[data-glide-touch-grid] tbody tr[role="row"][aria-selected="true"]')
+    .evaluateAll(elements => elements.map(element => Number(element.getAttribute('aria-rowindex')) - 2));
+  return rows.filter(Number.isFinite).sort((a, b) => a - b);
+}
+
+/** Genuine column-header selections, as their visible header titles. */
+export async function selectedColumnHeaders(page: Page): Promise<string[]> {
+  return page.locator('[data-glide-touch-grid] thead th[role="columnheader"][aria-selected="true"]')
+    .evaluateAll(elements => elements
+      .map(element => (element.textContent ?? '').trim())
+      .filter(Boolean));
 }
 
 export async function expectSelected(page: Page, expected: string[]) {

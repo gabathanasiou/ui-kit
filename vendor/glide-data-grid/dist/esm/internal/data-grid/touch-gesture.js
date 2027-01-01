@@ -9,11 +9,12 @@
    - a qualified single-contact release delivers down + up synchronously at
      release (never at contact-down), so activation still runs inside the
      gesture for the iOS keyboard;
-   - a stationary hold on a selected cell/range calls onHold once while the
-     pointer is still down. A consumed hold releases nothing and suppresses the
-     browser's duplicate contextmenu and the trailing click; an unselected
-     hold releases as an ordinary tap so the editor's unselected semantics
-     stay unchanged;
+   - a stationary hold on an eligible data cell, row marker, header or range
+     calls onHold once while the pointer is still down. A consumed hold
+     releases nothing and suppresses the browser's duplicate contextmenu and
+     the trailing click; the editor's native onContextMenu selects an
+     unselected target before opening its menu, while targets inside the
+     current selection keep it;
    - targets inside [data-glide-touch-handle] belong to the separate handle
      owner and never start a grid touch gesture;
    - only an eligible primary touch/pen is held as the active gesture.
@@ -51,45 +52,6 @@ export function isTouchHandleTarget(target) {
         return false;
     return typeof target.closest === "function" &&
         target.closest(TOUCH_HANDLE_SELECTOR) !== null;
-}
-
-function rangeHasItem(range, col, row) {
-    return range !== undefined && range !== null &&
-        col >= range.x && col < range.x + range.width &&
-        row >= range.y && row < range.y + range.height;
-}
-
-/* fork: a touch hold only becomes a context menu for an already-selected
-   cell/range (or a selected header column). Unselected targets fall through
-   the normal tap path in the editor. Coordinates are the grid's mangled ones
-   (the same coordinates the selection prop uses). */
-export function isTouchSelectedLocation(selection, args) {
-    if (selection === undefined || selection === null || args === undefined || args === null)
-        return false;
-    const [col, row] = args.location;
-    if (args.kind === "cell") {
-        const current = selection.current;
-        if (current === undefined || current === null)
-            return false;
-        if (current.cell[0] === col && current.cell[1] === row)
-            return true;
-        if (rangeHasItem(current.range, col, row))
-            return true;
-        const stack = current.rangeStack;
-        if (Array.isArray(stack)) {
-            for (const range of stack) {
-                if (rangeHasItem(range, col, row))
-                    return true;
-            }
-        }
-        return false;
-    }
-    if (args.kind === "header") {
-        return selection.columns !== undefined && selection.columns !== null &&
-            typeof selection.columns.hasIndex === "function" &&
-            selection.columns.hasIndex(col);
-    }
-    return false;
 }
 
 function pointerIdOf(ev) {

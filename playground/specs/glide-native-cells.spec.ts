@@ -1,5 +1,7 @@
 import { test, expect, Page } from '@playwright/test';
 import { setFloatingEngineMode } from './helpers';
+import { installSyntheticTouchDriver, touchDriver } from '../src/glideTouchDriver';
+import { pace } from '../src/glideTouchHelpers';
 
 /* Canvas-native control cells (#glide-native-cells) — picker chevrons and
    glyph buttons painted on the canvas, with no DOM box.
@@ -653,5 +655,163 @@ test.describe('Glide canvas-native cell controls', () => {
     await expect(page.getByTestId('glide-native-cells-status')).toHaveText('removed JOHN DOE');
     await expect(actionLive(page)).toHaveText('');
     await expect(canvas).toBeFocused();
+  });
+});
+
+/* Cast picker dismiss regression (RM-550): opening a filled Cast cell and
+   leaving without choosing must cancel — never overwrite the stored value or
+   count a commit. Run through mouse (desktop) and touch (iPad), for the
+   writable keyboard-search mode and the read-only select-only mode. Explicit
+   choice and the context-menu Clear still commit their real values. */
+test.describe('Glide cast picker dismiss', () => {
+  const pointerActivate = async (page: Page, hasTouch: boolean, x: number, y: number) => {
+    if (hasTouch) await page.touchscreen.tap(x, y);
+    else await page.mouse.click(x, y);
+  };
+
+  const cellPoint = async (page: Page, row: number, colKey: string, dx = 20): Promise<{ x: number; y: number }> => {
+    const bounds = await stableNativePoint(page, 'cellBounds', row, colKey);
+    return { x: bounds.x + Math.min(dx, bounds.width / 2), y: bounds.y + bounds.height / 2 };
+  };
+
+  async function openCastPicker(page: Page, hasTouch: boolean) {
+    const lane = await stableNativePoint(page, 'chevronCenter', 0, 'cast');
+    await pointerActivate(page, hasTouch, lane.x, lane.y);
+    const overlay = await pickerOverlay(page);
+    await expect(overlay).toBeVisible();
+    await expect(page.locator('[data-search-panel]')).toBeVisible();
+    return overlay;
+  }
+
+  async function expectNoPicker(page: Page) {
+    await expect(page.locator('[data-search-panel]')).toHaveCount(0);
+    await expect(await pickerOverlay(page)).toHaveCount(0);
+  }
+
+  async function chooseCast(page: Page, hasTouch: boolean, label: string) {
+    const option = page.locator('[data-search-panel]').getByText(label, { exact: true }).first();
+    await expect(option).toBeVisible();
+    if (hasTouch) await option.tap();
+    else await option.click();
+  }
+
+  async function clearCastCell(page: Page, hasTouch: boolean) {
+    const point = await cellPoint(page, 0, 'cast', 20);
+    if (!hasTouch) {
+      await page.mouse.click(point.x, point.y, { button: 'right' });
+    } else {
+      // Select another cell first, then the Cast cell (a single tap selects an
+      // unselected cell), then a stationary hold opens its context menu.
+      const other = await cellPoint(page, 0, 'set', 20);
+      await page.touchscreen.tap(other.x, other.y);
+      await page.touchscreen.tap(point.x, point.y);
+      await pace(page, 1100);
+      await installSyntheticTouchDriver(page);
+      const touch = await touchDriver(page);
+      await touch.start([{ id: 1, ...point }]);
+      await pace(page, 800);
+      await touch.end([1]);
+    }
+    const menu = page.getByRole('menu');
+    await expect(menu).toBeVisible();
+    const clear = menu.getByRole('menuitem', { name: 'Clear', exact: true });
+    await expect(clear).toBeVisible();
+    if (hasTouch) await clear.tap();
+    else await clear.click();
+  }
+
+  async function openOriginalCast(page: Page, hasTouch: boolean, mode: 'search' | 'select-only') {
+    const overlay = await openCastPicker(page, hasTouch);
+    const input = overlay.locator('input').first();
+    await expect(input).toHaveValue('1. GEORGE');
+    expect(await input.evaluate(el => (el as HTMLInputElement).readOnly)).toBe(mode === 'select-only');
+    return overlay;
+  }
+
+  async function runDismissFlow(page: Page, hasTouch: boolean, mode: 'search' | 'select-only') {
+    const status = page.getByTestId('glide-native-cells-status');
+    const commits = page.getByTestId('glide-native-cells-commits');
+
+    await openOriginalCast(page, hasTouch, mode);
+
+    // Click/tap another cell without choosing: the original value and zero
+    // commits must be preserved.
+    const other = await cellPoint(page, 0, 'sceneNumber', 12);
+    await pointerActivate(page, hasTouch, other.x, other.y);
+    await expectNoPicker(page);
+    await expect(status).toHaveText('no edits yet');
+    await expect(commits).toHaveText('0 commits');
+
+    // Reopen: the grid still stores the original value.
+    let overlay = await openCastPicker(page, hasTouch);
+    await expect(overlay.locator('input').first()).toHaveValue('1. GEORGE');
+
+    // Click/tap outside the grid without choosing: still the original value,
+    // still zero commits.
+    const statusBox = (await status.boundingBox())!;
+    await pointerActivate(page, hasTouch, statusBox.x + statusBox.width / 2, statusBox.y + statusBox.height / 2);
+    await expectNoPicker(page);
+    await expect(status).toHaveText('no edits yet');
+    await expect(commits).toHaveText('0 commits');
+
+    overlay = await openCastPicker(page, hasTouch);
+    await expect(overlay.locator('input').first()).toHaveValue('1. GEORGE');
+  }
+
+  async function runExplicitChoiceAndClearFlow(page: Page, hasTouch: boolean, mode: 'search' | 'select-only') {
+    const status = page.getByTestId('glide-native-cells-status');
+    const commits = page.getByTestId('glide-native-cells-commits');
+
+    await openOriginalCast(page, hasTouch, mode);
+
+    // An explicit choice still commits once and persists.
+    await chooseCast(page, hasTouch, '2. MARY');
+    await expectNoPicker(page);
+    await expect(status).toHaveText('cast → 2. MARY');
+    await expect(commits).toHaveText('1 commit');
+    let overlay = await openCastPicker(page, hasTouch);
+    await expect(overlay.locator('input').first()).toHaveValue('2. MARY');
+    await page.keyboard.press('Escape');
+    await expectNoPicker(page);
+    await expect(commits).toHaveText('1 commit');
+
+    // Clearing the cell still commits the empty value once and persists.
+    await clearCastCell(page, hasTouch);
+    await expectNoPicker(page);
+    await expect(status).toHaveText('cast → —');
+    await expect(commits).toHaveText('2 commits');
+    overlay = await openCastPicker(page, hasTouch);
+    await expect(overlay.locator('input').first()).toHaveValue('');
+    await page.keyboard.press('Escape');
+    await expectNoPicker(page);
+    await expect(commits).toHaveText('2 commits');
+  }
+
+  test('search mode: dismissing the original Cast picker without a choice keeps value and zero commits', async ({ page, hasTouch }) => {
+    await page.goto('/#glide-native-cells');
+    await expect(page.getByTestId('glide-native-cells-demo')).toBeVisible();
+    await expect(page.getByTestId('glide-native-cells-demo')).toHaveAttribute('data-picker-input-mode', 'search');
+    await runDismissFlow(page, hasTouch, 'search');
+  });
+
+  test('search mode: explicit choice and Clear still commit once each', async ({ page, hasTouch }) => {
+    await page.goto('/#glide-native-cells');
+    await expect(page.getByTestId('glide-native-cells-demo')).toBeVisible();
+    await expect(page.getByTestId('glide-native-cells-demo')).toHaveAttribute('data-picker-input-mode', 'search');
+    await runExplicitChoiceAndClearFlow(page, hasTouch, 'search');
+  });
+
+  test('select-only mode: dismissing the original Cast picker without a choice keeps value and zero commits', async ({ page, hasTouch }) => {
+    await page.goto('/?pickerInputMode=select-only#glide-native-cells');
+    await expect(page.getByTestId('glide-native-cells-demo')).toBeVisible();
+    await expect(page.getByTestId('glide-native-cells-demo')).toHaveAttribute('data-picker-input-mode', 'select-only');
+    await runDismissFlow(page, hasTouch, 'select-only');
+  });
+
+  test('select-only mode: explicit choice and Clear still commit once each', async ({ page, hasTouch }) => {
+    await page.goto('/?pickerInputMode=select-only#glide-native-cells');
+    await expect(page.getByTestId('glide-native-cells-demo')).toBeVisible();
+    await expect(page.getByTestId('glide-native-cells-demo')).toHaveAttribute('data-picker-input-mode', 'select-only');
+    await runExplicitChoiceAndClearFlow(page, hasTouch, 'select-only');
   });
 });

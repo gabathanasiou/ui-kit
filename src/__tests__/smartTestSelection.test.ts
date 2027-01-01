@@ -22,7 +22,7 @@ const ALL_SPECS = [
   'dropdown-menu', 'glide', 'glide-details', 'glide-editing', 'glide-native-cells', 'header-tabs',
   'iphone-touch', 'modal-drag-dismiss', 'modal-portal', 'morph-action-field',
   'number-input', 'overlay-morph', 'picker-close-snapshot', 'rich-text-formatting', 'rich-text-staged-tokens',
-  'search-menu-morph', 'searchable-dropdown', 'seg', 'theme-lab',
+  'search-menu-morph', 'searchable-dropdown', 'seg', 'theme-lab', 'glide-touch-selection',
 ];
 const SPEC_FILES = ALL_SPECS.map(s => `playground/specs/${s}.spec.ts`);
 const CANARIES = [...CANARY].sort().map(s => `playground/specs/${s}.spec.ts`);
@@ -116,7 +116,7 @@ describe('smart-test selection — changed-file rules', () => {
     const result = select([file]);
     expect(result.full).toBe(false);
     expect(result.unmatched).toEqual([]);
-    expect(result.specs).toEqual(sortedSpecs([...CANARIES, 'glide', 'glide-native-cells', 'glide-editing', 'glide-details', 'glide-keyboard', 'glide-touch']));
+    expect(result.specs).toEqual(sortedSpecs([...CANARIES, 'glide', 'glide-native-cells', 'glide-editing', 'glide-details', 'glide-keyboard', 'glide-touch', 'glide-touch-selection']));
   });
 
   it('build/config changes escalate to the full suite (including the shared glide alias)', () => {

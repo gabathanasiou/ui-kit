@@ -68,7 +68,8 @@ const WAIT_BASELINE = 9;
 //      snapshot — dimensions, ancestor row metrics, scroll, anchor, interrupted open).
 // 23 = 22 + glide-details.spec.ts (RM-465 measured row details / DOM detail band).
 // 27 = 26 + native Glide touch gestures (RM-550).
-const SPEC_CAP = 27;
+// 28 = 27 + glide-touch-selection.spec.ts (RM-550 context hold + genuine header selections).
+const SPEC_CAP = 28;
 // 116 = 111 + the five glide grid cases (incl. Enter → button).
 // 120 = 116 + the breakdown page (the frozen Scene # edit after a sideways
 //       scroll, the add-row/undo one-commit contract, the full-page route, and
@@ -169,7 +170,9 @@ const SPEC_CAP = 27;
 // page reveal + body-portal modal boundary).
 // 274 = 263 + touch selection, editing, gestures, retention and picker input policy (RM-550).
 // 276 = 274 + Chromium CDP pen touch-path coverage and responsive pin release/restore (RM-550).
-const TEST_CAP = 276;
+// 280 = 276 + four cast-picker dismiss/choice/Clear cases in glide-native-cells.spec.ts (RM-550).
+// 287 = 280 + touch context hold, genuine header/corner selections, narrow/dark context and keyboard/mouse isolation (glide-touch-selection.spec.ts, RM-550).
+const TEST_CAP = 287;
 
 const specFiles = readdirSync(SPECS_DIR).filter(f => f.endsWith('.spec.ts')).sort();
 

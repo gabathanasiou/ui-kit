@@ -84,13 +84,13 @@ per-column hint on the trailing add row.
 | `rowMarkers` | — | `{ kind: 'number' \| 'clickable-number' \| 'both', width?, startIndex? }`. |
 | `onAddRow` | — | Enables Glide's trailing add row; the host appends the row. |
 | `addRowHint` | `'Add row'` | Global hint; a column's `trailingRowOptions.hint` overrides its cell. |
-| `addRowSticky` | `false` | Pins the trailing add row to the viewport bottom (see Bottom space). |
+| `addRowSticky` | `false` | Pins the trailing add row to the viewport bottom (see Bottom space); constrained grids may release it (patch 26). |
 | `smoothScroll` | `false` | Glide's `smoothScrollX/Y` (pixel, not cell-snap). |
 | `deselectOnBlur` | `false` | Drop the selection when focus leaves the sheet; the overlay editor counts as inside. |
 | `hoverMode` | `cell` | Decorative hover policy: `none` \| `cell` \| `row` (`DEFAULT_GLIDE_HOVER_MODE = 'cell'`; `row`/`none` are opt-ins). Off removes hover paint only — focus, click, tooltips and touch keep working. |
 | `pickerInputMode` | `'search'` | `'search' \| 'select-only'` (fork patch 23). Forwarded to Glide/custom editors as `pickerInputMode`: `select-only` opens the picker panel with a read-only input — no text entry, search or create-from-typed, while existing values select/commit/cancel and Escape + keyboard navigation keep working. Unrelated text editors and read-only/locked cells are unchanged; hosts with a keyboard-off toggle use `select-only`. |
 | `flashOnChange` | `true` | Native staggered change flash (also on fork `DataEditor`) for visible values updated by external/peer/derived changes: observes cells on the render path (no extra host `getCellContent` calls), stamps `lastUpdated`/`flashDuration` in 60ms-decayed waves across visible cells, excludes direct edits from `onCellsEdited`/`onCellEdited`, preserves explicit host `lastUpdated` without double-stamping, re-baselines on scroll/resize and uses stable row keys + column ids through reorder, and collapses to one immediate wave under `prefers-reduced-motion`. `false` opts out; intended for raw `DataEditor`/`GlideSheet` hosts that want native flash without Lemon's app-level flash map. |
-| `stickyRowAncestors(topRow, totalRows)` | — | Ordered sticky ancestor row indexes pinned under the column headers (fork patch 15): capped to half the body height, hit-tests/focuses/actions the real rows, mirrors focus/range outlines + dead-end bump, exposes `data-glide-sticky-rows`. |
+| `stickyRowAncestors(topRow, totalRows)` | — | Ordered sticky ancestor row indexes pinned under the column headers (fork patch 15): capped to half the body height and released in constrained grids (patch 26), hit-tests/focuses/actions the real rows, mirrors focus/range outlines + dead-end bump, exposes `data-glide-sticky-rows`. |
 | `stickyRowPush(pinnedRow, topRow, totalRows)` | — | Sibling push-out lookup for sticky ancestors (RM-472): return the next sibling row index that pushes `pinnedRow` up as it reaches the band (clamped bottom, earlier pinned rows clip over it, visible-slice hit testing falls through to body rows); omit/null keeps it pinned. External bounds of a clipped pin use its visible slice, and a fully hidden pin falls back to its body row. |
 | `onColumnResize(colKey, width)` | — | Native header-edge resize hook (RM-465): receive the stable column key + new rendered width and persist it in the host's width map. |
 | `getRowKey(row)` | row index | Stable key per data row (RM-465); expansion + measured detail heights and native `flashOnChange` identity follow keys through sort/filter/reorder. |
@@ -129,32 +129,36 @@ Apple Pencil) follows the finger path for taps, holds and range handles.
   cell once; a single tap on a different cell never activates it. A painted
   button/picker lane activates on the first tap (selection runs before the
   click/activation handler).
-- **Hold:** holding a selected cell or any cell inside the selected range for
-  500ms opens its context menu once while the finger is still down, preserving
-  the current selection; late native `contextmenu`/click events are
-  suppressed. Holding an unselected cell releases as an ordinary tap.
-- **Range handles:** handles render only for a touch-originated selection and
-  only in directions where the range can still extend: left when `range.x >
+- **Hold:** holding a data cell for 500ms opens its context menu once while the
+  contact is still down; late native `contextmenu`/click events are suppressed.
+  An unselected cell is selected first; holding inside an existing selection
+  preserves focus and range.
+- **Range handles:** handles render only for a touch- or pen-originated selection
+  and only in directions where the range can still extend: left when `range.x >
   minCol`, right when the range's right edge is before `maxCol`, top when
   `range.y > 0`, bottom when its bottom edge is before `maxRow`. The first cell
   therefore shows only right/bottom, an interior cell shows all four, and once
   a drag reaches a logical limit that edge's handle disappears while the
-  opposite edge remains available (and can be dragged back or extended).
-  Trailing action-only columns are excluded from range resizing (the right
+  opposite edge remains available (and can be dragged back or extended). A
+  whole row selected via the row marker gets vertical grips (top/bottom), a
+  whole column selected via the header gets horizontal grips (left/right), and
+  corner select-all gets none. Trailing action-only columns are excluded from
+  range resizing (the right
   edge stops at the last real data column), and tapping a single action-only
   glyph cell runs its action once without selecting or showing handles; a
   normal data body — including a painted picker's value area — selects and
   shows them. At rest each
   `[data-glide-touch-handle="top|right|bottom|left"]` visual is a short rounded
   translucent stroke parallel to its edge (horizontal for top/bottom, vertical
-  for left/right); on press/drag it morphs to a larger opaque circle offset
-  outward from the resting position with a short connecting stem (clear of the
-  finger) and returns to the stroke on release. The hit target is a generous
+  for left/right); pressing/dragging turns it into a solid dot in place (no
+  stem or offset) and release returns the stroke. The hit target is a generous
   ~44×22px band (11px outward plus a corner-trimmed 11px inner tab) and stays
   stable independently of the resting/active visual (the visual may live in a
-  child element or pseudo-element); a grip anywhere in the band — not only on
-  the stroke — starts the drag, while tapping a neighbouring cell body still
-  selects that cell normally. Only the outside hit bands start a resize;
+  child element or pseudo-element), carved around painted control rects
+  (`getControlRects`) and action-only cells so their taps stay live; a grip
+  anywhere in the remaining band — not only on the stroke — starts the drag,
+  while tapping a neighbouring cell body still selects that cell normally. Only
+  the outside hit bands start a resize;
   dragging an edge resizes the current range through the normal selection
   callback (the opposite edge anchors; crossing flips the range), while a
   second finger/pinch, Escape, `touchcancel` or blur cancels and restores the
@@ -481,6 +485,10 @@ works. Text-only editors keep normal editability, and read-only/locked rules
 are unchanged. Lemon hosts pass `select-only` when the coarse keyboard toggle
 is off (see `GLIDE-BREAKDOWN.md`).
 
+**Coarse editor typography (fork patch 24).** The overlay editor sizes fields
+to the canvas editor size with a native input font floor of at least 16px;
+larger type, picker panels and page pinch zoom are unchanged.
+
 **Native change flash (`flashOnChange`).** Both `GlideSheet` and the fork's
 `DataEditor` accept `flashOnChange?: boolean` (default `true`). Visible value
 changes arriving through external/derived renders flash natively in staggered
@@ -502,7 +510,8 @@ Three separate things live below the last data row; do not confuse them:
   viewport bottom instead of leaving it at the end of the scroll. A sticky row
   paints OVER the rows behind it; the row-detail band stops above it via
   `rowDetailBottomInset = rowHeight` (painted controls scroll under the sticky
-  row with the cells, so nothing floats on top of it).
+  row with the cells, so nothing floats on top of it). A constrained grid
+  releases it when there is not enough height for a body row (patch 26).
 - **`overscrollY`** — extra scrollable space past the last row, so the final
   rows can scroll up off the bottom edge. The fork flattens that band to the
   cell background: stock paints full-height grid lines there, which reads as
