@@ -157,7 +157,7 @@ export { GLIDE_DEFAULT_ROW_HEIGHT, GLIDE_DEFAULT_HEADER_HEIGHT, GLIDE_DEFAULT_FO
 export type { GlideHeightMode, GlideVerticalMetrics, GlideVerticalMetricsInput } from './glide/verticalMetrics';
 export { FloatingEngineProvider, useFloatingEngineMode, FLOATING_ENGINE_STORAGE_KEY, getFloatingLayer, useFloatingLayer, visibleViewportClientRect, measureFloatingSpace, clientRectToLocal, useFloatingSurface, createLocalPlatform, FloatingSurface, ViewportFrame, useViewportFrame, KeyboardViewportPage, useKeyboardViewport, useKeyboardReveal, measureKeyboardViewport, revealElementInViewport, isEditableElement, } from './floating';
 export type { FloatingEngineMode, FloatingEngineProviderProps, LocalRect, FloatingSpace, VisualViewportLike, VisibleViewportInput, ClientRectLike, FloatingAnchor, FloatingSide, FloatingSurfacePosition, LocalPlatformOptions, UseFloatingSurfaceOptions, FloatingSurfaceProps, ViewportFrameProps, UseViewportFrameResult, KeyboardViewportPageProps, KeyboardViewport, KeyboardViewportState, KeyboardViewportSource, UseKeyboardViewportOptions, UseKeyboardRevealOptions, KeyboardReveal, RevealOptions, } from './floating';
-export { createGlideOverlayBridge, scrollPageToReveal } from './glide/overlayBridge';
+export { createGlideOverlayBridge, mountModalGridLayer, scrollPageToReveal } from './glide/overlayBridge';
 export type { GlideOverlayBridge, GlideOverlayPlacement, GlideClientRect } from './glide/overlayBridge';
 export { mountGlideEditorLayer } from './glide/editorLayer';
 export type { GlideEditorLayerMount, MountGlideEditorLayerOptions } from './glide/editorLayer';

@@ -64,4 +64,7 @@ export declare function findPageScrollContainer(host: HTMLElement): HTMLElement 
  * touches the grid's internal `.dvn-scroller` or any descendant scroller.
  */
 export declare function scrollPageToReveal(host: HTMLElement, delta: number): boolean;
+/** A touch editor belongs to the grid's positioned host inside the dialog.
+ * This keeps the input in the focus scope and moves it with the modal body. */
+export declare function mountModalGridLayer(host: HTMLElement): HTMLElement;
 export declare function createGlideOverlayBridge(layer: HTMLElement, hostRef?: RefObject<HTMLElement | null>): GlideOverlayBridge;
