@@ -7,6 +7,8 @@ import { orderByCatalogue, sameSelection } from './selection';
 import { composeEditedMultiText, type RecordEdit } from './recordEdit';
 import { snapshotFocusNeighbors } from './modalFocus';
 import { useKeyboardViewport } from './floating';
+import { nativeFocusScroll } from './floating/focusScroll';
+import { usePanelAfterFocus } from './floating/usePanelAfterFocus';
 import { isImeConfirm } from './ime';
 import {
   formatPickerValues,
@@ -487,6 +489,7 @@ export function PickerField({
     if (active && (active === el || el.contains(active))) keyboardViewport.revealElement(el);
   }, [open, keyboardViewport]);
 
+  const panelReady = usePanelAfterFocus(open, inputReadOnly, inputRef);
   /* Focus + caret on the open edge; after a toggle, keep the caret at the end
      so typing appends the next segment. The button face has no text field —
      its trigger takes the focus so the panel's arrows/Enter keep working. */
@@ -494,9 +497,7 @@ export function PickerField({
     if (!open) return;
     const el = inputRef.current ?? triggerRef.current;
     if (!el) return;
-    /* The picker owns its own reveal/positioning; a native focus scroll would
-       pan Safari's visual viewport under the keyboard before the panel places. */
-    el.focus({ preventScroll: true });
+    el.focus({ preventScroll: inputReadOnly || !nativeFocusScroll(el) });
     if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)) return;
     if (mode === 'single' && selectAllOnOpen) {
       el.setSelectionRange(0, el.value.length);
@@ -1029,7 +1030,7 @@ export function PickerField({
       ref={searchRef}
       mode="inline"
       hideTrigger
-      open={open}
+      open={open && panelReady}
       onOpenChange={handlePanelOpenChange}
       anchorRef={appearance === 'morph' ? morphFieldRef : autoGrow ? editorAnchorRef : rootRef}
       items={panelItems}

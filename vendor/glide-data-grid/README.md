@@ -522,7 +522,8 @@ Vendored edits are part of our code review. Do not add `.map` files.
     the explicit cell so the overlay opens on the tapped cell rather than a
     stale selection. `growing-entry.js` strips `autoFocus` from the DOM input
     (no unguarded React commitHostMount focus), focuses in `useLayoutEffect`
-    with `{ preventScroll: true }` only when `autoFocus !== false`, not
+    with the kit's `nativeFocusScroll` policy (touch page fields pan; modal
+    fields stay local) only when `autoFocus !== false`, not
     disabled/readonly and not already active. Markers:
     `/* fork: eager overlay-editor preload`,
     `/* fork: double-tapping an unselected/other cell selects it and`,

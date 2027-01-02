@@ -9,6 +9,7 @@ import {
 } from 'react';
 import { useCurrentDocument } from '../popout';
 import { keyboardOcclusion } from '../glide/keyboardReveal';
+import { touchViewport } from './focusScroll';
 import { observeFloatingViewport } from './observe';
 import { measureFloatingSpace, type LocalRect } from './space';
 
@@ -329,7 +330,7 @@ export function useKeyboardViewport(options: UseKeyboardViewportOptions = {}): K
   const snapshot = useSyncExternalStore(subscribe, getSnapshot, getEmptySnapshot);
 
   const revealElement = useCallback((element?: Element | null, revealOptions?: RevealOptions) => {
-    if (!source) return;
+    if (!source || touchViewport(element?.ownerDocument.defaultView)) return;
     revealElementInViewport(element, source.getSnapshot().viewport, revealOptions?.margin);
   }, [source]);
 

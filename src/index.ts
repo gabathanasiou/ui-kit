@@ -499,7 +499,7 @@ export type {
 } from './floating';
 
 /* Glide overlay coordinator — shared floating-engine seam. */
-export { createGlideOverlayBridge, scrollPageToReveal } from './glide/overlayBridge';
+export { createGlideOverlayBridge, mountModalGridLayer, scrollPageToReveal } from './glide/overlayBridge';
 export type { GlideOverlayBridge, GlideOverlayPlacement, GlideClientRect } from './glide/overlayBridge';
 export { mountGlideEditorLayer } from './glide/editorLayer';
 export type { GlideEditorLayerMount, MountGlideEditorLayerOptions } from './glide/editorLayer';

@@ -1,4 +1,5 @@
 import * as React from "react";
+import { nativeFocusScroll } from "@gabriel/ui-kit/glide-overlay";
 import { GrowingEntryStyle, ShadowBox, InputBox } from "./growing-entry-style.js";
 import { assert } from "../../common/support.js";
 let globalInputID = 0;
@@ -13,7 +14,7 @@ export const GrowingEntry = (props) => {
     const [inputID] = React.useState(() => "input-box-" + (globalInputID = (globalInputID + 1) % 10_000_000));
     /* fork: autoFocus is owned here, not forwarded to the DOM input (React's
        commitHostMount focus ignores preventScroll and ran before this effect).
-       Focus synchronously in the commit with preventScroll, honoring the
+       Focus synchronously in the commit with the kit's scroll policy, honoring the
        disabled/readonly/autoFocus contract, and skip when already active. */
     React.useLayoutEffect(() => {
         const ta = inputRef.current;
@@ -24,7 +25,7 @@ export const GrowingEntry = (props) => {
         if (ta.ownerDocument.activeElement === ta)
             return;
         const length = useText.toString().length;
-        ta.focus({ preventScroll: true });
+        ta.focus({ preventScroll: !nativeFocusScroll(ta) });
         ta.setSelectionRange(highlight ? 0 : length, length);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);

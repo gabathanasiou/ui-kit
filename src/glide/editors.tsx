@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef } from 'react';
 import { GridCellKind, TextCellEntry, type Item } from '@glideapps/glide-data-grid';
 import { PickerField } from '../PickerField';
+import { nativeFocusScroll } from '../floating/focusScroll';
 import type { PickerItem } from '../pickerModel';
 import type { SearchMenuGroup } from '../searchMenuModel';
 import { useCurrentDocument } from '../popout';
@@ -162,7 +163,7 @@ export function createGlideCellEditor(getOpts: () => GlideEditorOptions | null) 
           if (!el) return;
           /* Focus synchronously in the commit (inside the tap/click gesture)
              and never let the browser scroll the grid/page to reveal it. */
-          el.focus({ preventScroll: true });
+          el.focus({ preventScroll: !nativeFocusScroll(el) });
           // Select ONCE per activation: re-running on every keystroke would
           // select the character that was just typed.
           if (selectAllOnOpen) el.select();
@@ -180,7 +181,7 @@ export function createGlideCellEditor(getOpts: () => GlideEditorOptions | null) 
           if (!root) return;
           const field = root.querySelector<HTMLElement>('input, textarea, [data-search-trigger]');
           if (!field || field.ownerDocument.activeElement === field) return;
-          field.focus({ preventScroll: true });
+          field.focus({ preventScroll: !nativeFocusScroll(field) });
           // eslint-disable-next-line react-hooks/exhaustive-deps
         }, [activation]);
 

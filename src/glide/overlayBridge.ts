@@ -35,6 +35,7 @@ import {
   type LocalRect,
 } from '../floating/space';
 import { observeFloatingViewport } from '../floating/observe';
+import { touchViewport } from '../floating/focusScroll';
 import {
   GLIDE_KEYBOARD_MARGIN_PX,
   keyboardOcclusion,
@@ -154,6 +155,16 @@ export function scrollPageToReveal(host: HTMLElement, delta: number): boolean {
   return clampScrollTop(container, delta);
 }
 
+/** A touch editor belongs to the grid's positioned host inside the dialog.
+ * This keeps the input in the focus scope and moves it with the modal body. */
+export function mountModalGridLayer(host: HTMLElement): HTMLElement {
+  const layer = host.ownerDocument.createElement('div');
+  layer.setAttribute('data-glide-overlay-layer', '');
+  layer.style.cssText = 'position:absolute;left:0;top:0;width:0;height:0;z-index:2';
+  host.appendChild(layer);
+  return layer;
+}
+
 export function createGlideOverlayBridge(
   layer: HTMLElement,
   hostRef?: RefObject<HTMLElement | null>,
@@ -161,6 +172,9 @@ export function createGlideOverlayBridge(
   const doc = layer.ownerDocument;
   const win = doc?.defaultView ?? null;
   let settled = true;
+  const touch = touchViewport(win);
+  const pinToDocument = touch && !layer.closest?.('[data-modal-stack]');
+  let anchor: GlideClientRect | undefined;
   let pendingReveal = false;
   let lastOcclusion = 0;
   let quietTimer = 0;
@@ -182,7 +196,7 @@ export function createGlideOverlayBridge(
      (layer-local × layer scale). Offset panning never changes it; pure pinch
      keeps it ~0. */
   const occlusionOf = (space: ReturnType<typeof measureFloatingSpace>): number => {
-    if (!win) return 0;
+    if (!win || touch) return 0;
     const zoom = win.visualViewport?.scale ?? 1;
     const visible = space.viewport.height * space.scale.y;
     const currentLayout = win.innerHeight;
@@ -256,13 +270,17 @@ export function createGlideOverlayBridge(
 
       /* Follow the cell on manual grid/page scroll; never resumes a keyboard
          burst or re-arms the reveal. */
-      const onScroll = () => {
+      const onScroll = (event: Event) => {
+        if (anchor && event.target !== doc && (event.target as Element)?.contains?.(hostRef?.current ?? null)) {
+          anchor = undefined;
+        }
         if (quietTimer) return;
         onChange();
       };
       doc.addEventListener('scroll', onScroll, true);
 
       return () => {
+        anchor = undefined;
         if (quietTimer) win.clearTimeout(quietTimer);
         quietTimer = 0;
         settled = true;
@@ -274,6 +292,19 @@ export function createGlideOverlayBridge(
 
     coordinate(readTarget: () => GlideClientRect | null | undefined): GlideOverlayPlacement | null {
       if (!win) return null;
+      // Safari pans toward a document position. Reproject that position while
+      // the keyboard opens. A modal-local layer already travels with its cell.
+      if (pinToDocument) {
+        const root = doc.documentElement.getBoundingClientRect();
+        if (!anchor) {
+          const cell = finiteRect(readTarget());
+          if (!cell) return null;
+          anchor = { ...cell, x: cell.x - root.left, y: cell.y - root.top };
+        }
+        const client = { ...anchor, x: anchor.x + root.left, y: anchor.y + root.top };
+        const space = measureFloatingSpace(layer);
+        return { client, local: clientRectToLocal(client, space.origin, space.scale), viewport: space.viewport };
+      }
       let client = finiteRect(readTarget());
       if (!client) return null;
       let space = measureFloatingSpace(layer);

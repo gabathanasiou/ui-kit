@@ -853,7 +853,7 @@
             "/* fork: autoFocus is owned here, not forwarded to the DOM input",
             "if (ta.disabled || ta.readOnly || autoFocus === false)",
             "if (ta.ownerDocument.activeElement === ta)",
-            "ta.focus({ preventScroll: true });"
+            "ta.focus({ preventScroll: !nativeFocusScroll(ta) });"
           ]
         }
       ]
@@ -1011,7 +1011,7 @@
   "fileCount": 205,
   "files": {
     "LICENSE": "2b170413ac49c921a3aa773706367d11d149ddd6b9d536ce460f2860da0d7636",
-    "README.md": "a5243b0208b81a5462c94e28eb28fe9a7f0b834a40f1713d7bb0f010497c173d",
+    "README.md": "2b80c8dc2db3dd7aecdee4b284ed0480c45e94c1e13802087c7f0004865f9bc2",
     "UPSTREAM-README.md": "9c63cf5ae2242ddb8c3e91d982db0335dcbe46a3f827a08cfe8702273f65befb",
     "dist/dts/cells/boolean-cell.d.ts": "458fa164dfbe0df4709718e10d784e1a6a9f7472a64902f8c92ea34aba46738e",
     "dist/dts/cells/bubble-cell.d.ts": "e49b8fe26eb88fb5973f886ca78733aabae6571e4561e790d38f716db907751b",
@@ -1205,7 +1205,7 @@
     "dist/esm/internal/data-grid/use-selection-behavior.js": "dd4a71d4c95b9f889d71cf965fe92fa977ba460931a6ace7c3ec88bab3b26f00",
     "dist/esm/internal/growing-entry/growing-entry-style.css": "59dd9f262cd5a9b6749165d2e231a81ae59303c18f2743910f34142e98ec809f",
     "dist/esm/internal/growing-entry/growing-entry-style.js": "53d43c54f000772c8e45260cbaa7f295e1d39f74b583cb2922703a26791788c9",
-    "dist/esm/internal/growing-entry/growing-entry.js": "96b0dbea22e196970523a3737a9bc6e9ff933bb76e1c36d1110b097e9fa8e37d",
+    "dist/esm/internal/growing-entry/growing-entry.js": "5e1eaa92efc33ded43044dd627c9440e43892bb9bba41ea23155733013729656",
     "dist/esm/internal/markdown-div/markdown-div.js": "12aba4edb9325564b3397162745eab830cdb6ca2b211d4bfb0678d44d3d42418",
     "dist/esm/internal/markdown-div/private/markdown-container.css": "355097d432bbd99ee0e5e34a412ffec25ba8cddfa3cdd598363a90af941a2d60",
     "dist/esm/internal/markdown-div/private/markdown-container.js": "ae08a7a3f3cb4fda8ce2824d70d78fa51b5e6f62de483a4d805b503cf54df3b8",

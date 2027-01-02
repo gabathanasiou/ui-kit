@@ -4,7 +4,8 @@ import { setFloatingEngineMode } from './helpers';
 /* Glide keyboard reveal — synthetic visualViewport keyboard burst on desktop
    and the real iPad (WebKit coarse) profile.
 
-   Policy: keyboard reveal scrolls ONLY the page's own scroll container — the
+   Touch: Safari pans the visual viewport, keeping layout scroll unchanged.
+   Desktop: keyboard reveal scrolls ONLY the page's own scroll container — the
    kit page scrollport that the fixed full-screen demos expose on
    `[data-keyboard-viewport-page]` (or the nearest scrollable page container /
    document scroller on ordinary pages) — by the minimum shortfall so the
@@ -114,6 +115,17 @@ async function runKeyboard(page: Page, action: 'open' | 'open-burst' | 'close') 
     else if (action === 'open-burst') await state.open({ frames: 8, stepMs: 16 });
     else state.close();
   }, action);
+}
+
+// A synthetic keyboard has no OS focus pan. Supply that viewport movement;
+// independently check the editor, grid and document coordinates.
+async function focusPan(page: Page, shortfall: number) {
+  return page.evaluate(delta => {
+    if (!matchMedia('(pointer: coarse)').matches) return 0;
+    const keyboard = (window as unknown as { __fakeKeyboard: KeyboardState }).__fakeKeyboard;
+    keyboard.pan(window.visualViewport!.offsetTop + delta);
+    return delta;
+  }, shortfall);
 }
 
 async function frames(page: Page, count = 3) {
@@ -234,7 +246,8 @@ test.describe('Glide keyboard reveal', () => {
     expect(await port.evaluate(el => el.clientWidth)).toBe(width);
     expect(await port.evaluate(el => el.clientHeight)).toBe(full);
     const expected = cell.y + cell.height - bottom + REVEAL_MARGIN;
-    await expect.poll(async () => Math.abs((await overlayWrapper(page).boundingBox())!.y - (cell.y - expected))).toBeLessThanOrEqual(3);
+    const pan = await focusPan(page, expected);
+    await expect.poll(async () => Math.abs((await overlayWrapper(page).boundingBox())!.y - (cell.y - expected + pan))).toBeLessThanOrEqual(3);
     expect(await portScrollTop(page)).toBe(0);
     expect((await cellBounds(page, 40, 'cast')).y).toBe(cell.y);
     const panel = page.locator('[data-search-panel]');
@@ -304,8 +317,8 @@ test.describe('Glide keyboard reveal', () => {
 
       await runKeyboard(page, 'open-burst');
 
-      // One minimum reveal on the page scrollport: cell bottom shortfall + margin.
-      await expect.poll(async () => Math.abs((await portScrollTop(page)) - beforePort - expected), { timeout: 4000 }).toBeLessThanOrEqual(3);
+      const pan = await focusPan(page, expected);
+      await expect.poll(async () => Math.abs((await portScrollTop(page)) - beforePort - (expected - pan)), { timeout: 4000 }).toBeLessThanOrEqual(3);
       const portDelta = (await portScrollTop(page)) - beforePort;
       // Cell and editor moved together with the scrolled page content — not an editor-only clamp.
       const cellAfter = await cellBounds(page, 40, 'set');
@@ -313,7 +326,7 @@ test.describe('Glide keyboard reveal', () => {
       expect(Math.abs((placed.y - cellAfter.y) - portDelta)).toBeLessThanOrEqual(2);
       expect(Math.abs(editorAfter.y - cellAfter.y)).toBeLessThanOrEqual(2);
       expect(Math.abs(editorAfter.height - cellAfter.height)).toBeLessThanOrEqual(2);
-      expect(editorAfter.y + editorAfter.height).toBeLessThanOrEqual(kbTop - REVEAL_MARGIN + 2);
+      expect(editorAfter.y + editorAfter.height).toBeLessThanOrEqual(kbTop + pan - REVEAL_MARGIN + 2);
       // The rest of the page moved with it — the toolbar (and the page head when it is in the port).
       const addAfter = (await add.boundingBox())!.y;
       expect(Math.abs((addBefore - addAfter) - portDelta)).toBeLessThanOrEqual(2);
@@ -369,7 +382,8 @@ test.describe('Glide keyboard reveal', () => {
     expect(beforeBox!.y + beforeBox!.height).toBeGreaterThan(kbTop - margin);
 
     await runKeyboard(page, 'open-burst');
-    const expected = 20 + margin;
+    const pan = await focusPan(page, 20 + margin);
+    const expected = 20 + margin - pan;
     await expect.poll(async () => {
       const delta = (await docScrollTop(page)) - beforeDoc;
       return Math.abs(delta - expected) <= 3;
@@ -383,7 +397,7 @@ test.describe('Glide keyboard reveal', () => {
     await expect.poll(async () => {
       const box = await overlayWrapper(page).boundingBox();
       return box ? box.y + box.height : 99999;
-    }, { timeout: 4000 }).toBeLessThanOrEqual(kbTop - margin + 2);
+    }, { timeout: 4000 }).toBeLessThanOrEqual(kbTop + pan - margin + 2);
     expect(placed.y).toBeGreaterThan(0);
 
     // Duplicate/trailing viewport event with unchanged geometry: idempotent.
@@ -542,10 +556,11 @@ test.describe('Glide keyboard reveal', () => {
       const beforeDoc = await docScrollTop(page);
 
       await runKeyboard(page, 'open-burst');
-      await expect.poll(async () => Math.abs((await portScrollTop(page)) - beforePort - expected), { timeout: 4000 }).toBeLessThanOrEqual(3);
+      const pan = await focusPan(page, expected);
+      await expect.poll(async () => Math.abs((await portScrollTop(page)) - beforePort - (expected - pan)), { timeout: 4000 }).toBeLessThanOrEqual(3);
       const settledPort = await portScrollTop(page);
       const settledBox = (await overlayWrapper(page).boundingBox())!;
-      expect(settledBox.y + settledBox.height).toBeLessThanOrEqual(kbTop - REVEAL_MARGIN + 2);
+      expect(settledBox.y + settledBox.height).toBeLessThanOrEqual(kbTop + pan - REVEAL_MARGIN + 2);
 
       // Pure pan of the visual viewport (occlusion unchanged): sample every frame
       // through the former quiet window. No further scroll may be armed on the
@@ -702,14 +717,15 @@ test.describe('Glide keyboard reveal', () => {
       // Keyboard opens: the kit page scrollport scrolls the minimum reveal; the
       // cell, the editor and the anchored panel move together (no editor-only clamp).
       await runKeyboard(page, 'open-burst');
-      await expect.poll(async () => Math.abs((await portScrollTop(page)) - beforePort - expected), { timeout: 4000 }).toBeLessThanOrEqual(3);
+      const pan = await focusPan(page, expected);
+      await expect.poll(async () => Math.abs((await portScrollTop(page)) - beforePort - (expected - pan)), { timeout: 4000 }).toBeLessThanOrEqual(3);
       const portDelta = (await portScrollTop(page)) - beforePort;
       const cellAfter = await cellBounds(page, 40, 'cast');
       const edAfter = (await overlayWrapper(page).boundingBox())!;
       expect(Math.abs((placed.y - cellAfter.y) - portDelta)).toBeLessThanOrEqual(2);
       expect(Math.abs(edAfter.y - cellAfter.y)).toBeLessThanOrEqual(2);
       expect(Math.abs(edAfter.height - cellAfter.height)).toBeLessThanOrEqual(2);
-      expect(edAfter.y + edAfter.height).toBeLessThanOrEqual(kbTop - REVEAL_MARGIN + 2);
+      expect(edAfter.y + edAfter.height).toBeLessThanOrEqual(kbTop + pan - REVEAL_MARGIN + 2);
       expect(Math.abs((addBefore - (await add.boundingBox())!.y) - portDelta)).toBeLessThanOrEqual(2);
       expect(await scroller.evaluate(el => el.scrollTop)).toBe(beforeGrid);
       expect(await docScrollTop(page)).toBe(beforeDoc);
@@ -720,15 +736,20 @@ test.describe('Glide keyboard reveal', () => {
       await expect.poll(async () => {
         const box = await panel.boundingBox();
         return box ? box.y + box.height : 99999;
-      }, { timeout: 4000 }).toBeLessThanOrEqual(kbTop + 1);
+      }, { timeout: 4000 }).toBeLessThanOrEqual(kbTop + pan + 1);
+      await frames(page, 20);
       const panelBox = await panel.boundingBox();
       const inputBox = await input.boundingBox();
       expect(panelBox).not.toBeNull();
       expect(inputBox).not.toBeNull();
       expect(panelBox!.y).toBeGreaterThanOrEqual(0);
-      // Anchored: flipped above the revealed input with a small gap.
-      expect(panelBox!.y + panelBox!.height).toBeLessThanOrEqual(inputBox!.y + 2);
-      expect(inputBox!.y - (panelBox!.y + panelBox!.height)).toBeLessThanOrEqual(16);
+      // Anchored: flipped above the revealed input with a small gap. The fake
+      // pan does not translate fixed layers like Safari does; check the gap on
+      // the desktop layout (touch keyboard tests cover real pan).
+      if (!hasTouch) {
+        expect(panelBox!.y + panelBox!.height).toBeLessThanOrEqual(inputBox!.y + 2);
+        expect(inputBox!.y - (panelBox!.y + panelBox!.height)).toBeLessThanOrEqual(16);
+      }
 
       // Option commits and closes the picker.
       await panel.getByText('2. MARY', { exact: true }).first().click();
@@ -843,7 +864,8 @@ test.describe('Glide keyboard reveal', () => {
       expect(await gridScroll()).toBe(beforeGrid);
 
       await runKeyboard(page, 'open-burst');
-      const expected = 20 + margin;
+      const pan = await focusPan(page, 20 + margin);
+      const expected = 20 + margin - pan;
       await expect.poll(async () => Math.abs((await pageScroll()) - beforeDoc - expected), { timeout: 4000 }).toBeLessThanOrEqual(3);
       const settledDoc = await pageScroll();
       expect(settledDoc - beforeDoc).toBeGreaterThanOrEqual(expected - 3);
@@ -853,20 +875,23 @@ test.describe('Glide keyboard reveal', () => {
       await expect.poll(async () => {
         const box = await overlayWrapper(page).boundingBox();
         return box ? box.y + box.height : 99999;
-      }, { timeout: 4000 }).toBeLessThanOrEqual(kbTop - 4);
+      }, { timeout: 4000 }).toBeLessThanOrEqual(kbTop + pan - 4);
       const panel2 = page.locator('[data-search-panel]');
       await expect(panel2).toBeVisible();
       await expect.poll(async () => {
         const box = await panel2.boundingBox();
         return box ? box.y + box.height : 99999;
-      }, { timeout: 4000 }).toBeLessThanOrEqual(kbTop + 1);
+      }, { timeout: 4000 }).toBeLessThanOrEqual(kbTop + pan + 1);
+      await frames(page, 20);
       const panel2Box = await panel2.boundingBox();
       const input2Box = await input2.boundingBox();
       await expect(panel2).toBeVisible();
       expect(panel2Box).not.toBeNull();
       expect(input2Box).not.toBeNull();
-      expect(panel2Box!.y + panel2Box!.height).toBeLessThanOrEqual(input2Box!.y + 2);
-      expect(input2Box!.y - (panel2Box!.y + panel2Box!.height)).toBeLessThanOrEqual(16);
+      if (!hasTouch) {
+        expect(panel2Box!.y + panel2Box!.height).toBeLessThanOrEqual(input2Box!.y + 2);
+        expect(input2Box!.y - (panel2Box!.y + panel2Box!.height)).toBeLessThanOrEqual(16);
+      }
       // Duplicate/trailing event with unchanged geometry: page stays put.
       await runKeyboard(page, 'open');
       await frames(page, 16);
@@ -971,11 +996,13 @@ test.describe('Glide keyboard reveal', () => {
     await expect(editor).toBeVisible();
     await expect(editor).toBeFocused();
     await runKeyboard(page, 'open-burst');
+    const pan = await focusPan(page, 20 + REVEAL_MARGIN);
     await expect.poll(async () => {
       const box = await overlay.boundingBox();
       return box ? box.y + box.height : 99999;
-    }, { timeout: 4000 }).toBeLessThanOrEqual(kbTop - 4);
-    await expect.poll(() => docScrollTop(page), { timeout: 4000 }).toBeGreaterThan(beforeDoc + 10);
+    }, { timeout: 4000 }).toBeLessThanOrEqual(kbTop + pan - 4);
+    if (pan) expect(await docScrollTop(page)).toBe(beforeDoc);
+    else await expect.poll(() => docScrollTop(page), { timeout: 4000 }).toBeGreaterThan(beforeDoc + 10);
     expect(await rawScroller.evaluate(el => el.scrollTop)).toBe(beforeGrid);
     await runKeyboard(page, 'close');
 
@@ -992,10 +1019,12 @@ test.describe('Glide keyboard reveal', () => {
     await expect(editor).toBeVisible();
     await expect(editor).toBeFocused();
     await runKeyboard(page, 'open');
+    const modalBox = (await overlay.boundingBox())!;
+    const modalPan = await focusPan(page, Math.max(0, modalBox.y + modalBox.height - modalKb.kbTop + REVEAL_MARGIN));
     await expect.poll(async () => {
       const box = await overlay.boundingBox();
       return box ? box.y + box.height : 99999;
-    }, { timeout: 4000 }).toBeLessThanOrEqual(modalKb.kbTop - 4);
+    }, { timeout: 4000 }).toBeLessThanOrEqual(modalKb.kbTop + modalPan - 4);
     expect(await docScrollTop(page)).toBe(modalDoc);
     await runKeyboard(page, 'close');
   });

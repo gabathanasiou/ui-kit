@@ -6,4 +6,5 @@
  * Glide runtime; the coordinator only reaches the shared floating helpers.
  */
 export { createGlideOverlayBridge } from './glide/overlayBridge';
+export { nativeFocusScroll } from './floating/focusScroll';
 export type { GlideOverlayBridge, GlideOverlayPlacement, GlideClientRect } from './glide/overlayBridge';

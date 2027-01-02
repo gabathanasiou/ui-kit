@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from 'react';
 import { useCurrentDocument } from '../popout';
+import { touchViewport } from './focusScroll';
 import { keyboardOcclusion } from '../glide/keyboardReveal';
 import { useKeyboardViewport } from './useKeyboardViewport';
 
@@ -101,6 +102,7 @@ export function KeyboardViewportPage({
     doc
     && win
     && root
+    && !touchViewport(win)
     && zoom <= 1
     && editableActive
     && ownsActiveEditor(root, doc)
